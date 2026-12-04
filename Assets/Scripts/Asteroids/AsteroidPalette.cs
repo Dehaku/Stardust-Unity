@@ -1,0 +1,130 @@
+using System.Collections.Generic;
+using Fraktalia.VoxelGen;
+using Fraktalia.VoxelGen.Visualisation;
+using UnityEngine;
+
+/// <summary>
+/// What one body is made of: up to twelve kinds of matter (asteroids use six). Slot 0 fills whatever
+/// the others leave (BODIES.md: an asteroid has one natural material and 2-5 elements).
+/// Each slot's share lives in Voxelica dimension slot + 1, and this component tells the asteroid
+/// shader which texture each slot uses. Earlier element slots claim rock first, so put rare ones first.
+/// </summary>
+[ExecuteAlways]
+[RequireComponent(typeof(AsteroidBody))]
+public class AsteroidPalette : MonoBehaviour
+{
+    [Tooltip("Slot 0 fills whatever the others leave. Up to 12 entries; earlier slots claim rock first.")]
+    [SerializeField] List<Matter> slots = new List<Matter> { Matter.Regolith, Matter.Gold, Matter.Iron };
+
+    static readonly Matter[] defaultPalette = { Matter.Regolith, Matter.Gold, Matter.Iron };
+    static readonly int Slots0Id = Shader.PropertyToID("_SlotMatter0");
+    static readonly int Slots1Id = Shader.PropertyToID("_SlotMatter1");
+    static readonly int Slots2Id = Shader.PropertyToID("_SlotMatter2");
+    static readonly Dictionary<VoxelGenerator, AsteroidPalette> cache = new Dictionary<VoxelGenerator, AsteroidPalette>();
+
+    readonly List<Renderer> renderers = new List<Renderer>();
+    MaterialPropertyBlock block;
+    Matter[] array;
+
+    public IReadOnlyList<Matter> Slots => slots;
+    public int Count => Mathf.Min(slots.Count, AsteroidOres.MaxSlots);
+
+    /// <summary>The palette of the body this generator belongs to (Regolith, Gold, Iron if it has none).</summary>
+    public static Matter[] For(VoxelGenerator generator)
+    {
+        if (generator == null) return defaultPalette;
+        if (!cache.TryGetValue(generator, out AsteroidPalette palette) || palette == null)
+        {
+            palette = generator.GetComponentInParent<AsteroidPalette>();
+            cache[generator] = palette;
+        }
+        return palette != null ? palette.ToArray() : defaultPalette;
+    }
+
+    Matter[] ToArray()
+    {
+        if (array == null || array.Length != Count)
+            array = new Matter[Count];
+        for (int i = 0; i < array.Length; i++) array[i] = slots[i];
+        return array.Length > 0 ? array : defaultPalette;
+    }
+
+    /// <summary>Which kind of matter a palette slot holds, or null if the slot is unused.</summary>
+    public Matter? SlotMatter(int slot) => slot < Count ? slots[slot] : (Matter?)null;
+
+    /// <summary>Picks one natural material plus 2-5 distinct elements, rarest first (an asteroid, per BODIES.md).</summary>
+    public void Randomize(System.Random random)
+    {
+        var naturals = new List<Matter>();
+        var elements = new List<Matter>();
+        for (int i = 0; i < AsteroidOres.MatterCount; i++)
+            (AsteroidOres.IsNatural((Matter)i) ? naturals : elements).Add((Matter)i);
+        int count = random.Next(2, AsteroidOres.MaxAsteroidSlots);
+        var picked = new List<Matter>();
+        for (int i = 0; i < count; i++)
+        {
+            int index = random.Next(elements.Count);
+            picked.Add(elements[index]);
+            elements.RemoveAt(index);
+        }
+        // Rare elements claim rock first, otherwise the common ones would leave nothing for them.
+        picked.Sort((a, b) => Rarity(a).CompareTo(Rarity(b)));
+        slots.Clear();
+        slots.Add(naturals[random.Next(naturals.Count)]);
+        slots.AddRange(picked);
+        array = null;
+    }
+
+    /// <summary>Sets the palette directly (slot 0 first).</summary>
+    public void Set(IEnumerable<Matter> matter)
+    {
+        slots.Clear();
+        slots.AddRange(matter);
+        if (slots.Count > AsteroidOres.MaxSlots) slots.RemoveRange(AsteroidOres.MaxSlots, slots.Count - AsteroidOres.MaxSlots);
+        array = null;
+    }
+
+    static int Rarity(Matter m) => m switch
+    {
+        Matter.Uranium => 0, Matter.Platinum => 1, Matter.Gold => 2, Matter.Copper => 3, Matter.Titanium => 4,
+        Matter.Nickel => 5, Matter.Magnesium => 6, Matter.Aluminum => 7, Matter.Iron => 8, Matter.Silicon => 9, _ => 10,
+    };
+
+    [ContextMenu("Randomize Palette")]
+    void RandomizeFromMenu()
+    {
+        Randomize(new System.Random());
+        OnValidate();
+    }
+
+    void OnValidate()
+    {
+        if (slots.Count > AsteroidOres.MaxSlots) slots.RemoveRange(AsteroidOres.MaxSlots, slots.Count - AsteroidOres.MaxSlots);
+        if (slots.Count == 0) slots.Add(Matter.Regolith);
+        array = null;
+        if (!isActiveAndEnabled) return;
+        AsteroidPoly poly = FindAnyObjectByType<AsteroidPoly>();
+        if (poly != null) poly.ApplyNow(); // regenerate with the new palette
+    }
+
+    // Hull pieces come and go as the hull rebuilds, so the slot table is pushed to all of them every frame.
+    void LateUpdate()
+    {
+        block ??= new MaterialPropertyBlock();
+        Vector4 s0 = new Vector4(Slot(0), Slot(1), Slot(2), Slot(3));
+        Vector4 s1 = new Vector4(Slot(4), Slot(5), Slot(6), Slot(7));
+        Vector4 s2 = new Vector4(Slot(8), Slot(9), Slot(10), Slot(11));
+        GetComponentsInChildren(true, renderers);
+        foreach (Renderer r in renderers)
+        {
+            if (!(r is MeshRenderer) || r.GetComponent<VoxelPiece>() == null) continue;
+            r.GetPropertyBlock(block);
+            block.SetVector(Slots0Id, s0);
+            block.SetVector(Slots1Id, s1);
+            block.SetVector(Slots2Id, s2);
+            r.SetPropertyBlock(block);
+        }
+    }
+
+    float Slot(int i) => i < Count ? (float)slots[i] : -1f;
+}

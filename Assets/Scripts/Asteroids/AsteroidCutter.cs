@@ -1,0 +1,104 @@
+using Fraktalia.VoxelGen;
+using Fraktalia.VoxelGen.Modify;
+using Fraktalia.VoxelGen.Visualisation;
+using UnityEngine;
+
+/// <summary>Adds or removes voxel material on whichever voxel body a collider belongs to.</summary>
+public static class AsteroidCutter
+{
+    /// <summary>The Voxelica generator that owns this collider (hull pieces sit under the generator), or null.</summary>
+    public static VoxelGenerator FindGenerator(Collider collider)
+    {
+        return collider != null ? collider.GetComponentInParent<VoxelGenerator>() : null;
+    }
+
+    /// <summary>Removes a sphere of rock. Returns false if the collider isn't part of a voxel body.</summary>
+    public static bool Cut(Collider collider, Vector3 worldPoint, float radius)
+        => Modify(collider, worldPoint, radius, VoxelModifyMode.Subtractive);
+
+    /// <summary>Adds a sphere of rock. Returns false if the collider isn't part of a voxel body.</summary>
+    public static bool Add(Collider collider, Vector3 worldPoint, float radius)
+        => Modify(collider, worldPoint, radius, VoxelModifyMode.Additive);
+
+    static bool Modify(Collider collider, Vector3 worldPoint, float radius, VoxelModifyMode mode)
+    {
+        VoxelGenerator generator = FindGenerator(collider);
+        if (generator == null || !generator.IsInitialized) return false;
+
+        // Edit at the same depth the hull meshes at; finer edits wouldn't show, coarser ones would be blocky.
+        int depth = EditDepth(generator);
+        // Voxelica converts the world point into the generator's local space, so moving and spinning bodies are fine.
+        VoxelUtility.ModifyVoxelsSphere(generator, worldPoint, Quaternion.identity, radius, depth, 255, mode);
+        MarkForRecount(generator);
+        return true;
+    }
+
+    /// <summary>Tells the body that owns this generator its voxels changed in a way only a full count can follow.</summary>
+    public static void MarkForRecount(VoxelGenerator generator)
+    {
+        AsteroidBody body = generator != null ? generator.GetComponentInParent<AsteroidBody>() : null;
+        if (body != null) body.MarkForRecount();
+    }
+
+    /// <summary>
+    /// Clears every voxel on one side of a plane through the body, for a cross-section view.
+    /// The side the normal points to is removed. Works down the octree: a cell entirely on the
+    /// removed side is cleared in one go at its own (coarse) depth, and only cells the plane
+    /// crosses are split further, so even a planet cuts in a moment. Returns the number of edits.
+    /// </summary>
+    public static int CutAway(VoxelGenerator generator, Vector3 worldPoint, Vector3 worldNormal)
+    {
+        if (generator == null || !generator.IsInitialized || generator.Data == null) return 0;
+        int depth = EditDepth(generator);
+        Transform t = generator.transform;
+
+        // The plane in the generator's local space: dot(local, n) > d is removed.
+        Vector3 n = t.InverseTransformDirection(worldNormal).normalized;
+        float d = Vector3.Dot(t.InverseTransformPoint(worldPoint), n);
+        int edits = 0;
+        Split(generator, n, d, 0, Vector3.zero, generator.RootSize, depth, ref edits);
+
+        if (edits > 0)
+        {
+            Vector3 half = Vector3.one * (generator.RootSize * 0.5f);
+            generator.SetRegionsDirty(half, half, half, 0);
+            MarkForRecount(generator);
+        }
+        return edits;
+    }
+
+    static void Split(VoxelGenerator generator, Vector3 n, float d, int level, Vector3 corner, float size, int finest, ref int edits)
+    {
+        // Signed distance of the cell's centre, and how far its corners reach along the normal.
+        Vector3 centre = corner + Vector3.one * (size * 0.5f);
+        float distance = Vector3.Dot(centre, n) - d;
+        float reach = 0.5f * size * (Mathf.Abs(n.x) + Mathf.Abs(n.y) + Mathf.Abs(n.z));
+
+        if (distance + reach <= 0f) return; // all kept
+        if (level == finest)
+        {
+            if (distance <= 0f) return; // voxel centre on the kept side
+            generator._SetVoxel(centre, (byte)level, 0, 0);
+            edits++;
+            return;
+        }
+        if (distance - reach > 0f && level > 0)
+        {
+            generator._SetVoxel(centre, (byte)level, 0, 0); // whole cell removed: clears everything under it
+            edits++;
+            return;
+        }
+
+        float h = size * 0.5f;
+        for (int i = 0; i < 8; i++)
+            Split(generator, n, d, level + 1, corner + new Vector3((i & 1) * h, ((i >> 1) & 1) * h, ((i >> 2) & 1) * h), h, finest, ref edits);
+    }
+
+    /// <summary>The voxel depth the body's hull meshes at, which is the depth edits should use.</summary>
+    public static int EditDepth(VoxelGenerator generator)
+    {
+        var hull = generator.GetComponentInChildren<ModularUniformVisualHull>();
+        int resolution = hull != null ? hull.width * hull.Cell_Subdivision : 64;
+        return Mathf.Clamp(Mathf.CeilToInt(Mathf.Log(resolution, 2f) - 0.0001f), 2, 12);
+    }
+}

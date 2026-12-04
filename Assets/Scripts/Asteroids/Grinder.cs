@@ -1,0 +1,481 @@
+using System.Collections.Generic;
+using System.Text;
+using Fraktalia.VoxelGen;
+using TMPro;
+using UnityEngine;
+
+/// <summary>
+/// Prototype grinder (IDEAS.md / PARTS.md). Every voxel whose centre is inside the harvest zone
+/// melts over time: each cubic metre of visible rock in the zone gives up Mass per second equal
+/// to the tier, so a full voxel lasts 10 / tier seconds whatever its size. The harvested Mass is
+/// split between the kinds of matter in the body's palette by the voxel's shares and added to the totals.
+///
+/// Only density above the surface level counts as Mass: that's what the mesh and the collider are built
+/// from. Density below it keeps melting at the same pace (so the hull shrinks smoothly) but gives nothing.
+///
+/// Size follows the tier rule in IDEAS.md: 5 blocks wide at tier 1, 2 more per tier (23 at tier 10).
+/// The harvest zone is as wide as the grinder and Zone Depth blocks deep.
+/// </summary>
+public class Grinder : MonoBehaviour
+{
+    [Header("Grinder")]
+    [Tooltip("Sets the size (5 wide at tier 1, +2 per tier) and the speed: each cubic metre of rock in the zone gives up this much Mass per second.")]
+    [SerializeField, Range(1, 10)] int tier = 1;
+    [Tooltip("Seconds between harvest steps. Each step removes whatever the elapsed time allows, so this only changes how smooth it looks.")]
+    [SerializeField, Range(0.05f, 1f)] float stepInterval = 0.2f;
+    [Tooltip("Depth of the harvest zone in front of the grinder, in blocks (metres).")]
+    [SerializeField, Range(1f, 4f)] float zoneDepth = 2f;
+
+    [Header("Parts (resized by tier)")]
+    [Tooltip("The harvest zone: a unit cube scaled to the zone size. Its blue +Z axis points away from the grinder.")]
+    [SerializeField] Transform harvestZone;
+    [SerializeField] Transform body;
+    [SerializeField] Transform trimTop, trimBottom, trimLeft, trimRight;
+
+    [Header("Feed (stand-in for the funnel)")]
+    [Tooltip("Strongest push the feed can give, in m/s². It steers asteroids near the zone onto the zone's centre line and holds them at the feed speed, the way the funnel guides bodies in. 0 = off.")]
+    [SerializeField, Range(0f, 2f)] float feedStrength = 0.5f;
+    [Tooltip("How far in front of the zone the feed reaches, in metres.")]
+    [SerializeField, Range(0f, 10f)] float feedReach = 3f;
+    [Tooltip("Approach speed per tier, in m/s. 0.1 matches the melt rate: a 1 m layer melts in 10 s at tier 1.")]
+    [SerializeField, Range(0f, 1f)] float feedSpeedPerTier = 0.1f;
+
+    [Header("Readout")]
+    [SerializeField] TMP_Text readout;
+    [SerializeField] Renderer zoneRenderer;
+    [SerializeField] Color zoneIdleColor = new Color(1f, 0.45f, 0.1f, 0.08f);
+    [SerializeField] Color zoneGrindingColor = new Color(1f, 0.55f, 0.1f, 0.35f);
+
+    [Header("Composition readout")]
+    [Tooltip("Text beside the grinder listing what the body being ground is made of.")]
+    [SerializeField] TMP_Text compositionReadout;
+    [Tooltip("Composition readout updates per second. Lower is cheaper; the numbers come from the body's ledger, so even 30 is light.")]
+    [SerializeField, Range(0.5f, 30f)] float compositionTickRate = 4f;
+    [Tooltip("Seconds the composition stays up after grinding stops.")]
+    [SerializeField, Range(0f, 10f)] float compositionLinger = 3f;
+
+    const int SurfaceLevel = AsteroidBody.SurfaceLevel;
+    const float FullVoxelSecondsAtTier1 = 10f; // 10 Mass per m³ melting at 1 Mass per m³ per second
+    const float RateWindow = 2f;               // seconds the Mass/s readout averages over
+    const float BlockMass = 10f;               // Mass of one 1 m block of grinder, for the Rigidbody
+    const float BehindFace = 0.5f;             // metres behind the zone (into the grinder's face) that still get ground
+
+    readonly float[] harvested = new float[AsteroidOres.MatterCount];
+    readonly float[] shareScratch = new float[AsteroidOres.MaxSlots];
+    readonly float[] takenPerSlot = new float[AsteroidOres.MaxSlots];
+    readonly List<int> compositionOrder = new List<int>();
+    readonly StringBuilder compositionText = new StringBuilder(512);
+    readonly Queue<(float time, float mass)> recent = new Queue<(float, float)>();
+    readonly Dictionary<VoxelGenerator, float> pendingTime = new Dictionary<VoxelGenerator, float>();
+    readonly List<VoxelGenerator> generators = new List<VoxelGenerator>();
+    readonly List<Vector3> zoneVoxels = new List<Vector3>();
+    readonly HashSet<Rigidbody> pulled = new HashSet<Rigidbody>();
+    readonly Collider[] overlaps = new Collider[64];
+    readonly StringBuilder text = new StringBuilder(256);
+
+    float stepTimer, generatorRefreshTimer, glow, compositionTimer, lastGrindTime = -100f;
+    int voxelsInZone, appliedTier = -1;
+    string currentTarget;
+    AsteroidBody compositionBody;
+    MaterialPropertyBlock zoneBlock;
+    Rigidbody ownBody;
+
+    public int Tier { get => tier; set { tier = Mathf.Clamp(value, 1, 10); ApplyTierSize(); } }
+    /// <summary>Width in blocks (metres): 5 at tier 1, +2 per tier.</summary>
+    public int Width => WidthForTier(tier);
+    public static int WidthForTier(int t) => 5 + 2 * (Mathf.Clamp(t, 1, 10) - 1);
+    public float Harvested(Matter matter) => harvested[(int)matter];
+    public float TotalHarvested { get { float t = 0f; foreach (float h in harvested) t += h; return t; } }
+    public float Rate { get; private set; }
+
+    [ContextMenu("Reset Totals")]
+    public void ResetTotals()
+    {
+        System.Array.Clear(harvested, 0, harvested.Length);
+        recent.Clear();
+    }
+
+    void Awake()
+    {
+        ownBody = GetComponent<Rigidbody>();
+        ApplyTierSize();
+    }
+
+    void OnValidate()
+    {
+#if UNITY_EDITOR
+        // Resizing transforms from OnValidate directly upsets Unity; do it right after.
+        UnityEditor.EditorApplication.delayCall += () => { if (this != null) ApplyTierSize(); };
+#endif
+    }
+
+    /// <summary>Scales the body, zone and trim to the tier's width and sets the Rigidbody's mass.</summary>
+    public void ApplyTierSize()
+    {
+        float w = Width;
+        appliedTier = tier;
+        if (body != null) body.localScale = Vector3.one * w;
+        if (harvestZone != null)
+        {
+            harvestZone.localScale = new Vector3(w, w, zoneDepth);
+            harvestZone.localPosition = new Vector3(0f, 0f, (w + zoneDepth) * 0.5f);
+        }
+        float half = w * 0.5f, front = w * 0.5f - 0.05f;
+        SetTrim(trimTop, new Vector3(0f, half, front), new Vector3(w + 0.3f, 0.3f, 0.3f));
+        SetTrim(trimBottom, new Vector3(0f, -half, front), new Vector3(w + 0.3f, 0.3f, 0.3f));
+        SetTrim(trimLeft, new Vector3(-half, 0f, front), new Vector3(0.3f, w + 0.3f, 0.3f));
+        SetTrim(trimRight, new Vector3(half, 0f, front), new Vector3(0.3f, w + 0.3f, 0.3f));
+        if (readout != null)
+        {
+            readout.transform.localPosition = new Vector3(0f, half + 3f + w * 0.1f, 0f);
+            readout.fontSize = 5f * Mathf.Max(1f, w / 5f * 0.6f + 0.4f);
+            readout.rectTransform.sizeDelta = new Vector2(5.5f, 4f) * (readout.fontSize / 5f);
+        }
+        if (compositionReadout != null)
+        {
+            // Beside the grinder's right edge, a little forward so it isn't hidden by the body.
+            float size = Mathf.Max(1f, w / 5f * 0.6f + 0.4f);
+            compositionReadout.fontSize = 4f * size;
+            compositionReadout.rectTransform.sizeDelta = new Vector2(7f, 8f) * size;
+            compositionReadout.transform.localPosition = new Vector3(half + 1f + 3.5f * size, 0f, half);
+        }
+        Rigidbody rb = ownBody != null ? ownBody : GetComponent<Rigidbody>();
+        if (rb != null) rb.mass = w * w * w * BlockMass;
+    }
+
+    static void SetTrim(Transform t, Vector3 position, Vector3 scale)
+    {
+        if (t == null) return;
+        t.localPosition = position;
+        t.localScale = scale;
+    }
+
+    void Update()
+    {
+        if (harvestZone == null) return;
+        if (appliedTier != tier || !Mathf.Approximately(harvestZone.localScale.z, zoneDepth)) ApplyTierSize();
+
+        generatorRefreshTimer -= Time.deltaTime;
+        if (generatorRefreshTimer <= 0f)
+        {
+            generatorRefreshTimer = 1f;
+            generators.Clear();
+            generators.AddRange(FindObjectsByType<VoxelGenerator>());
+        }
+
+        stepTimer += Time.deltaTime;
+        if (stepTimer >= stepInterval)
+        {
+            Step(stepTimer);
+            stepTimer = 0f;
+        }
+
+        UpdateVisuals();
+    }
+
+    void Step(float elapsed)
+    {
+        float stepMass = 0f;
+        int voxels = 0;
+        string target = null;
+
+        foreach (VoxelGenerator generator in generators)
+        {
+            if (generator == null) continue;
+            if (!NearZone(generator)) { pendingTime.Remove(generator); continue; }
+
+            pendingTime.TryGetValue(generator, out float time);
+            time = Mathf.Min(time + elapsed, 1f);
+
+            // Wait while Voxelica still has edits queued (ours included), so we never read a value
+            // we've already taken from. The time carries over to the next step.
+            if (!generator.IsInitialized || generator.Locked || generator.VoxelTreeDirty || generator.Data == null)
+            {
+                pendingTime[generator] = time;
+                continue;
+            }
+            pendingTime[generator] = 0f;
+
+            float mass = HarvestFrom(generator, time, out int count);
+            voxels += count;
+            if (count > 0 && target == null)
+            {
+                target = BodyName(generator);
+                compositionBody = generator.GetComponentInParent<AsteroidBody>();
+                lastGrindTime = Time.time;
+            }
+            stepMass += mass;
+        }
+
+        voxelsInZone = voxels;
+        currentTarget = target;
+        if (stepMass > 0f) recent.Enqueue((Time.time, stepMass));
+    }
+
+    bool NearZone(VoxelGenerator generator)
+    {
+        Transform t = generator.transform;
+        float scale = t.lossyScale.x;
+        Vector3 centre = t.TransformPoint(Vector3.one * (generator.RootSize * 0.5f));
+        float reach = generator.RootSize * scale * 0.87f + harvestZone.lossyScale.magnitude * 0.5f;
+        return (centre - harvestZone.position).sqrMagnitude < reach * reach;
+    }
+
+    /// <summary>Melts the voxels inside the zone. Returns the Mass taken and how many voxels held visible rock.</summary>
+    float HarvestFrom(VoxelGenerator generator, float seconds, out int voxelsWithRock)
+    {
+        voxelsWithRock = 0;
+        int depth = AsteroidCutter.EditDepth(generator);
+        int width = generator.GetBlockWidth(depth);
+        float voxelSize = generator.GetVoxelSize(depth);
+        float rootSize = generator.RootSize;
+        float metres = voxelSize * generator.transform.lossyScale.x;
+        float fullVoxelMass = AsteroidOres.MassPerCubicMetre * metres * metres * metres;
+        const float visibleRange = AsteroidBody.VisibleRange;
+
+        Matrix4x4 zoneToLocal = generator.transform.worldToLocalMatrix * harvestZone.localToWorldMatrix;
+        Matrix4x4 localToZone = zoneToLocal.inverse;
+
+        // Rock pushed past the zone into the grinder's face is ground too. Without this, a voxel that slips
+        // behind the zone (the feed outpacing the melt for a moment) is never eaten and wedges the body in place.
+        float back = -0.5f - BehindFace / Mathf.Max(0.01f, harvestZone.lossyScale.z);
+
+        // The zone's bounds in the generator's local space, as a range of voxel indices.
+        Vector3 min = Vector3.positiveInfinity, max = Vector3.negativeInfinity;
+        for (int corner = 0; corner < 8; corner++)
+        {
+            Vector3 c = new Vector3((corner & 1) - 0.5f, ((corner >> 1) & 1) - 0.5f, ((corner >> 2) & 1) == 0 ? back : 0.5f);
+            Vector3 p = zoneToLocal.MultiplyPoint3x4(c);
+            min = Vector3.Min(min, p);
+            max = Vector3.Max(max, p);
+        }
+        Vector3Int from = VoxelIndex(min, voxelSize, width, true);
+        Vector3Int to = VoxelIndex(max, voxelSize, width, false);
+
+        zoneVoxels.Clear();
+        for (int x = from.x; x <= to.x; x++)
+        for (int y = from.y; y <= to.y; y++)
+        for (int z = from.z; z <= to.z; z++)
+        {
+            Vector3 centre = new Vector3((x + 0.5f) * voxelSize, (y + 0.5f) * voxelSize, (z + 0.5f) * voxelSize);
+            Vector3 inZone = localToZone.MultiplyPoint3x4(centre);
+            if (Mathf.Abs(inZone.x) <= 0.5f && Mathf.Abs(inZone.y) <= 0.5f && inZone.z >= back && inZone.z <= 0.5f)
+                zoneVoxels.Add(centre);
+        }
+        if (zoneVoxels.Count == 0) return 0f;
+
+        // The visible part of a full voxel (127 density) melts in 10 / tier seconds, which gives tier Mass/s per m³.
+        // Density below the surface keeps melting at the same pace so the hull shrinks smoothly, but holds no Mass.
+        float maxRemove = visibleRange * tier * seconds / FullVoxelSecondsAtTier1;
+        Matter[] palette = AsteroidPalette.For(generator);
+        int slots = Mathf.Min(palette.Length, generator.Data.Length - 1);
+        bool changed = false;
+        float mass = 0f;
+        System.Array.Clear(takenPerSlot, 0, takenPerSlot.Length);
+        Vector3 touchedMin = Vector3.positiveInfinity, touchedMax = Vector3.negativeInfinity;
+
+        foreach (Vector3 centre in zoneVoxels)
+        {
+            Vector3Int inner = VoxelGenerator.ConvertLocalToInner(centre, rootSize);
+            int density = generator.Data[0]._PeekVoxelId_InnerCoordinate(inner.x, inner.y, inner.z, (byte)depth);
+            if (density <= 0) continue;
+            if (density > SurfaceLevel) voxelsWithRock++;
+
+            // Stochastic rounding keeps the average rate exact even when a step removes less than 1.
+            float want = Mathf.Min(density, maxRemove);
+            int remove = Mathf.FloorToInt(want);
+            if (Random.value < want - remove) remove++;
+            remove = Mathf.Min(remove, density);
+            if (remove <= 0) continue;
+
+            generator._SetVoxelAdditive(centre, (byte)depth, -remove, 0);
+            changed = true;
+            touchedMin = Vector3.Min(touchedMin, centre);
+            touchedMax = Vector3.Max(touchedMax, centre);
+
+            // Only the part above the surface level counts as Mass.
+            int visibleRemoved = Mathf.Clamp(density - SurfaceLevel, 0, remove);
+            if (visibleRemoved <= 0) continue;
+            float taken = fullVoxelMass * visibleRemoved / visibleRange;
+            mass += taken;
+
+            float sum = 0f;
+            for (int s = 0; s < slots; s++)
+            {
+                shareScratch[s] = generator.Data[AsteroidOres.Dimension(s)]._PeekVoxelId_InnerCoordinate(inner.x, inner.y, inner.z, (byte)depth);
+                sum += shareScratch[s];
+            }
+            if (sum <= 0f) { harvested[(int)palette[0]] += taken; takenPerSlot[0] += taken; continue; }
+            for (int s = 0; s < slots; s++)
+            {
+                float part = taken * shareScratch[s] / sum;
+                harvested[(int)palette[s]] += part;
+                takenPerSlot[s] += part;
+            }
+        }
+
+        if (changed)
+        {
+            Vector3 half = (touchedMax - touchedMin) * 0.5f + Vector3.one * voxelSize;
+            generator.SetRegionsDirty((touchedMin + touchedMax) * 0.5f, half, half, 0);
+        }
+        if (mass > 0f)
+        {
+            AsteroidBody owner = generator.GetComponentInParent<AsteroidBody>();
+            if (owner != null) owner.RemoveMass(takenPerSlot, slots);
+        }
+        return mass;
+    }
+
+    static Vector3Int VoxelIndex(Vector3 local, float voxelSize, int width, bool roundUp)
+    {
+        Vector3 f = local / voxelSize - Vector3.one * 0.5f;
+        Vector3Int i = roundUp
+            ? new Vector3Int(Mathf.CeilToInt(f.x), Mathf.CeilToInt(f.y), Mathf.CeilToInt(f.z))
+            : new Vector3Int(Mathf.FloorToInt(f.x), Mathf.FloorToInt(f.y), Mathf.FloorToInt(f.z));
+        return Vector3Int.Max(Vector3Int.zero, Vector3Int.Min(i, Vector3Int.one * (width - 1)));
+    }
+
+    static string BodyName(VoxelGenerator generator)
+    {
+        AsteroidBody body = generator.GetComponentInParent<AsteroidBody>();
+        return body != null ? body.name : generator.name;
+    }
+
+    void FixedUpdate()
+    {
+        if (feedStrength <= 0f || harvestZone == null) return;
+
+        // Capture volume: the zone plus Feed Reach in front of it, and a little wider than the zone.
+        Vector3 zoneSize = harvestZone.lossyScale;
+        Vector3 half = new Vector3(zoneSize.x * 0.5f + 1f, zoneSize.y * 0.5f + 1f, zoneSize.z * 0.5f + feedReach * 0.5f);
+        Vector3 centre = harvestZone.position + harvestZone.forward * (feedReach * 0.5f);
+        int count = Physics.OverlapBoxNonAlloc(centre, half, overlaps, harvestZone.rotation, ~0, QueryTriggerInteraction.Ignore);
+
+        Vector3 inward = -harvestZone.forward;
+        Vector3 right = harvestZone.right, up = harvestZone.up;
+        float feedSpeed = feedSpeedPerTier * tier;
+        float halfWidth = Mathf.Min(zoneSize.x, zoneSize.y) * 0.5f;
+
+        pulled.Clear();
+        for (int i = 0; i < count; i++)
+        {
+            Rigidbody body = overlaps[i].attachedRigidbody;
+            if (body == null || body == ownBody || body.isKinematic || !pulled.Add(body)) continue;
+            if (body.GetComponent<AsteroidBody>() == null) continue;
+
+            // Target, relative to the grinder (which may be flying): centred on the zone, drifting in at
+            // the feed speed. The inward push fades out the further off-centre the body is, so it lines
+            // up first instead of being pinned against the rim.
+            Vector3 frame = ownBody != null ? ownBody.GetPointVelocity(body.worldCenterOfMass) : Vector3.zero;
+            Vector3 offset = body.worldCenterOfMass - harvestZone.position;
+            Vector3 lateralOffset = right * Vector3.Dot(offset, right) + up * Vector3.Dot(offset, up);
+            float lined = 1f - Mathf.Clamp01((lateralOffset.magnitude - halfWidth * 0.3f) / (halfWidth * 0.5f));
+            Vector3 target = frame + inward * (feedSpeed * lined) - lateralOffset * 0.5f;
+            Vector3 accel = Vector3.ClampMagnitude((target - body.linearVelocity) * 0.8f, feedStrength);
+            body.AddForce(accel, ForceMode.Acceleration);
+        }
+    }
+
+    void UpdateVisuals()
+    {
+        while (recent.Count > 0 && Time.time - recent.Peek().time > RateWindow) recent.Dequeue();
+        float windowMass = 0f;
+        foreach (var entry in recent) windowMass += entry.mass;
+        Rate = windowMass / RateWindow;
+
+        glow = Mathf.MoveTowards(glow, voxelsInZone > 0 ? 1f : 0f, Time.deltaTime * 3f);
+        if (zoneRenderer != null)
+        {
+            zoneBlock ??= new MaterialPropertyBlock();
+            zoneRenderer.GetPropertyBlock(zoneBlock);
+            Color c = Color.Lerp(zoneIdleColor, zoneGrindingColor, glow * (0.8f + 0.2f * Mathf.Sin(Time.time * 12f)));
+            zoneBlock.SetColor("_BaseColor", c);
+            zoneRenderer.SetPropertyBlock(zoneBlock);
+        }
+
+        if (readout == null) return;
+
+        text.Clear();
+        text.Append("<b>GRINDER</b>  <size=75%>tier ").Append(tier).Append(" · ").Append(Width).Append(" wide</size>\n");
+        if (currentTarget != null) text.Append("<size=80%>Grinding ").Append(currentTarget).Append("</size>\n");
+        else text.Append("<size=80%><color=#8A8F99>Idle</color></size>\n");
+        text.Append(Rate.ToString("0.0")).Append(" Mass/s  <size=70%><color=#8A8F99>")
+            .Append(voxelsInZone).Append(" voxels in zone</color></size>\n");
+        // One line per kind of matter collected so far.
+        for (int i = 0; i < harvested.Length; i++)
+        {
+            if (harvested[i] <= 0f) continue;
+            Matter m = (Matter)i;
+            text.Append("<color=#").Append(ColorUtility.ToHtmlStringRGB(AsteroidOres.UiColor(m))).Append('>')
+                .Append(AsteroidOres.Name(m)).Append("</color><pos=58%>")
+                .Append(harvested[i].ToString("N1")).Append('\n');
+        }
+        text.Append("<b>Total</b><pos=58%><b>").Append(TotalHarvested.ToString("N1")).Append("</b> Mass");
+        readout.SetText(text);
+
+        Camera cam = Camera.main;
+        if (cam != null)
+            readout.transform.rotation = Quaternion.LookRotation(readout.transform.position - cam.transform.position, cam.transform.up);
+
+        UpdateComposition(cam);
+    }
+
+    /// <summary>Lists what the body being ground is made of, at Composition Tick Rate.</summary>
+    void UpdateComposition(Camera cam)
+    {
+        if (compositionReadout == null) return;
+        bool show = compositionBody != null && Time.time - lastGrindTime <= compositionLinger;
+        if (compositionReadout.gameObject.activeSelf != show) compositionReadout.gameObject.SetActive(show);
+        if (!show) { compositionTimer = 0f; return; }
+
+        if (cam != null)
+            compositionReadout.transform.rotation = Quaternion.LookRotation(compositionReadout.transform.position - cam.transform.position, cam.transform.up);
+
+        compositionTimer -= Time.deltaTime;
+        if (compositionTimer > 0f) return;
+        compositionTimer = 1f / compositionTickRate;
+
+        AsteroidBody b = compositionBody;
+        compositionText.Clear();
+        compositionText.Append("<b>").Append(b.name).Append("</b>\n");
+        if (!b.HasComposition)
+        {
+            compositionText.Append("<size=80%><color=#8A8F99>Counting…</color></size>");
+            compositionReadout.SetText(compositionText);
+            return;
+        }
+
+        float total = b.VisibleMass;
+        compositionOrder.Clear();
+        for (int s = 0; s < b.SlotCount; s++) if (b.SlotMass(s) > 0.0005f) compositionOrder.Add(s);
+        compositionOrder.Sort((p, q) => b.SlotMass(q).CompareTo(b.SlotMass(p)));
+
+        compositionText.Append("<size=70%><color=#8A8F99>Mass<pos=55%>share</color></size>\n");
+        foreach (int s in compositionOrder)
+        {
+            Matter m = b.SlotMatter(s);
+            float mass = b.SlotMass(s);
+            compositionText.Append("<color=#").Append(ColorUtility.ToHtmlStringRGB(AsteroidOres.UiColor(m))).Append('>')
+                .Append(AsteroidOres.Name(m)).Append("</color>\n<size=85%>  ")
+                .Append(FormatMass(mass)).Append("<pos=55%>")
+                .Append((total > 0f ? mass / total * 100f : 0f).ToString(mass / Mathf.Max(total, 1e-6f) < 0.01f ? "0.00" : "0.0")).Append("%</size>\n");
+        }
+        compositionText.Append("<b>Total</b><pos=55%><b>").Append(FormatMass(total)).Append("</b>");
+        if (b.Recounting) compositionText.Append("\n<size=70%><color=#8A8F99>recounting…</color></size>");
+        compositionReadout.SetText(compositionText);
+    }
+
+    static string FormatMass(float mass) =>
+        mass >= 1e6f ? (mass / 1e6f).ToString("0.00") + " M" :
+        mass >= 1e4f ? (mass / 1e3f).ToString("0.0") + " k" :
+        mass.ToString(mass < 10f ? "0.00" : "N1");
+
+    void OnDrawGizmos()
+    {
+        if (harvestZone == null) return;
+        Gizmos.color = new Color(1f, 0.5f, 0.1f, 0.9f);
+        Gizmos.matrix = harvestZone.localToWorldMatrix;
+        Gizmos.DrawWireCube(Vector3.zero, Vector3.one);
+    }
+}

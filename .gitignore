@@ -112,3 +112,29 @@ InitTestScene*.unity*
 
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
+
+# --- Stardust ---
+# Asset Store packages: licensed per seat, not redistributable in this public repo.
+# Import them from the Package Manager (My Assets), then re-apply our Voxelica edits from
+# "Voxelica Stardust Edits.md" (section 1).
+/[Aa]ssets/Fraktalia/
+/[Aa]ssets/Fraktalia.meta
+/[Aa]ssets/MultiTexture_URP/
+/[Aa]ssets/MultiTexture_URP.meta
+/[Aa]ssets/ModularSpaceFighterPBR/
+/[Aa]ssets/ModularSpaceFighterPBR.meta
+/[Aa]ssets/AssetInventory/
+/[Aa]ssets/AssetInventory.meta
+/[Aa]ssets/ThirdParty/
+/[Aa]ssets/ThirdParty.meta
+/[Aa]ssets/Plugins/
+/[Aa]ssets/Plugins.meta
+# Voxelica's data files (atmosphere tables, sample images).
+/[Aa]ssets/StreamingAssets/
+/[Aa]ssets/StreamingAssets.meta
+# Copy of SineVFX's GalaxyMaterialSkybox graph (used by SkyboxController); comes with SineVFX Galaxy Materials.
+/[Aa]ssets/Shaders/GalaxySkyboxControlled.shadergraph
+/[Aa]ssets/Shaders/GalaxySkyboxControlled.shadergraph.meta
+# Unity's crash-recovery scenes.
+/[Aa]ssets/_Recovery/
+/[Aa]ssets/_Recovery.meta
