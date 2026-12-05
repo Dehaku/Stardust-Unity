@@ -215,7 +215,9 @@ Markers only, no behaviour change, all `// Stardust edit`:
 - `VoxelGenerator`: `Voxelica.ApplyEdits` around `apply.MoveNext()` (queued voxel edits being written into the tree), both in the tree loop and in `updateHulls` after the lock wait.
 - Our own scripts mark their Update, LateUpdate, FixedUpdate and OnGUI as `Stardust.<Script>.<Method>`, and the split's phases as `Stardust.Split.*`.
 
-Our own scripts add `Stardust.ColliderCut`, `Stardust.ColliderAssign`, `Stardust.Skirts` and `Stardust.ChunkLinks`.
+Our own scripts add `Stardust.ColliderCut`, `Stardust.ColliderAssign`, `Stardust.Skirts`, `Stardust.ChunkLinks` and `Stardust.BodySaves.Load`.
+
+What these and our other debug additions cost: see 2.21.
 
 ### 1.8 `CleanUp` clears the "voxel tree dirty" flag
 
@@ -293,6 +295,8 @@ public bool BatchInFlight => isWorking; // Stardust edit
 These aren't edits to the asset. They're places where our scripts (`Assets/Scripts/Asteroids`) rely on how
 Voxelica works today. If an update changes any of these, the matching script may need adjusting.
 
+**Names:** on 2026-12-05 the 128 m chunked planet was renamed **Moon**, and the 1280 m stress-test planet ("Planet XL") became a body in the scene called **Planet**. Entries written before then that say "the planet" mean the Moon.
+
 ### 2.1 World passes over 10 million voxels are skipped unless "Ignore Warnings" is on
 
 - **Where in Voxelica:** `WorldAlgorithmCluster.IsSafe` skips a cluster whose `TargetDepth` has 10,000,000 voxels or more (depth 8 and up) unless `IgnoreWarnings` is set. Nothing is logged.
@@ -355,7 +359,7 @@ Hull cell size can't be changed during Play: `ModularUniformVisualHull.Rebuild` 
   - The first frame is ~6.7 s, mostly the editor entering Play (`EditorLoop`, ~4.7 s, editor only) plus `WorldGenerator.Start` → `GenerateBlock` for 76 generators (~0.8 s, 960,000 small allocations).
   - The planet is generated, meshed and counted ~13 s in, with frames of 100–250 ms along the way (tree updates, hull finishes, collider assignment).
   - Before 1.6 and the ore-threshold cache (`AsteroidOres.Quantile`), it was one 7–9 s frame and the planet took 22 s.
-- **Options if it matters:** save the bodies with Voxelica's save system and load them instead of generating, or hide the first seconds behind a loading screen.
+- **Now (2026-12-05):** bodies load from saves instead (2.19); what's left of the start-up time is in 2.20.
 - `AsteroidBody`'s own full count is spread over frames (Count Budget Ms).
 
 ### 2.9a Voxelica frees its memory only on reloads it notices (editor)
@@ -481,7 +485,7 @@ Every body is a root object (Rigidbody, AsteroidBody, palette) with one or more 
 
 ### 2.17 Big bodies: the 10x planet stress test (2026-12-05)
 
-`StressPlanetSpawner` ("Stress Test Planet" in the grinder scene) makes **Planet XL** when Play starts: a copy of the planet, ten times as wide (1280 m volume, ~1075 m of rock, 6.6 billion mass), 300 m beyond the grinder. It's made only in Play, so the editor doesn't carry it. It needs `AsteroidPoly.ApplyTo(body)`, which lays out and regenerates one body (`ApplyNow` regenerates them all). Measured on a 16 GB, 8-core machine with a GTX 1060:
+This was measured with `StressPlanetSpawner`, which made **Planet XL** (now **Planet**) when Play started: a copy of the planet (now the Moon), ten times as wide (1280 m volume, ~1075 m of rock, 6.6 billion mass), 300 m beyond the grinder. Since 2026-12-05 the Planet is an ordinary body in the scene at 10 m voxels (8 chunks of 640 m, 4,096 hull cells), loaded from its save (2.19), and the spawner is gone. Spawning one body at Play needed `AsteroidPoly.ApplyTo(body)`, which lays out and regenerates one body (`ApplyNow` regenerates them all). Measured on a 16 GB, 8-core machine with a GTX 1060:
 
 - **At 2.5 m voxels it doesn't fit.** That's 512 voxels across: 512 chunks of 160 m, 134 million voxels. Laying out the chunks froze the game for 49 s. While all 512 hulls were being built, memory passed 8 GB above the scene's before one mesh was done; it was stopped there. Placed in the scene, it generated in edit mode and the editor reached 13.5 GB with the machine swapping. Memory goes by chunk (~8 MB each, 13 layers) and by hull cell (~14 KB each). A hull makes every cell's piece, surface or not: 262,144 with 8-voxel cells.
 - **At 5 m voxels it does**: 64 chunks of 320 m, 32,768 hull cells (3,570 with surface), ~35,000 collider pieces. Ready ~55 s after Play, with one 7 s freeze when the chunks are laid out; +0.9 GB (peak +1.8 GB).
@@ -502,7 +506,7 @@ Every body is a root object (Rigidbody, AsteroidBody, palette) with one or more 
 
 ### 2.18 Harvesting follows the drawn surface (Grinder, 2026-12-05)
 
-With Planet XL at 10 m voxels, a tier-1 grinder (zone 5 × 5 × 2 m) pressed fully into the rock harvested 11.8 Mass/s of the expected 62.5, in lumps of ~79 Mass a few times a minute, and its readout showed 1 voxel in the zone. The cause is how the hull draws rock (2.10): the surface is the trilinear blend of the eight voxel corners around a point. Near the surface, the rock you see is mostly blended from voxels at or below the surface level (128); one zone measured had densities 145 and 114. The grinder took Mass only from each voxel's density above 128, in cells overlapping the zone (shares from 27 sample points), so there was next to nothing to take, and each density unit it did take was 79 Mass.
+With the Planet (then Planet XL) at 10 m voxels, a tier-1 grinder (zone 5 × 5 × 2 m) pressed fully into the rock harvested 11.8 Mass/s of the expected 62.5, in lumps of ~79 Mass a few times a minute, and its readout showed 1 voxel in the zone. The cause is how the hull draws rock (2.10): the surface is the trilinear blend of the eight voxel corners around a point. Near the surface, the rock you see is mostly blended from voxels at or below the surface level (128); one zone measured had densities 145 and 114. The grinder took Mass only from each voxel's density above 128, in cells overlapping the zone (shares from 27 sample points), so there was next to nothing to take, and each density unit it did take was 79 Mass.
 
 `Grinder.MeltZone` now works from the blended density:
 
@@ -517,11 +521,54 @@ Measured at tier 1 (full-zone rate 62.5 Mass/s), with the zone held still:
 
 | Voxels | Zone buried (face 3 m in) | Face 1–1.2 m in | Just touching |
 |---|---|---|---|
-| 10 m (Planet XL) | 100% of full, including at the corner where 4 chunks meet (was 19%, 3 lumps in 20 s) | 42–50% | fallback ~6% |
+| 10 m (Planet) | 100% of full, including at the corner where 4 chunks meet (was 19%, 3 lumps in 20 s) | 42–50% | fallback ~6% |
 | 5 m (640 m test planet, 8 chunks) | 101% at a chunk border | 27% | fallback 12% |
-| 2 m (Planet) | 96–102% | 30% | fallback 6% |
+| 2 m (Moon) | 96–102% | 30% | fallback 6% |
 | 0.5 m (Asteroid B) | 85% (the zone is partly outside this small asteroid) | 4–14% | |
 
 In every case the rate followed the rock fill. A step (every 0.2 s, all chunks near the zone) costs 0.2–0.6 ms; the worst was 2 ms, at 0.5 m voxels.
 
 This depends on the hull's corner placement and trilinear blend (2.10) staying as they are. `BodyRaycast` reads density the same way.
+
+### 2.19 Body saves: bodies load instead of generating (BodySaves, 2026-12-05)
+
+`BodySaves` ("Body Saves" in the grinder scene) stores every body's voxels on disk. In Play, bodies load from those files instead of running their world generators.
+
+- **Files:** `Assets/StreamingAssets/Body Saves/<scene>/<parent path - body name>.bytes`, one per `AsteroidBody`, nested bodies included. Names that repeat get " (2)", " (3)" in hierarchy order. The grinder scene's 14 bodies take 3.1 MB: Moon ~1.5 MB, Planet ~1.46 MB, the rest 7–92 KB.
+- **Format:**
+  - An uncompressed header: "SDBS", version, the body's fingerprint, when it was saved, and its count (slot masses, visible mass and voxels, centre of mass, inertia).
+  - Then the chunks, deflate-compressed. Per layer (dimension) the file keeps the most common value as a baseline, plus the octree blocks that differ from it, as (x, y, z, depth, id).
+  - Loading writes the baseline as one depth-0 entry that fills the whole tree, then the blocks, all with `_SetVoxels_Inner`.
+- **Fingerprint (editor only):** a hash of everything that shapes the voxels: the body's scale, its `BodyShape` and `AsteroidPalette`, each chunk's layout, and the JSON of its `WorldGenerator`, `WorldAlgorithm` and `WorldAlgorithmCluster` components. Instance IDs and Voxelica's transient `Works` field are stripped from the JSON, or a body would look changed while it regenerates. A save whose fingerprint doesn't match is stale. In the editor a stale body generates as before, with a warning naming the reason. Builds don't check the fingerprint, so re-save before building.
+- **Saving:** in edit mode, a second after any change to the scene, stale bodies are saved again. A body still generating is retried until it's done, for up to two minutes. "Stardust/Save Bodies Now" (or the component's menu) saves them all.
+  - Saving when Play is pressed doesn't work: Voxelica frees every generator when the Play mode changes, before any other handler runs, so there's nothing left to read.
+- **Loading (Play):** in `Awake` (execution order -1000), each body with a valid save gets `GenerateOnStart` off on its world generators and `LoadOnStart` off on its save systems. It takes its count straight from the header, so its mass and inertia are right from the first frame. The files are decoded on worker threads and applied in `Start`/`Update`. A file that fails to apply logs an error and the body generates instead.
+- **Voxelica parts it relies on:** `_SetVoxels_Inner` and `_PeekVoxelId_InnerCoordinate` with `NativeVoxelTree.INNERWIDTH` (65,536) coordinates; `SubdivisionPower` 2 for the octree packing (other values are saved voxel by voxel, much larger); `GenerateBlock`, `CleanUp`, `SetAllRegionsDirty`, `InitializeGeneratorAndApplyWorld`; the flags `IsInitialized`, `VoxelTreeDirty`, `Locked`, `WorldGenerator.GenerateOnStart` and `VoxelSaveSystem.LoadOnStart`. If an update changes the tree's coordinates or how `_SetVoxels_Inner` orders its entries, re-save and compare (the loaded trees hashed the same as the generated ones on 2026-12-05).
+
+### 2.20 What Play start costs now (editor, 2026-12-05)
+
+Measured in the grinder scene: Planet (1280 m, 10 m voxels, 8 chunks, 4,096 hull cells), Moon (64 chunks) and 12 asteroids, on the 16 GB, 8-core machine.
+
+| | Every body counted | Every body meshed (after the scene loaded) | First frame |
+|---|---|---|---|
+| With saves (2.19) | at the first frame | 15.0–21.3 s | 1.5–1.8 s (applying all saves: 0.77–0.91 s) |
+| Without | 13–24 s | 17.4–28.7 s | |
+
+- **Before the scene even loads: 12–15 s of domain reload.** Unity reloads every script when Play is pressed ("Enter Play Mode Options" are off). Domain Reload Profiling showed 11.4–13.7 s: `BeginReloadAssembly` ~2.9 s, `FinalizeReload` ~8.4 s (`[InitializeOnLoad]` ~1.9 s, `[InitializeOnLoadMethod]` ~1.3 s, restoring the scene's objects ~2.1 s). Turning the reload off would save most of it. Every static in our scripts and in Voxelica (`ContainerStaticLibrary.AsyncLock`, the tree reservoir, pools) would then need resetting on Play start, and Voxelica isn't written for that.
+- **After the scene loads, it's hull meshing.** One generator meshes at a time (the shared `AsyncLock`), a few cells per batch (about one per core), and every cell is meshed whether the surface crosses it or not. About 80% of the Planet's cells have no surface. Even Asteroid A takes ~11 s, because it waits for the others. Both fixes are Voxelica edits: skip cells with no surface, or mesh in bigger batches (or several generators at once) while starting.
+
+### 2.21 Debug and profiling additions, and what they cost
+
+For keeping track while Voxelica is updated. Nothing here changes behaviour.
+
+- **Profiler markers** (1.7, and ~40 `Stardust.*` markers in our scripts): `ProfilerMarker.Begin`/`End` are compiled out of release builds, and cost tens of nanoseconds in the editor and development builds when the Profiler isn't recording. The hull markers wrap batch stages, not cells. Fine to keep.
+- **On-screen panels** (`OnGUI`): `AsteroidPlayerTools`, `AsteroidSpawner`, `DebugMiningLaser`, `GrinderPilot` and `HullBudgetController`. Any component with an `OnGUI` method makes Unity run IMGUI for it at least twice a frame, even if it returns at once: roughly 0.05–0.2 ms each, with a little garbage. `DebugMiningLaser` builds its text on every GUI event. For a shipped build, move these to the game's UI or leave the components out.
+- **Scans on a timer:** these cause a small spike every so often, not a cost every frame. They grow with the number of bodies and hull pieces.
+  - `AsteroidPoly` walks every hull piece of every body once a second for its triangle readout. That's the one that cost 19 ms a frame before it was throttled (2.17), so it may still be a once-a-second hitch with the Planet. It's a readout only.
+  - `HullBudgetController` lists every hull once a second (`FindObjectsByType`, plus `GetComponentInParent` per hull).
+  - `DebugMiningLaser` counts bodies once a second.
+  - `ColliderBaker` looks for new rigidbodies every 0.5 s.
+  - `VoxelLod` finds grinders and bodies at each LOD check.
+- **Log lines:** only on events (a body removed, a save report, the laser), never every frame.
+- **`BodySaves`:** in Play its `Update` returns at once after the start-up report. In edit mode, the auto-save hashes every body's settings a second after each scene change.
+- **AFPSCounter** (third-party FPS counter in the scene): light, but it threw NullReferenceExceptions after scripts were recompiled during Play.

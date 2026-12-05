@@ -155,6 +155,49 @@ public class AsteroidBody : MonoBehaviour
             body.linearVelocity = startVelocity;
             body.angularVelocity = startSpin * Mathf.Deg2Rad;
         }
+
+        if (savedCount != null && savedCount.visibleVoxels > 0) ApplySavedCount(savedCount);
+        savedCount = null;
+    }
+
+    /// <summary>A finished count: what Body Saves keeps with a body's voxels, so a loaded body isn't counted again.</summary>
+    [System.Serializable]
+    public class SavedCount
+    {
+        public float[] slotMass;
+        public float visibleMass;
+        public int visibleVoxels;
+        public Vector3 centreOfMass, inertia;
+        public Quaternion inertiaRotation = Quaternion.identity;
+    }
+
+    SavedCount savedCount;
+
+    /// <summary>Takes this count as the body's first, instead of counting once the voxels are in (Body Saves). Call before Start.</summary>
+    public void UseSavedCount(SavedCount count) => savedCount = count;
+
+    /// <summary>Counts the whole body now, in one call (Body Saves, when saving). Play spreads its counts over frames instead.</summary>
+    public SavedCount CountNow()
+    {
+        RefreshChunks();
+        var all = new BodyCounter(transform, chunks);
+        while (!all.Done) all.StepWithin(1e6f);
+        var result = new SavedCount { slotMass = new float[AsteroidOres.MaxSlots] };
+        result.visibleVoxels = all.Finish(result.slotMass, out result.visibleMass, out result.centreOfMass, out result.inertia, out result.inertiaRotation);
+        return result;
+    }
+
+    void ApplySavedCount(SavedCount count)
+    {
+        System.Array.Clear(slotMass, 0, slotMass.Length);
+        if (count.slotMass != null) System.Array.Copy(count.slotMass, slotMass, Mathf.Min(slotMass.Length, count.slotMass.Length));
+        visibleMass = count.visibleMass;
+        visibleVoxels = count.visibleVoxels;
+        hadRock = counted = true;
+        needsRecount = false;
+        emptySince = -1f;
+        ApplyMass();
+        ApplyMassProperties(count.centreOfMass, count.inertia, count.inertiaRotation);
     }
 
     /// <summary>
