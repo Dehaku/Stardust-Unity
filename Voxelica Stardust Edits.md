@@ -372,6 +372,11 @@ Hull cell size can't be changed during Play: `ModularUniformVisualHull.Rebuild` 
   - `NativeVoxelTree._PeekVoxelId_InnerCoordinate` and `NativeVoxelTree.ConvertLocalToInner` are used inside our Burst job (`AsteroidBody.CompositionCountJob`).
   - `_SetVoxel`, `_SetVoxelAdditive` and `SetRegionsDirty` are used by the grinder and the cutter.
 - **Coarse-node edits:** `_SetVoxel` at a coarse depth replaces that node's whole subtree. `NativeVoxelNode.SetVoxel` calls `DestroyChildrenIgnoreID`, and the hierarchical cross-section in `AsteroidCutter.CutAway` depends on it.
+- **Where a voxel is drawn:** the hull (`NativeCreateUniformGrid_V3` plus `Module_MarchingCubes_CPU`) places voxel *i*'s value at
+  *i* × voxel size, the voxel's **lower corner**, not its centre. The visible surface (and so the colliders) is half a voxel
+  toward −x/−y/−z from where centre-based maths puts the rock. The grinder, `AsteroidCutter.CutAway` and the body count
+  measure from the corner for that reason. Edits still address a voxel through its centre, which lies inside the voxel.
+  At 0.5 m spacing the error was 0.25 m and went unnoticed; at 2 m it made the grinder mine rock that looked out of reach.
 - **Hull fields:** `ModularUniformVisualHull.width` is voxels per cell and `Cell_Subdivision` is cells per axis. `AsteroidCutter.EditDepth` multiplies them.
 - **Material layers:** `SurfaceModifier_MultiTexture_V2` writes layers 1–4 to UV3 (`TEXCOORD2`), 5–8 to UV4 and 9–12 to UV5. It skips a layer whose dimension is `>= Data.Length`. `Assets/Shaders/AsteroidOre.shader` reads those channels.
 - **Splitting (`AsteroidSplitter`):**

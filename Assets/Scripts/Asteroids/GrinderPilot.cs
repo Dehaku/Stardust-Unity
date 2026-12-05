@@ -112,6 +112,7 @@ public class GrinderPilot : MonoBehaviour
         if (keyboard.hKey.wasPressedThisFrame) showHelp = !showHelp;
         if (keyboard.zKey.wasPressedThisFrame) flightAssist = !flightAssist;
         if (keyboard.fKey.wasPressedThisFrame && grinder != null) grinder.FeedOn = !grinder.FeedOn;
+        if (keyboard.nKey.wasPressedThisFrame && grinder != null) grinder.NearestFallback = !grinder.NearestFallback;
         // The free-fly camera's split laser, aimed at the cursor and fired from the grinder's nose. (The free-fly
         // script is disabled while piloting, so it's driven from here.)
         if (freeFly != null && cam != null)
@@ -239,14 +240,14 @@ public class GrinderPilot : MonoBehaviour
             "<b>Space / Ctrl</b>  up / down    <b>Shift</b>  boost\n" +
             "<b>Right drag</b> or <b>arrows</b>  pitch, yaw    <b>Q / E</b>  roll\n" +
             "<b>X</b>  brake    <b>Z</b>  flight assist: " + OnOff(flightAssist) +
-                (grinder != null ? "    <b>F</b>  tractor: " + OnOff(grinder.FeedOn) : "") + "\n" +
+                (grinder != null ? "    <b>F</b>  tractor: " + OnOff(grinder.FeedOn) + "    <b>N</b>  nearest fallback: " + OnOff(grinder.NearestFallback) : "") + "\n" +
             "<b>[ / ]</b>  tier down / up    <b>R (hold)</b>  split laser at the cursor\n" +
             "<b>Scroll</b>  zoom    <b>Middle drag</b>  look around    <b>V</b>  reset view\n" +
             (DebugMiningLaser.Active != null ? "<b>G (hold)</b>  debug mining laser at the cursor\n" : "") +
             "<b>T</b>  back to free-fly camera    <b>H</b>  hide help\n" +
             $"<color=#9AA0AA>Speed {v.magnitude:0.00} m/s    Spin {body.angularVelocity.magnitude * Mathf.Rad2Deg:0} °/s    Mass {body.mass:N0}</color>";
         float height = DebugMiningLaser.Active != null ? 212 : 192;
-        GUI.Box(new Rect(10, 10, 470, height), help, helpStyle);
+        GUI.Box(new Rect(10, 10, 600, height), help, helpStyle);
         string status = freeFly != null ? freeFly.SplitStatus : null;
         if (status != null) GUI.Label(new Rect(14, height + 16, 700, 22), status);
     }

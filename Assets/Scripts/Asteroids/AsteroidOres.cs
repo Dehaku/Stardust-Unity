@@ -174,7 +174,7 @@ public class AsteroidOres : MonoBehaviour
         // Veins are stored at the composition depth. One smaller than a few of those cells breaks up into
         // a checkerboard, so big bodies (coarser composition) get a noise wavelength of at least MinVeinCells cells.
         float compositionCell = AsteroidPoly.CompositionVoxelSize(generator);
-        float minVein = compositionCell > AsteroidPoly.VoxelSpacing * 1.01f ? compositionCell * MinVeinCells : 0f;
+        float minVein = compositionCell > AsteroidPoly.SpacingFor(generator) * 1.01f ? compositionCell * MinVeinCells : 0f;
 
         // Slot 0 fills the rest. Slots 1-11 claim rock in order, so earlier slots win where they overlap.
         for (int slot = 1; slot < field.SlotCount; slot++)

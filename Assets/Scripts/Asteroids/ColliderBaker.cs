@@ -172,7 +172,8 @@ public class ColliderBaker : MonoBehaviour
 
         var clock = System.Diagnostics.Stopwatch.StartNew();
         List<Mesh> meshes;
-        using (CutMarker.Auto()) meshes = Cut(mesh);
+        float voxel = AsteroidPoly.VoxelSize(piece.GetComponentInParent<Fraktalia.VoxelGen.VoxelGenerator>());
+        using (CutMarker.Auto()) meshes = Cut(mesh, voxel);
         lastQueueMs = (float)clock.Elapsed.TotalMilliseconds;
         if (meshes.Count == 0) { Assign(piece, state, null); state.bakedChange = piece.timeOfLastChange; return true; }
         queued.Add(new Request { piece = piece, version = state.version, change = piece.timeOfLastChange, meshes = meshes });
@@ -180,12 +181,12 @@ public class ColliderBaker : MonoBehaviour
     }
 
     /// <summary>The mesh's triangles, sorted into cubes Collider Cell Size wide by their centre, one small mesh per cube.</summary>
-    List<Mesh> Cut(Mesh mesh)
+    List<Mesh> Cut(Mesh mesh, float voxel)
     {
         var result = new List<Mesh>();
         mesh.GetVertices(vertices);
         mesh.GetTriangles(triangles, 0);
-        float cell = Mathf.Max(0.01f, AsteroidPoly.ColliderCellSize);
+        float cell = Mathf.Max(0.01f, AsteroidPoly.ColliderCellSize, voxel); // no smaller than a voxel
 
         foreach (List<int> list in buckets.Values) { list.Clear(); freeLists.Push(list); }
         buckets.Clear();
@@ -209,7 +210,7 @@ public class ColliderBaker : MonoBehaviour
                     if (!remap.TryGetValue(index, out int to)) { to = subVertices.Count; remap[index] = to; subVertices.Add(vertices[index]); }
                     subTriangles.Add(to);
                 }
-            if (!MakeCookable(subVertices, subTriangles, cell)) continue;
+            if (!MakeCookable(subVertices, subTriangles, cell, voxel)) continue;
             var sub = new Mesh { name = "Baked collider piece" };
             sub.SetVertices(subVertices);
             sub.SetTriangles(subTriangles, 0, false);
@@ -234,9 +235,9 @@ public class ColliderBaker : MonoBehaviour
     /// (against its triangles' facing) when it's a patch of surface, both ways across a needle. A flat cut face then
     /// still gets a collider half a voxel deep instead of none.
     /// </summary>
-    public static bool MakeCookable(List<Vector3> points, List<int> triangles, float cell)
+    public static bool MakeCookable(List<Vector3> points, List<int> triangles, float cell, float voxel)
     {
-        float voxel = Mathf.Max(1e-3f, AsteroidPoly.VoxelSpacing);
+        voxel = Mathf.Max(1e-3f, voxel);
         float minSpan = voxel * 0.2f, minThickness = voxel * 0.5f;
 
         // 1. Merge near-duplicates.

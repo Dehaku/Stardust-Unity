@@ -37,6 +37,8 @@ public class Grinder : MonoBehaviour
     [SerializeField, Range(0f, 2f)] float feedStrength = 0.5f;
     [Tooltip("Whether the feed (tractor pull) is on. Toggled with F while piloting.")]
     [SerializeField] bool feedOn = true;
+    [Tooltip("When a body touches the zone but none of its rock voxels reach into it (wide voxel spacing), melt its nearest rock voxels instead. Toggled with N while piloting.")]
+    [SerializeField] bool nearestFallback = true;
     [Tooltip("How far in front of the zone the feed reaches, in metres.")]
     [SerializeField, Range(0f, 10f)] float feedReach = 3f;
     [Tooltip("Approach speed per tier, in m/s. 0.1 matches the melt rate: a 1 m layer melts in 10 s at tier 1.")]
@@ -61,6 +63,8 @@ public class Grinder : MonoBehaviour
     const float RateWindow = 2f;               // seconds the Mass/s readout averages over
     const float BlockMass = 10f;               // Mass of one 1 m block of grinder, for the Rigidbody
     const float BehindFace = 0.5f;             // metres behind the zone (into the grinder's face) that still get ground
+    const float TouchMargin = 0.25f;          // metres around the zone a collider may be and still count as touching it
+    const float FallbackDepth = 0.25f;        // metres of rock across the zone's face the fallback melts as, per the normal rate
 
     readonly float[] harvested = new float[AsteroidOres.MatterCount];
     readonly float[] shareScratch = new float[AsteroidOres.MaxSlots];
@@ -71,6 +75,14 @@ public class Grinder : MonoBehaviour
     readonly Dictionary<VoxelGenerator, float> pendingTime = new Dictionary<VoxelGenerator, float>();
     readonly List<VoxelGenerator> generators = new List<VoxelGenerator>();
     readonly List<Vector3> zoneVoxels = new List<Vector3>();
+    readonly List<float> zoneShares = new List<float>();
+    readonly List<(float distance, Vector3 centre)> nearest = new List<(float, Vector3)>();
+    readonly Collider[] touchOverlaps = new Collider[64];
+    bool meltChanged;
+    Vector3 meltMin, meltMax;
+    float lastFallbackTime = -100f;
+    /// <summary>Grinding steps that used the nearest-voxel fallback (since play started).</summary>
+    public int FallbackSteps { get; private set; }
     readonly HashSet<Rigidbody> pulled = new HashSet<Rigidbody>();
     readonly Collider[] overlaps = new Collider[64];
     readonly StringBuilder text = new StringBuilder(256);
@@ -225,17 +237,23 @@ public class Grinder : MonoBehaviour
         return (centre - harvestZone.position).sqrMagnitude < reach * reach;
     }
 
-    /// <summary>Melts the voxels inside the zone. Returns the Mass taken and how many voxels held visible rock.</summary>
+    /// <summary>
+    /// Melts the rock in the zone. Returns the Mass taken and how many voxels held visible rock.
+    ///
+    /// Every voxel whose cell overlaps the zone melts, in proportion to how much of the cell is inside, so the rate per
+    /// cubic metre (and the hole's shape) holds at any voxel spacing. Only counting voxels whose centre is inside
+    /// missed bodies with wide spacing: the surface sits between voxel centres, so it could be in the zone with every
+    /// centre that holds it outside. If the body's colliders touch the zone and still no rock overlaps it, the
+    /// nearest rock voxels melt instead (the fallback), so a body pressed against the face is never left unmined.
+    /// </summary>
     float HarvestFrom(VoxelGenerator generator, float seconds, out int voxelsWithRock)
     {
         voxelsWithRock = 0;
         int depth = AsteroidCutter.EditDepth(generator);
         int width = generator.GetBlockWidth(depth);
         float voxelSize = generator.GetVoxelSize(depth);
-        float rootSize = generator.RootSize;
         float metres = voxelSize * generator.transform.lossyScale.x;
         float fullVoxelMass = AsteroidOres.MassPerCubicMetre * metres * metres * metres;
-        const float visibleRange = AsteroidBody.VisibleRange;
 
         Matrix4x4 zoneToLocal = generator.transform.worldToLocalMatrix * harvestZone.localToWorldMatrix;
         Matrix4x4 localToZone = zoneToLocal.inverse;
@@ -244,7 +262,7 @@ public class Grinder : MonoBehaviour
         // behind the zone (the feed outpacing the melt for a moment) is never eaten and wedges the body in place.
         float back = -0.5f - BehindFace / Mathf.Max(0.01f, harvestZone.lossyScale.z);
 
-        // The zone's bounds in the generator's local space, as a range of voxel indices.
+        // The zone's bounds in the generator's local space.
         Vector3 min = Vector3.positiveInfinity, max = Vector3.negativeInfinity;
         for (int corner = 0; corner < 8; corner++)
         {
@@ -253,49 +271,155 @@ public class Grinder : MonoBehaviour
             min = Vector3.Min(min, p);
             max = Vector3.Max(max, p);
         }
-        Vector3Int from = VoxelIndex(min, voxelSize, width, true);
-        Vector3Int to = VoxelIndex(max, voxelSize, width, false);
 
+        // Half a voxel cell's reach along each zone axis, in zone units.
+        float h = voxelSize * 0.5f;
+        Vector3 reach = new Vector3(
+            h * (Mathf.Abs(localToZone.m00) + Mathf.Abs(localToZone.m01) + Mathf.Abs(localToZone.m02)),
+            h * (Mathf.Abs(localToZone.m10) + Mathf.Abs(localToZone.m11) + Mathf.Abs(localToZone.m12)),
+            h * (Mathf.Abs(localToZone.m20) + Mathf.Abs(localToZone.m21) + Mathf.Abs(localToZone.m22)));
+
+        // Where the voxels are. Voxelica's hull draws each voxel's value at the voxel's lower corner, not its centre
+        // (marching cubes samples the grid at index x * voxel size), so that's where the visible surface puts the rock.
+        // Measuring from centres put the rock half a voxel (+x, +y, +z) off what you see: at 2 m spacing the grinder
+        // mined rock that looked out of reach on one side and missed rock inside the zone on the other. Edits still
+        // address a voxel through its centre (Centre), which is inside its cell.
+        Vector3 toSample = Vector3.one * h;
+
+        // Voxels whose cells reach into the zone: the bounds grown by a voxel.
+        Vector3 grow = Vector3.one * voxelSize;
+        Vector3Int from = VoxelIndex(min - grow, voxelSize, width, true);
+        Vector3Int to = VoxelIndex(max + grow, voxelSize, width, false);
         zoneVoxels.Clear();
+        zoneShares.Clear();
         for (int x = from.x; x <= to.x; x++)
         for (int y = from.y; y <= to.y; y++)
         for (int z = from.z; z <= to.z; z++)
         {
             Vector3 centre = new Vector3((x + 0.5f) * voxelSize, (y + 0.5f) * voxelSize, (z + 0.5f) * voxelSize);
-            Vector3 inZone = localToZone.MultiplyPoint3x4(centre);
-            if (Mathf.Abs(inZone.x) <= 0.5f && Mathf.Abs(inZone.y) <= 0.5f && inZone.z >= back && inZone.z <= 0.5f)
-                zoneVoxels.Add(centre);
+            float share = CellShare(localToZone, centre - toSample, h, reach, back);
+            if (share <= 0f) continue;
+            zoneVoxels.Add(centre);
+            zoneShares.Add(share);
         }
-        if (zoneVoxels.Count == 0) return 0f;
 
-        // The visible part of a full voxel (127 density) melts in 10 / tier seconds, which gives tier Mass/s per m³.
-        // Density below the surface keeps melting at the same pace so the hull shrinks smoothly, but holds no Mass.
-        float maxRemove = visibleRange * tier * seconds / FullVoxelSecondsAtTier1;
+        float maxRemove = AsteroidBody.VisibleRange * tier * seconds / FullVoxelSecondsAtTier1;
+        meltChanged = false;
+        meltMin = Vector3.positiveInfinity; meltMax = Vector3.negativeInfinity;
+        System.Array.Clear(takenPerSlot, 0, takenPerSlot.Length);
         Matter[] palette = AsteroidPalette.For(generator);
         int slots = Mathf.Min(palette.Length, generator.Data.Length - 1);
-        bool changed = false;
-        float mass = 0f;
-        System.Array.Clear(takenPerSlot, 0, takenPerSlot.Length);
-        Vector3 touchedMin = Vector3.positiveInfinity, touchedMax = Vector3.negativeInfinity;
 
-        foreach (Vector3 centre in zoneVoxels)
+        float mass = Melt(generator, depth, maxRemove, fullVoxelMass, palette, slots, ref voxelsWithRock);
+
+        // Fallback: touching, but no rock in any overlapping cell. Melt the rock voxels nearest the zone instead, as
+        // many as cover the zone's face, at the rate a body just touching the zone would give: a layer Fallback Depth
+        // deep across the face. (At full rate it melted as if the zone were packed with rock, 10x and more what the
+        // same body gave once it was properly inside.)
+        if (nearestFallback && voxelsWithRock == 0 && Touching(generator))
         {
-            Vector3Int inner = VoxelGenerator.ConvertLocalToInner(centre, rootSize);
+            Vector3 zoneScale = harvestZone.lossyScale;
+            Vector3 far = grow * 3f;
+            from = VoxelIndex(min - far, voxelSize, width, true);
+            to = VoxelIndex(max + far, voxelSize, width, false);
+            nearest.Clear();
+            for (int x = from.x; x <= to.x; x++)
+            for (int y = from.y; y <= to.y; y++)
+            for (int z = from.z; z <= to.z; z++)
+            {
+                Vector3 centre = new Vector3((x + 0.5f) * voxelSize, (y + 0.5f) * voxelSize, (z + 0.5f) * voxelSize);
+                Vector3Int inner = VoxelGenerator.ConvertLocalToInner(centre, generator.RootSize);
+                if (generator.Data[0]._PeekVoxelId_InnerCoordinate(inner.x, inner.y, inner.z, (byte)depth) <= SurfaceLevel) continue;
+                Vector3 p = localToZone.MultiplyPoint3x4(centre - toSample);
+                Vector3 clamped = new Vector3(Mathf.Clamp(p.x, -0.5f, 0.5f), Mathf.Clamp(p.y, -0.5f, 0.5f), Mathf.Clamp(p.z, back, 0.5f));
+                nearest.Add((Vector3.Scale(p - clamped, zoneScale).sqrMagnitude, centre));
+            }
+            if (nearest.Count > 0)
+            {
+                nearest.Sort((a, b) => a.distance.CompareTo(b.distance));
+                int take = Mathf.Clamp(Mathf.RoundToInt(zoneScale.x * zoneScale.y / Mathf.Max(0.01f, metres * metres)), 1, nearest.Count);
+                zoneVoxels.Clear();
+                zoneShares.Clear();
+                float share = Mathf.Min(1f, zoneScale.x * zoneScale.y * FallbackDepth / (take * metres * metres * metres));
+                for (int i = 0; i < take; i++) { zoneVoxels.Add(nearest[i].centre); zoneShares.Add(share); }
+                mass += Melt(generator, depth, maxRemove, fullVoxelMass, palette, slots, ref voxelsWithRock);
+                FallbackSteps++;
+                lastFallbackTime = Time.time;
+            }
+        }
+
+        if (meltChanged)
+        {
+            Vector3 half = (meltMax - meltMin) * 0.5f + Vector3.one * voxelSize;
+            generator.SetRegionsDirty((meltMin + meltMax) * 0.5f, half, half, 0);
+        }
+        if (mass > 0f)
+        {
+            AsteroidBody owner = generator.GetComponentInParent<AsteroidBody>();
+            if (owner != null) owner.RemoveMass(takenPerSlot, slots);
+        }
+        return mass;
+    }
+
+    /// <summary>
+    /// How much of a voxel's cell is inside the zone, 0 to 1. Whole cells in or out are settled from the cell's reach;
+    /// a cell on the zone's edge is sampled at 27 points.
+    /// </summary>
+    static float CellShare(Matrix4x4 localToZone, Vector3 centre, float h, Vector3 reach, float back)
+    {
+        Vector3 p = localToZone.MultiplyPoint3x4(centre);
+        if (Mathf.Abs(p.x) - reach.x > 0.5f || Mathf.Abs(p.y) - reach.y > 0.5f || p.z + reach.z < back || p.z - reach.z > 0.5f) return 0f;
+        if (Mathf.Abs(p.x) + reach.x <= 0.5f && Mathf.Abs(p.y) + reach.y <= 0.5f && p.z - reach.z >= back && p.z + reach.z <= 0.5f) return 1f;
+        int inside = 0;
+        float o = h * (2f / 3f);
+        for (int i = -1; i <= 1; i++)
+        for (int j = -1; j <= 1; j++)
+        for (int k = -1; k <= 1; k++)
+        {
+            Vector3 q = localToZone.MultiplyPoint3x4(centre + new Vector3(i * o, j * o, k * o));
+            if (Mathf.Abs(q.x) <= 0.5f && Mathf.Abs(q.y) <= 0.5f && q.z >= back && q.z <= 0.5f) inside++;
+        }
+        return inside / 27f;
+    }
+
+    /// <summary>Whether any of this generator's colliders reaches into the zone (or the strip behind it that's ground too).</summary>
+    bool Touching(VoxelGenerator generator)
+    {
+        Vector3 scale = harvestZone.lossyScale;
+        Vector3 centre = harvestZone.position - harvestZone.forward * (BehindFace * 0.5f);
+        Vector3 half = scale * 0.5f + new Vector3(TouchMargin, TouchMargin, TouchMargin + BehindFace * 0.5f);
+        int count = Physics.OverlapBoxNonAlloc(centre, half, touchOverlaps, harvestZone.rotation, ~0, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < count; i++)
+            if (AsteroidCutter.FindGenerator(touchOverlaps[i]) == generator) return true;
+        return false;
+    }
+
+    /// <summary>Melts the voxels in Zone Voxels, each at its Zone Share of the full rate. Adds to the step's totals.</summary>
+    float Melt(VoxelGenerator generator, int depth, float maxRemove, float fullVoxelMass, Matter[] palette, int slots, ref int voxelsWithRock)
+    {
+        const float visibleRange = AsteroidBody.VisibleRange;
+        float mass = 0f;
+        for (int v = 0; v < zoneVoxels.Count; v++)
+        {
+            Vector3 centre = zoneVoxels[v];
+            Vector3Int inner = VoxelGenerator.ConvertLocalToInner(centre, generator.RootSize);
             int density = generator.Data[0]._PeekVoxelId_InnerCoordinate(inner.x, inner.y, inner.z, (byte)depth);
             if (density <= 0) continue;
             if (density > SurfaceLevel) voxelsWithRock++;
 
-            // Stochastic rounding keeps the average rate exact even when a step removes less than 1.
-            float want = Mathf.Min(density, maxRemove);
+            // The visible part of a full voxel (127 density) melts in 10 / tier seconds, which gives tier Mass/s per
+            // m³. Density below the surface keeps melting at the same pace so the hull shrinks smoothly, but holds no
+            // Mass. Stochastic rounding keeps the average rate exact even when a step removes less than 1.
+            float want = Mathf.Min(density, maxRemove * zoneShares[v]);
             int remove = Mathf.FloorToInt(want);
             if (Random.value < want - remove) remove++;
             remove = Mathf.Min(remove, density);
             if (remove <= 0) continue;
 
             generator._SetVoxelAdditive(centre, (byte)depth, -remove, 0);
-            changed = true;
-            touchedMin = Vector3.Min(touchedMin, centre);
-            touchedMax = Vector3.Max(touchedMax, centre);
+            meltChanged = true;
+            meltMin = Vector3.Min(meltMin, centre);
+            meltMax = Vector3.Max(meltMax, centre);
 
             // Only the part above the surface level counts as Mass.
             int visibleRemoved = Mathf.Clamp(density - SurfaceLevel, 0, remove);
@@ -317,17 +441,6 @@ public class Grinder : MonoBehaviour
                 takenPerSlot[s] += part;
             }
         }
-
-        if (changed)
-        {
-            Vector3 half = (touchedMax - touchedMin) * 0.5f + Vector3.one * voxelSize;
-            generator.SetRegionsDirty((touchedMin + touchedMax) * 0.5f, half, half, 0);
-        }
-        if (mass > 0f)
-        {
-            AsteroidBody owner = generator.GetComponentInParent<AsteroidBody>();
-            if (owner != null) owner.RemoveMass(takenPerSlot, slots);
-        }
         return mass;
     }
 
@@ -342,6 +455,8 @@ public class Grinder : MonoBehaviour
 
     /// <summary>The feed (tractor pull) that draws bodies into the harvest zone.</summary>
     public bool FeedOn { get => feedOn; set => feedOn = value; }
+    /// <summary>The nearest-rock fallback for bodies that touch the zone without any rock voxel reaching into it.</summary>
+    public bool NearestFallback { get => nearestFallback; set => nearestFallback = value; }
 
     static string BodyName(VoxelGenerator generator)
     {
@@ -410,7 +525,7 @@ public class Grinder : MonoBehaviour
         if (currentTarget != null) text.Append("<size=80%>Grinding ").Append(currentTarget).Append("</size>\n");
         else text.Append("<size=80%><color=#8A8F99>Idle</color></size>\n");
         text.Append(Rate.ToString("0.0")).Append(" Mass/s  <size=70%><color=#8A8F99>")
-            .Append(voxelsInZone).Append(" voxels in zone</color></size>\n");
+            .Append(voxelsInZone).Append(" voxels in zone").Append(Time.time - lastFallbackTime < 1f ? " · nearest" : "").Append("</color></size>\n");
         // One line per kind of matter collected so far.
         for (int i = 0; i < harvested.Length; i++)
         {

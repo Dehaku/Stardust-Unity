@@ -6,9 +6,10 @@ using UnityEngine;
 
 /// <summary>
 /// One place to set how the voxel bodies (asteroids, planets) are built. Every body works the same way
-/// whatever its size: the same voxel spacing, the same physics (a moving Rigidbody with convex colliders)
-/// and the same tools. A body's volume is snapped to spacing x a power of two, and its data depth and mesh
-/// resolution follow from that.
+/// whatever its size: the same physics (a moving Rigidbody with convex colliders) and the same tools. Voxel
+/// spacing is Voxel Spacing here, unless the body's Body Shape sets its own (wider spacing on big bodies keeps
+/// their voxel, chunk and triangle counts down). A body's volume is snapped to its spacing x a power of two, and
+/// its data depth and mesh resolution follow from that.
 ///
 /// A body bigger than Max Chunk Voxels across is split into a grid of chunks, each its own Voxelica
 /// generator (copies of the body's first one, made here and saved with the scene). An edit, a hull rebuild,
@@ -29,7 +30,7 @@ public class AsteroidPoly : MonoBehaviour
     public enum PowerOfTwo { _1 = 1, _2 = 2, _4 = 4, _8 = 8, _16 = 16, _32 = 32, _64 = 64, _128 = 128, _256 = 256 }
 
     [Header("Voxels")]
-    [Tooltip("Distance between voxels in metres, the same on every body. Each body's volume is snapped to this x a power of two.")]
+    [Tooltip("Distance between voxels in metres, on every body without its own (Body Shape's Voxel Spacing). Each body's volume is snapped to its spacing x a power of two.")]
     [SerializeField] float voxelSpacing = 0.5f;
     [Tooltip("Voxels per hull cell along each axis, at least. Each non-empty cell is one mesh and one collider.")]
     [SerializeField] PowerOfTwo voxelsPerCell = PowerOfTwo._4;
@@ -70,14 +71,32 @@ public class AsteroidPoly : MonoBehaviour
     public static bool Regenerating =>
         active != null && active.isActiveAndEnabled && (active.pending || Time.realtimeSinceStartup < active.regenerateEndsAt);
 
+    /// <summary>The default voxel spacing (bodies with a Body Shape may set their own; see SpacingFor and VoxelSize).</summary>
     public static float VoxelSpacing => active != null ? active.voxelSpacing : 0.5f;
-    /// <summary>Width of the convex collider pieces, in metres (see Collider Cell Voxels).</summary>
+    /// <summary>
+    /// Width of the convex collider pieces, in metres (Collider Cell Voxels at the default spacing). The same on every
+    /// body whatever its spacing, since it has to stay smaller than the grinder's face.
+    /// </summary>
     public static float ColliderCellSize => (active != null ? (int)active.colliderCellVoxels : 4) * VoxelSpacing;
+
+    /// <summary>The spacing a body is laid out at: its Body Shape's Voxel Spacing, or the default.</summary>
+    public static float SpacingFor(Component bodyPart)
+    {
+        BodyShape shape = bodyPart != null ? bodyPart.GetComponentInParent<BodyShape>() : null;
+        return shape != null && shape.VoxelSpacing > 0f ? Mathf.Max(0.05f, shape.VoxelSpacing) : VoxelSpacing;
+    }
+
+    /// <summary>The size of one voxel of this generator at the depth its hull meshes (and edits) at, in metres.</summary>
+    public static float VoxelSize(VoxelGenerator generator)
+    {
+        if (generator == null) return VoxelSpacing;
+        return generator.RootSize * generator.transform.lossyScale.x / (1 << AsteroidCutter.EditDepth(generator));
+    }
 
     /// <summary>Size of the cells a body's composition (palette shares) is stored at: the voxel size, or coarser on big bodies.</summary>
     public static float CompositionVoxelSize(VoxelGenerator generator)
     {
-        float spacing = VoxelSpacing;
+        float spacing = SpacingFor(generator);
         float bodySize = BodyChunks.BodySize(generator);
         int depth = Mathf.Clamp(Mathf.RoundToInt(Mathf.Log(Mathf.Max(bodySize, spacing * 2f) / spacing, 2f)), 1, 14);
         int cap = active != null ? active.compositionDepthCap : 7;
@@ -205,6 +224,7 @@ public class AsteroidPoly : MonoBehaviour
         VoxelGenerator template = existing.Find(g => g.ChunkHash == Vector3Int.zero) ?? existing[0];
 
         float bodySize = template.RootSize * body.ChunksPerAxis;
+        float voxelSpacing = SpacingFor(body);
         bodyDepth = Mathf.Clamp(Mathf.RoundToInt(Mathf.Log(Mathf.Max(bodySize, voxelSpacing * 2f) / voxelSpacing, 2f)), 1, 14);
         int bodyVoxels = 1 << bodyDepth;
         int chunkVoxels = Mathf.Min(bodyVoxels, (int)maxChunkVoxels);

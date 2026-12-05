@@ -18,6 +18,8 @@ public class BodyShape : MonoBehaviour
     [SerializeField] bool overrideCellSize = true;
     [Tooltip("Voxels per hull cell along each axis when overriding.")]
     [SerializeField] AsteroidPoly.PowerOfTwo voxelsPerCell = AsteroidPoly.PowerOfTwo._32;
+    [Tooltip("This body's distance between voxels, in metres. 0 uses Asteroid Poly's Voxel Spacing. Wider spacing means fewer voxels, chunks and triangles (less memory and meshing), at the cost of coarser shapes and holes.")]
+    [SerializeField, Min(0f)] float voxelSpacing = 0f;
 
     public float Radius => radius;
     public float Lumpiness => lumpiness;
@@ -25,6 +27,8 @@ public class BodyShape : MonoBehaviour
     public int DetailLayers => detailLayers;
     /// <summary>Hull cell width in voxels, or 0 to use Asteroid Poly's.</summary>
     public int CellVoxels => overrideCellSize ? (int)voxelsPerCell : 0;
+    /// <summary>Voxel spacing in metres, or 0 to use Asteroid Poly's.</summary>
+    public float VoxelSpacing => voxelSpacing;
 
     void OnValidate()
     {

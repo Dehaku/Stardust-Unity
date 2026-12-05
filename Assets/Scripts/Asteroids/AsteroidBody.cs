@@ -609,7 +609,8 @@ public class AsteroidBody : MonoBehaviour
         {
             int zIndex = ZStart + index;
             int o = index * Stride;
-            float pz = Offset.z + (zIndex + 0.5f) * VoxelSize;
+            // Positions are where the hull places each voxel's value: its lower corner (see Grinder.HarvestFrom).
+            float pz = Offset.z + zIndex * VoxelSize;
             int iz = NativeVoxelTree.ConvertLocalToInner((zIndex + 0.5f) * VoxelSize, RootSize);
             float visibleSum = 0f, voxels = 0f;
             double mx = 0, my = 0, mz = 0, mxx = 0, myy = 0, mzz = 0, mxy = 0, myz = 0, mzx = 0;
@@ -620,7 +621,7 @@ public class AsteroidBody : MonoBehaviour
             for (int x = 0; x < Width; x++)
             {
                 int ix = NativeVoxelTree.ConvertLocalToInner((x + 0.5f) * VoxelSize, RootSize);
-                float px = Offset.x + (x + 0.5f) * VoxelSize;
+                float px = Offset.x + x * VoxelSize;
                 for (int y = 0; y < Width; y++)
                 {
                     int iy = NativeVoxelTree.ConvertLocalToInner((y + 0.5f) * VoxelSize, RootSize);
@@ -630,7 +631,7 @@ public class AsteroidBody : MonoBehaviour
                     visibleSum += visible;
                     voxels += 1f;
 
-                    float py = Offset.y + (y + 0.5f) * VoxelSize;
+                    float py = Offset.y + y * VoxelSize;
                     mx += visible * px; my += visible * py; mz += visible * pz;
                     mxx += visible * px * px; myy += visible * py * py; mzz += visible * pz * pz;
                     mxy += visible * px * py; myz += visible * py * pz; mzx += visible * pz * px;

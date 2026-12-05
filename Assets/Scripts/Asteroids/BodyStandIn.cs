@@ -155,7 +155,7 @@ public class BodyStandIn : MonoBehaviour
         // radius, amplitude and frequency are scaled by the chunk's Root Size, and density falls off past the surface.
         float scale = chunk.RootSize;
         float falloff = Mathf.Max(1e-4f, shape.Falloff * 40f / scale);
-        float voxel = AsteroidPoly.VoxelSpacing / Mathf.Max(1e-4f, chunk.transform.lossyScale.x); // one voxel, in the chunk's units
+        float voxel = AsteroidPoly.SpacingFor(chunk) / Mathf.Max(1e-4f, chunk.transform.lossyScale.x); // one voxel, in the chunk's units
         float surfaceOffset = Mathf.Max(0f, shape.StartValue - AsteroidBody.SurfaceLevel) / falloff;
         float halfSize = BodyChunks.BodySize(chunk) * 0.5f - 2f * voxel;
 

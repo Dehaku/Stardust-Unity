@@ -76,7 +76,7 @@ public class DebugMiningLaser : MonoBehaviour
         if (Time.time >= nextBodyCount)
         {
             nextBodyCount = Time.time + 1f;
-            bodyCount = FindObjectsByType<AsteroidBody>(FindObjectsSortMode.None).Length;
+            bodyCount = FindObjectsByType<AsteroidBody>().Length;
         }
 
         // The body went while the sweep was still running: its rock ran out before the plane reached its far side.

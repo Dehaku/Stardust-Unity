@@ -94,7 +94,7 @@ public static class AsteroidSplitter
         // 1. Sort the chunks. A chunk within half a kerf of the plane counts as crossed, so the slab is cut from it.
         // Less than two voxels and the halves' surfaces (and their colliders, thickened where thin) can still touch
         // across the cut: PhysX pushes them apart once the guard ends, and they drift off and never sleep.
-        kerf = Mathf.Max(kerf, MinKerfVoxels * AsteroidPoly.VoxelSpacing);
+        kerf = Mathf.Max(kerf, MinKerfVoxels * AsteroidPoly.VoxelSize(source.Chunks.Count > 0 ? source.Chunks[0] : null));
         float margin = kerf * 0.5f + 1e-4f;
         var move = new List<VoxelGenerator>();
         var cross = new List<VoxelGenerator>();

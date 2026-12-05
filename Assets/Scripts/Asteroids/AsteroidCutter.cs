@@ -83,7 +83,10 @@ public static class AsteroidCutter
         float d = Vector3.Dot(t.InverseTransformPoint(worldPoint), n);
         int edits = 0;
         int layers = allLayers ? generator.DimensionCount : 1;
-        Split(generator, n, d, 0, Vector3.zero, generator.RootSize, depth, layers, ref edits);
+        // The hull draws each voxel's value at the voxel's lower corner, not its centre, so the plane is tested
+        // against those points: half a finest voxel below each cell's centre.
+        float shift = generator.RootSize / (1 << depth) * 0.5f;
+        Split(generator, n, d + Vector3.Dot(Vector3.one * shift, n), 0, Vector3.zero, generator.RootSize, depth, layers, ref edits);
 
         if (edits > 0)
         {
