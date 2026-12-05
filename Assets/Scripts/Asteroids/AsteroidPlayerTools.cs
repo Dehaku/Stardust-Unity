@@ -100,11 +100,11 @@ public class AsteroidPlayerTools : MonoBehaviour
         {
             bool dig = mouse.leftButton.isPressed;
             bool build = mouse.rightButton.isPressed;
-            if ((dig || build) && Time.time >= nextBrushTime && Physics.Raycast(ray, out RaycastHit hit, hitscanRange))
+            if ((dig || build) && Time.time >= nextBrushTime && BodyRaycast.Raycast(ray, hitscanRange, null, out BodyHit hit) && hit.chunk != null)
             {
                 nextBrushTime = Time.time + brushInterval;
-                if (dig) AsteroidCutter.Cut(hit.collider, hit.point, brushRadius);
-                else AsteroidCutter.Add(hit.collider, hit.point + hit.normal * (brushRadius * 0.5f), brushRadius);
+                if (dig) AsteroidCutter.Cut(hit.chunk, hit.point, brushRadius);
+                else AsteroidCutter.Add(hit.chunk, hit.point + hit.normal * (brushRadius * 0.5f), brushRadius);
             }
             return;
         }
@@ -176,6 +176,7 @@ public class AsteroidPlayerTools : MonoBehaviour
         body.interpolation = RigidbodyInterpolation.Interpolate;
         body.linearVelocity = ray.direction * projectileSpeed;
 
+        ColliderBaker.Track(body); // its path lights up the colliders of anything it's heading for
         AsteroidProjectile projectile = shot.AddComponent<AsteroidProjectile>();
         projectile.CutRadius = projectileCutRadius;
     }
@@ -183,11 +184,11 @@ public class AsteroidPlayerTools : MonoBehaviour
     void FireHitscan(Ray ray)
     {
         Vector3 end = ray.origin + ray.direction * hitscanRange;
-        if (Physics.Raycast(ray, out RaycastHit hit, hitscanRange))
+        if (BodyRaycast.Raycast(ray, hitscanRange, null, out BodyHit hit))
         {
             end = hit.point;
             if (hit.rigidbody != null) hit.rigidbody.AddForceAtPosition(ray.direction * hitscanImpulse, hit.point, ForceMode.Impulse);
-            AsteroidCutter.Cut(hit.collider, hit.point, hitscanCutRadius);
+            if (hit.chunk != null) AsteroidCutter.Cut(hit.chunk, hit.point, hitscanCutRadius);
         }
         StartCoroutine(FlashBeam(transform.position - transform.up * 2f + transform.right * 2f, end));
     }
@@ -196,10 +197,10 @@ public class AsteroidPlayerTools : MonoBehaviour
     void CrossSection(Ray ray)
     {
         Vector3 end = ray.origin + ray.direction * hitscanRange;
-        if (Physics.Raycast(ray, out RaycastHit hit, hitscanRange))
+        if (BodyRaycast.Raycast(ray, hitscanRange, null, out BodyHit hit))
         {
             end = hit.point;
-            var body = hit.collider.GetComponentInParent<AsteroidBody>();
+            AsteroidBody body = hit.body;
             if (body != null) AsteroidCutter.CutAway(body, body.transform.position, -transform.right); // through the body's centre
         }
         StartCoroutine(FlashBeam(transform.position - transform.up * 2f + transform.right * 2f, end));
@@ -214,10 +215,10 @@ public class AsteroidPlayerTools : MonoBehaviour
         Vector3 end = ray.origin + ray.direction * hitscanRange;
         splitTarget = null;
         float progress = 0f;
-        if (Raycast(ray, hitscanRange, ignore, out RaycastHit hit))
+        if (BodyRaycast.Raycast(ray, hitscanRange, ignore, out BodyHit hit))
         {
             end = hit.point;
-            AsteroidBody body = hit.collider.GetComponentInParent<AsteroidBody>();
+            AsteroidBody body = hit.body;
             if (body != null)
             {
                 splitTarget = body;
@@ -256,17 +257,6 @@ public class AsteroidPlayerTools : MonoBehaviour
         float width = splitTarget != null ? Mathf.Lerp(0.15f, 0.9f, progress / splitSeconds) : 0.1f;
         splitBeam.startWidth = splitBeam.endWidth = width;
         splitBeam.enabled = true;
-    }
-
-    /// <summary>The nearest hit along the ray that isn't on Ignore (and isn't a trigger).</summary>
-    static bool Raycast(Ray ray, float range, Rigidbody ignore, out RaycastHit hit)
-    {
-        if (ignore == null) return Physics.Raycast(ray, out hit, range, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-        hit = default;
-        bool found = false;
-        foreach (RaycastHit h in Physics.RaycastAll(ray, range, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-            if (h.rigidbody != ignore && (!found || h.distance < hit.distance)) { hit = h; found = true; }
-        return found;
     }
 
     void StopSplitLaser()

@@ -7177,8 +7177,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 080000000400000002000000i
   activeCores: 4
-  activeCells: 3701000077010000b7010000f7010000i
-  synchronitylevel: 19
+  activeCells: 3f0100007f010000bf010000ff010000i
+  synchronitylevel: 17
   references:
     version: 2
     RefIds:

@@ -113,6 +113,19 @@ public class AsteroidBody : MonoBehaviour
 
     void Awake() => chunksDirty = true;
 
+    static readonly List<AsteroidBody> all = new List<AsteroidBody>();
+    /// <summary>Every enabled body (for BodyRaycast and ColliderBaker's proximity check).</summary>
+    public static IReadOnlyList<AsteroidBody> All => all;
+    void OnEnable() { if (!all.Contains(this)) all.Add(this); }
+    void OnDisable() => all.Remove(this);
+
+    /// <summary>The chunk at this place in the body's grid, or null (never made, removed for being empty, or split off).</summary>
+    public VoxelGenerator ChunkAt(Vector3Int hash)
+    {
+        RefreshChunksIfNeeded();
+        return chunksByHash.TryGetValue(hash, out VoxelGenerator g) && g != null ? g : null;
+    }
+
     void Start()
     {
         body = GetComponent<Rigidbody>();

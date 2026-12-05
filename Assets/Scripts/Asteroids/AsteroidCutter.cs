@@ -20,9 +20,19 @@ public static class AsteroidCutter
     public static bool Add(Collider collider, Vector3 worldPoint, float radius)
         => Modify(collider, worldPoint, radius, VoxelModifyMode.Additive);
 
+    /// <summary>Removes a sphere of rock from the body this chunk belongs to (e.g. a BodyRaycast hit's chunk).</summary>
+    public static bool Cut(VoxelGenerator chunk, Vector3 worldPoint, float radius)
+        => Modify(chunk, worldPoint, radius, VoxelModifyMode.Subtractive);
+
+    /// <summary>Adds a sphere of rock to the body this chunk belongs to.</summary>
+    public static bool Add(VoxelGenerator chunk, Vector3 worldPoint, float radius)
+        => Modify(chunk, worldPoint, radius, VoxelModifyMode.Additive);
+
     static bool Modify(Collider collider, Vector3 worldPoint, float radius, VoxelModifyMode mode)
+        => Modify(FindGenerator(collider), worldPoint, radius, mode);
+
+    static bool Modify(VoxelGenerator hit, Vector3 worldPoint, float radius, VoxelModifyMode mode)
     {
-        VoxelGenerator hit = FindGenerator(collider);
         if (hit == null) return false;
         AsteroidBody body = hit.GetComponentInParent<AsteroidBody>();
         bool any = false;

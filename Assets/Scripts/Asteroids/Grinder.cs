@@ -453,6 +453,26 @@ public class Grinder : MonoBehaviour
         return Vector3Int.Max(Vector3Int.zero, Vector3Int.Min(i, Vector3Int.one * (width - 1)));
     }
 
+    /// <summary>
+    /// The space in front of the grinder where bodies get fed and ground (the zone, Feed Reach ahead of it and the strip
+    /// behind it), as a world box. ColliderBaker keeps bodies' colliders on in here.
+    /// </summary>
+    public Bounds WorkBounds
+    {
+        get
+        {
+            if (harvestZone == null) return new Bounds(transform.position, Vector3.zero);
+            Vector3 size = harvestZone.lossyScale;
+            Vector3 half = new Vector3(size.x * 0.5f + 1f, size.y * 0.5f + 1f, size.z * 0.5f + (feedReach + BehindFace) * 0.5f);
+            Vector3 centre = harvestZone.position + harvestZone.forward * ((feedReach - BehindFace) * 0.5f);
+            Vector3 extent = new Vector3(
+                Mathf.Abs(harvestZone.right.x) * half.x + Mathf.Abs(harvestZone.up.x) * half.y + Mathf.Abs(harvestZone.forward.x) * half.z,
+                Mathf.Abs(harvestZone.right.y) * half.x + Mathf.Abs(harvestZone.up.y) * half.y + Mathf.Abs(harvestZone.forward.y) * half.z,
+                Mathf.Abs(harvestZone.right.z) * half.x + Mathf.Abs(harvestZone.up.z) * half.y + Mathf.Abs(harvestZone.forward.z) * half.z);
+            return new Bounds(centre, extent * 2f);
+        }
+    }
+
     /// <summary>The feed (tractor pull) that draws bodies into the harvest zone.</summary>
     public bool FeedOn { get => feedOn; set => feedOn = value; }
     /// <summary>The nearest-rock fallback for bodies that touch the zone without any rock voxel reaching into it.</summary>

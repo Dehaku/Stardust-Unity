@@ -100,10 +100,10 @@ public class DebugMiningLaser : MonoBehaviour
 
         Vector3 end = ray.origin + ray.direction * range;
         AsteroidBody hitBody = null;
-        if (Raycast(ray, ignore, out RaycastHit hit))
+        if (BodyRaycast.Raycast(ray, range, ignore, out BodyHit hit))
         {
             end = hit.point;
-            hitBody = hit.collider.GetComponentInParent<AsteroidBody>();
+            hitBody = hit.body;
         }
 
         if (locked != null)
@@ -205,15 +205,6 @@ public class DebugMiningLaser : MonoBehaviour
         lockedName = null;
         warm = 0f;
         if (beam != null) beam.enabled = false;
-    }
-
-    static bool Raycast(Ray ray, Rigidbody ignore, out RaycastHit hit)
-    {
-        hit = default;
-        bool found = false;
-        foreach (RaycastHit h in Physics.RaycastAll(ray, Active != null ? Active.range : 5000f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-            if ((ignore == null || h.rigidbody != ignore) && (!found || h.distance < hit.distance)) { hit = h; found = true; }
-        return found;
     }
 
     void DrawBeam(Vector3 from, Vector3 to, float width)

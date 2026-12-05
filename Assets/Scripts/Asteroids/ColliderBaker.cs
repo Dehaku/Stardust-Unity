@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Fraktalia.VoxelGen;
 using Fraktalia.VoxelGen.Visualisation;
 using Unity.Collections;
 using Unity.Jobs;
@@ -18,6 +19,10 @@ using UnityEngine;
 /// The cutting is what lets every body move: a moving Rigidbody needs convex colliders, and one convex shape
 /// over a whole hull cell would fill in any hole dug inside it. With pieces smaller than the grinder's face,
 /// a hole is never inside one piece.
+///
+/// Proximity (FixedUpdate): a body only has the pieces near something that could touch them switched on (other
+/// bodies, the grinder's work space, projectiles, anything else with a Rigidbody), since every collider change on an
+/// awake body costs PhysX time in proportion to how many pieces it has on. Tools find bodies with BodyRaycast.
 /// </summary>
 public class ColliderBaker : MonoBehaviour
 {
@@ -81,6 +86,25 @@ public class ColliderBaker : MonoBehaviour
         public double bakedChange = -1;
         public readonly List<Mesh> meshes = new List<Mesh>();
         public readonly List<MeshCollider> colliders = new List<MeshCollider>();
+
+        // Proximity (see FixedUpdate).
+        public VoxelPiece piece;
+        public ChunkInfo chunk;
+        public VoxelGenerator generator;
+        public Transform parentSeen;
+        public AsteroidBody body;
+        public Rigidbody rigidbody;
+        public bool hasBounds;
+        public Bounds union;                                        // all the piece's colliders, generator-local
+        public readonly List<Bounds> bounds = new List<Bounds>();   // per collider, generator-local
+        public readonly List<float> keepUntil = new List<float>();  // per collider: on until then
+        public readonly List<bool> isOn = new List<bool>();         // per collider, mirrors enabled (cheaper to read)
+        public int baked;                                           // colliders 0..baked-1 have meshes
+        public int onCount;
+        public float nextExpiry;                                    // soonest keepUntil among those on
+        public Bounds worldBox;                                     // this step
+        public readonly List<Bounds> regions = new List<Bounds>();  // world boxes of what's near, this step
+        public readonly List<Bounds> localRegions = new List<Bounds>();
     }
 
     struct Request
@@ -162,7 +186,7 @@ public class ColliderBaker : MonoBehaviour
     bool Handle(VoxelPiece piece, bool enable)
     {
         if (piece == null || piece.meshcollider == null) return false;
-        if (!states.TryGetValue(piece, out PieceState state)) states[piece] = state = new PieceState();
+        if (!states.TryGetValue(piece, out PieceState state)) { states[piece] = state = new PieceState(); groupsDirty = true; }
 
         Mesh mesh = piece.voxelMesh;
         bool wanted = enable && mesh != null && mesh.vertexCount > 0;
@@ -410,12 +434,45 @@ public class ColliderBaker : MonoBehaviour
                 state.colliders.Add(extra);
             }
         }
+        // Where each collider is, in the generator's space, for proximity; a new collider is only switched on if
+        // something is near it (from the last physics step's regions), or if the piece isn't on a body.
+        Resolve(state, piece);
+        if (state.chunk != null) state.chunk.boxesValid = false;
+        state.bounds.Clear();
+        state.hasBounds = false;
+        Matrix4x4 toGenerator = state.generator != null && count > 0
+            ? state.generator.transform.worldToLocalMatrix * state.colliders[0].transform.localToWorldMatrix
+            : Matrix4x4.identity;
+        float now = Time.time;
+        while (state.keepUntil.Count < state.colliders.Count) state.keepUntil.Add(0f);
+        while (state.isOn.Count < state.colliders.Count) state.isOn.Add(false);
+        state.baked = count;
+        state.onCount = 0;
+        state.nextExpiry = float.MaxValue;
         for (int i = 0; i < state.colliders.Count; i++)
         {
             MeshCollider collider = state.colliders[i];
-            if (collider == null) continue;
-            if (i < count) { collider.sharedMesh = meshes[i]; collider.enabled = true; }
-            else if (collider.enabled) { collider.sharedMesh = null; collider.enabled = false; }
+            bool on = false;
+            if (i < count)
+            {
+                Bounds b = TransformBounds(toGenerator, meshes[i].bounds);
+                state.bounds.Add(b);
+                if (state.hasBounds) state.union.Encapsulate(b); else { state.union = b; state.hasBounds = true; }
+                if (collider != null)
+                {
+                    on = !proximity || state.body == null || Near(state, i) || now < state.keepUntil[i];
+                    if (on && proximity && state.body != null) state.keepUntil[i] = Mathf.Max(state.keepUntil[i], now + proximityLinger);
+                    collider.sharedMesh = meshes[i];
+                    collider.enabled = on;
+                }
+            }
+            else
+            {
+                state.bounds.Add(default);
+                if (collider != null && (collider.enabled || collider.sharedMesh != null)) { collider.sharedMesh = null; collider.enabled = false; }
+            }
+            state.isOn[i] = on;
+            if (on) { state.onCount++; state.nextExpiry = Mathf.Min(state.nextExpiry, state.keepUntil[i]); }
         }
         DestroyAll(state.meshes);
         state.meshes.Clear();
@@ -424,13 +481,13 @@ public class ColliderBaker : MonoBehaviour
         if (count > 0 && CollidersAssigned != null)
         {
             assigned.Clear();
-            for (int i = 0; i < count && i < state.colliders.Count; i++) if (state.colliders[i] != null) assigned.Add(state.colliders[i]);
-            CollidersAssigned(piece, assigned);
+            for (int i = 0; i < count && i < state.colliders.Count; i++) if (state.colliders[i] != null && state.colliders[i].enabled) assigned.Add(state.colliders[i]);
+            if (assigned.Count > 0) CollidersAssigned(piece, assigned);
         }
     }
 
     /// <summary>
-    /// A piece got new collider meshes: the colliders (switched on) are passed, valid only during the call. For
+    /// A piece got new collider meshes, or proximity switched some of its colliders back on: those colliders are passed, valid only during the call. For
     /// SplitCollisionGuard, which only has to look at colliders that changed.
     /// </summary>
     public static event System.Action<VoxelPiece, List<MeshCollider>> CollidersAssigned;
@@ -449,7 +506,7 @@ public class ColliderBaker : MonoBehaviour
     static int CountLive(PieceState state)
     {
         int n = 0;
-        foreach (MeshCollider c in state.colliders) if (c != null && c.enabled && c.sharedMesh != null) n++;
+        foreach (MeshCollider c in state.colliders) if (c != null && c.sharedMesh != null) n++; // baked, whether proximity has it on or not
         return n;
     }
 
@@ -471,6 +528,7 @@ public class ColliderBaker : MonoBehaviour
         collidersLive -= CountLive(state);
         DestroyAll(state.meshes);
         states.Remove(piece);
+        groupsDirty = true;
     }
 
     static void DestroyAll(List<Mesh> meshes)
@@ -478,6 +536,340 @@ public class ColliderBaker : MonoBehaviour
         if (meshes == null) return;
         foreach (Mesh m in meshes) if (m != null) Destroy(m);
         meshes.Clear();
+    }
+
+    // ---- Proximity: a body's collider pieces are only on where something could touch them ----
+
+    [Header("Proximity")]
+    [Tooltip("Only switch a body's collider pieces on near something that could touch them: another body (where their rock comes close), the grinder and the space it works in, projectiles, anything else with a Rigidbody. Every collider change on an awake body costs PhysX time in proportion to how many pieces it has on (a planet with all 14,000 on cost ~50 ms a frame while being ground), so a body far from everything has none on. Tools find bodies by their voxels (BodyRaycast), not their colliders.")]
+    [SerializeField] bool proximity = true;
+    [Tooltip("How far around things the pieces come on, in metres.")]
+    [SerializeField, Range(0f, 20f)] float proximityMargin = 3f;
+    [Tooltip("Seconds ahead along things' relative velocity that pieces come on, so fast things (projectiles) find colliders waiting.")]
+    [SerializeField, Range(0f, 2f)] float proximityLookahead = 0.5f;
+    [Tooltip("Seconds a piece stays on once nothing is near it any more, so pieces at the edge don't flicker on and off.")]
+    [SerializeField, Range(0f, 5f)] float proximityLinger = 1f;
+    [SerializeField] int collidersOn;
+    [SerializeField] int collidersAll;
+    [SerializeField] float proximityMs;
+
+    /// <summary>Whether proximity switching is on (off: every piece is on, as before).</summary>
+    public static bool Proximity { get => instance != null && instance.proximity; set { if (instance != null) instance.proximity = value; } }
+    /// <summary>Collider pieces on bodies that are switched on, and how many there are in all.</summary>
+    public static int CollidersOn => instance != null ? instance.collidersOn : 0;
+    public static int CollidersAll => instance != null ? instance.collidersAll : 0;
+
+    /// <summary>Makes a new Rigidbody count for proximity at once (it would otherwise be found within half a second).</summary>
+    public static void Track(Rigidbody body)
+    {
+        if (instance != null && body != null && !instance.tracked.Contains(body)) instance.tracked.Add(body);
+    }
+
+    static readonly Unity.Profiling.ProfilerMarker ProximityMarker = new Unity.Profiling.ProfilerMarker("Stardust.ColliderProximity");
+    static readonly Unity.Profiling.ProfilerMarker GatherBodiesMarker = new Unity.Profiling.ProfilerMarker("Stardust.ColliderProximity.Bodies");
+    static readonly Unity.Profiling.ProfilerMarker GatherSourcesMarker = new Unity.Profiling.ProfilerMarker("Stardust.ColliderProximity.Sources");
+    static readonly Unity.Profiling.ProfilerMarker RegionsMarker = new Unity.Profiling.ProfilerMarker("Stardust.ColliderProximity.Regions");
+    static readonly Unity.Profiling.ProfilerMarker ApplyMarker = new Unity.Profiling.ProfilerMarker("Stardust.ColliderProximity.Apply");
+
+    struct Source { public Rigidbody body; public Bounds box; public Vector3 velocity; }
+
+    /// <summary>A chunk's pieces, with its transform read once a step and its pieces' world boxes kept until it moves.</summary>
+    sealed class ChunkInfo
+    {
+        public VoxelGenerator generator;
+        public Transform transform, parentSeen;
+        public bool resolved;
+        public AsteroidBody body;
+        public Rigidbody rigidbody;
+        public Matrix4x4 matrix;
+        public bool boxesValid, hasBox;
+        public Bounds box;
+        public readonly List<PieceState> pieces = new List<PieceState>();
+        public readonly List<PieceState> live = new List<PieceState>(); // pieces with colliders
+    }
+
+    sealed class BodyInfo
+    {
+        public Rigidbody rigidbody;
+        public Bounds box;
+        public bool hasBox, seen;
+        public readonly List<PieceState> pieces = new List<PieceState>();
+    }
+
+    readonly List<Rigidbody> tracked = new List<Rigidbody>(); // things that aren't bodies
+    readonly List<Source> sources = new List<Source>();
+    readonly Dictionary<VoxelGenerator, ChunkInfo> chunkInfos = new Dictionary<VoxelGenerator, ChunkInfo>();
+    readonly List<ChunkInfo> chunkList = new List<ChunkInfo>();
+    bool groupsDirty = true;
+    readonly Dictionary<AsteroidBody, BodyInfo> bodyInfos = new Dictionary<AsteroidBody, BodyInfo>();
+    readonly List<BodyInfo> activeInfos = new List<BodyInfo>();
+    readonly List<AsteroidBody> goneBodies = new List<AsteroidBody>();
+    readonly List<Collider> sourceColliders = new List<Collider>();
+    readonly List<MeshCollider> switchedOn = new List<MeshCollider>();
+    readonly List<PieceState> nearA = new List<PieceState>(), nearB = new List<PieceState>();
+    readonly HashSet<Rigidbody> proximitySleepers = new HashSet<Rigidbody>();
+    float nextSourceScan;
+
+    void FixedUpdate()
+    {
+        using var marker = ProximityMarker.Auto();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        float now = Time.time;
+        using (GatherBodiesMarker.Auto()) GatherBodies();
+        if (proximity)
+        {
+            using (GatherSourcesMarker.Auto()) GatherSources(now);
+            using (RegionsMarker.Auto()) FindRegions();
+        }
+        collidersOn = collidersAll = 0;
+        using (ApplyMarker.Auto())
+            foreach (BodyInfo info in activeInfos)
+                foreach (PieceState piece in info.pieces) Apply(piece, now);
+        foreach (Rigidbody body in proximitySleepers) if (body != null) body.Sleep(); // switching pieces wakes a body
+        proximitySleepers.Clear();
+        proximityMs = (float)clock.Elapsed.TotalMilliseconds;
+    }
+
+    /// <summary>Sorts the pieces by chunk and body, and works out each piece's and each body's box in world space.</summary>
+    void GatherBodies()
+    {
+        if (groupsDirty) Regroup();
+        foreach (BodyInfo info in bodyInfos.Values) { info.pieces.Clear(); info.hasBox = false; info.seen = false; }
+        activeInfos.Clear();
+        foreach (ChunkInfo chunk in chunkList)
+        {
+            if (chunk.generator == null) { groupsDirty = true; continue; }
+            // A split moves chunks to a new body: look the body up again when the chunk's parent changes.
+            Transform parent = chunk.transform.parent;
+            if (!chunk.resolved || parent != chunk.parentSeen)
+            {
+                chunk.resolved = true;
+                chunk.parentSeen = parent;
+                chunk.body = chunk.generator.GetComponentInParent<AsteroidBody>();
+                chunk.rigidbody = chunk.generator.GetComponentInParent<Rigidbody>();
+                foreach (PieceState p in chunk.pieces) { p.body = chunk.body; p.rigidbody = chunk.rigidbody; p.parentSeen = parent; }
+            }
+            if (chunk.body == null) continue;
+            Matrix4x4 m = chunk.transform.localToWorldMatrix;
+            if (!chunk.boxesValid || m != chunk.matrix)
+            {
+                chunk.matrix = m;
+                chunk.boxesValid = true;
+                chunk.hasBox = false;
+                chunk.live.Clear();
+                foreach (PieceState p in chunk.pieces)
+                {
+                    if (!p.hasBounds || p.piece == null) continue;
+                    p.worldBox = TransformBounds(m, p.union);
+                    if (chunk.hasBox) chunk.box.Encapsulate(p.worldBox); else { chunk.box = p.worldBox; chunk.hasBox = true; }
+                    chunk.live.Add(p);
+                }
+            }
+            if (!chunk.hasBox) continue;
+            if (!bodyInfos.TryGetValue(chunk.body, out BodyInfo info)) bodyInfos[chunk.body] = info = new BodyInfo();
+            if (!info.seen) { info.seen = true; info.rigidbody = chunk.rigidbody; activeInfos.Add(info); }
+            if (info.hasBox) info.box.Encapsulate(chunk.box); else { info.box = chunk.box; info.hasBox = true; }
+            info.pieces.AddRange(chunk.live);
+        }
+        goneBodies.Clear();
+        foreach (KeyValuePair<AsteroidBody, BodyInfo> kv in bodyInfos) if (kv.Key == null || !kv.Value.seen) goneBodies.Add(kv.Key);
+        foreach (AsteroidBody gone in goneBodies) bodyInfos.Remove(gone);
+    }
+
+    /// <summary>Sorts the pieces into their chunks again (pieces came or went).</summary>
+    void Regroup()
+    {
+        groupsDirty = false;
+        foreach (ChunkInfo chunk in chunkList) chunk.pieces.Clear();
+        foreach (KeyValuePair<VoxelPiece, PieceState> kv in states)
+        {
+            if (kv.Key == null) { groupsDirty = true; continue; }
+            PieceState p = kv.Value;
+            if (p.piece == null) p.piece = kv.Key;
+            if (p.generator == null) p.generator = kv.Key.GetComponentInParent<VoxelGenerator>();
+            if (p.generator == null) continue;
+            if (!chunkInfos.TryGetValue(p.generator, out ChunkInfo chunk))
+                chunkInfos[p.generator] = chunk = new ChunkInfo { generator = p.generator, transform = p.generator.transform };
+            p.chunk = chunk;
+            chunk.pieces.Add(p);
+            chunk.boxesValid = false;
+            chunk.resolved = false;
+        }
+        chunkList.Clear();
+        foreach (KeyValuePair<VoxelGenerator, ChunkInfo> kv in chunkInfos) if (kv.Key != null && kv.Value.pieces.Count > 0) chunkList.Add(kv.Value);
+        if (chunkList.Count < chunkInfos.Count)
+        {
+            goneChunks.Clear();
+            foreach (KeyValuePair<VoxelGenerator, ChunkInfo> kv in chunkInfos) if (kv.Key == null || kv.Value.pieces.Count == 0) goneChunks.Add(kv.Key);
+            foreach (VoxelGenerator g in goneChunks) chunkInfos.Remove(g);
+        }
+    }
+    readonly List<VoxelGenerator> goneChunks = new List<VoxelGenerator>();
+
+    /// <summary>Everything with a Rigidbody that isn't a body (found every half second, plus Track), as world boxes.</summary>
+    void GatherSources(float now)
+    {
+        if (now >= nextSourceScan)
+        {
+            nextSourceScan = now + 0.5f;
+            foreach (Rigidbody rb in FindObjectsByType<Rigidbody>())
+                if (rb.GetComponent<AsteroidBody>() == null && !tracked.Contains(rb)) tracked.Add(rb);
+        }
+        sources.Clear();
+        for (int i = tracked.Count - 1; i >= 0; i--)
+        {
+            Rigidbody rb = tracked[i];
+            if (rb == null) { tracked.RemoveAt(i); continue; }
+            if (!rb.gameObject.activeInHierarchy) continue;
+            bool any = false;
+            Bounds box = default;
+            rb.GetComponentsInChildren(false, sourceColliders);
+            foreach (Collider c in sourceColliders)
+            {
+                if (!c.enabled || c.isTrigger || c.attachedRigidbody != rb) continue;
+                if (any) box.Encapsulate(c.bounds); else { box = c.bounds; any = true; }
+            }
+            if (rb.TryGetComponent(out Grinder grinder))
+            {
+                Bounds work = grinder.WorkBounds;
+                if (any) box.Encapsulate(work); else { box = work; any = true; }
+            }
+            if (any) sources.Add(new Source { body = rb, box = box, velocity = rb.isKinematic ? Vector3.zero : rb.linearVelocity });
+        }
+    }
+
+    /// <summary>Gives each piece the world boxes of whatever is near it this step.</summary>
+    void FindRegions()
+    {
+        float grow = proximityMargin * 2f;
+        for (int a = 0; a < activeInfos.Count; a++)
+        {
+            BodyInfo A = activeInfos[a];
+            if (!A.hasBox) continue;
+            Vector3 vA = A.rigidbody != null ? A.rigidbody.linearVelocity : Vector3.zero;
+
+            foreach (Source s in sources)
+            {
+                Bounds box = Sweep(s.box, (s.velocity - vA) * proximityLookahead);
+                box.Expand(grow);
+                if (!box.Intersects(A.box)) continue;
+                foreach (PieceState p in A.pieces) if (p.worldBox.Intersects(box)) p.regions.Add(box);
+            }
+
+            // Another body: piece against piece, only where the two bodies' boxes overlap.
+            for (int b = a + 1; b < activeInfos.Count; b++)
+            {
+                BodyInfo B = activeInfos[b];
+                if (!B.hasBox) continue;
+                Vector3 rel = ((B.rigidbody != null ? B.rigidbody.linearVelocity : Vector3.zero) - vA) * proximityLookahead;
+                Bounds boxA = A.box; boxA.Expand(grow);
+                Bounds boxB = Sweep(B.box, rel); boxB.Expand(grow);
+                if (!boxA.Intersects(boxB)) continue;
+                Bounds overlap = Intersection(boxA, boxB);
+                nearA.Clear(); nearB.Clear();
+                foreach (PieceState p in A.pieces) if (p.worldBox.Intersects(overlap)) nearA.Add(p);
+                foreach (PieceState p in B.pieces) if (p.worldBox.Intersects(overlap)) nearB.Add(p);
+                foreach (PieceState pa in nearA)
+                {
+                    Bounds ea = pa.worldBox; ea.Expand(grow);
+                    foreach (PieceState pb in nearB)
+                    {
+                        Bounds eb = Sweep(pb.worldBox, rel); eb.Expand(grow);
+                        if (!ea.Intersects(eb)) continue;
+                        pa.regions.Add(eb);
+                        Bounds back = Sweep(pa.worldBox, -rel); back.Expand(grow);
+                        pb.regions.Add(back);
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>Switches the piece's colliders on where a region reaches them, off once nothing has for Linger seconds.</summary>
+    void Apply(PieceState piece, float now)
+    {
+        collidersAll += piece.baked;
+        // Nothing near and nothing to switch off yet: leave the piece be. (Most pieces, most steps.)
+        bool switchAllOn = !proximity || piece.body == null;
+        if (switchAllOn ? piece.onCount == piece.baked : piece.regions.Count == 0 && now < piece.nextExpiry)
+        {
+            collidersOn += piece.onCount;
+            return;
+        }
+        piece.localRegions.Clear();
+        if (!switchAllOn)
+        {
+            Matrix4x4 toLocal = piece.generator.transform.worldToLocalMatrix;
+            foreach (Bounds r in piece.regions) piece.localRegions.Add(TransformBounds(toLocal, r));
+        }
+        switchedOn.Clear();
+        piece.nextExpiry = float.MaxValue;
+        for (int i = 0; i < piece.baked && i < piece.colliders.Count; i++)
+        {
+            if (switchAllOn || (piece.localRegions.Count > 0 && Near(piece, i))) piece.keepUntil[i] = now + proximityLinger;
+            bool on = now < piece.keepUntil[i];
+            if (on != piece.isOn[i])
+            {
+                MeshCollider c = piece.colliders[i];
+                if (c == null) continue;
+                if (piece.rigidbody != null && !piece.rigidbody.isKinematic && piece.rigidbody.IsSleeping()) proximitySleepers.Add(piece.rigidbody);
+                c.enabled = on;
+                piece.isOn[i] = on;
+                piece.onCount += on ? 1 : -1;
+                if (on) switchedOn.Add(c);
+            }
+            if (on) { collidersOn++; piece.nextExpiry = Mathf.Min(piece.nextExpiry, piece.keepUntil[i]); }
+        }
+        piece.regions.Clear();
+        if (switchedOn.Count > 0 && CollidersAssigned != null) CollidersAssigned(piece.piece, switchedOn);
+    }
+
+    static bool Near(PieceState piece, int index)
+    {
+        Bounds b = piece.bounds[index];
+        foreach (Bounds r in piece.localRegions) if (r.Intersects(b)) return true;
+        return false;
+    }
+
+    /// <summary>Finds the piece's generator, and its body when the generator has moved (a split reparents chunks).</summary>
+    static void Resolve(PieceState state, VoxelPiece piece)
+    {
+        if (state.piece == null) state.piece = piece;
+        if (state.generator == null) state.generator = piece.GetComponentInParent<VoxelGenerator>();
+        if (state.generator == null) return;
+        Transform parent = state.generator.transform.parent;
+        if (parent == state.parentSeen && (state.body != null || parent == null)) return;
+        state.parentSeen = parent;
+        state.body = state.generator.GetComponentInParent<AsteroidBody>();
+        state.rigidbody = state.generator.GetComponentInParent<Rigidbody>();
+    }
+
+    static Bounds TransformBounds(Matrix4x4 m, Bounds b)
+    {
+        Vector3 c = m.MultiplyPoint3x4(b.center), e = b.extents;
+        Vector3 x = m.MultiplyVector(new Vector3(e.x, 0, 0)), y = m.MultiplyVector(new Vector3(0, e.y, 0)), z = m.MultiplyVector(new Vector3(0, 0, e.z));
+        Vector3 extent = new Vector3(
+            Mathf.Abs(x.x) + Mathf.Abs(y.x) + Mathf.Abs(z.x),
+            Mathf.Abs(x.y) + Mathf.Abs(y.y) + Mathf.Abs(z.y),
+            Mathf.Abs(x.z) + Mathf.Abs(y.z) + Mathf.Abs(z.z));
+        return new Bounds(c, extent * 2f);
+    }
+
+    static Bounds Sweep(Bounds b, Vector3 offset)
+    {
+        if (offset.sqrMagnitude < 1e-8f) return b;
+        Bounds moved = b;
+        moved.center += offset;
+        b.Encapsulate(moved);
+        return b;
+    }
+
+    static Bounds Intersection(Bounds a, Bounds b)
+    {
+        Vector3 min = Vector3.Max(a.min, b.min), max = Vector3.Min(a.max, b.max);
+        var r = new Bounds();
+        r.SetMinMax(min, Vector3.Max(min, max));
+        return r;
     }
 
     struct BakeJob : IJobParallelFor
