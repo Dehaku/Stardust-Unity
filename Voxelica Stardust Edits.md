@@ -486,7 +486,7 @@ Every body is a root object (Rigidbody, AsteroidBody, palette) with one or more 
 - **At 2.5 m voxels it doesn't fit.** That's 512 voxels across: 512 chunks of 160 m, 134 million voxels. Laying out the chunks froze the game for 49 s. While all 512 hulls were being built, memory passed 8 GB above the scene's before one mesh was done; it was stopped there. Placed in the scene, it generated in edit mode and the editor reached 13.5 GB with the machine swapping. Memory goes by chunk (~8 MB each, 13 layers) and by hull cell (~14 KB each). A hull makes every cell's piece, surface or not: 262,144 with 8-voxel cells.
 - **At 5 m voxels it does**: 64 chunks of 320 m, 32,768 hull cells (3,570 with surface), ~35,000 collider pieces. Ready ~55 s after Play, with one 7 s freeze when the chunks are laid out; +0.9 GB (peak +1.8 GB).
 - **Idle:** 50–52 fps; proximity 0.25 ms; 8 of ~50,000 collider pieces on.
-- **Grinding it with the tractor on:** 61 fps, `Physics.Simulate` 0.2 ms. At 5 m voxels, deeper than the 2 m harvest zone, harvesting runs on the nearest-voxel fallback.
+- **Grinding it with the tractor on:** 61 fps, `Physics.Simulate` 0.2 ms. (At the time, voxels wider than the harvest zone left harvesting to the nearest-voxel fallback; fixed, see 2.18.)
 - **Tools:** a projectile from 150 m hits; a 10 m dig rebuilds in one frame (72 ms). A voxel raycast from 2 km takes ~0.9 ms (worst 2 ms), as it steps through every 320 m chunk it crosses. Its hits land a median 2 m behind the colliders', which are 5 m convex pieces that bulge past the surface.
 - **Splitting it through the middle:** the split call freezes the game for 3.3–5.7 s (16 chunks moved, 32 cut; about half of it is `FillCopy`, writing the copied voxels into the new chunks). The halves then rebuild for ~14 s at ~15 fps, mostly Voxelica's hull rebuild and the composition count. Physics stays under 1 ms, and memory rises by ~0.45 GB.
 - **Costs that scaled with piece count, now fixed:**
@@ -499,3 +499,29 @@ Every body is a root object (Rigidbody, AsteroidBody, palette) with one or more 
   - Cut the per-chunk memory, or give a body bigger chunks.
   - Move the split's `FillCopy` and the chunk layout off the main thread.
   - Bake colliders only for pieces proximity wants, instead of all of them.
+
+### 2.18 Harvesting follows the drawn surface (Grinder, 2026-12-05)
+
+With Planet XL at 10 m voxels, a tier-1 grinder (zone 5 × 5 × 2 m) pressed fully into the rock harvested 11.8 Mass/s of the expected 62.5, in lumps of ~79 Mass a few times a minute, and its readout showed 1 voxel in the zone. The cause is how the hull draws rock (2.10): the surface is the trilinear blend of the eight voxel corners around a point. Near the surface, the rock you see is mostly blended from voxels at or below the surface level (128); one zone measured had densities 145 and 114. The grinder took Mass only from each voxel's density above 128, in cells overlapping the zone (shares from 27 sample points), so there was next to nothing to take, and each density unit it did take was 79 Mass.
+
+`Grinder.MeltZone` now works from the blended density:
+
+- It samples the zone (and the 0.5 m strip behind it) on a grid about one voxel apart, with at least 6 × 6 × 5 points and at most 32 per axis. At that spacing the blend weights add up the same for every voxel, so all of them melt evenly.
+- **Melting:** each point melts its volume's worth of density at the full rate from its eight corners, split by the blend weights. It melts corners below the surface level too, so the hull keeps shrinking smoothly.
+- **Mass:** a point gives its volume's worth of Mass if its blended density is above the surface level. The ore mix is blended the same way. Mass is a float, so it arrives smoothly.
+- **Chunk borders:** each chunk melts only its own corners and reads its neighbours' for the blend. A neighbour being written by a Voxelica job reads as unknown, and the point is skipped for that step. A point's Mass goes to the chunk whose cell holds it, so nothing counts twice.
+- **Fallback:** it now runs only for a body with no rock showing anywhere in the zone during the last 0.5 s, and it is decided per body rather than per chunk. When a chunk across a border ran it on its own, it took ~8% extra. Its Mass is counted from the unrounded melt, so it no longer comes in whole density units.
+- **Readout:** the grinder panel shows "N% rock · M voxels". N is the share of the zone where rock shows.
+
+Measured at tier 1 (full-zone rate 62.5 Mass/s), with the zone held still:
+
+| Voxels | Zone buried (face 3 m in) | Face 1–1.2 m in | Just touching |
+|---|---|---|---|
+| 10 m (Planet XL) | 100% of full, including at the corner where 4 chunks meet (was 19%, 3 lumps in 20 s) | 42–50% | fallback ~6% |
+| 5 m (640 m test planet, 8 chunks) | 101% at a chunk border | 27% | fallback 12% |
+| 2 m (Planet) | 96–102% | 30% | fallback 6% |
+| 0.5 m (Asteroid B) | 85% (the zone is partly outside this small asteroid) | 4–14% | |
+
+In every case the rate followed the rock fill. A step (every 0.2 s, all chunks near the zone) costs 0.2–0.6 ms; the worst was 2 ms, at 0.5 m voxels.
+
+This depends on the hull's corner placement and trilinear blend (2.10) staying as they are. `BodyRaycast` reads density the same way.
