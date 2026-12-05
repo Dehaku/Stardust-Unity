@@ -35,6 +35,8 @@ public class Grinder : MonoBehaviour
     [Header("Feed (stand-in for the funnel)")]
     [Tooltip("Strongest push the feed can give, in m/s². It steers asteroids near the zone onto the zone's centre line and holds them at the feed speed, the way the funnel guides bodies in. 0 = off.")]
     [SerializeField, Range(0f, 2f)] float feedStrength = 0.5f;
+    [Tooltip("Whether the feed (tractor pull) is on. Toggled with F while piloting.")]
+    [SerializeField] bool feedOn = true;
     [Tooltip("How far in front of the zone the feed reaches, in metres.")]
     [SerializeField, Range(0f, 10f)] float feedReach = 3f;
     [Tooltip("Approach speed per tier, in m/s. 0.1 matches the melt rate: a 1 m layer melts in 10 s at tier 1.")]
@@ -338,6 +340,9 @@ public class Grinder : MonoBehaviour
         return Vector3Int.Max(Vector3Int.zero, Vector3Int.Min(i, Vector3Int.one * (width - 1)));
     }
 
+    /// <summary>The feed (tractor pull) that draws bodies into the harvest zone.</summary>
+    public bool FeedOn { get => feedOn; set => feedOn = value; }
+
     static string BodyName(VoxelGenerator generator)
     {
         AsteroidBody body = generator.GetComponentInParent<AsteroidBody>();
@@ -348,7 +353,7 @@ public class Grinder : MonoBehaviour
     void FixedUpdate()
     {
         using var profileFixedUpdate = ProfileFixedUpdate.Auto();
-        if (feedStrength <= 0f || harvestZone == null) return;
+        if (!feedOn || feedStrength <= 0f || harvestZone == null) return;
 
         // Capture volume: the zone plus Feed Reach in front of it, and a little wider than the zone.
         Vector3 zoneSize = harvestZone.lossyScale;

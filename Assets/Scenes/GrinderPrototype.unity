@@ -2683,8 +2683,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 0400000002000000i
   activeCores: 4
-  activeCells: 00000000010000000200000003000000i
-  synchronitylevel: 16
+  activeCells: 0f0000001f0000002f0000003f000000i
+  synchronitylevel: 17
   references:
     version: 2
     RefIds:
@@ -3318,8 +3318,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 0400000002000000i
   activeCores: 4
-  activeCells: 00000000010000000200000003000000i
-  synchronitylevel: 16
+  activeCells: 0f0000001f0000002f0000003f000000i
+  synchronitylevel: 17
   references:
     version: 2
     RefIds:
@@ -3773,7 +3773,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 1099511668281
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -3851,8 +3851,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
-  synchronitylevel: 16
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 13
   references:
     version: 2
     RefIds:
@@ -4609,7 +4609,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 1099511668239
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -4687,8 +4687,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000010000000200000003000000i
-  synchronitylevel: 15
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 16
   references:
     version: 2
     RefIds:
@@ -5178,7 +5178,7 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 0400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
+  activeCells: 0f0000001f0000002f0000003f000000i
   synchronitylevel: 17
   references:
     version: 2
@@ -5930,7 +5930,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 1099511668179
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -6008,8 +6008,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
-  synchronitylevel: 0
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 14
   references:
     version: 2
     RefIds:
@@ -6851,7 +6851,7 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 0400000002000000i
   activeCores: 4
-  activeCells: 00000000010000000200000003000000i
+  activeCells: 0f0000001f0000002f0000003f000000i
   synchronitylevel: 16
   references:
     version: 2
@@ -7380,7 +7380,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 1099511668118
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -7458,8 +7458,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000010000000200000003000000i
-  synchronitylevel: 15
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 0
   references:
     version: 2
     RefIds:
@@ -8606,7 +8606,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 1099511668076
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -8684,8 +8684,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000010000000200000003000000i
-  synchronitylevel: 14
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 0
   references:
     version: 2
     RefIds:
@@ -12882,7 +12882,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 1099511667876
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -12960,7 +12960,7 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000010000000200000003000000i
+  activeCells: 01000000050000000300000007000000i
   synchronitylevel: 16
   references:
     version: 2
@@ -16402,7 +16402,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 1099511667701
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -16480,8 +16480,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000010000000200000003000000i
-  synchronitylevel: 16
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 0
   references:
     version: 2
     RefIds:
@@ -18540,8 +18540,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 0400000002000000i
   activeCores: 4
-  activeCells: 04000000050000000600000007000000i
-  synchronitylevel: 16
+  activeCells: 0f0000001f0000002f0000003f000000i
+  synchronitylevel: 17
   references:
     version: 2
     RefIds:
@@ -20522,7 +20522,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534922946
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -20600,8 +20600,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
-  synchronitylevel: 15
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 16
   references:
     version: 2
     RefIds:
@@ -22248,7 +22248,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534921895
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -22326,7 +22326,7 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000010000000200000003000000i
+  activeCells: 01000000050000000300000007000000i
   synchronitylevel: 16
   references:
     version: 2
@@ -23592,7 +23592,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534923058
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -23670,8 +23670,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000010000000200000003000000i
-  synchronitylevel: 14
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 16
   references:
     version: 2
     RefIds:
@@ -26949,7 +26949,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534922722
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -27027,8 +27027,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000010000000200000003000000i
-  synchronitylevel: 15
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 17
   references:
     version: 2
     RefIds:
@@ -30160,7 +30160,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534918102
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -30238,8 +30238,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
-  synchronitylevel: 15
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 16
   references:
     version: 2
     RefIds:
@@ -30491,7 +30491,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534921394
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -30569,8 +30569,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
-  synchronitylevel: 12
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 10
   references:
     version: 2
     RefIds:
@@ -30767,7 +30767,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534917542
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -30845,8 +30845,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000010000000200000003000000i
-  synchronitylevel: 14
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 16
   references:
     version: 2
     RefIds:
@@ -31040,7 +31040,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534921355
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -31118,8 +31118,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000010000000200000003000000i
-  synchronitylevel: 17
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 6
   references:
     version: 2
     RefIds:
@@ -35089,7 +35089,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534917774
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -35167,7 +35167,7 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
+  activeCells: 01000000050000000300000007000000i
   synchronitylevel: 17
   references:
     version: 2
@@ -35264,7 +35264,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534917864
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -35342,8 +35342,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000010000000200000003000000i
-  synchronitylevel: 13
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 14
   references:
     version: 2
     RefIds:
@@ -36663,7 +36663,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534923101
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -36741,8 +36741,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
-  synchronitylevel: 3
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 16
   references:
     version: 2
     RefIds:
@@ -38034,8 +38034,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 0400000002000000i
   activeCores: 4
-  activeCells: 00000000010000000200000003000000i
-  synchronitylevel: 16
+  activeCells: 0f0000001f0000002f0000003f000000i
+  synchronitylevel: 17
   references:
     version: 2
     RefIds:
@@ -38841,7 +38841,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534921453
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -38919,8 +38919,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
-  synchronitylevel: 0
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 16
   references:
     version: 2
     RefIds:
@@ -40819,7 +40819,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534919753
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -40897,8 +40897,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000010000000200000003000000i
-  synchronitylevel: 17
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 16
   references:
     version: 2
     RefIds:
@@ -41816,7 +41816,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534921512
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -41894,8 +41894,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
-  synchronitylevel: 15
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 13
   references:
     version: 2
     RefIds:
@@ -42395,7 +42395,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534921219
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -42473,8 +42473,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000010000000200000003000000i
-  synchronitylevel: 15
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 1
   references:
     version: 2
     RefIds:
@@ -45334,7 +45334,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534921923
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -45412,8 +45412,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000010000000200000003000000i
-  synchronitylevel: 14
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 17
   references:
     version: 2
     RefIds:
@@ -45897,8 +45897,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 0400000002000000i
   activeCores: 4
-  activeCells: 00000000010000000200000003000000i
-  synchronitylevel: 16
+  activeCells: 0f0000001f0000002f0000003f000000i
+  synchronitylevel: 17
   references:
     version: 2
     RefIds:
@@ -49421,7 +49421,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534917728
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -49499,8 +49499,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
-  synchronitylevel: 15
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 13
   references:
     version: 2
     RefIds:
@@ -50198,7 +50198,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534917977
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -50276,8 +50276,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000010000000200000003000000i
-  synchronitylevel: 13
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 0
   references:
     version: 2
     RefIds:
@@ -51657,6 +51657,57 @@ Transform:
   - {fileID: 674025707}
   m_Father: {fileID: 1638913237}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &770635217
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 770635219}
+  - component: {fileID: 770635218}
+  m_Layer: 0
+  m_Name: Debug Mining Laser
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &770635218
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 770635217}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4c1fad11cfc67e941ab48631c390a588, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DebugMiningLaser
+  strength: 1
+  warmupSeconds: 1
+  cutInterval: 0.1
+  removalTimeout: 10
+  range: 5000
+  beamMaterial: {fileID: 2100000, guid: 28c7e31b823c4694f8c218f0c88c3410, type: 2}
+  beamColor: {r: 1, g: 0.2, b: 0.9, a: 1}
+--- !u!4 &770635219
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 770635217}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &770762231
 GameObject:
   m_ObjectHideFlags: 0
@@ -51981,7 +52032,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534917562
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -52059,8 +52110,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
-  synchronitylevel: 15
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 13
   references:
     version: 2
     RefIds:
@@ -52416,7 +52467,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534920000
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -52494,8 +52545,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
-  synchronitylevel: 16
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 15
   references:
     version: 2
     RefIds:
@@ -56418,6 +56469,7 @@ MonoBehaviour:
   trimLeft: {fileID: 519491291}
   trimRight: {fileID: 366303697}
   feedStrength: 0.5
+  feedOn: 1
   feedReach: 3
   feedSpeedPerTier: 0.1
   readout: {fileID: 455448868}
@@ -57297,7 +57349,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534917811
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -57375,8 +57427,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000010000000200000003000000i
-  synchronitylevel: 15
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 0
   references:
     version: 2
     RefIds:
@@ -58298,7 +58350,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534920797
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -58376,8 +58428,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
-  synchronitylevel: 16
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 15
   references:
     version: 2
     RefIds:
@@ -58525,7 +58577,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534917390
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -58603,8 +58655,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
-  synchronitylevel: 15
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 16
   references:
     version: 2
     RefIds:
@@ -61613,7 +61665,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534921641
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -61691,8 +61743,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
-  synchronitylevel: 0
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 14
   references:
     version: 2
     RefIds:
@@ -66082,7 +66134,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534922457
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -66160,8 +66212,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000010000000200000003000000i
-  synchronitylevel: 17
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 15
   references:
     version: 2
     RefIds:
@@ -67055,7 +67107,7 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 0400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
+  activeCells: 0f0000001f0000002f0000003f000000i
   synchronitylevel: 17
   references:
     version: 2
@@ -69123,7 +69175,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534918766
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -69201,8 +69253,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
-  synchronitylevel: 17
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 16
   references:
     version: 2
     RefIds:
@@ -69347,7 +69399,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534917555
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -69425,8 +69477,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
-  synchronitylevel: 0
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 15
   references:
     version: 2
     RefIds:
@@ -70027,7 +70079,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534917452
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -70105,8 +70157,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
-  synchronitylevel: 0
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 16
   references:
     version: 2
     RefIds:
@@ -70690,7 +70742,7 @@ MonoBehaviour:
   lumpFrequency: 7.9
   detailLayers: 5
   bodies: 76
-  triangles: 114998
+  triangles: 532208
   colliders: 0
 --- !u!4 &1068525483
 Transform:
@@ -72405,7 +72457,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534920531
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -72483,7 +72535,7 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
+  activeCells: 01000000050000000300000007000000i
   synchronitylevel: 16
   references:
     version: 2
@@ -74830,7 +74882,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534918600
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -74908,7 +74960,7 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000010000000200000003000000i
+  activeCells: 01000000050000000300000007000000i
   synchronitylevel: 16
   references:
     version: 2
@@ -75416,7 +75468,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534921738
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -75494,7 +75546,7 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
+  activeCells: 01000000050000000300000007000000i
   synchronitylevel: 15
   references:
     version: 2
@@ -78508,7 +78560,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534920033
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -78586,8 +78638,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 04000000050000000600000007000000i
-  synchronitylevel: 16
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 0
   references:
     version: 2
     RefIds:
@@ -80562,7 +80614,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534922067
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -80640,8 +80692,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 04000000050000000600000007000000i
-  synchronitylevel: 15
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 0
   references:
     version: 2
     RefIds:
@@ -83984,7 +84036,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534918846
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -84062,8 +84114,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
-  synchronitylevel: 4
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 15
   references:
     version: 2
     RefIds:
@@ -92302,7 +92354,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534923135
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -92380,8 +92432,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
-  synchronitylevel: 0
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 15
   references:
     version: 2
     RefIds:
@@ -95198,7 +95250,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534918461
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -95276,8 +95328,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
-  synchronitylevel: 12
+  activeCells: 00000000040000000200000006000000i
+  synchronitylevel: 16
   references:
     version: 2
     RefIds:
@@ -95578,7 +95630,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534921659
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -95656,8 +95708,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
-  synchronitylevel: 15
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 16
   references:
     version: 2
     RefIds:
@@ -96622,7 +96674,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534918854
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -96700,8 +96752,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000010000000200000003000000i
-  synchronitylevel: 14
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 15
   references:
     version: 2
     RefIds:
@@ -97048,7 +97100,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534919580
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -97126,7 +97178,7 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
+  activeCells: 01000000050000000300000007000000i
   synchronitylevel: 15
   references:
     version: 2
@@ -103322,7 +103374,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534918247
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -103400,7 +103452,7 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
+  activeCells: 01000000050000000300000007000000i
   synchronitylevel: 16
   references:
     version: 2
@@ -104611,7 +104663,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534919977
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -104689,8 +104741,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
-  synchronitylevel: 14
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 16
   references:
     version: 2
     RefIds:
@@ -105288,7 +105340,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534921130
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -105366,8 +105418,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
-  synchronitylevel: 2
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 17
   references:
     version: 2
     RefIds:
@@ -105922,7 +105974,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534921876
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -106000,7 +106052,7 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
+  activeCells: 01000000050000000300000007000000i
   synchronitylevel: 17
   references:
     version: 2
@@ -106195,7 +106247,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534920788
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -106273,8 +106325,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
-  synchronitylevel: 0
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 14
   references:
     version: 2
     RefIds:
@@ -106370,7 +106422,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534920089
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -106448,8 +106500,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000010000000200000003000000i
-  synchronitylevel: 15
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 16
   references:
     version: 2
     RefIds:
@@ -113084,7 +113136,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534921234
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -113162,8 +113214,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
-  synchronitylevel: 15
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 17
   references:
     version: 2
     RefIds:
@@ -115533,7 +115585,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534919603
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -115611,8 +115663,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
-  synchronitylevel: 0
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 13
   references:
     version: 2
     RefIds:
@@ -118624,7 +118676,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534917552
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -118702,8 +118754,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
-  synchronitylevel: 16
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 15
   references:
     version: 2
     RefIds:
@@ -120167,7 +120219,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534920076
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -120245,8 +120297,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 04000000050000000600000007000000i
-  synchronitylevel: 14
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 0
   references:
     version: 2
     RefIds:
@@ -122365,7 +122417,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534920400
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -122443,8 +122495,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
-  synchronitylevel: 15
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 13
   references:
     version: 2
     RefIds:
@@ -123393,8 +123445,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 0400000002000000i
   activeCores: 4
-  activeCells: 00000000010000000200000003000000i
-  synchronitylevel: 16
+  activeCells: 0f0000001f0000002f0000003f000000i
+  synchronitylevel: 17
   references:
     version: 2
     RefIds:
@@ -126481,7 +126533,7 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 0400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
+  activeCells: 0f0000001f0000002f0000003f000000i
   synchronitylevel: 17
   references:
     version: 2
@@ -127346,7 +127398,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534918418
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -127424,7 +127476,7 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000010000000200000003000000i
+  activeCells: 01000000050000000300000007000000i
   synchronitylevel: 14
   references:
     version: 2
@@ -130483,7 +130535,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534921707
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -130561,8 +130613,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000010000000200000003000000i
-  synchronitylevel: 14
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 5
   references:
     version: 2
     RefIds:
@@ -135335,7 +135387,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 3298534920581
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -135413,7 +135465,7 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
+  activeCells: 01000000050000000300000007000000i
   synchronitylevel: 15
   references:
     version: 2
@@ -135810,7 +135862,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 1099511676812
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -135888,8 +135940,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
-  synchronitylevel: 17
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 14
   references:
     version: 2
     RefIds:
@@ -135985,7 +136037,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 1099511676809
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -136063,8 +136115,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000010000000200000003000000i
-  synchronitylevel: 19
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 15
   references:
     version: 2
     RefIds:
@@ -138027,7 +138079,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 1099511676741
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -138105,8 +138157,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
-  synchronitylevel: 0
+  activeCells: 01000000050000000300000007000000i
+  synchronitylevel: 16
   references:
     version: 2
     RefIds:
@@ -138768,7 +138820,7 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   instanceID:
-    m_rawData: 45079976779621
+    m_rawData: 1099511676705
   DebugMode: 0
   width: 32
   Cell_Subdivision: 2
@@ -138846,7 +138898,7 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 2000000010000000080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
+  activeCells: 01000000050000000300000007000000i
   synchronitylevel: 15
   references:
     version: 2
@@ -139256,7 +139308,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::AsteroidBody
   startVelocity: {x: 0, y: 0, z: 0}
   startSpin: {x: 0, y: 0, z: 0}
-  removeWhenEmpty: 0
+  removeWhenEmpty: 1
   minRecountInterval: 2
   countBudgetMs: 4
   recountAfterGround: 0.1
@@ -146224,8 +146276,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 0400000002000000i
   activeCores: 4
-  activeCells: 00000000010000000200000003000000i
-  synchronitylevel: 16
+  activeCells: 0f0000001f0000002f0000003f000000i
+  synchronitylevel: 17
   references:
     version: 2
     RefIds:
@@ -146570,7 +146622,7 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
+  activeCells: 0f0000001f0000002f0000003f000000i
   synchronitylevel: 17
   references:
     version: 2
@@ -147159,3 +147211,4 @@ SceneRoots:
   - {fileID: 483663469}
   - {fileID: 1882777854}
   - {fileID: 246860887}
+  - {fileID: 770635219}

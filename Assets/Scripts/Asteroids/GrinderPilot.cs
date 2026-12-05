@@ -111,6 +111,7 @@ public class GrinderPilot : MonoBehaviour
 
         if (keyboard.hKey.wasPressedThisFrame) showHelp = !showHelp;
         if (keyboard.zKey.wasPressedThisFrame) flightAssist = !flightAssist;
+        if (keyboard.fKey.wasPressedThisFrame && grinder != null) grinder.FeedOn = !grinder.FeedOn;
         // The free-fly camera's split laser, aimed at the cursor and fired from the grinder's nose. (The free-fly
         // script is disabled while piloting, so it's driven from here.)
         if (freeFly != null && cam != null)
@@ -237,13 +238,18 @@ public class GrinderPilot : MonoBehaviour
             "<b>W / S</b>  forward / back    <b>A / D</b>  strafe\n" +
             "<b>Space / Ctrl</b>  up / down    <b>Shift</b>  boost\n" +
             "<b>Right drag</b> or <b>arrows</b>  pitch, yaw    <b>Q / E</b>  roll\n" +
-            "<b>X</b>  brake    <b>Z</b>  flight assist: " + (flightAssist ? "<color=#7CFC9A>on</color>" : "<color=#FF8A6A>off</color>") + "\n" +
+            "<b>X</b>  brake    <b>Z</b>  flight assist: " + OnOff(flightAssist) +
+                (grinder != null ? "    <b>F</b>  tractor: " + OnOff(grinder.FeedOn) : "") + "\n" +
             "<b>[ / ]</b>  tier down / up    <b>R (hold)</b>  split laser at the cursor\n" +
             "<b>Scroll</b>  zoom    <b>Middle drag</b>  look around    <b>V</b>  reset view\n" +
+            (DebugMiningLaser.Active != null ? "<b>G (hold)</b>  debug mining laser at the cursor\n" : "") +
             "<b>T</b>  back to free-fly camera    <b>H</b>  hide help\n" +
             $"<color=#9AA0AA>Speed {v.magnitude:0.00} m/s    Spin {body.angularVelocity.magnitude * Mathf.Rad2Deg:0} °/s    Mass {body.mass:N0}</color>";
-        GUI.Box(new Rect(10, 10, 470, 192), help, helpStyle);
+        float height = DebugMiningLaser.Active != null ? 212 : 192;
+        GUI.Box(new Rect(10, 10, 470, height), help, helpStyle);
         string status = freeFly != null ? freeFly.SplitStatus : null;
-        if (status != null) GUI.Label(new Rect(14, 208, 700, 22), status);
+        if (status != null) GUI.Label(new Rect(14, height + 16, 700, 22), status);
     }
+
+    static string OnOff(bool on) => on ? "<color=#7CFC9A>on</color>" : "<color=#FF8A6A>off</color>";
 }

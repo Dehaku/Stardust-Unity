@@ -14,6 +14,7 @@ using UnityEngine.InputSystem;
 ///   R hold              split laser: cuts the body under the cursor in two, after Split Seconds on it; it then
 ///                       stays off until R is pressed again. Also works while piloting the grinder (GrinderPilot).
 ///   F                   cross-section: cut away the left half of the body under the cursor
+///   G hold              debug mining laser (DebugMiningLaser), when the scene has one
 ///   T                   pilot the grinder (when there is one)
 ///   H                   show or hide this help
 /// </summary>
@@ -308,7 +309,7 @@ public class AsteroidPlayerTools : MonoBehaviour
     {
         using var profileOnGUI = ProfileOnGUI.Auto();
         string status = SplitStatus;
-        float helpHeight = hasGrinderPilot ? 210 : 190;
+        float helpHeight = (hasGrinderPilot ? 210 : 190) + (DebugMiningLaser.Active != null ? 20 : 0);
         if (status != null) GUI.Label(new Rect(14, showHelp ? 14 + helpHeight : 10, 700, 22), status);
 
         if (!showHelp) return;
@@ -321,6 +322,7 @@ public class AsteroidPlayerTools : MonoBehaviour
             "<b>R (hold)</b>  split laser: cuts the body under the cursor in two (press again for the next)\n" +
             "<b>F</b>  cross-section: cut away the left half of the body under the cursor\n" +
             "<b>Middle drag</b>  look   <b>WASD / Q E</b>  fly   <b>Scroll</b>  fly speed\n" +
+            (DebugMiningLaser.Active != null ? "<b>G (hold)</b>  debug mining laser: mines away the body under the cursor\n" : "") +
             (hasGrinderPilot ? "<b>T</b>  pilot the grinder\n" : "") +
             "<b>H</b>  hide help";
         var style = new GUIStyle(GUI.skin.box) { richText = true, alignment = TextAnchor.UpperLeft, fontSize = 14, padding = new RectOffset(10, 10, 8, 8) };

@@ -74,6 +74,8 @@ public class AsteroidBody : MonoBehaviour
     public float VisibleMass => visibleMass;
     /// <summary>True once the ledger has been counted at least once.</summary>
     public bool HasComposition => counted;
+    /// <summary>Whether the body is removed once its visible rock is gone (off on the planet in the test scene).</summary>
+    public bool RemoveWhenEmpty => removeWhenEmpty;
     /// <summary>True while a recount is waiting or under way: the ledger may be out of date.</summary>
     public bool Recounting => needsRecount || counter != null;
     public int SlotCount => palette != null ? palette.Count : Mathf.Min(3, AsteroidOres.MaxSlots);
@@ -276,7 +278,7 @@ public class AsteroidBody : MonoBehaviour
         if (emptyChunks.Count > 0) RemoveEmptyChunks();
         MaintainChunkLinks();
 
-        if (chunks.Count == 0) { counter = null; if (hadRock && removeWhenEmpty) Destroy(gameObject); return; }
+        if (chunks.Count == 0) { counter = null; if (hadRock && removeWhenEmpty) Remove("no chunks left"); return; }
         // The trees may be changing (an edit being applied, world generation, regeneration): carry on later.
         if (!Settled || AsteroidPoly.Regenerating) return;
 
@@ -317,11 +319,44 @@ public class AsteroidBody : MonoBehaviour
         }
 
         // Empty. Before it ever had rock it may still be generating, so keep checking.
-        // After, only remove it if it stays empty for a moment.
+        // After, only remove it if it stays empty for a moment. A body that is kept when empty stops counting here:
+        // the next edit (or an addition) asks for a count again.
+        if (hadRock && !removeWhenEmpty) return;
         needsRecount = true;
-        if (!hadRock || !removeWhenEmpty) return;
+        if (!hadRock) return;
         if (emptySince < 0f) emptySince = Time.time;
-        else if (Time.time - emptySince > 1.5f) Destroy(gameObject);
+        else if (Time.time - emptySince > 1.5f) Remove($"empty for {Time.time - emptySince:0.0} s");
+    }
+
+    /// <summary>Destroys the body, noting why for the console line OnDestroy writes.</summary>
+    public void Remove(string reason)
+    {
+        if (removeReason != null) return;
+        removeReason = reason;
+        Destroy(gameObject);
+    }
+
+    string removeReason;
+    static bool quitting;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void WatchQuit()
+    {
+        quitting = false;
+        Application.quitting -= OnQuit;
+        Application.quitting += OnQuit;
+    }
+
+    static void OnQuit() => quitting = true;
+
+    // Every removal in play prints a line, whatever caused it; leaving play or unloading the scene doesn't.
+    void OnDestroy()
+    {
+        if (!Application.isPlaying || quitting || !gameObject.scene.isLoaded) return;
+#if UNITY_EDITOR
+        if (!UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode) return;
+#endif
+        Debug.Log($"[Body removed] {name}: {removeReason ?? "destroyed by another script"}. Mass {visibleMass:N1}, {chunks.Count} chunks, at {Time.time:0.0} s.");
     }
 
     void ApplyMass()
