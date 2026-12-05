@@ -114,6 +114,15 @@
                     "initialStateCheck": false
                 },
                 {
+                    "name": "Reel",
+                    "type": "Value",
+                    "id": "a47c2f0e-5b1d-4c8a-9e63-1f0d7b2c9a41",
+                    "expectedControlType": "Axis",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": true
+                },
+                {
                     "name": "ResetView",
                     "type": "Button",
                     "id": "3191f936-d4fc-452a-b73c-70c753998db2",
@@ -438,6 +447,39 @@
                     "action": "Tractor",
                     "isComposite": false,
                     "isPartOfComposite": false
+                },
+                {
+                    "name": "G/R",
+                    "id": "5e9b3d71-2c04-4f6a-8b17-c3a05d9e7f12",
+                    "path": "1DAxis",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "Reel",
+                    "isComposite": true,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "negative",
+                    "id": "b8d1e6a3-7f52-4a09-95c4-2e6f1a0b3d78",
+                    "path": "<Keyboard>/g",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "Reel",
+                    "isComposite": false,
+                    "isPartOfComposite": true
+                },
+                {
+                    "name": "positive",
+                    "id": "0c6f4b92-e3a8-4d15-a7b0-9d2e8c5f1a63",
+                    "path": "<Keyboard>/r",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "Reel",
+                    "isComposite": false,
+                    "isPartOfComposite": true
                 },
                 {
                     "name": "V",

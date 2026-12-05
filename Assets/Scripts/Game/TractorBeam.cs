@@ -1,0 +1,472 @@
+using System;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+/// <summary>
+/// The tractor: a physical tether between the ship's nose and a point on a body (it replaces the grinder's old "feed").
+///
+/// Aim at a body (ship forward in the chase camera, the screen centre in the orbit camera, up to Range) and press the
+/// Tractor key to latch onto the point you're aiming at; press it again to let go. The point is kept in the body's own space,
+/// so it rides along as the body tumbles. The tether is a rope: nothing while it's slack, and once it's longer than its
+/// rest length a spring-damper pulls the two ends together, with the same force on the ship and on the body at their
+/// attach points (so the body's Mass is felt, and the ship swings and lags in turns). The force is capped, and the damping
+/// follows the pair's reduced mass so it stays well behaved for a light rock and a heavy one alike.
+///
+/// Reel in or out with the Reel action (hold R to reel in, G to reel out). Fully reeled in, the tether stops being a spring and
+/// steers the body's velocity (relative to the ship) toward drifting into the harvest zone at 0.1 m/s per tier, lined up on its
+/// centre line, which is what the old feed did: the body is held against the face and followed as it melts away, never driven in
+/// faster than the grinder melts it. Cargo being full doesn't matter here: towing never looks at the storage.
+///
+/// The tether lets go by itself when the body is removed, when it is too far away, and it moves to the other half when the
+/// body is split under the attach point. Everything is called by the player's key, or from code (TryLatch, LatchTo, Release).
+/// </summary>
+[RequireComponent(typeof(Rigidbody))]
+public class TractorBeam : MonoBehaviour
+{
+    [Header("Input")]
+    [Tooltip("Input Actions asset (StardustControls): Tractor latches and releases, Reel winds the tether in and out. Empty: F, R and G by raw polling.")]
+    [SerializeField] InputActionAsset controls;
+    [SerializeField] string actionMap = ShipControls.DefaultMap;
+
+    [Header("Targeting")]
+    [Tooltip("How far from the nose a body can be latched, in metres. It's also the longest the tether reels out to.")]
+    [SerializeField, Range(10f, 200f)] float range = 60f;
+
+    [Header("Tether")]
+    [Tooltip("Spring stiffness, in N per metre of stretch beyond the rest length. Lowered automatically for very light bodies, so the spring can't go unstable.")]
+    [SerializeField, Min(0f)] float stiffness = 2000f;
+    [Tooltip("Damping as a fraction of critical damping for the ship and body together: 1 stops the swing at once, lower rings for longer.")]
+    [SerializeField, Range(0.1f, 2f)] float dampingRatio = 0.8f;
+    [Tooltip("Strongest pull of the tether, in newtons. The ship's thrusters give 5,000 N at tier 1 (4 m/s² on 1,250 Mass), so a body of ~800 Mass can just be hauled at full thrust.")]
+    [SerializeField, Min(1f)] float maxForce = 10000f;
+    [Tooltip("Speed the tether reels in and out at, in m/s.")]
+    [SerializeField, Min(0f)] float reelSpeed = 8f;
+    [Tooltip("The tether snaps when the ends are this far apart, in metres.")]
+    [SerializeField, Min(10f)] float breakDistance = 100f;
+    [Tooltip("Rest length, in metres, under which the tether's ship end moves from the nose back to the ship's centre (fully reeled in = the centre).")]
+    [SerializeField, Min(0.5f)] float holdBlendLength = 8f;
+    [Tooltip("While held against the grinder, the body's acceleration is capped at this, in m/s².")]
+    [SerializeField, Min(0f)] float holdAcceleration = 1.5f;
+    [Tooltip("Held: how fast the body drifts into the grinder, in m/s per grinder tier. 0.1 matches the melt rate (a 1 m layer melts in 10 s at tier 1), so rock is never pushed in faster than it melts.")]
+    [SerializeField, Min(0f)] float approachSpeedPerTier = 0.1f;
+    [Tooltip("Held: once the rock is within this gap of the grinder's zone, in metres, the body is lined up and fed in at the approach speed; further out it is brought in quickly.")]
+    [SerializeField, Min(0.25f)] float holdFeedGap = 1.5f;
+    [Tooltip("Held: the fastest the body is brought in while the gap is wide, in m/s.")]
+    [SerializeField, Min(0.5f)] float holdCloseSpeed = 5f;
+
+    float heldGap = float.PositiveInfinity, heldGapTimer;
+
+    [Header("Beam")]
+    [SerializeField] LineRenderer line;
+    [Tooltip("Unlit additive material for the beam (made by Stardust/Build Game Scene).")]
+    [SerializeField] Material beamMaterial;
+    [SerializeField] Color calmColor = new Color(0.35f, 0.95f, 1f, 0.9f);
+    [SerializeField] Color strainedColor = new Color(1f, 0.75f, 0.2f, 0.95f);
+    [SerializeField] Color overloadColor = new Color(1f, 0.25f, 0.15f, 1f);
+    [SerializeField, Range(0.02f, 1f)] float beamWidth = 0.18f;
+
+    const float MaxOmega = 20f;        // rad/s: the stiffest the spring may be for the bodies' reduced mass (see FixedUpdate)
+    const float ProbeInterval = 0.4f;  // seconds between checks that the attach point is still on the body it was made on
+    const int BeamPoints = 12;
+
+    // ---- state
+    Rigidbody shipBody;
+    Grinder grinder;
+    OrbitCamera orbit;
+    ShipControls actions;
+    InputAction aTractor, aReel;
+    AsteroidBody latchedBody;
+    Rigidbody latchedRb;
+    RigidbodyInterpolation latchedInterpolation;
+    Vector3 localPoint, localNormal = Vector3.up;
+    float restLength, tension, lastForce, reelInput, nextProbe;
+    bool reelMoving;
+
+    // ---- public state
+    /// <summary>True while the tether is attached to a body.</summary>
+    public bool Latched => latchedBody != null;
+    public AsteroidBody LatchedBody => latchedBody;
+    /// <summary>How hard the tether is pulling, 0 (slack) to 1 (at its maximum force), smoothed a little.</summary>
+    public float Tension => tension;
+    /// <summary>The tether's rest length in metres: what the reel sets (it pulls when the ends are further apart than this).</summary>
+    public float TetherLength => restLength;
+    /// <summary>The distance between the two ends now, in metres (0 when not latched).</summary>
+    public float Distance { get; private set; }
+    /// <summary>The force the tether applied in the last physics step, in newtons.</summary>
+    public float Force => lastForce;
+    public float Range => range;
+    /// <summary>0 when the tether anchors at the nose, 1 when fully reeled in and anchored at the ship's centre (pressing the body to the grinder).</summary>
+    public float Held => Latched ? HoldBlend() : 0f;
+    /// <summary>True while the reel is actually winding (a reel key is down and the tether can still move that way).</summary>
+    public bool Reeling => Latched && reelMoving;
+    /// <summary>The body under the aim within range (null when there isn't one, or while latched).</summary>
+    public AsteroidBody Target { get; private set; }
+    public Vector3 TargetPoint { get; private set; }
+    Vector3 targetNormal = Vector3.up;
+
+    /// <summary>The tether has attached to a body.</summary>
+    public event Action<AsteroidBody> Attached;
+    /// <summary>The tether has let go; the argument says why ("released", "delivered", "body removed", "tether snapped"...).</summary>
+    public event Action<string> Detached;
+    /// <summary>A short message for the player (nothing to latch, still scanning...).</summary>
+    public event Action<string> Notice;
+
+    /// <summary>Where the beam starts: the middle of the grinder's front face.</summary>
+    public Vector3 EmitterPosition => transform.TransformPoint(EmitterLocal);
+    Vector3 EmitterLocal => new Vector3(0f, 0f, (grinder != null ? grinder.Width : 5f) * 0.5f);
+
+    void Awake()
+    {
+        shipBody = GetComponent<Rigidbody>();
+        grinder = GetComponent<Grinder>();
+        orbit = GetComponent<OrbitCamera>();
+        EnsureLine();
+    }
+
+    void EnsureLine()
+    {
+        if (line == null)
+        {
+            var go = new GameObject("Tractor beam");
+            go.transform.SetParent(transform, false);
+            line = go.AddComponent<LineRenderer>();
+        }
+        line.useWorldSpace = true;
+        line.positionCount = BeamPoints;
+        line.numCornerVertices = 2;
+        line.alignment = LineAlignment.View;
+        line.textureMode = LineTextureMode.Stretch;
+        line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        line.receiveShadows = false;
+        if (beamMaterial != null) line.sharedMaterial = beamMaterial;
+        line.enabled = false;
+    }
+
+    void Start()
+    {
+        ColliderBaker.Track(shipBody); // so a body near the ship has its collider pieces on at once, whatever the half-second scan says
+    }
+
+    void OnEnable()
+    {
+        if (controls == null) return;
+        actions = new ShipControls(controls, actionMap);
+        aTractor = actions["Tractor"];
+        aReel = actions["Reel"];
+        actions.Enable();
+    }
+
+    void OnDisable()
+    {
+        Release("disabled");
+        actions?.Dispose();
+        actions = null;
+        aTractor = aReel = null;
+    }
+
+    // ------------------------------------------------------------------ public controls
+
+    /// <summary>Latches onto whatever is under the aim, if it's a counted body within range. Returns whether it did.</summary>
+    public bool TryLatch()
+    {
+        if (Latched) return false;
+        ScanNow();
+        if (Target == null) { Notice?.Invoke("Nothing in tractor range"); return false; }
+        return LatchTo(Target, TargetPoint, targetNormal);
+    }
+
+    /// <summary>Latches onto a body at a world point (on or near its rock). Lets go of what it held before. Returns whether it latched.</summary>
+    public bool LatchTo(AsteroidBody body, Vector3 worldPoint) => LatchTo(body, worldPoint, default);
+
+    public bool LatchTo(AsteroidBody body, Vector3 worldPoint, Vector3 worldNormal)
+    {
+        if (body == null || !body.isActiveAndEnabled) return false;
+        Rigidbody rb = body.GetComponent<Rigidbody>();
+        if (rb == null || rb.isKinematic) return false;
+        if (!IsFinite(worldPoint)) return false;
+        if (!body.HasComposition)
+        {
+            Notice?.Invoke("Still scanning this body: try again in a moment");
+            return false;
+        }
+        if (Latched) Release("relatched");
+
+        if (worldNormal.sqrMagnitude < 0.01f) worldNormal = worldPoint - rb.worldCenterOfMass;
+        if (worldNormal.sqrMagnitude < 0.01f) worldNormal = Vector3.up;
+        Bind(body, rb, worldPoint, worldNormal.normalized);
+        restLength = Mathf.Clamp(Vector3.Distance(worldPoint, EmitterPosition), 0f, range);
+        tension = lastForce = 0f;
+        heldGap = float.PositiveInfinity; heldGapTimer = 0f;
+        nextProbe = Time.time + ProbeInterval;
+        shipBody.WakeUp();
+        Attached?.Invoke(body);
+        return true;
+    }
+
+    void Bind(AsteroidBody body, Rigidbody rb, Vector3 worldPoint, Vector3 worldNormal)
+    {
+        RestoreInterpolation();
+        latchedBody = body;
+        latchedRb = rb;
+        localPoint = Quaternion.Inverse(rb.rotation) * (worldPoint - rb.position);
+        localNormal = Quaternion.Inverse(rb.rotation) * worldNormal;
+        // The body is drawn where it is, not where it was a step ago (nothing else smooths bodies).
+        latchedInterpolation = rb.interpolation;
+        rb.interpolation = RigidbodyInterpolation.Interpolate;
+        rb.WakeUp();
+        ColliderBaker.Track(shipBody);
+    }
+
+    /// <summary>Lets go.</summary>
+    public void Release() => Release("released");
+
+    /// <summary>Lets go, saying why (shown to listeners; "delivered" when the body is handed in).</summary>
+    public void Release(string reason)
+    {
+        if (latchedBody == null && latchedRb == null) return;
+        RestoreInterpolation();
+        latchedBody = null;
+        latchedRb = null;
+        tension = lastForce = Distance = 0f;
+        reelMoving = false;
+        if (line != null) line.enabled = false;
+        Detached?.Invoke(reason);
+    }
+
+    void RestoreInterpolation()
+    {
+        if (latchedRb != null) latchedRb.interpolation = latchedInterpolation;
+    }
+
+    /// <summary>Sets the tether's rest length, in metres (0 = fully reeled in, Range = fully out).</summary>
+    public void SetTetherLength(float length)
+    {
+        if (!float.IsFinite(length)) return;
+        restLength = Mathf.Clamp(length, 0f, range);
+    }
+
+    // ------------------------------------------------------------------ per frame
+
+    static readonly Unity.Profiling.ProfilerMarker ProfileUpdate = new Unity.Profiling.ProfilerMarker("Stardust.TractorBeam.Update");
+    void Update()
+    {
+        using var profileUpdate = ProfileUpdate.Auto();
+
+        bool pressed;
+        if (aTractor != null) { pressed = aTractor.WasPressedThisFrame(); reelInput = aReel.ReadValue<float>(); }
+        else
+        {
+            Keyboard k = Keyboard.current;
+            pressed = k != null && k.fKey.wasPressedThisFrame;
+            reelInput = k == null ? 0f : (k.rKey.isPressed ? 1f : 0f) - (k.gKey.isPressed ? 1f : 0f);
+        }
+        if (pressed) { if (Latched) Release(); else TryLatch(); }
+
+        if (latchedRb != null && latchedBody == null) { Release("body removed"); }
+        if (Latched)
+        {
+            Target = null;
+            if (Time.time >= nextProbe) { nextProbe = Time.time + ProbeInterval; ProbeAttachment(); }
+        }
+        else ScanNow();
+    }
+
+    /// <summary>Looks along the aim for a counted body within range.</summary>
+    void ScanNow()
+    {
+        Target = null;
+        Vector3 emitter = EmitterPosition;
+        Ray ray;
+        float lead = 0f;
+        Camera cam = Camera.main;
+        if (orbit != null && orbit.Active && cam != null)
+        {
+            ray = new Ray(cam.transform.position, cam.transform.forward); // orbiting: what the camera looks at
+            lead = Vector3.Distance(ray.origin, emitter);
+        }
+        else ray = new Ray(emitter, transform.forward); // the chase camera looks along the ship's nose
+        if (!BodyRaycast.Raycast(ray, range + lead, shipBody, out BodyHit hit) || hit.body == null) return;
+        if ((hit.point - emitter).sqrMagnitude > range * range) return;
+        Target = hit.body;
+        TargetPoint = hit.point;
+        targetNormal = hit.normal;
+    }
+
+    /// <summary>
+    /// Checks the attach point is still on the body it was made on. A split moves part of a body to a new one, and the
+    /// point may be in the part that moved: it then goes with it, to the new body, instead of pulling at empty space.
+    /// </summary>
+    void ProbeAttachment()
+    {
+        Transform t = latchedBody.transform;
+        Vector3 point = t.TransformPoint(localPoint);
+        Vector3 normal = t.TransformDirection(localNormal);
+        if (!IsFinite(point) || !IsFinite(normal) || normal.sqrMagnitude < 0.01f) return;
+        normal.Normalize();
+        var ray = new Ray(point + normal * 1.5f, -normal);
+        if (!BodyRaycast.Raycast(ray, 3f, shipBody, out BodyHit hit)) return;
+        if (hit.body == null || hit.body == latchedBody || !hit.body.HasComposition) return;
+        if ((hit.point - point).sqrMagnitude > 2.25f) return; // another body that's merely close
+        Rigidbody rb = hit.body.GetComponent<Rigidbody>();
+        if (rb == null || rb.isKinematic) return;
+        Bind(hit.body, rb, hit.point, hit.normal);
+        Notice?.Invoke("Tether moved to the other half");
+    }
+
+    // ------------------------------------------------------------------ physics
+
+    float HoldBlend() => 1f - Mathf.Clamp01(restLength / Mathf.Max(0.5f, holdBlendLength));
+
+    static readonly Unity.Profiling.ProfilerMarker ProfileFixedUpdate = new Unity.Profiling.ProfilerMarker("Stardust.TractorBeam.FixedUpdate");
+    void FixedUpdate()
+    {
+        using var profileFixedUpdate = ProfileFixedUpdate.Auto();
+        if (latchedBody == null)
+        {
+            if (latchedRb != null) Release("body removed");
+            return;
+        }
+        if (latchedRb == null || shipBody == null) { Release("body removed"); return; }
+        float dt = Time.fixedDeltaTime;
+
+        Vector3 bodyPoint = latchedRb.position + latchedRb.rotation * localPoint;
+        Vector3 nose = shipBody.position + shipBody.rotation * EmitterLocal;
+        float hold = HoldBlend();
+        Vector3 shipPoint = Vector3.Lerp(nose, shipBody.worldCenterOfMass, hold);
+        if (!IsFinite(bodyPoint) || !IsFinite(shipPoint)) { Release("tether lost"); return; }
+
+        Vector3 delta = bodyPoint - shipPoint;
+        float distance = delta.magnitude;
+        Distance = distance;
+        if (distance > breakDistance) { Release("tether snapped"); return; }
+
+        // The reel. Reeling in can't wind the rest length further ahead of the body than the spring can pull
+        // (past that the force is at its cap anyway, and the winch would only store up slack to unwind later).
+        reelMoving = false;
+        if (reelInput > 0.01f && restLength > 0f)
+        {
+            float floor = Mathf.Max(0f, distance - maxForce / Mathf.Max(1f, stiffness));
+            restLength = Mathf.Max(floor, restLength - reelInput * reelSpeed * dt);
+            reelMoving = true;
+        }
+        else if (reelInput < -0.01f && restLength < range)
+        {
+            restLength = Mathf.Min(range, restLength - reelInput * reelSpeed * dt);
+            reelMoving = true;
+        }
+
+        float force = 0f;
+        float stretch = distance - restLength;
+        if (hold < 0.5f && stretch > 0f && distance > 1e-3f)
+        {
+            Vector3 dir = delta / distance;
+            float shipMass = Mathf.Max(0.01f, shipBody.mass), bodyMass = Mathf.Max(0.01f, latchedRb.mass);
+            float reduced = shipMass * bodyMass / (shipMass + bodyMass);
+            float k = Mathf.Min(stiffness, reduced * MaxOmega * MaxOmega);
+            float c = 2f * dampingRatio * Mathf.Sqrt(k * reduced);
+            float closing = Vector3.Dot(latchedRb.GetPointVelocity(bodyPoint) - shipBody.GetPointVelocity(shipPoint), dir); // > 0: the ends are moving apart
+            float cap = Mathf.Lerp(maxForce, Mathf.Min(maxForce, Mathf.Max(50f, holdAcceleration * bodyMass)), hold);
+
+            force = Mathf.Clamp(k * stretch + c * closing, 0f, cap);
+            if (!float.IsFinite(force)) force = 0f;
+            if (force > 0f)
+            {
+                latchedRb.AddForceAtPosition(-dir * force, bodyPoint, ForceMode.Force);
+                shipBody.AddForceAtPosition(dir * force, shipPoint, ForceMode.Force);
+            }
+        }
+        else if (hold >= 0.5f) force = SteerHeld();
+        lastForce = force;
+        tension = Mathf.Lerp(tension, Mathf.Clamp01(force / maxForce), 1f - Mathf.Exp(-12f * dt));
+    }
+
+    /// <summary>
+    /// Held mode (fully reeled in): the old feed's behaviour, as a velocity target instead of a constant push. The body's velocity
+    /// relative to the grinder is steered toward drifting into the zone at Approach Speed Per Tier x tier (0.1 m/s per tier: a 1 m
+    /// layer melts in 10 s at tier 1), lined up on the zone's centre line, so rock is never driven in faster than the grinder
+    /// melts it. Far away it closes in at up to 5 m/s, slowing as it nears. The acceleration is capped at Hold Acceleration.
+    /// Returns the size of the force used, in newtons.
+    /// </summary>
+    float SteerHeld()
+    {
+        Quaternion rotation = shipBody.rotation;
+        Vector3 forward = rotation * Vector3.forward, right = rotation * Vector3.right, up = rotation * Vector3.up;
+        Transform zone = grinder != null ? grinder.HarvestZone : null;
+        Vector3 zonePosition = zone != null ? shipBody.position + rotation * zone.localPosition : shipBody.position + rotation * EmitterLocal;
+        Vector3 centre = latchedRb.worldCenterOfMass;
+        Vector3 toZone = zonePosition - centre;
+        float distance = toZone.magnitude;
+        float feedSpeed = approachSpeedPerTier * (grinder != null ? grinder.Tier : 1);
+
+        // The gap between the zone's front face and the rock, along the line to the body's centre (voxel ray, a few
+        // times a second). Bodies are metres across, so the centre's distance says little about how close the rock is.
+        heldGapTimer -= Time.fixedDeltaTime;
+        if (heldGapTimer <= 0f && distance > 1e-3f)
+        {
+            heldGapTimer = 0.1f;
+            float halfDepth = zone != null ? zone.lossyScale.z * 0.5f : 0f;
+            Vector3 face = zonePosition + forward * halfDepth;
+            Vector3 toCentre = centre - face;
+            float reach = toCentre.magnitude;
+            if (Vector3.Dot(toCentre, forward) <= 0f) heldGap = 0f; // the centre is already at or behind the face
+            else heldGap = BodyRaycast.Raycast(new Ray(face, toCentre / Mathf.Max(1e-3f, reach)), reach, shipBody, out BodyHit gapHit) ? gapHit.distance : 0f;
+        }
+
+        Vector3 target = shipBody.GetPointVelocity(centre);
+        float wide = Mathf.Max(0f, heldGap - holdFeedGap);
+        // Closing speed the capped acceleration can still brake from before the feed gap (v² = 2·a·d, with margin),
+        // so the body arrives at the feed speed instead of ramming rock into the face.
+        float brakeable = Mathf.Sqrt(2f * 0.6f * holdAcceleration * wide);
+        if (distance > 1e-3f) target += toZone / distance * Mathf.Min(holdCloseSpeed, brakeable);
+        float near = 1f - Mathf.Clamp01(wide / Mathf.Max(0.1f, holdFeedGap));
+        if (near > 0f)
+        {
+            Vector3 offset = centre - zonePosition;
+            Vector3 lateral = right * Vector3.Dot(offset, right) + up * Vector3.Dot(offset, up);
+            float halfWidth = (grinder != null ? grinder.Width : 5f) * 0.5f;
+            float lined = 1f - Mathf.Clamp01((lateral.magnitude - halfWidth * 0.3f) / (halfWidth * 0.5f)); // the push in fades out the further off-centre it is
+            target += (-forward * (feedSpeed * lined) - Vector3.ClampMagnitude(lateral * 0.5f, 3f)) * near;
+        }
+
+        Vector3 accel = Vector3.ClampMagnitude((target - latchedRb.linearVelocity) * 0.8f, holdAcceleration);
+        if (!IsFinite(accel)) return 0f;
+        Vector3 force = accel * latchedRb.mass;
+        latchedRb.AddForce(force, ForceMode.Force);
+        shipBody.AddForce(-force, ForceMode.Force); // equal and opposite
+        return force.magnitude;
+    }
+
+    // ------------------------------------------------------------------ beam
+
+    static readonly Unity.Profiling.ProfilerMarker ProfileLateUpdate = new Unity.Profiling.ProfilerMarker("Stardust.TractorBeam.LateUpdate");
+    void LateUpdate()
+    {
+        using var profileLateUpdate = ProfileLateUpdate.Auto();
+        if (line == null) return;
+        if (latchedBody == null) { if (line.enabled) line.enabled = false; return; }
+
+        Vector3 a = EmitterPosition;
+        Vector3 b = latchedBody.transform.TransformPoint(localPoint);
+        if (!IsFinite(a) || !IsFinite(b)) { line.enabled = false; return; }
+        line.enabled = true;
+
+        float visual = Vector3.Distance(a, b);
+        float sag = Mathf.Clamp(restLength - visual, 0f, 8f) * 0.35f; // a slack tether hangs a little
+        Vector3 down = Vector3.down;
+        for (int i = 0; i < BeamPoints; i++)
+        {
+            float f = i / (float)(BeamPoints - 1);
+            line.SetPosition(i, Vector3.Lerp(a, b, f) + down * (sag * 4f * f * (1f - f)));
+        }
+
+        Color color = tension < 0.5f ? Color.Lerp(calmColor, strainedColor, tension * 2f) : Color.Lerp(strainedColor, overloadColor, (tension - 0.5f) * 2f);
+        float pulse = 1f + 0.15f * Mathf.Sin(Time.time * (6f + tension * 20f));
+        line.startColor = color;
+        line.endColor = color;
+        float width = beamWidth * (1f + tension * 0.8f) * pulse;
+        line.startWidth = width;
+        line.endWidth = width * 0.7f;
+    }
+
+    static bool IsFinite(Vector3 v) => float.IsFinite(v.x) && float.IsFinite(v.y) && float.IsFinite(v.z);
+}

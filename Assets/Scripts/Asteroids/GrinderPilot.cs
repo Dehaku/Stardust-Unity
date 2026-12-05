@@ -60,7 +60,7 @@ public class GrinderPilot : MonoBehaviour
     GUIStyle helpStyle;
     Material[] normalMaterials;
     ShipControls actions;
-    InputAction aMove, aVertical, aRoll, aTurn, aLook, aLookHold, aLookAround, aZoom, aBoost, aBrake, aAssist, aTractor, aReset;
+    InputAction aMove, aVertical, aRoll, aTurn, aLook, aLookHold, aLookAround, aZoom, aBoost, aBrake, aAssist, aReset;
     bool externalCamera;
 
     public bool Piloting => piloting;
@@ -117,7 +117,7 @@ public class GrinderPilot : MonoBehaviour
         actions = new ShipControls(controls, actionMap);
         aMove = actions["Move"]; aVertical = actions["Vertical"]; aRoll = actions["Roll"]; aTurn = actions["Turn"];
         aLook = actions["Look"]; aLookHold = actions["LookHold"]; aLookAround = actions["LookAround"]; aZoom = actions["Zoom"];
-        aBoost = actions["Boost"]; aBrake = actions["Brake"]; aAssist = actions["FlightAssist"]; aTractor = actions["Tractor"];
+        aBoost = actions["Boost"]; aBrake = actions["Brake"]; aAssist = actions["FlightAssist"];
         aReset = actions["ResetView"];
         actions.Enable();
     }
@@ -145,7 +145,6 @@ public class GrinderPilot : MonoBehaviour
 
         if (keyboard.hKey.wasPressedThisFrame) showHelp = !showHelp;
         if (keyboard.zKey.wasPressedThisFrame) flightAssist = !flightAssist;
-        if (keyboard.fKey.wasPressedThisFrame && grinder != null) grinder.FeedOn = !grinder.FeedOn;
         if (keyboard.nKey.wasPressedThisFrame && grinder != null) grinder.NearestFallback = !grinder.NearestFallback;
         // The free-fly camera's split laser, aimed at the cursor and fired from the grinder's nose. (The free-fly
         // script is disabled while piloting, so it's driven from here.)
@@ -206,7 +205,6 @@ public class GrinderPilot : MonoBehaviour
         if (!piloting) { brake = true; return; }
 
         if (aAssist.WasPressedThisFrame()) flightAssist = !flightAssist;
-        if (grinder != null && aTractor.WasPressedThisFrame()) grinder.FeedOn = !grinder.FeedOn;
         if (aReset.WasPressedThisFrame()) { orbitYaw = orbitPitch = 0f; zoom = 1f; }
 
         Vector2 planar = aMove.ReadValue<Vector2>();
@@ -315,7 +313,7 @@ public class GrinderPilot : MonoBehaviour
             "<b>Space / Ctrl</b>  up / down    <b>Shift</b>  boost\n" +
             "<b>Right drag</b> or <b>arrows</b>  pitch, yaw    <b>Q / E</b>  roll\n" +
             "<b>X</b>  brake    <b>Z</b>  flight assist: " + OnOff(flightAssist) +
-                (grinder != null ? "    <b>F</b>  tractor: " + OnOff(grinder.FeedOn) + "    <b>N</b>  nearest fallback: " + OnOff(grinder.NearestFallback) : "") + "\n" +
+                (grinder != null ? "    <b>N</b>  nearest fallback: " + OnOff(grinder.NearestFallback) : "") + "\n" +
             "<b>[ / ]</b>  tier down / up    <b>R (hold)</b>  split laser at the cursor\n" +
             "<b>Scroll</b>  zoom    <b>Middle drag</b>  look around    <b>V</b>  reset view\n" +
             (DebugMiningLaser.Active != null ? "<b>G (hold)</b>  debug mining laser at the cursor\n" : "") +

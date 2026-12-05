@@ -140,8 +140,9 @@ MonoBehaviour:
   stationName: Trade Station
   dockRadius: 85
   maxDockSpeed: 8
-  buyRate: 0.8
   marker: {fileID: 0}
+  markerColor: {r: 0.5, g: 0.89, b: 1, a: 1}
+  buyRate: 0.8
 --- !u!1001 &1764538569157009217
 PrefabInstance:
   m_ObjectHideFlags: 0

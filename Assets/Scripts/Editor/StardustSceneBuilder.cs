@@ -13,7 +13,7 @@ using Object = UnityEngine.Object;
 
 /// <summary>
 /// Stardust/Build Game Scene: makes the first playable scene (Assets/Scenes/Stardust.unity) and the prefabs it uses
-/// (Assets/Prefabs/Stardust: PlayerShip, TradeStation, GameHud). Safe to run again: it rebuilds the scene and the
+/// (Assets/Prefabs/Stardust: PlayerShip, TradeStation, CargoStation, QuestStation, GameHud). Safe to run again: it rebuilds the scene and the
 /// prefabs (overwriting them in place, so their GUIDs and references stay) and touches no other scene.
 ///
 /// The ship, the managers and the asteroids are copies of what GrinderPrototype has. That scene is opened additively
@@ -27,17 +27,42 @@ public static class StardustSceneBuilder
     const string SourceScenePath = "Assets/Scenes/GrinderPrototype.unity";
     const string PrefabFolder = "Assets/Prefabs/Stardust";
     const string ControlsPath = "Assets/Settings/Input/StardustControls.inputactions";
-    const string StationModelPath = "Assets/ThirdParty/SpaceStationsCreator/Prefabs/Examples/Arcade/Arcade_SpaceStation4.prefab";
-    const string SoundFolder = "Assets/ThirdParty/Sci-Fi Game Sound Effects/";
+    const string ModelFolder = "Assets/ThirdParty/SpaceStationsCreator/Prefabs/Examples/Arcade/";
+    const string SoundFolder = "Assets/ThirdParty/ithappy/Industrial_Sound_FX/";
 
-    // Which of the source scene's field asteroids to copy (varied palettes), and where they go (the ship starts at the origin facing +Z).
-    static readonly int[] FieldPicks = { 0, 1, 2, 4, 7 };
-    static readonly Vector3[] AsteroidSpots =
+    // The asteroid cluster: which of the source scene's field asteroids to copy (each has its own palette), the voxel spacing that
+    // sets the copy's size, and where it goes (the ship starts at the origin facing +Z). A body is laid out as spacing x 2^n across
+    // (Asteroid Poly, "snapped to its spacing x a power of two"), starting from the source's 8 m: 0.5 keeps 8 m (300-485 Mass),
+    // 0.9 gives 7.2 m, 0.8 gives 6.4 m (~150-250 Mass), 0.6 gives 9.6 m (~520-840), 0.7 gives 11.2 m (~820-1,330).
+    struct Rock
     {
-        new Vector3(0f, 0f, 26f), new Vector3(-20f, 7f, 38f), new Vector3(17f, -6f, 44f), new Vector3(-9f, -11f, 58f), new Vector3(24f, 9f, 30f),
+        public int Source;
+        public float Spacing;
+        public Vector3 Position;
+        public Rock(int source, float spacing, Vector3 position) { Source = source; Spacing = spacing; Position = position; }
+    }
+    static readonly Rock[] Rocks =
+    {
+        new Rock(0, 0.5f, new Vector3(0f, 0f, 28f)),
+        new Rock(1, 0.9f, new Vector3(-24f, 9f, 46f)),
+        new Rock(2, 0.6f, new Vector3(23f, -8f, 48f)),
+        new Rock(3, 0.7f, new Vector3(-6f, -17f, 70f)),
+        new Rock(4, 0.8f, new Vector3(30f, 14f, 76f)),
+        new Rock(5, 0.7f, new Vector3(-38f, -6f, 74f)),
+        new Rock(6, 0.5f, new Vector3(6f, 22f, 96f)),
+        new Rock(7, 0.6f, new Vector3(-28f, 20f, 100f)),
+        new Rock(8, 0.7f, new Vector3(34f, -14f, 104f)),
+        new Rock(9, 0.55f, new Vector3(-4f, -8f, 122f)),
     };
-    static readonly Vector3 StationPosition = new Vector3(150f, 20f, 180f); // ~235 m from the ship
+
+    // Stations: far from the cluster (about 250-300 m from its middle) and in three different directions from the ship's start.
     const float StationSize = 80f; // metres across
+    static readonly Color TradeColor = new Color(0.5f, 0.89f, 1f);
+    static readonly Color CargoColor = new Color(1f, 0.74f, 0.28f);
+    static readonly Color QuestColor = new Color(0.82f, 0.58f, 1f);
+    static readonly Vector3 TradePosition = new Vector3(240f, 20f, 150f);   // right of the cluster
+    static readonly Vector3 CargoPosition = new Vector3(-250f, -20f, 60f); // left of it
+    static readonly Vector3 QuestPosition = new Vector3(20f, 140f, 340f);  // beyond it and above
 
     [MenuItem("Stardust/Build Game Scene")]
     public static void Build()
@@ -128,30 +153,36 @@ public static class StardustSceneBuilder
         // --- the asteroid cluster
         var cluster = new GameObject("Asteroid Cluster");
         SceneManager.MoveGameObjectToScene(cluster, scene);
+        var shapeDefaults = FindRoot(source, "Asteroid Poly")?.GetComponent<AsteroidPoly>();
         int placed = 0;
-        for (int i = 0; i < FieldPicks.Length && i < AsteroidSpots.Length; i++)
+        for (int i = 0; i < Rocks.Length; i++)
         {
-            if (FieldPicks[i] >= srcField.transform.childCount) continue;
-            GameObject copy = Clone(srcField.transform.GetChild(FieldPicks[i]).gameObject, holder.transform);
+            Rock rock = Rocks[i];
+            if (rock.Source >= srcField.transform.childCount) continue;
+            GameObject copy = Clone(srcField.transform.GetChild(rock.Source).gameObject, holder.transform);
             copy.name = "Asteroid " + (i + 1);
-            copy.transform.position = AsteroidSpots[i];
+            copy.transform.position = rock.Position;
             AsteroidBody body = copy.GetComponent<AsteroidBody>();
             if (body != null) Set(body, "startVelocity", p => p.vector3Value = Vector3.zero); // the cluster stays put
+            SetSpacing(copy, rock.Spacing, shapeDefaults);
             copy.transform.SetParent(cluster.transform, true);
             placed++;
         }
         if (placed == 0) Debug.LogWarning("[Stardust] No asteroids were copied: the source scene's Asteroid Field has no children.");
 
-        // --- ship, station, HUD (prefabs, then instances)
+        // --- ship, stations, HUD (prefabs, then instances)
         EditorUtility.DisplayProgressBar("Stardust", "Making prefabs", 0.6f);
         GameObject shipPrefab = MakeShipPrefab(srcGrinder, holder.transform, controls);
-        GameObject stationPrefab = MakeStationPrefab();
+        GameObject tradePrefab = MakeStationPrefab<TradeStation>("TradeStation", "Trade Station", "Arcade_SpaceStation4.prefab", TradeColor);
+        GameObject cargoPrefab = MakeStationPrefab<CargoStation>("CargoStation", "Cargo Station", "Arcade_SpaceStation1.prefab", CargoColor);
+        GameObject questPrefab = MakeStationPrefab<QuestStation>("QuestStation", "Quest Station", "Arcade_SpaceStation8.prefab", QuestColor);
         GameObject hudPrefab = MakeHudPrefab();
 
         var ship = (GameObject)PrefabUtility.InstantiatePrefab(shipPrefab, scene);
         ship.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
-        var station = (GameObject)PrefabUtility.InstantiatePrefab(stationPrefab, scene);
-        station.transform.SetPositionAndRotation(StationPosition, Quaternion.identity);
+        PlaceStation(tradePrefab, scene, "Trade Station", TradePosition, 200f);
+        PlaceStation(cargoPrefab, scene, "Cargo Station", CargoPosition, 70f);
+        PlaceStation(questPrefab, scene, "Quest Station", QuestPosition, 320f);
         var hud = (GameObject)PrefabUtility.InstantiatePrefab(hudPrefab, scene);
         hud.name = "Game HUD";
 
@@ -179,7 +210,7 @@ public static class StardustSceneBuilder
         if (!othersDirty) EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
         else Debug.LogWarning("[Stardust] Another open scene has unsaved changes, so Stardust.unity was left open next to it. Save or close that scene before pressing Play (Play would run both).");
 
-        Debug.Log($"[Stardust] Built {ScenePath}: {placed} asteroids, ship, station and HUD. Prefabs are in {PrefabFolder}. " +
+        Debug.Log($"[Stardust] Built {ScenePath}: {placed} asteroids, ship, three stations and HUD. Prefabs are in {PrefabFolder}. " +
                   "Let the bodies generate (Body Saves auto-saves them) or run Stardust/Save Bodies Now, then press Play.");
     }
 
@@ -282,10 +313,14 @@ public static class StardustSceneBuilder
         GameObject ship = Clone(sourceGrinder, holder);
         ship.name = "PlayerShip";
 
-        // The world-space harvest readout is a debug panel; the HUD shows the cargo. (The composition readout stays: it
-        // says what the asteroid being ground is made of.)
+        // The world-space harvest readout and composition readout are debug panels (they wrapped badly and sat over the reticle);
+        // the HUD shows the cargo and, next to the reticle, what the targeted or latched body is made of.
         Transform readout = ship.transform.Find("Readout");
         if (readout != null) readout.gameObject.SetActive(false);
+        Transform composition = null;
+        foreach (Transform child in ship.GetComponentsInChildren<Transform>(true)) if (child.name == "Composition Readout") composition = child;
+        if (composition != null) composition.gameObject.SetActive(false);
+        Set(ship.GetComponent<Grinder>(), "compositionReadout", p => p.objectReferenceValue = null); // so the grinder never switches it back on
 
         GrinderPilot pilot = ship.GetComponent<GrinderPilot>();
         Set(pilot, "controls", p => p.objectReferenceValue = controls);
@@ -299,14 +334,108 @@ public static class StardustSceneBuilder
         OrbitCamera orbit = ship.AddComponent<OrbitCamera>();
         Set(orbit, "controls", p => p.objectReferenceValue = controls);
 
+        // The tractor: its beam is a LineRenderer on a child, with an unlit additive material (made here).
+        var beamObject = new GameObject("Tractor beam");
+        beamObject.transform.SetParent(ship.transform, false);
+        var beamLine = beamObject.AddComponent<LineRenderer>();
+        Material beamMaterial = MakeBeamMaterial();
+        beamLine.sharedMaterial = beamMaterial;
+        beamLine.enabled = false;
+        TractorBeam tractor = ship.AddComponent<TractorBeam>();
+        Set(tractor, "controls", p => p.objectReferenceValue = controls);
+        Set(tractor, "line", p => p.objectReferenceValue = beamLine);
+        Set(tractor, "beamMaterial", p => p.objectReferenceValue = beamMaterial);
+
+        // All the ship's and the stations' sounds come from the Industrial Sound FX pack. Any clip that's missing stays silent.
         ShipAudio audio = ship.AddComponent<ShipAudio>();
-        Set(audio, "thrusterLoop", p => p.objectReferenceValue = LoadClip("Engines/scifi_engine_clean_mono_loop_01.wav", "Engines/scifi_engine_clean_mono_loop_02.wav"));
-        Set(audio, "grinderLoop", p => p.objectReferenceValue = LoadClip("Engines/scifi_motor_clean_mono_loop_01.wav", "Engines/scifi_motor_clean_mono_loop_03.wav"));
-        Set(audio, "sellChime", p => p.objectReferenceValue = LoadClip("UI/scifi_game_ui_confirm_upgrade_01.wav"));
-        Set(audio, "storageFullBlip", p => p.objectReferenceValue = LoadClip("UI/scifi_game_ui_cancel_negative_04.wav", "Energy/scifi_energy_activation_failure_01.wav"));
-        Set(audio, "dockBlip", p => p.objectReferenceValue = LoadClip("UI/scifi_game_ui_blip_notification_01.wav"));
+        Set(audio, "grinderLoop", p => p.objectReferenceValue = LoadClip("Mechanisms&Machinery/Electric_Motor_Run_Loop_v1.wav"));
+        Set(audio, "grinderBite", p => p.objectReferenceValue = LoadClip("Tools&Crafting/Angle_Grinder_Cut_Metal_v1.wav"));
+        Set(audio, "thrusterLoop", p => p.objectReferenceValue = LoadClip("Tools&Crafting/Blowtorch_Flame_Loop_v1.wav"));
+        Set(audio, "tractorHum", p => p.objectReferenceValue = LoadClip("Ambience/Electrical_Hum_Loop_v1.wav"));
+        Set(audio, "tractorReel", p => p.objectReferenceValue = LoadClip("Mechanisms&Machinery/Winch_Hoist_Loop_v1.wav"));
+        Set(audio, "latchClick", p => p.objectReferenceValue = LoadClip("Mechanisms&Machinery/Gear_Click_Heavy_v1.wav"));
+        Set(audio, "releaseHiss", p => p.objectReferenceValue = LoadClip("Mechanisms&Machinery/Hydraulic_Hiss_v1.wav"));
+        Set(audio, "sellChime", p => p.objectReferenceValue = LoadClip("UI/UI_Confirm_v1.wav"));
+        Set(audio, "questChime", p => p.objectReferenceValue = LoadClip("UI/UI_Success_v1.wav"));
+        Set(audio, "storageFullBlip", p => p.objectReferenceValue = LoadClip("UI/UI_Access_Denied_v1.wav"));
+        Set(audio, "errorBlip", p => p.objectReferenceValue = LoadClip("UI/UI_Error_v1.wav"));
+        Set(audio, "dockBlip", p => p.objectReferenceValue = LoadClip("UI/UI_Open.wav"));
 
         return SavePrefab(ship, "PlayerShip");
+    }
+
+    /// <summary>The tractor beam's material: unlit and additive, from URP's particle shader (blend set by hand, as its inspector would).</summary>
+    static Material MakeBeamMaterial()
+    {
+        string path = $"{PrefabFolder}/Materials/TractorBeam.mat";
+        Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+        bool urp = shader != null;
+        if (!urp) shader = Shader.Find("Sprites/Default"); // alpha-blended, still unlit and takes the line's colours
+        var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (material == null)
+        {
+            material = new Material(shader);
+            AssetDatabase.CreateAsset(material, path);
+        }
+        else material.shader = shader;
+        if (urp)
+        {
+            material.SetOverrideTag("RenderType", "Transparent");
+            SetFloat(material, "_Surface", 1f);                                  // transparent
+            SetFloat(material, "_Blend", 2f);                                    // additive
+            SetFloat(material, "_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            SetFloat(material, "_DstBlend", (float)UnityEngine.Rendering.BlendMode.One);
+            SetFloat(material, "_SrcBlendAlpha", (float)UnityEngine.Rendering.BlendMode.One);
+            SetFloat(material, "_DstBlendAlpha", (float)UnityEngine.Rendering.BlendMode.One);
+            SetFloat(material, "_ZWrite", 0f);
+            SetFloat(material, "_Cull", 0f);
+            material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            material.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            material.SetShaderPassEnabled("ShadowCaster", false);
+            if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", Color.white);
+            material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+        }
+        EditorUtility.SetDirty(material);
+        return material;
+    }
+
+    static void SetFloat(Material material, string property, float value)
+    {
+        if (material.HasProperty(property)) material.SetFloat(property, value);
+    }
+
+    /// <summary>Gives a copied body its own voxel spacing, which sets its size, and keeps the shape Asteroid Poly would have given it.</summary>
+    static void SetSpacing(GameObject body, float spacing, AsteroidPoly defaults)
+    {
+        if (body == null) return;
+        BodyShape shape = body.GetComponent<BodyShape>();
+        if (shape == null)
+        {
+            shape = body.AddComponent<BodyShape>();
+            float radius = 0.33f, lumpiness = 0.08f, frequency = 2.5f;
+            int layers = 3;
+            if (defaults != null)
+            {
+                var so = new SerializedObject(defaults);
+                radius = so.FindProperty("radius")?.floatValue ?? radius;
+                lumpiness = so.FindProperty("lumpiness")?.floatValue ?? lumpiness;
+                frequency = so.FindProperty("lumpFrequency")?.floatValue ?? frequency;
+                layers = so.FindProperty("detailLayers")?.intValue ?? layers;
+            }
+            Set(shape, "radius", p => p.floatValue = radius);
+            Set(shape, "lumpiness", p => p.floatValue = lumpiness);
+            Set(shape, "lumpFrequency", p => p.floatValue = frequency);
+            Set(shape, "detailLayers", p => p.intValue = layers);
+            Set(shape, "overrideCellSize", p => p.boolValue = false); // Asteroid Poly's cell size, as before
+        }
+        Set(shape, "voxelSpacing", p => p.floatValue = spacing);
+    }
+
+    static void PlaceStation(GameObject prefab, Scene scene, string name, Vector3 position, float yaw)
+    {
+        var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
+        instance.name = name;
+        instance.transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
     }
 
     static GameObject SavePrefab(GameObject root, string name)
@@ -319,9 +448,10 @@ public static class StardustSceneBuilder
 
     // ------------------------------------------------------------------ station
 
-    static GameObject MakeStationPrefab()
+    static GameObject MakeStationPrefab<T>(string prefabName, string label, string modelFile, Color markerColor) where T : Station
     {
-        var root = new GameObject("TradeStation");
+        string modelPath = ModelFolder + modelFile;
+        var root = new GameObject(prefabName);
         var body = root.AddComponent<Rigidbody>();
         body.isKinematic = true; // asteroids and the ship can't shove it, and ColliderBaker counts it as something to switch asteroid colliders on for
         body.useGravity = false;
@@ -329,9 +459,11 @@ public static class StardustSceneBuilder
         model.transform.SetParent(root.transform, false);
         var collision = new GameObject("Collision"); // simple colliders, separate from the look
         collision.transform.SetParent(root.transform, false);
-        var station = root.AddComponent<TradeStation>();
+        var station = root.AddComponent<T>();
+        Set(station, "stationName", p => p.stringValue = label);
+        Set(station, "markerColor", p => p.colorValue = markerColor);
 
-        var modelPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(StationModelPath);
+        var modelPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
         Bounds bounds;
         if (modelPrefab != null)
         {
@@ -353,13 +485,13 @@ public static class StardustSceneBuilder
         }
         else
         {
-            Debug.LogWarning($"[Stardust] Station model {StationModelPath} not found: using the primitive placeholder.");
+            Debug.LogWarning($"[Stardust] Station model {modelPath} not found: using the primitive placeholder.");
             bounds = BuildPlaceholder(model.transform, collision.transform);
         }
 
         float reach = Mathf.Max(bounds.extents.x, bounds.extents.y, bounds.extents.z);
         station.DockRadius = Mathf.Max(60f, reach + 45f);
-        return SavePrefab(root, "TradeStation");
+        return SavePrefab(root, prefabName);
     }
 
     /// <summary>World bounds of every mesh under an object, worked out from the meshes (Renderer.bounds is unreliable for objects that aren't active).</summary>
@@ -459,7 +591,7 @@ public static class StardustSceneBuilder
 
     static readonly Color Accent = new Color(0.5f, 0.89f, 1f);
     static readonly Color Dim = new Color(0.55f, 0.65f, 0.72f);
-    static readonly Color PanelColor = new Color(0.03f, 0.06f, 0.09f, 0.62f);
+    static readonly Color PanelColor = new Color(0.03f, 0.06f, 0.09f, 0.84f);
 
     static GameObject MakeHudPrefab()
     {
@@ -493,7 +625,7 @@ public static class StardustSceneBuilder
         TMP_Text flight = Text("Flight", t, "", 28, Color.white, TextAlignmentOptions.BottomRight, new Vector2(1f, 0f), new Vector2(-32f, 32f), new Vector2(360f, 100f));
 
         // Centre: warnings, prompts, notices, receipt.
-        TMP_Text warning = Text("Storage full", t, "STORAGE FULL: GRINDER OFFLINE", 42, new Color(1f, 0.55f, 0.3f), TextAlignmentOptions.Top, new Vector2(0.5f, 1f), new Vector2(0f, -40f), new Vector2(1100f, 60f), FontStyles.Bold);
+        TMP_Text warning = Text("Storage full", t, "STORAGE FULL: GRINDER OFFLINE", 34, new Color(1f, 0.55f, 0.3f), TextAlignmentOptions.Top, new Vector2(0.5f, 1f), new Vector2(-40f, -40f), new Vector2(640f, 50f), FontStyles.Bold);
         TMP_Text prompt = Text("Prompt", t, "", 44, Accent, TextAlignmentOptions.Bottom, new Vector2(0.5f, 0f), new Vector2(0f, 240f), new Vector2(1200f, 64f), FontStyles.Bold);
         TMP_Text promptSub = Text("Prompt detail", t, "", 28, Dim, TextAlignmentOptions.Bottom, new Vector2(0.5f, 0f), new Vector2(0f, 196f), new Vector2(1200f, 40f));
         TMP_Text notice = Text("Notice", t, "", 28, new Color(1f, 0.75f, 0.4f), TextAlignmentOptions.Bottom, new Vector2(0.5f, 0f), new Vector2(0f, 316f), new Vector2(1200f, 40f));
@@ -520,8 +652,23 @@ public static class StardustSceneBuilder
         arrowImage.raycastTarget = false;
         TMP_Text markerLabel = Text("Label", marker, "TRADE STATION", 22, Accent, TextAlignmentOptions.Top, new Vector2(0.5f, 0.5f), new Vector2(0f, -22f), new Vector2(320f, 64f), FontStyles.Bold, new Vector2(0.5f, 1f));
 
+        // Tractor reticle and target readout: follows the targeted body (or where the nose points).
+        RectTransform targetRoot = Rect("Tractor target", t, Vector2.zero, Vector2.zero, Vector2.zero, new Vector2(0.5f, 0.5f));
+        TMP_Text reticle = Text("Reticle", targetRoot, "+", 34, new Color(1f, 1f, 1f, 0.45f), TextAlignmentOptions.Center, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(120f, 48f), FontStyles.Bold);
+        TMP_Text targetInfo = Text("Target info", targetRoot, "", 22, Color.white, TextAlignmentOptions.TopLeft, new Vector2(0.5f, 0.5f), new Vector2(50f, 24f), new Vector2(520f, 340f), FontStyles.Normal, new Vector2(0f, 1f));
+
+        // Top right: the Quest station's current request.
+        RectTransform questRect = Panel("Quest", t, new Vector2(1f, 1f), new Vector2(-32f, -32f), new Vector2(640f, 150f));
+        Transform questLine = questRect.Find("Accent line");
+        if (questLine != null) questLine.GetComponent<Image>().color = QuestColor;
+        TMP_Text questText = Text("Quest text", questRect, "", 23, Color.white, TextAlignmentOptions.TopLeft, new Vector2(0f, 1f), new Vector2(20f, -14f), new Vector2(600f, 126f));
+        questText.textWrappingMode = TextWrappingModes.Normal;
+
+        // Top centre, under the storage warning: a toast for a completed quest.
+        TMP_Text toast = Text("Toast", t, "", 40, QuestColor, TextAlignmentOptions.Top, new Vector2(0.5f, 1f), new Vector2(-40f, -100f), new Vector2(640f, 60f), FontStyles.Bold);
+
         // Bottom centre: a faint controls reminder.
-        Text("Controls hint", t, "W S A D move   Space / Ctrl up, down   Q E roll   Hold right mouse and move to steer   Shift boost   X brake   Z assist   F tractor   Tab camera   T sell",
+        Text("Controls hint", t, "W S A D move   Space / Ctrl up, down   Q E roll   Hold right mouse and move to steer   Shift boost   X brake   Z assist   F latch / release tractor   R G reel in / out   Tab camera   T sell or deliver",
             18, new Color(0.6f, 0.7f, 0.78f, 0.55f), TextAlignmentOptions.Bottom, new Vector2(0.5f, 0f), new Vector2(0f, 10f), new Vector2(1700f, 28f));
 
         var so = new SerializedObject(hud);
@@ -536,13 +683,23 @@ public static class StardustSceneBuilder
         Ref("warning", warning); Ref("prompt", prompt); Ref("promptSub", promptSub); Ref("notice", notice);
         Ref("salePanel", saleGroup); Ref("saleText", saleText); Ref("flightText", flight);
         Ref("marker", marker); Ref("markerPointer", pointerRoot); Ref("markerLabel", markerLabel);
+        Ref("targetRoot", targetRoot); Ref("reticleText", reticle); Ref("targetText", targetInfo);
+        Ref("questPanel", questRect); Ref("questText", questText); Ref("toast", toast);
+        SerializedProperty avoid = so.FindProperty("avoidRects"); // the panels the station markers keep out of
+        Object[] panels = { topLeft, bottomLeft, questRect, flight.rectTransform };
+        avoid.arraySize = panels.Length;
+        for (int i = 0; i < panels.Length; i++) avoid.GetArrayElementAtIndex(i).objectReferenceValue = panels[i];
         so.ApplyModifiedPropertiesWithoutUndo();
 
         warning.gameObject.SetActive(false);
         prompt.gameObject.SetActive(false);
         promptSub.gameObject.SetActive(false);
         notice.gameObject.SetActive(false);
+        toast.gameObject.SetActive(false);
+        targetRoot.gameObject.SetActive(false);
+        marker.gameObject.SetActive(false); // a template: the HUD makes one marker per station from it
         salePanelRect.gameObject.SetActive(false);
+        salePanelRect.SetAsLastSibling(); // the receipt is drawn over everything else
         return SavePrefab(root, "GameHud");
     }
 

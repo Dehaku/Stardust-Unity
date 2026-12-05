@@ -3,11 +3,13 @@ using System.Globalization;
 using System.Text;
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 
 /// <summary>
-/// The game's HUD (uGUI + TextMeshPro): credits, storage bar and what's in it, rank, a marker for the nearest station,
-/// dock and sale prompts, a storage-full warning and the last sale's receipt. The scene builder makes the canvas and fills in
-/// the references below; this only updates them. It finds the ship through PlayerShip.Active.
+/// The game's HUD (uGUI + TextMeshPro): credits, storage bar and what's in it, rank, a marker and edge pointer for each
+/// station (own colour and label), dock, sale and delivery prompts, the tractor's target readout, the Quest station's
+/// current request, a storage-full warning and the last sale's or delivery's receipt. The scene builder makes the canvas and
+/// fills in the references below; this only updates them. It finds the ship through PlayerShip.Active.
 /// </summary>
 public class GameHud : MonoBehaviour
 {
@@ -27,27 +29,53 @@ public class GameHud : MonoBehaviour
     [SerializeField] CanvasGroup salePanel;
     [SerializeField] TMP_Text saleText;
     [SerializeField] TMP_Text flightText;
+    [Tooltip("The station marker to copy: one is made for each station (kept switched off itself).")]
     [SerializeField] RectTransform marker;
     [SerializeField] RectTransform markerPointer;
     [SerializeField] TMP_Text markerLabel;
+    [Tooltip("The tractor's reticle and readout: follows the targeted body, or where the nose points.")]
+    [SerializeField] RectTransform targetRoot;
+    [SerializeField] TMP_Text reticleText;
+    [SerializeField] TMP_Text targetText;
+    [SerializeField] RectTransform questPanel;
+    [SerializeField] TMP_Text questText;
+    [SerializeField] TMP_Text toast;
+    [Tooltip("HUD panels the station markers are kept out of (credits, cargo, quest, speed).")]
+    [SerializeField] RectTransform[] avoidRects;
 
     [Header("Look")]
     [SerializeField] Color accent = new Color(0.5f, 0.89f, 1f);
     [SerializeField] Color good = new Color(0.55f, 1f, 0.7f);
     [SerializeField] Color alert = new Color(1f, 0.55f, 0.3f);
+    [SerializeField] Color questColor = new Color(0.82f, 0.58f, 1f);
     [Tooltip("Kinds of matter listed under the storage bar.")]
     [SerializeField, Range(1, 8)] int listedMatters = 5;
-    [Tooltip("Pixels the station marker keeps from the screen edge.")]
+    [Tooltip("Pixels the station markers keep from the screen edge.")]
     [SerializeField, Range(10, 200)] float markerMargin = 70f;
     [SerializeField, Range(1f, 20f)] float saleSeconds = 7f;
     [SerializeField, Range(0.5f, 10f)] float noticeSeconds = 2.5f;
+    [SerializeField, Range(1f, 10f)] float toastSeconds = 4f;
+
+    sealed class MarkerView
+    {
+        public RectTransform root, pointer;
+        public TMP_Text label;
+        public Graphic[] graphics;
+        public int shownDistance = -1;
+        public Color shownColor;
+    }
 
     PlayerShip ship;
-    float noticeUntil;
+    OrbitCamera orbit;
+    float noticeUntil, toastUntil;
     readonly StringBuilder sb = new StringBuilder(256);
+    readonly StringBuilder sb2 = new StringBuilder(256);
     readonly List<KeyValuePair<Matter, float>> top = new List<KeyValuePair<Matter, float>>();
-    int shownCredits = int.MinValue, shownUsed = int.MinValue, shownCapacity = int.MinValue, shownRank = -1, shownDistance = -1;
-    float shownRankProgress = -1f, shownListStamp = -1f;
+    readonly Dictionary<Station, MarkerView> markers = new Dictionary<Station, MarkerView>();
+    readonly BodyContents targetContents = new BodyContents();
+    readonly List<KeyValuePair<Matter, float>> bodyLines = new List<KeyValuePair<Matter, float>>();
+    int shownCredits = int.MinValue, shownUsed = int.MinValue, shownCapacity = int.MinValue, shownRank = -1;
+    float shownRankProgress = -1f, shownListStamp = -1f, shownTextStamp = -1f;
     string listCache = "";
     static readonly CultureInfo Culture = CultureInfo.InvariantCulture;
 
@@ -57,6 +85,8 @@ public class GameHud : MonoBehaviour
     {
         if (ship == null) return;
         ship.Sold -= OnSold;
+        ship.BodyDelivered -= OnBodyDelivered;
+        ship.QuestCompleted -= OnQuestCompleted;
         ship.Notice -= OnNotice;
         ship = null;
     }
@@ -64,27 +94,78 @@ public class GameHud : MonoBehaviour
     void Hook(PlayerShip s)
     {
         ship = s;
+        orbit = s.GetComponent<OrbitCamera>();
         ship.Sold += OnSold;
+        ship.BodyDelivered += OnBodyDelivered;
+        ship.QuestCompleted += OnQuestCompleted;
         ship.Notice += OnNotice;
+        if (marker != null) marker.gameObject.SetActive(false); // the template
+    }
+
+    string Hex(Color c) => ColorUtility.ToHtmlStringRGB(c);
+
+    /// <summary>
+    /// Sets a text from a builder, only when it changed. (TMP's SetText(StringBuilder) kept stale characters of a longer
+    /// earlier text, e.g. fragments of an old quest line, so a whole string is set instead.)
+    /// </summary>
+    static void Put(TMP_Text text, StringBuilder builder)
+    {
+        if (text == null) return;
+        string s = builder.ToString();
+        if (text.text != s) text.text = s;
     }
 
     void OnSold(SaleReceipt receipt)
     {
         sb.Clear();
-        sb.Append("<color=#").Append(ColorUtility.ToHtmlStringRGB(accent)).Append("><b>SALE COMPLETE</b></color>   <size=70%>station pays ")
+        sb.Append("<color=#").Append(Hex(accent)).Append("><b>SALE COMPLETE</b></color>   <size=70%>station pays ")
           .Append(Mathf.RoundToInt(receipt.BuyRate * 100f)).Append("% of price</size>\n");
         foreach (SaleReceipt.Line line in receipt.Lines)
-            sb.Append("<color=#").Append(ColorUtility.ToHtmlStringRGB(AsteroidOres.UiColor(line.Matter))).Append('>').Append(Pretty(line.Matter)).Append("</color>")
+            sb.Append("<color=#").Append(Hex(AsteroidOres.UiColor(line.Matter))).Append('>').Append(MatterInfo.DisplayName(line.Matter)).Append("</color>")
               .Append("<pos=45%>").Append(line.Mass.ToString("0.0", Culture)).Append(" Mass<pos=78%>+").Append(line.Credits.ToString("N0", Culture)).Append('\n');
         sb.Append("<b>TOTAL</b><pos=45%>").Append(receipt.TotalMass.ToString("0.0", Culture)).Append(" Mass<pos=78%><color=#")
-          .Append(ColorUtility.ToHtmlStringRGB(good)).Append("><b>+").Append(receipt.TotalCredits.ToString("N0", Culture)).Append("</b></color>");
-        if (saleText != null) saleText.SetText(sb);
+          .Append(Hex(good)).Append("><b>+").Append(receipt.TotalCredits.ToString("N0", Culture)).Append("</b></color>");
+        if (saleText != null) Put(saleText, sb);
+    }
+
+    void OnBodyDelivered(BodyReceipt receipt)
+    {
+        bool quest = receipt.Kind == DeliveryKind.Quest;
+        Color head = quest ? questColor : receipt.Kind == DeliveryKind.Cargo ? new Color(1f, 0.78f, 0.35f) : accent;
+        sb.Clear();
+        sb.Append("<color=#").Append(Hex(head)).Append("><b>").Append(quest ? "QUEST COMPLETE" : "BODY SOLD").Append("</b></color>   <size=70%>")
+          .Append(receipt.BodyName).Append(" delivered, ").Append(receipt.Multiplier.ToString("0.0#", Culture)).Append("x its value</size>\n");
+        int shown = 0;
+        foreach (BodyReceipt.Line line in receipt.Lines)
+        {
+            if (shown++ >= 6) break;
+            sb.Append("<color=#").Append(Hex(AsteroidOres.UiColor(line.Matter))).Append('>').Append(MatterInfo.DisplayName(line.Matter)).Append("</color>")
+              .Append("<pos=45%>").Append(line.Mass.ToString("0.0", Culture)).Append(" Mass<pos=78%>").Append(Economy.Credits(line.Value * receipt.Multiplier).ToString("N0", Culture)).Append('\n');
+        }
+        if (receipt.Lines.Count > 6) sb.Append("<size=70%>... and ").Append(receipt.Lines.Count - 6).Append(" more</size>\n");
+        sb.Append("<b>TOTAL</b><pos=45%>").Append(receipt.TotalMass.ToString("0.0", Culture)).Append(" Mass<pos=78%><color=#")
+          .Append(Hex(good)).Append("><b>+").Append(receipt.TotalCredits.ToString("N0", Culture)).Append("</b></color>\n<size=70%>value ")
+          .Append(receipt.BaseValue.ToString("N0", Culture)).Append(" x ").Append(receipt.Multiplier.ToString("0.0#", Culture)).Append(" = ")
+          .Append(receipt.TotalCredits.ToString("N0", Culture)).Append(" credits</size>");
+        if (saleText != null) Put(saleText, sb);
+    }
+
+    void OnQuestCompleted(BodyReceipt receipt)
+    {
+        if (toast == null) return;
+        sb2.Clear();
+        sb2.Append("QUEST COMPLETE   +").Append(receipt.TotalCredits.ToString("N0", Culture)).Append(" CR");
+        Put(toast, sb2);
+        toast.color = questColor;
+        toastUntil = Time.unscaledTime + toastSeconds;
     }
 
     void OnNotice(string message)
     {
         if (notice == null) return;
-        notice.SetText(message);
+        // A refused delivery's reason is already under the prompt's title: don't say it twice.
+        if (ship != null && ship.Delivery.State == DeliveryState.Refused && message == ship.Delivery.Message) return;
+        notice.text = message;
         noticeUntil = Time.unscaledTime + noticeSeconds;
     }
 
@@ -104,10 +185,13 @@ public class GameHud : MonoBehaviour
         UpdateRank(state);
         UpdateCargo(state);
         UpdatePrompts(state);
-        UpdateMarker();
+        UpdateMarkers();
         UpdateSale();
+        UpdateTractor();
+        UpdateQuest();
         UpdateFlight();
         if (notice != null) notice.gameObject.SetActive(Time.unscaledTime < noticeUntil);
+        if (toast != null) toast.gameObject.SetActive(Time.unscaledTime < toastUntil);
     }
 
     void UpdateCredits(PlayerState state)
@@ -116,7 +200,7 @@ public class GameHud : MonoBehaviour
         shownCredits = state.Credits;
         sb.Clear();
         sb.Append(state.Credits.ToString("N0", Culture)).Append(" <size=50%>CR</size>");
-        creditsValue.SetText(sb);
+        Put(creditsValue, sb);
     }
 
     void UpdateRank(PlayerState state)
@@ -131,7 +215,7 @@ public class GameHud : MonoBehaviour
             sb.Append("<size=70%>RANK</size>  <b>").Append(rank.Title.ToUpperInvariant()).Append("</b>");
             if (rank.IsTop) sb.Append("  <size=70%>top rank</size>");
             else sb.Append("   <size=70%>").Append(percent).Append("% to ").Append(rank.NextTitle.ToUpperInvariant()).Append("</size>");
-            if (rankText != null) rankText.SetText(sb);
+            if (rankText != null) Put(rankText, sb);
             if (rankFill != null) rankFill.anchorMax = new Vector2(rank.Progress, 1f);
         }
     }
@@ -146,7 +230,7 @@ public class GameHud : MonoBehaviour
             shownCapacity = capacity;
             sb.Clear();
             sb.Append("<size=70%>CARGO</size>  <b>").Append(used.ToString("N0", Culture)).Append("</b> / ").Append(capacity.ToString("N0", Culture)).Append(" <size=70%>Mass</size>");
-            if (cargoLabel != null) cargoLabel.SetText(sb);
+            if (cargoLabel != null) Put(cargoLabel, sb);
             if (cargoFill != null) cargoFill.anchorMax = new Vector2(storage.Fraction, 1f);
         }
         if (cargoFillImage != null) cargoFillImage.color = storage.IsFull ? alert : accent;
@@ -159,7 +243,7 @@ public class GameHud : MonoBehaviour
             sb.Clear();
             if (top.Count == 0) sb.Append("<color=#7B8794>Empty. Grind an asteroid.</color>");
             foreach (var entry in top)
-                sb.Append("<color=#").Append(ColorUtility.ToHtmlStringRGB(AsteroidOres.UiColor(entry.Key))).Append('>').Append(Pretty(entry.Key))
+                sb.Append("<color=#").Append(Hex(AsteroidOres.UiColor(entry.Key))).Append('>').Append(MatterInfo.DisplayName(entry.Key))
                   .Append("</color><pos=62%>").Append(entry.Value.ToString("0.0", Culture)).Append('\n');
             string text = sb.ToString();
             if (text != listCache) { listCache = text; cargoList.SetText(text); }
@@ -182,13 +266,17 @@ public class GameHud : MonoBehaviour
 
         string main = null, sub = null;
         Color color = accent;
+        Station station = ship.Station;
         switch (ship.Dock)
         {
-            case DockStatus.Ready:
+            case DockStatus.Ready when station is TradeStation trade:
                 main = "[T]  SELL ALL CARGO";
-                int worth = state.QuoteSellAll(ship.Station.BuyRate);
-                sub = state.Storage.IsEmpty ? "Cargo hold is empty" : $"Worth {worth.ToString("N0", Culture)} credits at {Mathf.RoundToInt(ship.Station.BuyRate * 100f)}% of price";
+                int worth = state.QuoteSellAll(trade.BuyRate);
+                sub = state.Storage.IsEmpty ? "Cargo hold is empty" : $"Worth {worth.ToString("N0", Culture)} credits at {Mathf.RoundToInt(trade.BuyRate * 100f)}% of price";
                 color = good;
+                break;
+            case DockStatus.Ready when station != null && station.BuysBodies:
+                BodyPrompt(station, out main, out sub, out color);
                 break;
             case DockStatus.TooFast:
                 main = "SLOW DOWN TO DOCK";
@@ -211,53 +299,273 @@ public class GameHud : MonoBehaviour
         }
     }
 
-    void UpdateMarker()
+    /// <summary>The prompt at a Cargo or Quest station, from what delivering the latched body would do.</summary>
+    void BodyPrompt(Station station, out string main, out string sub, out Color color)
+    {
+        DeliveryQuote quote = ship.Delivery;
+        bool quest = station.Kind == StationKind.Quest;
+        color = accent;
+        switch (quote.State)
+        {
+            case DeliveryState.Ready:
+                main = $"[T]  DELIVER {quote.BodyName.ToUpperInvariant()}";
+                sub = quest
+                    ? $"Pays {quote.Credits.ToString("N0", Culture)} credits: 2x its value of {quote.Value.ToString("N0", Culture)}"
+                    : $"Pays {quote.Credits.ToString("N0", Culture)} credits: {Mathf.RoundToInt(Economy.CargoBuyRate * 100f)}% of its value of {quote.Value.ToString("N0", Culture)}";
+                color = good;
+                break;
+            case DeliveryState.Scanning:
+                main = "SCANNING...";
+                sub = $"{quote.BodyName}: counting what it's made of";
+                break;
+            case DeliveryState.Refused:
+                main = "THIS BODY WON'T DO";
+                sub = quote.Message;
+                color = alert;
+                break;
+            case DeliveryState.BodyFar:
+                main = "TOW THE BODY INSIDE THE DOCK RADIUS";
+                sub = $"{quote.BodyName} is still outside {station.StationName.ToLowerInvariant()}'s range";
+                break;
+            default:
+                BodyRequest request = quest ? (station as QuestStation)?.Request : null;
+                main = quest ? "BRING A BODY FOR THE REQUEST" : "TOW A BODY IN TO SELL IT WHOLE";
+                sub = request != null ? $"Wanted: {request.Describe()}     aim and press [F] to latch" : "Aim at an asteroid and press [F] to latch";
+                break;
+        }
+    }
+
+    // ------------------------------------------------------------------ station markers
+
+    MarkerView ViewFor(Station station)
+    {
+        if (markers.TryGetValue(station, out MarkerView view)) return view;
+        if (marker == null) return null;
+        RectTransform root = Instantiate(marker, marker.parent);
+        root.name = "Marker: " + station.StationName;
+        root.gameObject.SetActive(true);
+        root.SetAsFirstSibling(); // markers are drawn under every panel
+        view = new MarkerView
+        {
+            root = root,
+            pointer = root.Find("Pointer") as RectTransform,
+            label = root.GetComponentInChildren<TMP_Text>(true),
+            graphics = root.GetComponentsInChildren<Graphic>(true),
+        };
+        markers[station] = view;
+        return view;
+    }
+
+    void UpdateMarkers()
     {
         Camera cam = Camera.main;
-        TradeStation station = ship.Station;
-        if (marker == null || cam == null || station == null || canvas == null)
+        if (marker == null) return;
+        foreach (Station station in Station.All)
         {
-            if (marker != null) marker.gameObject.SetActive(false);
-            return;
+            if (station == null) continue;
+            MarkerView view = ViewFor(station);
+            if (view == null) continue;
+            if (cam == null || canvas == null) { view.root.gameObject.SetActive(false); continue; }
+            view.root.gameObject.SetActive(true);
+
+            Vector3 world = station.MarkerPosition;
+            Vector3 viewPoint = cam.WorldToScreenPoint(world);
+            bool behind = viewPoint.z < 0f;
+            Vector2 centre = new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
+            Vector2 offset = new Vector2(viewPoint.x, viewPoint.y) - centre;
+            if (behind) offset = -offset; // WorldToScreenPoint mirrors points behind the camera
+            if (offset.sqrMagnitude < 1f) offset = Vector2.up;
+
+            float halfW = Mathf.Max(1f, centre.x - markerMargin), halfH = Mathf.Max(1f, centre.y - markerMargin);
+            float scale = Mathf.Min(halfW / Mathf.Max(1e-3f, Mathf.Abs(offset.x)), halfH / Mathf.Max(1e-3f, Mathf.Abs(offset.y)));
+            bool offScreen = behind || scale < 1f;
+            Vector2 screen = offScreen ? centre + offset * Mathf.Min(scale, 1e6f) : centre + offset;
+            screen = KeepOutOfPanels(screen);
+
+            view.root.anchoredPosition = screen / Mathf.Max(0.01f, canvas.scaleFactor);
+            if (view.pointer != null)
+            {
+                view.pointer.gameObject.SetActive(offScreen);
+                if (offScreen) view.pointer.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(offset.y, offset.x) * Mathf.Rad2Deg);
+            }
+
+            Color tint = station.MarkerColor;
+            if (view.shownColor != tint)
+            {
+                view.shownColor = tint;
+                foreach (Graphic g in view.graphics) if (g != null) g.color = tint;
+            }
+
+            int metres = Mathf.RoundToInt(Vector3.Distance(ship.transform.position, world));
+            if (view.label != null && metres != view.shownDistance)
+            {
+                view.shownDistance = metres;
+                sb.Clear();
+                sb.Append(station.StationName.ToUpperInvariant()).Append("\n<size=80%>").Append(metres.ToString("N0", Culture)).Append(" m</size>");
+                Put(view.label, sb);
+            }
         }
-        marker.gameObject.SetActive(true);
-
-        Vector3 view = cam.WorldToScreenPoint(station.MarkerPosition);
-        bool behind = view.z < 0f;
-        Vector2 centre = new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
-        Vector2 offset = new Vector2(view.x, view.y) - centre;
-        if (behind) offset = -offset; // WorldToScreenPoint mirrors points behind the camera
-        if (offset.sqrMagnitude < 1f) offset = Vector2.up;
-
-        float halfW = Mathf.Max(1f, centre.x - markerMargin), halfH = Mathf.Max(1f, centre.y - markerMargin);
-        float scale = Mathf.Min(halfW / Mathf.Max(1e-3f, Mathf.Abs(offset.x)), halfH / Mathf.Max(1e-3f, Mathf.Abs(offset.y)));
-        bool offScreen = behind || scale < 1f;
-        Vector2 screen = offScreen ? centre + offset * Mathf.Min(scale, 1e6f) : centre + offset;
-
-        marker.anchoredPosition = screen / Mathf.Max(0.01f, canvas.scaleFactor);
-        if (markerPointer != null)
-        {
-            markerPointer.gameObject.SetActive(offScreen);
-            if (offScreen) markerPointer.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(offset.y, offset.x) * Mathf.Rad2Deg);
-        }
-
-        int metres = Mathf.RoundToInt(ship.StationDistance);
-        if (markerLabel != null && metres != shownDistance)
-        {
-            shownDistance = metres;
-            sb.Clear();
-            sb.Append(station.StationName.ToUpperInvariant()).Append("\n<size=80%>").Append(metres.ToString("N0", Culture)).Append(" m</size>");
-            markerLabel.SetText(sb);
-        }
-        if (markerLabel != null) markerLabel.color = ship.Dock == DockStatus.Ready ? good : accent;
     }
+
+    readonly Vector3[] corners = new Vector3[4];
+
+    /// <summary>Moves a marker's screen position (pixels) out of the HUD panels, to the nearest side of whichever it's in (with room for its label).</summary>
+    Vector2 KeepOutOfPanels(Vector2 screen)
+    {
+        if (avoidRects == null) return screen;
+        const float pad = 40f;
+        for (int pass = 0; pass < 2; pass++)
+            foreach (RectTransform rect in avoidRects)
+            {
+                if (rect == null || !rect.gameObject.activeInHierarchy) continue;
+                rect.GetWorldCorners(corners); // an overlay canvas: world corners are screen pixels
+                float xMin = corners[0].x - pad, yMin = corners[0].y - pad, xMax = corners[2].x + pad, yMax = corners[2].y + pad;
+                if (screen.x < xMin || screen.x > xMax || screen.y < yMin || screen.y > yMax) continue;
+                float left = screen.x - xMin, right = xMax - screen.x, down = screen.y - yMin, up = yMax - screen.y;
+                float least = Mathf.Min(Mathf.Min(left, right), Mathf.Min(down, up));
+                if (least == left) screen.x = xMin;
+                else if (least == right) screen.x = xMax;
+                else if (least == down) screen.y = yMin;
+                else screen.y = yMax;
+            }
+        return new Vector2(Mathf.Clamp(screen.x, 20f, Screen.width - 20f), Mathf.Clamp(screen.y, 20f, Screen.height - 20f));
+    }
+
+    // ------------------------------------------------------------------ tractor target, quest
+
+    const float TargetBoxHeight = 340f; // the target readout's height in canvas units (the builder makes the box this tall)
+    bool receiptVisible;
+
+    void UpdateTractor()
+    {
+        if (targetRoot == null) return;
+        TractorBeam beam = ship.Tractor;
+        Camera cam = Camera.main;
+        if (beam == null || cam == null || canvas == null) { targetRoot.gameObject.SetActive(false); return; }
+
+        AsteroidBody body = beam.Latched ? beam.LatchedBody : beam.Target;
+        Vector3 aim;
+        if (body != null) aim = beam.Latched ? body.transform.position : beam.TargetPoint;
+        else if (orbit != null && orbit.Active) aim = cam.transform.position + cam.transform.forward * beam.Range;
+        else aim = beam.EmitterPosition + ship.transform.forward * beam.Range;
+
+        Vector3 view = cam.WorldToScreenPoint(aim);
+        if (view.z <= 0f) { targetRoot.gameObject.SetActive(false); return; }
+        targetRoot.gameObject.SetActive(true);
+        float m = markerMargin, scaleFactor = Mathf.Max(0.01f, canvas.scaleFactor);
+        Vector2 screen = new Vector2(Mathf.Clamp(view.x, m, Screen.width - 580f * scaleFactor), Mathf.Clamp(view.y, m, Screen.height - m));
+        targetRoot.anchoredPosition = screen / scaleFactor;
+
+        if (reticleText != null)
+        {
+            reticleText.color = beam.Latched ? Color.Lerp(good, alert, beam.Tension) : body != null ? accent : new Color(1f, 1f, 1f, 0.45f);
+            string mark = beam.Latched ? "<b>( + )</b>" : body != null ? "<b>[ + ]</b>" : "+";
+            if (reticleText.text != mark) reticleText.text = mark;
+        }
+        if (targetText == null) return;
+        // Not while a receipt is up (it sits in the middle of the screen, where the reticle usually is).
+        if (body == null || receiptVisible) { targetText.gameObject.SetActive(false); return; }
+        targetText.gameObject.SetActive(true);
+        // The readout hangs down from the reticle's height: near the bottom of the screen it's lifted so it stays on screen.
+        float lift = Mathf.Max(0f, (TargetBoxHeight * scaleFactor - screen.y) / scaleFactor);
+        targetText.rectTransform.anchoredPosition = new Vector2(50f, 24f + lift);
+
+        // The text changes slowly: a few times a second is plenty.
+        if (Time.unscaledTime - shownTextStamp < 0.1f) return;
+        shownTextStamp = Time.unscaledTime;
+        bool ready = BodyLedger.Read(body, targetContents);
+        sb.Clear();
+        sb.Append("<b>").Append(body.name).Append("</b>");
+        if (beam.Latched) sb.Append("  <size=70%><color=#").Append(Hex(good)).Append(">LATCHED</color></size>");
+        sb.Append('\n');
+        if (!body.HasComposition) sb.Append("<color=#7B8794>scanning...</color>");
+        else sb.Append(targetContents.TotalMass.ToString("N0", Culture)).Append(" Mass   <color=#").Append(Hex(good)).Append(">~")
+               .Append(Economy.Credits(targetContents.Value).ToString("N0", Culture)).Append(" cr</color>").Append(ready ? "" : " <size=70%>(recounting)</size>");
+        if (beam.Latched)
+        {
+            sb.Append("\n<size=70%>tether ").Append(beam.TetherLength.ToString("0", Culture)).Append(" m, ends ").Append(beam.Distance.ToString("0", Culture))
+              .Append(" m, tension ").Append(Mathf.RoundToInt(beam.Tension * 100f)).Append("%");
+            sb.Append(beam.Held > 0.5f ? "  (held to the grinder)" : "").Append("\n[R] reel in   [G] reel out   [F] release</size>");
+        }
+        else sb.Append("\n<size=70%>").Append(Vector3.Distance(beam.EmitterPosition, beam.TargetPoint).ToString("0", Culture)).Append(" m   [F] latch</size>");
+
+        // What it's made of: one compact table, the biggest kinds first.
+        if (body.HasComposition && targetContents.TotalMass > 0f)
+        {
+            targetContents.Lines(bodyLines);
+            bodyLines.Sort((a, b) => b.Value.CompareTo(a.Value));
+            float total = targetContents.TotalMass;
+            sb.Append("\n<size=70%><color=#7B8794>MATTER<pos=46%>MASS<pos=74%>SHARE</color>");
+            int rows = Mathf.Min(5, bodyLines.Count);
+            for (int i = 0; i < rows; i++)
+            {
+                KeyValuePair<Matter, float> line = bodyLines[i];
+                sb.Append("\n<color=#").Append(Hex(AsteroidOres.UiColor(line.Key))).Append('>').Append(MatterInfo.DisplayName(line.Key)).Append("</color><pos=46%>")
+                  .Append(line.Value.ToString(line.Value < 10f ? "0.00" : "0.0", Culture)).Append("<pos=74%>").Append((line.Value / total * 100f).ToString("0.0", Culture)).Append('%');
+            }
+            if (bodyLines.Count > rows) sb.Append("\n<color=#7B8794>+ ").Append(bodyLines.Count - rows).Append(" more</color>");
+            sb.Append("\n<b>Total</b><pos=46%><b>").Append(total.ToString("0.0", Culture)).Append("</b></size>");
+        }
+
+        // Does it meet the quest?
+        QuestStation quest = QuestStation.Active;
+        if (quest != null && quest.Request != null && body.HasComposition)
+        {
+            string why = quest.Request.WhyNot(targetContents);
+            if (why == null) sb.Append("\n<size=75%><color=#").Append(Hex(questColor)).Append(">meets the quest: ").Append(Economy.QuestPayout(targetContents).ToString("N0", Culture)).Append(" cr</color></size>");
+        }
+        Put(targetText, sb);
+    }
+
+    void UpdateQuest()
+    {
+        if (questPanel == null || questText == null) return;
+        QuestStation station = QuestStation.Active;
+        questPanel.gameObject.SetActive(station != null);
+        if (station == null) return;
+
+        sb.Clear();
+        sb.Append("<color=#").Append(Hex(questColor)).Append("><size=70%>QUEST</size>  <b>").Append(station.StationName.ToUpperInvariant()).Append("</b></color>\n");
+        BodyRequest request = station.Request;
+        if (request == null) sb.Append("<color=#7B8794>Waiting for a survey of the bodies...</color>");
+        else
+        {
+            sb.Append("Deliver a body of at least <b>").Append(request.MinMass.ToString("N0", Culture)).Append(" Mass</b> containing <b><color=#")
+              .Append(Hex(AsteroidOres.UiColor(request.Wanted))).Append('>').Append(MatterInfo.DisplayName(request.Wanted)).Append("</color></b>\n");
+            TractorBeam beam = ship.Tractor;
+            AsteroidBody body = beam != null ? (beam.Latched ? beam.LatchedBody : beam.Target) : null;
+            if (body != null && body.HasComposition)
+            {
+                BodyLedger.Read(body, targetContents);
+                string why = request.WhyNot(targetContents);
+                if (why == null) sb.Append("<color=#").Append(Hex(good)).Append('>').Append(body.name).Append(" qualifies: pays ")
+                                   .Append(Economy.QuestPayout(targetContents).ToString("N0", Culture)).Append(" credits</color>");
+                else sb.Append("<size=80%><color=#9AA7B3>").Append(body.name).Append(": ").Append(why).Append("</color></size>");
+            }
+            else sb.Append("<size=80%><color=#9AA7B3>Pays 2x the whole body's value</color></size>");
+        }
+        if (station.CompletedCount > 0) sb.Append("\n<size=70%><color=#9AA7B3>completed ").Append(station.CompletedCount).Append("</color></size>");
+        string text = sb.ToString();
+        if (text == questShown) return;
+        questShown = text;
+        questText.text = text;
+        // The panel is as tall as its text.
+        float height = questText.GetPreferredValues(text, questText.rectTransform.rect.width, 0f).y;
+        questText.rectTransform.sizeDelta = new Vector2(questText.rectTransform.sizeDelta.x, height);
+        questPanel.sizeDelta = new Vector2(questPanel.sizeDelta.x, height + 30f);
+    }
+
+    string questShown;
 
     void UpdateSale()
     {
+        receiptVisible = false;
         if (salePanel == null) return;
-        float age = Time.time - ship.LastSaleTime;
-        bool show = ship.LastSale != null && age < saleSeconds;
+        float latest = Mathf.Max(ship.LastSaleTime, ship.LastDeliveryTime);
+        float age = Time.time - latest;
+        bool show = (ship.LastSale != null || ship.LastDelivery != null) && age < saleSeconds;
         salePanel.gameObject.SetActive(show);
+        receiptVisible = show;
         if (show) salePanel.alpha = Mathf.Clamp01((saleSeconds - age) / 1.5f);
     }
 
@@ -268,8 +576,8 @@ public class GameHud : MonoBehaviour
         sb.Append("<size=70%>SPEED</size>  <b>").Append(ship.Speed.ToString("0.0", Culture)).Append("</b> m/s");
         if (ship.Pilot != null)
             sb.Append("\n<size=70%>ASSIST ").Append(ship.Pilot.FlightAssist ? "ON" : "OFF").Append("</size>");
-        flightText.SetText(sb);
+        if (ship.Tractor != null && ship.Tractor.Latched)
+            sb.Append("\n<size=70%>TOWING ").Append(ship.Tractor.LatchedBody.VisibleMass.ToString("N0", Culture)).Append(" Mass</size>");
+        Put(flightText, sb);
     }
-
-    static string Pretty(Matter m) => m == Matter.WaterIce ? "Water Ice" : AsteroidOres.Name(m);
 }

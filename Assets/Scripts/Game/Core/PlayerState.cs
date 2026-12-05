@@ -23,6 +23,12 @@ public sealed class PlayerState
 
     public void AddCredits(int amount) => Credits += amount;
 
+    /// <summary>Pays out a delivered body's receipt. A null receipt pays nothing.</summary>
+    public void Accept(BodyReceipt receipt)
+    {
+        if (receipt != null && receipt.TotalCredits > 0) Credits += receipt.TotalCredits;
+    }
+
     /// <summary>What selling everything in storage at this buy rate would pay.</summary>
     public int QuoteSellAll(float buyRate = Economy.StationBuyRate)
     {

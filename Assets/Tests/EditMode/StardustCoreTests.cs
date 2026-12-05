@@ -226,3 +226,200 @@ public class RankTests
         }
     }
 }
+
+public class BodyDeliveryTests
+{
+    static BodyContents Body(params (Matter matter, float mass)[] parts)
+    {
+        var c = new BodyContents();
+        foreach (var p in parts) c.Add(p.matter, p.mass);
+        return c;
+    }
+
+    [Test]
+    public void BodyValueIsMassTimesBasePriceNaturalMaterialsIncluded()
+    {
+        BodyContents c = Body((Matter.Regolith, 100f), (Matter.Gold, 10f), (Matter.Iron, 40f));
+        Assert.AreEqual(150f, c.TotalMass, 1e-4f);
+        Assert.AreEqual(100f * 1.1f + 300f + 40f, Economy.BodyValue(c), 1e-3f); // regolith counts, no markup
+        Assert.AreEqual(0f, Economy.BodyValue(new BodyContents()));
+        Assert.AreEqual(0f, Economy.BodyValue(null));
+    }
+
+    [Test]
+    public void SameMatterAddedTwiceAddsUp_BadAmountsAreIgnored()
+    {
+        var c = new BodyContents();
+        c.Add(Matter.Iron, 5f);
+        c.Add(Matter.Iron, 7f);
+        c.Add(Matter.Iron, -3f);
+        c.Add(Matter.Iron, float.NaN);
+        Assert.AreEqual(12f, c.Mass(Matter.Iron), 1e-5f);
+        Assert.AreEqual(12f, c.TotalMass, 1e-5f);
+    }
+
+    [Test]
+    public void CargoStationPaysEightyPercentOfTheValue()
+    {
+        BodyContents c = Body((Matter.Iron, 100f), (Matter.Gold, 5f)); // 100 + 150 = 250
+        Assert.AreEqual(200, Economy.CargoStationPrice(c));
+        BodyReceipt r = BodyDelivery.Cargo("Rock", c);
+        Assert.AreEqual(DeliveryKind.Cargo, r.Kind);
+        Assert.AreEqual(0.8f, r.Multiplier, 1e-6f);
+        Assert.AreEqual(250f, r.BaseValue, 1e-3f);
+        Assert.AreEqual(200, r.TotalCredits);
+        Assert.AreEqual(Matter.Gold, r.Lines[0].Matter); // most valuable line first
+    }
+
+    [Test]
+    public void QuestPaysDoubleTheWholeBodyValue()
+    {
+        // About POIS.md's first example: 200 Mass for ~600 credits.
+        BodyContents c = Body((Matter.Regolith, 100f), (Matter.Copper, 60f), (Matter.Iron, 40f)); // 110 + 180 + 40 = 330
+        Assert.AreEqual(660, Economy.QuestPayout(c));
+        var request = new BodyRequest(150, Matter.Copper);
+        BodyReceipt r = BodyDelivery.Quest("Rock", c, request);
+        Assert.IsNotNull(r);
+        Assert.AreEqual(DeliveryKind.Quest, r.Kind);
+        Assert.AreEqual(2f, r.Multiplier, 1e-6f);
+        Assert.AreEqual(660, r.TotalCredits);
+        Assert.AreSame(request, r.Request);
+        float sum = 0f;
+        foreach (var line in r.Lines) sum += line.Value;
+        Assert.AreEqual(r.BaseValue, sum, 1e-3f);
+    }
+
+    [Test]
+    public void QuestPaysNothingForABodyThatDoesNotMeetIt()
+    {
+        BodyContents c = Body((Matter.Regolith, 100f), (Matter.Iron, 40f));
+        Assert.IsNull(BodyDelivery.Quest("Rock", c, new BodyRequest(100, Matter.Gold)));
+        Assert.IsNull(BodyDelivery.Quest("Rock", c, null));
+    }
+
+    [Test]
+    public void RequestNeedsEnoughMassAndTheMatter()
+    {
+        var request = new BodyRequest(100, Matter.Gold);
+        Assert.IsTrue(request.Matches(Body((Matter.Regolith, 120f), (Matter.Gold, 3f))));
+        Assert.IsTrue(request.Matches(Body((Matter.Regolith, 99f), (Matter.Gold, 1f)))); // exactly the minimum, exactly the threshold
+        Assert.IsFalse(request.Matches(Body((Matter.Regolith, 98.9f), (Matter.Gold, 1f)))); // 99.9 Mass: too small
+        Assert.IsFalse(request.Matches(Body((Matter.Regolith, 200f)))); // no gold
+        Assert.IsFalse(request.Matches(Body((Matter.Regolith, 200f), (Matter.Gold, 0.99f)))); // under the threshold
+        Assert.IsFalse(request.Matches(null));
+    }
+
+    [Test]
+    public void RequestSaysWhyABodyFails()
+    {
+        var request = new BodyRequest(100, Matter.WaterIce);
+        StringAssert.Contains("Too small", request.WhyNot(Body((Matter.WaterIce, 50f))));
+        StringAssert.Contains("Water Ice", request.WhyNot(Body((Matter.Iron, 500f))));
+        Assert.IsNull(request.WhyNot(Body((Matter.Iron, 500f), (Matter.WaterIce, 2f))));
+    }
+
+    [Test]
+    public void GeneratedRequestsAreAlwaysSatisfiable()
+    {
+        var bodies = new System.Collections.Generic.List<BodyContents>
+        {
+            Body((Matter.Regolith, 300f), (Matter.Gold, 4f), (Matter.Iron, 20f)),
+            Body((Matter.Basalt, 1000f), (Matter.Platinum, 12f)),
+            Body((Matter.Iron, 3f)),
+            Body((Matter.Ammonia, 45f), (Matter.Uranium, 1.5f), (Matter.Carbon, 0.2f)),
+        };
+        for (int seed = 0; seed < 300; seed++)
+        {
+            BodyRequest r = QuestGenerator.Generate(bodies, new System.Random(seed));
+            Assert.IsNotNull(r, "seed " + seed);
+            Assert.IsTrue(QuestGenerator.Satisfiable(r, bodies), "seed " + seed + ": " + r);
+            Assert.GreaterOrEqual(r.MinMass, 1);
+        }
+    }
+
+    [Test]
+    public void GeneratorHandlesEmptyAndUselessLists()
+    {
+        var random = new System.Random(1);
+        Assert.IsNull(QuestGenerator.Generate(new System.Collections.Generic.List<BodyContents>(), random));
+        Assert.IsNull(QuestGenerator.Generate(null, random));
+        Assert.IsNull(QuestGenerator.Generate(new System.Collections.Generic.List<BodyContents> { new BodyContents(), null, Body((Matter.Iron, 0.4f)) }, random));
+        Assert.IsFalse(QuestGenerator.Satisfiable(new BodyRequest(10, Matter.Iron), new System.Collections.Generic.List<BodyContents>()));
+        Assert.IsFalse(QuestGenerator.Satisfiable(null, new System.Collections.Generic.List<BodyContents> { Body((Matter.Iron, 50f)) }));
+    }
+
+    [Test]
+    public void StarterQuestIsAboutTwoHundredMassOfACommonMatter()
+    {
+        var bodies = new System.Collections.Generic.List<BodyContents>
+        {
+            Body((Matter.Iron, 40f)),                                          // too small
+            Body((Matter.Regolith, 700f), (Matter.Iron, 500f)),                // big
+            Body((Matter.Regolith, 120f), (Matter.Nickel, 160f), (Matter.Gold, 5f)), // 285: the smallest that qualifies
+        };
+        BodyRequest r = QuestGenerator.GenerateStarter(bodies);
+        Assert.IsNotNull(r);
+        Assert.GreaterOrEqual(r.MinMass, 150);
+        Assert.LessOrEqual(r.MinMass, 250);
+        Assert.AreEqual(200, r.MinMass);
+        Assert.AreEqual(Matter.Nickel, r.Wanted, "the most plentiful matter of the body it was made from");
+        Assert.IsTrue(QuestGenerator.Satisfiable(r, bodies));
+        Assert.IsTrue(r.Matches(bodies[2]));
+    }
+
+    [Test]
+    public void StarterQuestNeverAsksForMoreThanItsBodyHolds()
+    {
+        var bodies = new System.Collections.Generic.List<BodyContents> { Body((Matter.Iron, 163f), (Matter.Gold, 4f)) };
+        BodyRequest r = QuestGenerator.GenerateStarter(bodies);
+        Assert.IsNotNull(r);
+        Assert.AreEqual(160, r.MinMass);
+        Assert.AreEqual(Matter.Iron, r.Wanted);
+        Assert.IsTrue(QuestGenerator.Satisfiable(r, bodies));
+    }
+
+    [Test]
+    public void StarterQuestIsNullWithoutAQualifyingBody()
+    {
+        Assert.IsNull(QuestGenerator.GenerateStarter(null));
+        Assert.IsNull(QuestGenerator.GenerateStarter(new System.Collections.Generic.List<BodyContents>()));
+        Assert.IsNull(QuestGenerator.GenerateStarter(new System.Collections.Generic.List<BodyContents> { null, Body((Matter.Iron, 149f)) }),
+            "callers fall back to Generate");
+    }
+
+    [Test]
+    public void GeneratorIsSeeded()
+    {
+        var bodies = new System.Collections.Generic.List<BodyContents> { Body((Matter.Regolith, 400f), (Matter.Gold, 9f), (Matter.Copper, 30f)) };
+        BodyRequest a = QuestGenerator.Generate(bodies, new System.Random(42));
+        BodyRequest b = QuestGenerator.Generate(bodies, new System.Random(42));
+        Assert.IsTrue(a.SameAs(b));
+    }
+
+    [Test]
+    public void GeneratorAvoidsRepeatingTheLastRequestWhenItCan()
+    {
+        var bodies = new System.Collections.Generic.List<BodyContents> { Body((Matter.Regolith, 400f), (Matter.Gold, 9f), (Matter.Copper, 30f)) };
+        var random = new System.Random(7);
+        BodyRequest last = null;
+        for (int i = 0; i < 40; i++)
+        {
+            BodyRequest next = QuestGenerator.Generate(bodies, random, last);
+            if (last != null) Assert.IsFalse(next.SameAs(last), "round " + i);
+            last = next;
+        }
+    }
+
+    [Test]
+    public void AcceptingAReceiptCreditsThePlayer()
+    {
+        var p = new PlayerState();
+        BodyContents c = Body((Matter.Iron, 100f), (Matter.Gold, 5f));
+        p.Accept(BodyDelivery.Cargo("Rock", c));
+        Assert.AreEqual(300, p.Credits); // 100 + 200
+        p.Accept(BodyDelivery.Quest("Rock", c, new BodyRequest(50, Matter.Gold)));
+        Assert.AreEqual(800, p.Credits); // + 500
+        p.Accept(null);
+        Assert.AreEqual(800, p.Credits);
+    }
+}

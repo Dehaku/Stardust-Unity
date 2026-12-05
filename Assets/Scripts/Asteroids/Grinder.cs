@@ -32,17 +32,11 @@ public class Grinder : MonoBehaviour
     [SerializeField] Transform body;
     [SerializeField] Transform trimTop, trimBottom, trimLeft, trimRight;
 
-    [Header("Feed (stand-in for the funnel)")]
-    [Tooltip("Strongest push the feed can give, in m/s². It steers asteroids near the zone onto the zone's centre line and holds them at the feed speed, the way the funnel guides bodies in. 0 = off.")]
-    [SerializeField, Range(0f, 2f)] float feedStrength = 0.5f;
-    [Tooltip("Whether the feed (tractor pull) is on. Toggled with F while piloting.")]
-    [SerializeField] bool feedOn = true;
+    [Header("Work area")]
     [Tooltip("When a body touches the zone but no rock shows inside it, melt its nearest rock voxels instead. Toggled with N while piloting.")]
     [SerializeField] bool nearestFallback = true;
-    [Tooltip("How far in front of the zone the feed reaches, in metres.")]
-    [SerializeField, Range(0f, 10f)] float feedReach = 3f;
-    [Tooltip("Approach speed per tier, in m/s. 0.1 matches the melt rate: a 1 m layer melts in 10 s at tier 1.")]
-    [SerializeField, Range(0f, 1f)] float feedSpeedPerTier = 0.1f;
+    [Tooltip("How far in front of the zone ColliderBaker keeps bodies' collider pieces switched on (the tractor holds a body against the face), in metres.")]
+    [SerializeField, Range(0f, 10f), UnityEngine.Serialization.FormerlySerializedAs("feedReach")] float workReach = 3f;
 
     [Header("Readout")]
     [SerializeField] TMP_Text readout;
@@ -101,8 +95,6 @@ public class Grinder : MonoBehaviour
     float lastFallbackTime = -100f;
     /// <summary>Grinding steps that used the nearest-voxel fallback (since play started).</summary>
     public int FallbackSteps { get; private set; }
-    readonly HashSet<Rigidbody> pulled = new HashSet<Rigidbody>();
-    readonly Collider[] overlaps = new Collider[64];
     readonly StringBuilder text = new StringBuilder(256);
 
     float stepTimer, generatorRefreshTimer, glow, compositionTimer, lastGrindTime = -100f;
@@ -357,7 +349,7 @@ public class Grinder : MonoBehaviour
         Matrix4x4 localToZone = zoneToLocal.inverse;
 
         // Rock pushed past the zone into the grinder's face is ground too. Without this, a voxel that slips
-        // behind the zone (the feed outpacing the melt for a moment) is never eaten and wedges the body in place.
+        // behind the zone (a body held against the face outpacing the melt for a moment) is never eaten and wedges the body in place.
         float back = -0.5f - BehindFace / Mathf.Max(0.01f, harvestZone.lossyScale.z);
 
         // The zone's bounds in the generator's local space.
@@ -682,8 +674,11 @@ public class Grinder : MonoBehaviour
         return Vector3Int.Max(Vector3Int.zero, Vector3Int.Min(i, Vector3Int.one * (width - 1)));
     }
 
+    /// <summary>The harvest zone's transform (the tractor lines a held body up on it).</summary>
+    public Transform HarvestZone => harvestZone;
+
     /// <summary>
-    /// The space in front of the grinder where bodies get fed and ground (the zone, Feed Reach ahead of it and the strip
+    /// The space in front of the grinder where bodies get held and ground (the zone, Work Reach ahead of it and the strip
     /// behind it), as a world box. ColliderBaker keeps bodies' colliders on in here.
     /// </summary>
     public Bounds WorkBounds
@@ -692,8 +687,8 @@ public class Grinder : MonoBehaviour
         {
             if (harvestZone == null) return new Bounds(transform.position, Vector3.zero);
             Vector3 size = harvestZone.lossyScale;
-            Vector3 half = new Vector3(size.x * 0.5f + 1f, size.y * 0.5f + 1f, size.z * 0.5f + (feedReach + BehindFace) * 0.5f);
-            Vector3 centre = harvestZone.position + harvestZone.forward * ((feedReach - BehindFace) * 0.5f);
+            Vector3 half = new Vector3(size.x * 0.5f + 1f, size.y * 0.5f + 1f, size.z * 0.5f + (workReach + BehindFace) * 0.5f);
+            Vector3 centre = harvestZone.position + harvestZone.forward * ((workReach - BehindFace) * 0.5f);
             Vector3 extent = new Vector3(
                 Mathf.Abs(harvestZone.right.x) * half.x + Mathf.Abs(harvestZone.up.x) * half.y + Mathf.Abs(harvestZone.forward.x) * half.z,
                 Mathf.Abs(harvestZone.right.y) * half.x + Mathf.Abs(harvestZone.up.y) * half.y + Mathf.Abs(harvestZone.forward.y) * half.z,
@@ -702,8 +697,6 @@ public class Grinder : MonoBehaviour
         }
     }
 
-    /// <summary>The feed (tractor pull) that draws bodies into the harvest zone.</summary>
-    public bool FeedOn { get => feedOn; set => feedOn = value; }
     /// <summary>The nearest-rock fallback for bodies that touch the zone without any rock voxel reaching into it.</summary>
     public bool NearestFallback { get => nearestFallback; set => nearestFallback = value; }
 
@@ -711,44 +704,6 @@ public class Grinder : MonoBehaviour
     {
         AsteroidBody body = generator.GetComponentInParent<AsteroidBody>();
         return body != null ? body.name : generator.name;
-    }
-
-    static readonly Unity.Profiling.ProfilerMarker ProfileFixedUpdate = new Unity.Profiling.ProfilerMarker("Stardust.Grinder.FixedUpdate");
-    void FixedUpdate()
-    {
-        using var profileFixedUpdate = ProfileFixedUpdate.Auto();
-        if (!feedOn || feedStrength <= 0f || harvestZone == null) return;
-        if (sink != null && sink.IsFull) return; // nothing is melting, so don't press bodies into the face
-
-        // Capture volume: the zone plus Feed Reach in front of it, and a little wider than the zone.
-        Vector3 zoneSize = harvestZone.lossyScale;
-        Vector3 half = new Vector3(zoneSize.x * 0.5f + 1f, zoneSize.y * 0.5f + 1f, zoneSize.z * 0.5f + feedReach * 0.5f);
-        Vector3 centre = harvestZone.position + harvestZone.forward * (feedReach * 0.5f);
-        int count = Physics.OverlapBoxNonAlloc(centre, half, overlaps, harvestZone.rotation, ~0, QueryTriggerInteraction.Ignore);
-
-        Vector3 inward = -harvestZone.forward;
-        Vector3 right = harvestZone.right, up = harvestZone.up;
-        float feedSpeed = feedSpeedPerTier * tier;
-        float halfWidth = Mathf.Min(zoneSize.x, zoneSize.y) * 0.5f;
-
-        pulled.Clear();
-        for (int i = 0; i < count; i++)
-        {
-            Rigidbody body = overlaps[i].attachedRigidbody;
-            if (body == null || body == ownBody || body.isKinematic || !pulled.Add(body)) continue;
-            if (body.GetComponent<AsteroidBody>() == null) continue;
-
-            // Target, relative to the grinder (which may be flying): centred on the zone, drifting in at
-            // the feed speed. The inward push fades out the further off-centre the body is, so it lines
-            // up first instead of being pinned against the rim.
-            Vector3 frame = ownBody != null ? ownBody.GetPointVelocity(body.worldCenterOfMass) : Vector3.zero;
-            Vector3 offset = body.worldCenterOfMass - harvestZone.position;
-            Vector3 lateralOffset = right * Vector3.Dot(offset, right) + up * Vector3.Dot(offset, up);
-            float lined = 1f - Mathf.Clamp01((lateralOffset.magnitude - halfWidth * 0.3f) / (halfWidth * 0.5f));
-            Vector3 target = frame + inward * (feedSpeed * lined) - lateralOffset * 0.5f;
-            Vector3 accel = Vector3.ClampMagnitude((target - body.linearVelocity) * 0.8f, feedStrength);
-            body.AddForce(accel, ForceMode.Acceleration);
-        }
     }
 
     void UpdateVisuals()
