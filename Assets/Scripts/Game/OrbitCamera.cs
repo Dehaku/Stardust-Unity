@@ -1,0 +1,118 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+/// <summary>
+/// A free orbit camera around the ship, as an alternative to the chase camera (GrinderPilot's). The camera-mode key
+/// switches between them. While orbiting, hold the right or middle mouse button and move the mouse to swing around the
+/// ship, and scroll to zoom; the ship keeps flying (the mouse doesn't steer it then; the arrow keys and Q / E still do).
+/// </summary>
+[RequireComponent(typeof(GrinderPilot))]
+public class OrbitCamera : MonoBehaviour
+{
+    [Header("Input")]
+    [Tooltip("Input Actions asset (StardustControls).")]
+    [SerializeField] InputActionAsset controls;
+    [SerializeField] string actionMap = ShipControls.DefaultMap;
+
+    [Header("Orbit")]
+    [SerializeField] bool startInOrbit;
+    [Tooltip("Start distance, in grinder widths.")]
+    [SerializeField, Range(1f, 20f)] float distance = 3.2f;
+    [SerializeField, Range(0.5f, 5f)] float minDistance = 1.2f;
+    [SerializeField, Range(5f, 40f)] float maxDistance = 14f;
+    [Tooltip("Degrees per pixel of mouse movement.")]
+    [SerializeField, Range(0.02f, 1f)] float sensitivity = 0.2f;
+    [SerializeField, Range(1f, 30f)] float followSharpness = 14f;
+
+    GrinderPilot pilot;
+    Camera cam;
+    ShipControls actions;
+    InputAction aMode, aLook, aHoldRight, aHoldMiddle, aZoom, aReset;
+    bool active;
+    float yaw, pitch, zoomDistance;
+    Vector3 smoothedOffset;
+    bool haveOffset;
+
+    public bool Active => active;
+
+    void Awake()
+    {
+        pilot = GetComponent<GrinderPilot>();
+        zoomDistance = distance;
+    }
+
+    void OnEnable()
+    {
+        if (controls == null) return;
+        actions = new ShipControls(controls, actionMap);
+        aMode = actions["CameraMode"]; aLook = actions["Look"]; aHoldRight = actions["LookHold"]; aHoldMiddle = actions["LookAround"];
+        aZoom = actions["Zoom"]; aReset = actions["ResetView"];
+        actions.Enable();
+    }
+
+    void OnDisable()
+    {
+        SetActive(false);
+        actions?.Dispose();
+        actions = null;
+    }
+
+    void Start()
+    {
+        cam = Camera.main;
+        if (startInOrbit) SetActive(true);
+    }
+
+    public void SetActive(bool on)
+    {
+        if (on == active) return;
+        active = on;
+        if (pilot != null) pilot.ExternalCamera = on;
+        haveOffset = false;
+        if (!on) return;
+
+        // Start from wherever the chase camera is, so the switch doesn't jump.
+        if (cam == null) cam = Camera.main;
+        if (cam == null) return;
+        Vector3 offset = cam.transform.position - transform.position;
+        if (offset.sqrMagnitude < 1e-4f) offset = -transform.forward;
+        Vector3 dir = offset.normalized;
+        pitch = Mathf.Asin(Mathf.Clamp(dir.y, -1f, 1f)) * Mathf.Rad2Deg;
+        yaw = Mathf.Atan2(-dir.x, -dir.z) * Mathf.Rad2Deg;
+        zoomDistance = Mathf.Clamp(offset.magnitude / Mathf.Max(1f, pilot.Width), minDistance, maxDistance);
+    }
+
+    static readonly Unity.Profiling.ProfilerMarker ProfileUpdate = new Unity.Profiling.ProfilerMarker("Stardust.Orbit.Update");
+    void Update()
+    {
+        using var profileUpdate = ProfileUpdate.Auto();
+        if (actions == null) return;
+        if (aMode.WasPressedThisFrame()) SetActive(!active);
+        if (!active) return;
+
+        if (aReset.WasPressedThisFrame()) { yaw = transform.eulerAngles.y; pitch = 15f; zoomDistance = distance; }
+        if (aHoldRight.IsPressed() || aHoldMiddle.IsPressed())
+        {
+            Vector2 delta = aLook.ReadValue<Vector2>() * sensitivity;
+            yaw += delta.x;
+            pitch = Mathf.Clamp(pitch + delta.y, -85f, 85f); // mouse up lifts the camera
+        }
+        float scroll = aZoom.ReadValue<Vector2>().y;
+        if (Mathf.Abs(scroll) > 0.01f) zoomDistance = Mathf.Clamp(zoomDistance * (scroll > 0f ? 1f / 1.12f : 1.12f), minDistance, maxDistance);
+    }
+
+    static readonly Unity.Profiling.ProfilerMarker ProfileLateUpdate = new Unity.Profiling.ProfilerMarker("Stardust.Orbit.LateUpdate");
+    void LateUpdate()
+    {
+        using var profileLateUpdate = ProfileLateUpdate.Auto();
+        if (!active) return;
+        if (cam == null) { cam = Camera.main; if (cam == null) return; }
+
+        Vector3 wanted = Quaternion.Euler(pitch, yaw, 0f) * new Vector3(0f, 0f, -zoomDistance * pilot.Width);
+        if (!haveOffset) { smoothedOffset = wanted; haveOffset = true; }
+        // The offset is smoothed, not the position, so the camera never lags behind a fast ship.
+        smoothedOffset = Vector3.Slerp(smoothedOffset, wanted, 1f - Mathf.Exp(-followSharpness * Time.deltaTime));
+        Vector3 focus = transform.position;
+        cam.transform.SetPositionAndRotation(focus + smoothedOffset, Quaternion.LookRotation(-smoothedOffset, Vector3.up));
+    }
+}

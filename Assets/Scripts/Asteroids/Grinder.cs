@@ -68,6 +68,8 @@ public class Grinder : MonoBehaviour
     const float FallbackHold = 0.5f;          // seconds after rock last showed in the zone during which a body gets no fallback
 
     readonly float[] harvested = new float[AsteroidOres.MatterCount];
+    readonly float[] delivered = new float[AsteroidOres.MatterCount]; // how much of harvested the sink has been given
+    IHarvestSink sink;
     readonly float[] shareScratch = new float[AsteroidOres.MaxSlots];
     readonly float[] takenPerSlot = new float[AsteroidOres.MaxSlots];
     readonly List<int> compositionOrder = new List<int>();
@@ -118,10 +120,22 @@ public class Grinder : MonoBehaviour
     public float TotalHarvested { get { float t = 0f; foreach (float h in harvested) t += h; return t; } }
     public float Rate { get; private set; }
 
+    /// <summary>
+    /// Optional: where harvested matter goes (the ship's storage). With one, each step first asks how much room it has
+    /// and melts only what fits (nothing once it's full), then hands over the matter it took. Null: as before, matter
+    /// just adds up in the totals. Setting it doesn't pass on anything harvested earlier.
+    /// </summary>
+    public IHarvestSink Sink
+    {
+        get => sink;
+        set { sink = value; System.Array.Copy(harvested, delivered, harvested.Length); }
+    }
+
     [ContextMenu("Reset Totals")]
     public void ResetTotals()
     {
         System.Array.Clear(harvested, 0, harvested.Length);
+        System.Array.Clear(delivered, 0, delivered.Length);
         recent.Clear();
     }
 
@@ -212,6 +226,26 @@ public class Grinder : MonoBehaviour
         string target = null;
         zoneRockVolume = 0f;
 
+        // With a sink, the Mass it has room for caps the step. A second of grinding gives at most the zone's volume
+        // (with the strip behind it) x tier in Mass (the zone full of rock), and Mass and melting both scale with the
+        // time, so a step is given only as many seconds as fit. A full sink stops the grinding altogether.
+        float room = float.PositiveInfinity, massPerSecond = 1f;
+        if (sink != null)
+        {
+            room = sink.IsFull ? 0f : sink.FreeCapacity;
+            Vector3 zone = harvestZone.lossyScale;
+            massPerSecond = Mathf.Max(1e-3f, zone.x * zone.y * (zone.z + BehindFace) * tier);
+            if (room <= 0f)
+            {
+                pendingTime.Clear();
+                fallbackChunks.Clear();
+                voxelsInZone = 0;
+                rockFill = 0f;
+                currentTarget = null;
+                return;
+            }
+        }
+
         foreach (VoxelGenerator generator in generators)
         {
             if (generator == null) continue;
@@ -229,7 +263,7 @@ public class Grinder : MonoBehaviour
             }
             pendingTime[generator] = 0f;
 
-            float mass = HarvestFrom(generator, time, false, out int count, out bool rockShows);
+            float mass = HarvestFrom(generator, Allowed(time), false, out int count, out bool rockShows);
             if (rockShows) rockSeen[BodyKey(generator)] = Time.time;
             else if (nearestFallback) fallbackChunks.Add((generator, time));
             Tally(generator, mass, count);
@@ -241,7 +275,8 @@ public class Grinder : MonoBehaviour
         foreach (var (generator, time) in fallbackChunks)
         {
             if (rockSeen.TryGetValue(BodyKey(generator), out float seen) && Time.time - seen < FallbackHold) continue;
-            float mass = HarvestFrom(generator, time, true, out int count, out _);
+            if (room <= 0f) break;
+            float mass = HarvestFrom(generator, Allowed(time), true, out int count, out _);
             Tally(generator, mass, count);
         }
         fallbackChunks.Clear();
@@ -262,13 +297,30 @@ public class Grinder : MonoBehaviour
                 lastGrindTime = Time.time;
             }
             stepMass += mass;
+            room -= mass;
         }
+
+        // Seconds of grinding a generator may use this step: all of them, or fewer if the sink has less room than that gives.
+        float Allowed(float seconds) => sink == null ? seconds : Mathf.Min(seconds, Mathf.Max(0f, room) / massPerSecond);
 
         voxelsInZone = voxels;
         Vector3 zoneScale = harvestZone.lossyScale;
         rockFill = Mathf.Clamp01(zoneRockVolume / Mathf.Max(1e-3f, zoneScale.x * zoneScale.y * (zoneScale.z + BehindFace)));
         currentTarget = target;
         if (stepMass > 0f) recent.Enqueue((Time.time, stepMass));
+        if (sink != null) Deliver();
+    }
+
+    /// <summary>Hands the sink what was harvested since the last step, per kind of matter.</summary>
+    void Deliver()
+    {
+        for (int i = 0; i < harvested.Length; i++)
+        {
+            float delta = harvested[i] - delivered[i];
+            if (delta <= 0f) continue;
+            sink.Deposit((Matter)i, delta);
+            delivered[i] = harvested[i];
+        }
     }
 
     static Object BodyKey(VoxelGenerator generator)
@@ -666,6 +718,7 @@ public class Grinder : MonoBehaviour
     {
         using var profileFixedUpdate = ProfileFixedUpdate.Auto();
         if (!feedOn || feedStrength <= 0f || harvestZone == null) return;
+        if (sink != null && sink.IsFull) return; // nothing is melting, so don't press bodies into the face
 
         // Capture volume: the zone plus Feed Reach in front of it, and a little wider than the zone.
         Vector3 zoneSize = harvestZone.lossyScale;

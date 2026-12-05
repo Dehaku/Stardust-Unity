@@ -41,6 +41,14 @@ public class GrinderPilot : MonoBehaviour
     [SerializeField] bool startPiloting;
     [SerializeField] bool showHelp = true;
 
+    [Header("Input (optional)")]
+    [Tooltip("Input Actions asset (StardustControls) to fly with. Empty: the prototype's raw keyboard and mouse polling, which also has the debug keys (T, H, R, N, [ ]). With one, only the ship actions are read and T does nothing here.")]
+    [SerializeField] InputActionAsset controls;
+    [Tooltip("The action map in the asset that has the ship's actions.")]
+    [SerializeField] string actionMap = ShipControls.DefaultMap;
+    [Tooltip("Draw the prototype's help panel (IMGUI). Off in the game scene, where the HUD takes over.")]
+    [SerializeField] bool debugGui = true;
+
     Rigidbody body;
     Grinder grinder;
     Camera cam;
@@ -51,8 +59,17 @@ public class GrinderPilot : MonoBehaviour
     bool brake, boosting;
     GUIStyle helpStyle;
     Material[] normalMaterials;
+    ShipControls actions;
+    InputAction aMove, aVertical, aRoll, aTurn, aLook, aLookHold, aLookAround, aZoom, aBoost, aBrake, aAssist, aTractor, aReset;
+    bool externalCamera;
 
     public bool Piloting => piloting;
+    /// <summary>Thrust input in the ship's axes (x right, y up, z forward), each -1 to 1.</summary>
+    public Vector3 MoveInput => piloting ? moveInput : Vector3.zero;
+    public bool Boosting => piloting && boosting;
+    public bool FlightAssist => flightAssist;
+    /// <summary>True while another script (OrbitCamera) drives the camera: the chase camera and mouse steering stand down.</summary>
+    public bool ExternalCamera { get => externalCamera; set => externalCamera = value; }
 
     void Awake()
     {
@@ -94,14 +111,31 @@ public class GrinderPilot : MonoBehaviour
             if (seeThrough[i] != null) seeThrough[i].sharedMaterial = on ? seeThroughMaterial : normalMaterials[i];
     }
 
-    void OnDisable() => SetSeeThrough(false);
+    void OnEnable()
+    {
+        if (controls == null) return;
+        actions = new ShipControls(controls, actionMap);
+        aMove = actions["Move"]; aVertical = actions["Vertical"]; aRoll = actions["Roll"]; aTurn = actions["Turn"];
+        aLook = actions["Look"]; aLookHold = actions["LookHold"]; aLookAround = actions["LookAround"]; aZoom = actions["Zoom"];
+        aBoost = actions["Boost"]; aBrake = actions["Brake"]; aAssist = actions["FlightAssist"]; aTractor = actions["Tractor"];
+        aReset = actions["ResetView"];
+        actions.Enable();
+    }
 
-    float Width => grinder != null ? grinder.Width : 5f;
+    void OnDisable()
+    {
+        SetSeeThrough(false);
+        actions?.Dispose();
+        actions = null;
+    }
+
+    public float Width => grinder != null ? grinder.Width : 5f;
 
     static readonly Unity.Profiling.ProfilerMarker ProfileUpdate = new Unity.Profiling.ProfilerMarker("Stardust.Pilot.Update");
     void Update()
     {
         using var profileUpdate = ProfileUpdate.Auto();
+        if (actions != null) { UpdateFromActions(); return; }
         Keyboard keyboard = Keyboard.current;
         Mouse mouse = Mouse.current;
         if (keyboard == null || mouse == null) return;
@@ -166,6 +200,46 @@ public class GrinderPilot : MonoBehaviour
         }
     }
 
+    /// <summary>The same controls as the raw polling in Update, read through the Input Actions asset (no debug keys).</summary>
+    void UpdateFromActions()
+    {
+        if (!piloting) { brake = true; return; }
+
+        if (aAssist.WasPressedThisFrame()) flightAssist = !flightAssist;
+        if (grinder != null && aTractor.WasPressedThisFrame()) grinder.FeedOn = !grinder.FeedOn;
+        if (aReset.WasPressedThisFrame()) { orbitYaw = orbitPitch = 0f; zoom = 1f; }
+
+        Vector2 planar = aMove.ReadValue<Vector2>();
+        moveInput = new Vector3(planar.x, aVertical.ReadValue<float>(), planar.y);
+        boosting = aBoost.IsPressed();
+        brake = aBrake.IsPressed();
+
+        // Turning: hold the look button (right mouse) and move the mouse to pitch and yaw, arrows too, roll on its own axis.
+        Vector3 turn = Vector3.zero;
+        if (!externalCamera && aLookHold.IsPressed())
+        {
+            Vector2 delta = aLook.ReadValue<Vector2>() / mouseFullTurn;
+            turn.x = Mathf.Clamp(-delta.y, -1f, 1f);
+            turn.y = Mathf.Clamp(delta.x, -1f, 1f);
+        }
+        Vector2 arrows = aTurn.ReadValue<Vector2>();
+        turn.x -= arrows.y;
+        turn.y += arrows.x;
+        turn.z = aRoll.ReadValue<float>();
+        turnInput = Vector3.ClampMagnitude(turn, 1.5f);
+
+        // Chase camera: scroll to zoom, middle-drag to look around the grinder.
+        if (externalCamera) return;
+        float scroll = aZoom.ReadValue<Vector2>().y;
+        if (Mathf.Abs(scroll) > 0.01f) zoom = Mathf.Clamp(zoom * (scroll > 0f ? 1f / 1.12f : 1.12f), 0.35f, 6f);
+        if (aLookAround.IsPressed())
+        {
+            Vector2 delta = aLook.ReadValue<Vector2>() * 0.2f;
+            orbitYaw += delta.x;
+            orbitPitch = Mathf.Clamp(orbitPitch - delta.y, -80f, 80f);
+        }
+    }
+
     static readonly Unity.Profiling.ProfilerMarker ProfileFixedUpdate = new Unity.Profiling.ProfilerMarker("Stardust.Pilot.FixedUpdate");
     void FixedUpdate()
     {
@@ -204,7 +278,7 @@ public class GrinderPilot : MonoBehaviour
     void LateUpdate()
     {
         using var profileLateUpdate = ProfileLateUpdate.Auto();
-        if (!piloting || cam == null) return;
+        if (!piloting || cam == null || externalCamera) return;
 
         float w = Width;
         Quaternion look = transform.rotation * Quaternion.Euler(orbitPitch, orbitYaw, 0f);
@@ -223,6 +297,7 @@ public class GrinderPilot : MonoBehaviour
     void OnGUI()
     {
         using var profileOnGUI = ProfileOnGUI.Auto();
+        if (!debugGui) return;
         helpStyle ??= new GUIStyle(GUI.skin.box) { richText = true, alignment = TextAnchor.UpperLeft, fontSize = 14, padding = new RectOffset(10, 10, 8, 8) };
         if (!piloting) return; // free-fly mode shows its own help, which includes T
 

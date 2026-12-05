@@ -1,0 +1,612 @@
+using System;
+using System.Collections.Generic;
+using Fraktalia.VoxelGen;
+using Fraktalia.VoxelGen.Visualisation;
+using TMPro;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+using Object = UnityEngine.Object;
+
+/// <summary>
+/// Stardust/Build Game Scene: makes the first playable scene (Assets/Scenes/Stardust.unity) and the prefabs it uses
+/// (Assets/Prefabs/Stardust: PlayerShip, TradeStation, GameHud). Safe to run again: it rebuilds the scene and the
+/// prefabs (overwriting them in place, so their GUIDs and references stay) and touches no other scene.
+///
+/// The ship, the managers and the asteroids are copies of what GrinderPrototype has. That scene is opened additively
+/// (if it isn't open already) and is only read: it's closed again without saving, or left as it was if it was already open.
+/// Asteroids are copied the way AsteroidSpawner and AsteroidPoly copy them (hull pieces removed first, "Voxelica Stardust
+/// Edits.md" 2.7, and the generator's editor id reset), so each generates its own meshes.
+/// </summary>
+public static class StardustSceneBuilder
+{
+    const string ScenePath = "Assets/Scenes/Stardust.unity";
+    const string SourceScenePath = "Assets/Scenes/GrinderPrototype.unity";
+    const string PrefabFolder = "Assets/Prefabs/Stardust";
+    const string ControlsPath = "Assets/Settings/Input/StardustControls.inputactions";
+    const string StationModelPath = "Assets/ThirdParty/SpaceStationsCreator/Prefabs/Examples/Arcade/Arcade_SpaceStation4.prefab";
+    const string SoundFolder = "Assets/ThirdParty/Sci-Fi Game Sound Effects/";
+
+    // Which of the source scene's field asteroids to copy (varied palettes), and where they go (the ship starts at the origin facing +Z).
+    static readonly int[] FieldPicks = { 0, 1, 2, 4, 7 };
+    static readonly Vector3[] AsteroidSpots =
+    {
+        new Vector3(0f, 0f, 26f), new Vector3(-20f, 7f, 38f), new Vector3(17f, -6f, 44f), new Vector3(-9f, -11f, 58f), new Vector3(24f, 9f, 30f),
+    };
+    static readonly Vector3 StationPosition = new Vector3(150f, 20f, 180f); // ~235 m from the ship
+    const float StationSize = 80f; // metres across
+
+    [MenuItem("Stardust/Build Game Scene")]
+    public static void Build()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode) { Debug.LogWarning("[Stardust] Build the game scene outside Play mode."); return; }
+        try { BuildInner(); }
+        catch (Exception e) { Debug.LogError($"[Stardust] Build Game Scene failed: {e}"); }
+        finally { EditorUtility.ClearProgressBar(); }
+    }
+
+    static void BuildInner()
+    {
+        EnsureFolder(PrefabFolder);
+        EnsureFolder(PrefabFolder + "/Materials");
+
+        AssetDatabase.ImportAsset(ControlsPath);
+        var controls = AssetDatabase.LoadAssetAtPath<InputActionAsset>(ControlsPath);
+        if (controls == null) { Debug.LogError($"[Stardust] {ControlsPath} not found (or not imported yet)."); return; }
+
+        // The scene to copy from: used as it is if it's open, otherwise opened additively and closed again after.
+        Scene source = SceneManager.GetSceneByPath(SourceScenePath);
+        bool openedSource = false;
+        if (!source.isLoaded)
+        {
+            EditorUtility.DisplayProgressBar("Stardust", "Opening GrinderPrototype (read only)", 0.1f);
+            source = EditorSceneManager.OpenScene(SourceScenePath, OpenSceneMode.Additive);
+            openedSource = true;
+        }
+        if (!source.IsValid()) { Debug.LogError($"[Stardust] Couldn't open {SourceScenePath}."); return; }
+
+        GameObject srcGrinder = FindRoot(source, "Grinder");
+        GameObject srcField = FindRoot(source, "Asteroid Field");
+        if (srcGrinder == null || srcField == null)
+        {
+            Debug.LogError("[Stardust] GrinderPrototype has no 'Grinder' or 'Asteroid Field' root object.");
+            if (openedSource) EditorSceneManager.CloseScene(source, true);
+            return;
+        }
+
+        EditorUtility.DisplayProgressBar("Stardust", "Building the scene", 0.3f);
+        // Unity refuses an additive new scene while an untitled scene is open (the Test Runner leaves one behind).
+        // Close untitled scenes that hold nothing unsaved; one with unsaved changes is the user's, so stop instead.
+        for (int i = SceneManager.sceneCount - 1; i >= 0; i--)
+        {
+            Scene s = SceneManager.GetSceneAt(i);
+            if (!string.IsNullOrEmpty(s.path)) continue;
+            if (s.isDirty)
+            {
+                Debug.LogError("[Stardust] An untitled scene with unsaved changes is open. Save or close it, then build again.");
+                if (openedSource) EditorSceneManager.CloseScene(source, true);
+                return;
+            }
+            SceneManager.SetActiveScene(source);
+            EditorSceneManager.CloseScene(s, true);
+        }
+        Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
+        Scene old = SceneManager.GetSceneByPath(ScenePath);
+        if (old.isLoaded && old != scene) EditorSceneManager.CloseScene(old, true); // our own earlier build
+        SceneManager.SetActiveScene(scene);
+
+        // Copies are made under an inactive holder, set up, then moved out (which wakes them).
+        var holder = new GameObject("~holder");
+        holder.SetActive(false);
+        SceneManager.MoveGameObjectToScene(holder, scene);
+
+        // --- managers (a scene with voxel bodies needs these; see GrinderPrototype)
+        GameObject light = MoveOut(Clone(FindRoot(source, "Directional Light"), holder.transform));
+        MoveOut(Clone(FindRoot(source, "Skybox Controller"), holder.transform));
+        MoveOut(Clone(FindRoot(source, "Asteroid Ores"), holder.transform));
+        MoveOut(Clone(FindRoot(source, "Asteroid Poly"), holder.transform));
+        MoveOut(Clone(FindRoot(source, "Voxel LOD"), holder.transform));
+        GameObject budget = Clone(FindRoot(source, "Hull Budget Controller"), holder.transform);
+        if (budget != null) Set(budget.GetComponent<HullBudgetController>(), "showOnScreen", p => p.boolValue = false); // no IMGUI panel
+        MoveOut(budget);
+        MoveOut(Clone(FindRoot(source, "Body Saves"), holder.transform));
+
+        // --- camera: the scene's own, without the free-fly debug tools
+        GameObject cameraObject = Clone(FindRoot(source, "Main Camera"), holder.transform);
+        if (cameraObject != null)
+        {
+            AsteroidPlayerTools tools = cameraObject.GetComponent<AsteroidPlayerTools>();
+            if (tools != null) Object.DestroyImmediate(tools);
+            cameraObject.tag = "MainCamera";
+            cameraObject.transform.SetPositionAndRotation(new Vector3(0f, 3.5f, -14f), Quaternion.identity);
+            MoveOut(cameraObject);
+        }
+
+        // --- the asteroid cluster
+        var cluster = new GameObject("Asteroid Cluster");
+        SceneManager.MoveGameObjectToScene(cluster, scene);
+        int placed = 0;
+        for (int i = 0; i < FieldPicks.Length && i < AsteroidSpots.Length; i++)
+        {
+            if (FieldPicks[i] >= srcField.transform.childCount) continue;
+            GameObject copy = Clone(srcField.transform.GetChild(FieldPicks[i]).gameObject, holder.transform);
+            copy.name = "Asteroid " + (i + 1);
+            copy.transform.position = AsteroidSpots[i];
+            AsteroidBody body = copy.GetComponent<AsteroidBody>();
+            if (body != null) Set(body, "startVelocity", p => p.vector3Value = Vector3.zero); // the cluster stays put
+            copy.transform.SetParent(cluster.transform, true);
+            placed++;
+        }
+        if (placed == 0) Debug.LogWarning("[Stardust] No asteroids were copied: the source scene's Asteroid Field has no children.");
+
+        // --- ship, station, HUD (prefabs, then instances)
+        EditorUtility.DisplayProgressBar("Stardust", "Making prefabs", 0.6f);
+        GameObject shipPrefab = MakeShipPrefab(srcGrinder, holder.transform, controls);
+        GameObject stationPrefab = MakeStationPrefab();
+        GameObject hudPrefab = MakeHudPrefab();
+
+        var ship = (GameObject)PrefabUtility.InstantiatePrefab(shipPrefab, scene);
+        ship.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+        var station = (GameObject)PrefabUtility.InstantiatePrefab(stationPrefab, scene);
+        station.transform.SetPositionAndRotation(StationPosition, Quaternion.identity);
+        var hud = (GameObject)PrefabUtility.InstantiatePrefab(hudPrefab, scene);
+        hud.name = "Game HUD";
+
+        Object.DestroyImmediate(holder);
+
+        // --- lighting: the skybox, ambient from it, the directional light as the sun
+        ApplyEnvironment(scene, light);
+
+        EditorUtility.DisplayProgressBar("Stardust", "Saving", 0.9f);
+        EditorSceneManager.MarkSceneDirty(scene);
+        if (!EditorSceneManager.SaveScene(scene, ScenePath)) { Debug.LogError($"[Stardust] Couldn't save {ScenePath}."); return; }
+
+        AddToBuildSettings();
+
+        if (openedSource) EditorSceneManager.CloseScene(source, true); // not saved
+        SceneManager.SetActiveScene(scene);
+
+        // Leave the editor with just the new scene when nothing else has unsaved changes; otherwise leave the others alone.
+        bool othersDirty = false;
+        for (int i = 0; i < SceneManager.sceneCount; i++)
+        {
+            Scene s = SceneManager.GetSceneAt(i);
+            if (s != scene && s.isDirty) othersDirty = true;
+        }
+        if (!othersDirty) EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+        else Debug.LogWarning("[Stardust] Another open scene has unsaved changes, so Stardust.unity was left open next to it. Save or close that scene before pressing Play (Play would run both).");
+
+        Debug.Log($"[Stardust] Built {ScenePath}: {placed} asteroids, ship, station and HUD. Prefabs are in {PrefabFolder}. " +
+                  "Let the bodies generate (Body Saves auto-saves them) or run Stardust/Save Bodies Now, then press Play.");
+    }
+
+    // ------------------------------------------------------------------ copying
+
+    static GameObject FindRoot(Scene scene, string name)
+    {
+        foreach (GameObject go in scene.GetRootGameObjects()) if (go.name == name) return go;
+        Debug.LogWarning($"[Stardust] '{name}' isn't in {scene.name}.");
+        return null;
+    }
+
+    /// <summary>
+    /// A copy under the holder (so nothing wakes up yet). Voxelica bodies: the hull pieces are removed (a copy's would share the
+    /// original's meshes) and each generator's editor id is reset (otherwise Voxelica takes the copy for an editor duplicate and
+    /// copies the original's voxels into it).
+    /// </summary>
+    static GameObject Clone(GameObject source, Transform holder)
+    {
+        if (source == null) return null;
+        GameObject copy = Object.Instantiate(source, holder);
+        copy.name = source.name;
+        foreach (VoxelPiece piece in copy.GetComponentsInChildren<VoxelPiece>(true))
+        {
+            if (piece == null) continue;
+            if (piece.TryGetComponent(out MeshFilter filter)) filter.sharedMesh = null;
+            if (piece.TryGetComponent(out MeshCollider collider)) collider.sharedMesh = null;
+            piece.voxelMesh = null;
+            Object.DestroyImmediate(piece.gameObject);
+        }
+        foreach (VoxelGenerator generator in copy.GetComponentsInChildren<VoxelGenerator>(true))
+            generator.instanceID = generator.gameObject.GetEntityId();
+        return copy;
+    }
+
+    /// <summary>Takes a copy out of the holder, to the scene's root; it wakes up here.</summary>
+    static GameObject MoveOut(GameObject copy)
+    {
+        if (copy != null) copy.transform.SetParent(null, true);
+        return copy;
+    }
+
+    static void Set(Object target, string field, Action<SerializedProperty> change)
+    {
+        if (target == null) return;
+        var so = new SerializedObject(target);
+        SerializedProperty p = so.FindProperty(field);
+        if (p == null) { Debug.LogWarning($"[Stardust] {target.GetType().Name} has no serialized field '{field}'."); return; }
+        change(p);
+        so.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    static void ApplyEnvironment(Scene scene, GameObject sunObject)
+    {
+        // The SkyboxController (copied) names the skybox material; it also sets it itself when it wakes.
+        foreach (GameObject go in scene.GetRootGameObjects())
+        {
+            if (!go.TryGetComponent(out SkyboxController controller)) continue;
+            SerializedProperty sky = new SerializedObject(controller).FindProperty("skybox");
+            if (sky != null && sky.objectReferenceValue is Material m) RenderSettings.skybox = m;
+            break;
+        }
+        RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Skybox;
+        RenderSettings.ambientIntensity = 1f;
+        RenderSettings.defaultReflectionMode = UnityEngine.Rendering.DefaultReflectionMode.Skybox;
+        if (sunObject != null && sunObject.TryGetComponent(out Light sun)) RenderSettings.sun = sun;
+    }
+
+    static void AddToBuildSettings()
+    {
+        var scenes = new List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
+        scenes.RemoveAll(s => s.path == ScenePath);
+        scenes.Insert(0, new EditorBuildSettingsScene(ScenePath, true));
+        EditorBuildSettings.scenes = scenes.ToArray();
+    }
+
+    static void EnsureFolder(string path)
+    {
+        if (AssetDatabase.IsValidFolder(path)) return;
+        string parent = path.Substring(0, path.LastIndexOf('/'));
+        EnsureFolder(parent);
+        AssetDatabase.CreateFolder(parent, path.Substring(path.LastIndexOf('/') + 1));
+    }
+
+    static AudioClip LoadClip(params string[] names)
+    {
+        foreach (string name in names)
+        {
+            var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(SoundFolder + name);
+            if (clip != null) return clip;
+        }
+        Debug.LogWarning($"[Stardust] No audio clip found at {SoundFolder}{names[0]}: that sound slot stays empty.");
+        return null;
+    }
+
+    // ------------------------------------------------------------------ ship
+
+    static GameObject MakeShipPrefab(GameObject sourceGrinder, Transform holder, InputActionAsset controls)
+    {
+        GameObject ship = Clone(sourceGrinder, holder);
+        ship.name = "PlayerShip";
+
+        // The world-space harvest readout is a debug panel; the HUD shows the cargo. (The composition readout stays: it
+        // says what the asteroid being ground is made of.)
+        Transform readout = ship.transform.Find("Readout");
+        if (readout != null) readout.gameObject.SetActive(false);
+
+        GrinderPilot pilot = ship.GetComponent<GrinderPilot>();
+        Set(pilot, "controls", p => p.objectReferenceValue = controls);
+        Set(pilot, "debugGui", p => p.boolValue = false);
+        Set(pilot, "startPiloting", p => p.boolValue = true);
+        Set(pilot, "showHelp", p => p.boolValue = false);
+
+        PlayerShip player = ship.AddComponent<PlayerShip>();
+        Set(player, "controls", p => p.objectReferenceValue = controls);
+
+        OrbitCamera orbit = ship.AddComponent<OrbitCamera>();
+        Set(orbit, "controls", p => p.objectReferenceValue = controls);
+
+        ShipAudio audio = ship.AddComponent<ShipAudio>();
+        Set(audio, "thrusterLoop", p => p.objectReferenceValue = LoadClip("Engines/scifi_engine_clean_mono_loop_01.wav", "Engines/scifi_engine_clean_mono_loop_02.wav"));
+        Set(audio, "grinderLoop", p => p.objectReferenceValue = LoadClip("Engines/scifi_motor_clean_mono_loop_01.wav", "Engines/scifi_motor_clean_mono_loop_03.wav"));
+        Set(audio, "sellChime", p => p.objectReferenceValue = LoadClip("UI/scifi_game_ui_confirm_upgrade_01.wav"));
+        Set(audio, "storageFullBlip", p => p.objectReferenceValue = LoadClip("UI/scifi_game_ui_cancel_negative_04.wav", "Energy/scifi_energy_activation_failure_01.wav"));
+        Set(audio, "dockBlip", p => p.objectReferenceValue = LoadClip("UI/scifi_game_ui_blip_notification_01.wav"));
+
+        return SavePrefab(ship, "PlayerShip");
+    }
+
+    static GameObject SavePrefab(GameObject root, string name)
+    {
+        string path = $"{PrefabFolder}/{name}.prefab";
+        GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, path);
+        Object.DestroyImmediate(root);
+        return prefab;
+    }
+
+    // ------------------------------------------------------------------ station
+
+    static GameObject MakeStationPrefab()
+    {
+        var root = new GameObject("TradeStation");
+        var body = root.AddComponent<Rigidbody>();
+        body.isKinematic = true; // asteroids and the ship can't shove it, and ColliderBaker counts it as something to switch asteroid colliders on for
+        body.useGravity = false;
+        var model = new GameObject("Model"); // the slot: put the station's look in here
+        model.transform.SetParent(root.transform, false);
+        var collision = new GameObject("Collision"); // simple colliders, separate from the look
+        collision.transform.SetParent(root.transform, false);
+        var station = root.AddComponent<TradeStation>();
+
+        var modelPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(StationModelPath);
+        Bounds bounds;
+        if (modelPrefab != null)
+        {
+            var instance = (GameObject)PrefabUtility.InstantiatePrefab(modelPrefab, model.transform);
+            instance.transform.localPosition = Vector3.zero;
+            bounds = MeshBounds(instance);
+            float largest = Mathf.Max(bounds.size.x, bounds.size.y, bounds.size.z);
+            if (largest > 0.01f) instance.transform.localScale *= StationSize / largest;
+            bounds = MeshBounds(instance);
+            instance.transform.position -= bounds.center; // centred on the station's origin
+            bounds = MeshBounds(instance);
+            // The model brings its own simple box colliders; if it had none, a box over its bounds stands in.
+            if (instance.GetComponentsInChildren<Collider>(true).Length == 0)
+            {
+                var box = collision.AddComponent<BoxCollider>();
+                box.center = bounds.center;
+                box.size = bounds.size * 0.7f;
+            }
+        }
+        else
+        {
+            Debug.LogWarning($"[Stardust] Station model {StationModelPath} not found: using the primitive placeholder.");
+            bounds = BuildPlaceholder(model.transform, collision.transform);
+        }
+
+        float reach = Mathf.Max(bounds.extents.x, bounds.extents.y, bounds.extents.z);
+        station.DockRadius = Mathf.Max(60f, reach + 45f);
+        return SavePrefab(root, "TradeStation");
+    }
+
+    /// <summary>World bounds of every mesh under an object, worked out from the meshes (Renderer.bounds is unreliable for objects that aren't active).</summary>
+    static Bounds MeshBounds(GameObject go)
+    {
+        bool any = false;
+        Bounds result = new Bounds(go.transform.position, Vector3.zero);
+        foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true))
+        {
+            Mesh mesh = r is SkinnedMeshRenderer skinned ? skinned.sharedMesh : r.TryGetComponent(out MeshFilter filter) ? filter.sharedMesh : null;
+            if (mesh == null) continue;
+            Bounds local = mesh.bounds;
+            Matrix4x4 m = r.transform.localToWorldMatrix;
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 corner = local.center + Vector3.Scale(local.extents, new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f));
+                Vector3 world = m.MultiplyPoint3x4(corner);
+                if (!any) { result = new Bounds(world, Vector3.zero); any = true; }
+                else result.Encapsulate(world);
+            }
+        }
+        if (!any) result = new Bounds(go.transform.position, Vector3.one * 10f);
+        return result;
+    }
+
+    /// <summary>A temporary station from primitives, for when the model isn't there. Returns its bounds.</summary>
+    static Bounds BuildPlaceholder(Transform model, Transform collision)
+    {
+        Material hull = MakeMaterial("StationPlaceholderHull", new Color(0.55f, 0.6f, 0.68f), Color.black);
+        Material trim = MakeMaterial("StationPlaceholderTrim", new Color(0.2f, 0.25f, 0.32f), Color.black);
+        Material glow = MakeMaterial("StationPlaceholderBeacon", new Color(0.4f, 0.9f, 1f), new Color(0.4f, 0.9f, 1f) * 3f);
+        var root = new GameObject("PlaceholderModel (temporary: replace with the station model)");
+        root.transform.SetParent(model, false);
+
+        Prim(PrimitiveType.Cylinder, root.transform, "Hub", Vector3.zero, Quaternion.identity, new Vector3(16f, 20f, 16f), hull);
+        Prim(PrimitiveType.Sphere, root.transform, "Beacon", new Vector3(0f, 24f, 0f), Quaternion.identity, Vector3.one * 5f, glow);
+        const int segments = 12;
+        const float ringRadius = 30f;
+        for (int i = 0; i < segments; i++)
+        {
+            float a = i * Mathf.PI * 2f / segments;
+            Vector3 pos = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * ringRadius;
+            Quaternion rot = Quaternion.LookRotation(new Vector3(-Mathf.Sin(a), 0f, Mathf.Cos(a)), Vector3.up);
+            Prim(PrimitiveType.Cube, root.transform, "Ring " + i, pos, rot, new Vector3(4f, 3f, 17f), trim);
+            var c = new GameObject("Ring collider " + i);
+            c.transform.SetParent(collision, false);
+            c.transform.SetLocalPositionAndRotation(pos, rot);
+            c.AddComponent<BoxCollider>().size = new Vector3(4f, 3f, 17f);
+        }
+        Prim(PrimitiveType.Cube, root.transform, "Spoke X", Vector3.zero, Quaternion.identity, new Vector3(60f, 1.5f, 1.5f), trim);
+        Prim(PrimitiveType.Cube, root.transform, "Spoke Z", Vector3.zero, Quaternion.identity, new Vector3(1.5f, 1.5f, 60f), trim);
+        var hubCollider = collision.gameObject.AddComponent<CapsuleCollider>();
+        hubCollider.radius = 8f; hubCollider.height = 40f; hubCollider.direction = 1;
+        collision.gameObject.AddComponent<BoxCollider>().size = new Vector3(60f, 1.5f, 1.5f);
+        var spokeZ = new GameObject("Spoke collider Z");
+        spokeZ.transform.SetParent(collision, false);
+        spokeZ.AddComponent<BoxCollider>().size = new Vector3(1.5f, 1.5f, 60f);
+
+        return new Bounds(Vector3.zero, new Vector3(68f, 40f, 68f));
+    }
+
+    static void Prim(PrimitiveType type, Transform parent, string name, Vector3 pos, Quaternion rot, Vector3 scale, Material material)
+    {
+        GameObject go = GameObject.CreatePrimitive(type);
+        go.name = name;
+        Object.DestroyImmediate(go.GetComponent<Collider>()); // collision lives on the Collision child
+        go.transform.SetParent(parent, false);
+        go.transform.SetLocalPositionAndRotation(pos, rot);
+        go.transform.localScale = scale;
+        go.GetComponent<MeshRenderer>().sharedMaterial = material;
+    }
+
+    static Material MakeMaterial(string name, Color color, Color emission)
+    {
+        string path = $"{PrefabFolder}/Materials/{name}.mat";
+        var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (material == null)
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null) shader = Shader.Find("Standard");
+            material = new Material(shader);
+            AssetDatabase.CreateAsset(material, path);
+        }
+        material.SetColor("_BaseColor", color);
+        material.SetFloat("_Metallic", 0.4f);
+        material.SetFloat("_Smoothness", 0.5f);
+        if (emission.maxColorComponent > 0f)
+        {
+            material.EnableKeyword("_EMISSION");
+            material.SetColor("_EmissionColor", emission);
+        }
+        EditorUtility.SetDirty(material);
+        return material;
+    }
+
+    // ------------------------------------------------------------------ HUD
+
+    static readonly Color Accent = new Color(0.5f, 0.89f, 1f);
+    static readonly Color Dim = new Color(0.55f, 0.65f, 0.72f);
+    static readonly Color PanelColor = new Color(0.03f, 0.06f, 0.09f, 0.62f);
+
+    static GameObject MakeHudPrefab()
+    {
+        var root = new GameObject("GameHud", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
+        var canvas = root.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 10;
+        var scaler = root.GetComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+        scaler.matchWidthOrHeight = 0.5f;
+        var hud = root.AddComponent<GameHud>();
+        Transform t = root.transform;
+
+        // Top left: credits and rank.
+        RectTransform topLeft = Panel("Credits and rank", t, new Vector2(0f, 1f), new Vector2(32f, -32f), new Vector2(560f, 176f));
+        Text("Credits label", topLeft, "CREDITS", 20, Dim, TextAlignmentOptions.TopLeft, new Vector2(0f, 1f), new Vector2(24f, -14f), new Vector2(300f, 26f));
+        TMP_Text credits = Text("Credits", topLeft, "100 CR", 58, Color.white, TextAlignmentOptions.TopLeft, new Vector2(0f, 1f), new Vector2(24f, -38f), new Vector2(512f, 70f), FontStyles.Bold);
+        TMP_Text rank = Text("Rank", topLeft, "RANK", 24, Accent, TextAlignmentOptions.TopLeft, new Vector2(0f, 1f), new Vector2(24f, -112f), new Vector2(512f, 30f));
+        RectTransform rankFill = Bar("Rank bar", topLeft, new Vector2(24f, -150f), new Vector2(512f, 8f), out _);
+
+        // Bottom left: storage.
+        RectTransform bottomLeft = Panel("Storage", t, new Vector2(0f, 0f), new Vector2(32f, 32f), new Vector2(560f, 250f));
+        TMP_Text cargoLabel = Text("Cargo label", bottomLeft, "CARGO", 26, Color.white, TextAlignmentOptions.TopLeft, new Vector2(0f, 1f), new Vector2(24f, -14f), new Vector2(512f, 34f));
+        RectTransform cargoFill = Bar("Cargo bar", bottomLeft, new Vector2(24f, -58f), new Vector2(512f, 14f), out Image cargoFillImage);
+        TMP_Text cargoList = Text("Cargo list", bottomLeft, "", 26, Color.white, TextAlignmentOptions.TopLeft, new Vector2(0f, 1f), new Vector2(24f, -86f), new Vector2(512f, 150f));
+        cargoList.lineSpacing = -5f;
+
+        // Bottom right: flight readout.
+        TMP_Text flight = Text("Flight", t, "", 28, Color.white, TextAlignmentOptions.BottomRight, new Vector2(1f, 0f), new Vector2(-32f, 32f), new Vector2(360f, 100f));
+
+        // Centre: warnings, prompts, notices, receipt.
+        TMP_Text warning = Text("Storage full", t, "STORAGE FULL: GRINDER OFFLINE", 42, new Color(1f, 0.55f, 0.3f), TextAlignmentOptions.Top, new Vector2(0.5f, 1f), new Vector2(0f, -40f), new Vector2(1100f, 60f), FontStyles.Bold);
+        TMP_Text prompt = Text("Prompt", t, "", 44, Accent, TextAlignmentOptions.Bottom, new Vector2(0.5f, 0f), new Vector2(0f, 240f), new Vector2(1200f, 64f), FontStyles.Bold);
+        TMP_Text promptSub = Text("Prompt detail", t, "", 28, Dim, TextAlignmentOptions.Bottom, new Vector2(0.5f, 0f), new Vector2(0f, 196f), new Vector2(1200f, 40f));
+        TMP_Text notice = Text("Notice", t, "", 28, new Color(1f, 0.75f, 0.4f), TextAlignmentOptions.Bottom, new Vector2(0.5f, 0f), new Vector2(0f, 316f), new Vector2(1200f, 40f));
+
+        RectTransform salePanelRect = Panel("Sale receipt", t, new Vector2(0.5f, 0.5f), new Vector2(0f, 40f), new Vector2(760f, 340f));
+        var saleGroup = salePanelRect.gameObject.AddComponent<CanvasGroup>();
+        saleGroup.interactable = false;
+        saleGroup.blocksRaycasts = false;
+        TMP_Text saleText = Text("Receipt text", salePanelRect, "", 30, Color.white, TextAlignmentOptions.TopLeft, new Vector2(0f, 1f), new Vector2(30f, -26f), new Vector2(700f, 290f));
+
+        // Station marker: a diamond, plus a pointer when the station is off screen, and its name and distance.
+        RectTransform marker = Rect("Station marker", t, Vector2.zero, Vector2.zero, Vector2.zero, new Vector2(0.5f, 0.5f));
+        RectTransform diamond = Rect("Diamond", marker, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(0.5f, 0.5f));
+        diamond.sizeDelta = new Vector2(22f, 22f);
+        diamond.localRotation = Quaternion.Euler(0f, 0f, 45f);
+        var diamondImage = diamond.gameObject.AddComponent<Image>();
+        diamondImage.color = Accent;
+        diamondImage.raycastTarget = false;
+        RectTransform pointerRoot = Rect("Pointer", marker, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(0.5f, 0.5f));
+        RectTransform arrow = Rect("Arrow", pointerRoot, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(26f, 0f), new Vector2(0f, 0.5f));
+        arrow.sizeDelta = new Vector2(30f, 7f);
+        var arrowImage = arrow.gameObject.AddComponent<Image>();
+        arrowImage.color = Accent;
+        arrowImage.raycastTarget = false;
+        TMP_Text markerLabel = Text("Label", marker, "TRADE STATION", 22, Accent, TextAlignmentOptions.Top, new Vector2(0.5f, 0.5f), new Vector2(0f, -22f), new Vector2(320f, 64f), FontStyles.Bold, new Vector2(0.5f, 1f));
+
+        // Bottom centre: a faint controls reminder.
+        Text("Controls hint", t, "W S A D move   Space / Ctrl up, down   Q E roll   Hold right mouse and move to steer   Shift boost   X brake   Z assist   F tractor   Tab camera   T sell",
+            18, new Color(0.6f, 0.7f, 0.78f, 0.55f), TextAlignmentOptions.Bottom, new Vector2(0.5f, 0f), new Vector2(0f, 10f), new Vector2(1700f, 28f));
+
+        var so = new SerializedObject(hud);
+        void Ref(string field, Object value)
+        {
+            SerializedProperty p = so.FindProperty(field);
+            if (p != null) p.objectReferenceValue = value; else Debug.LogWarning($"[Stardust] GameHud has no field '{field}'.");
+        }
+        Ref("canvas", canvas);
+        Ref("creditsValue", credits); Ref("rankText", rank); Ref("rankFill", rankFill);
+        Ref("cargoLabel", cargoLabel); Ref("cargoFill", cargoFill); Ref("cargoFillImage", cargoFillImage); Ref("cargoList", cargoList);
+        Ref("warning", warning); Ref("prompt", prompt); Ref("promptSub", promptSub); Ref("notice", notice);
+        Ref("salePanel", saleGroup); Ref("saleText", saleText); Ref("flightText", flight);
+        Ref("marker", marker); Ref("markerPointer", pointerRoot); Ref("markerLabel", markerLabel);
+        so.ApplyModifiedPropertiesWithoutUndo();
+
+        warning.gameObject.SetActive(false);
+        prompt.gameObject.SetActive(false);
+        promptSub.gameObject.SetActive(false);
+        notice.gameObject.SetActive(false);
+        salePanelRect.gameObject.SetActive(false);
+        return SavePrefab(root, "GameHud");
+    }
+
+    static RectTransform Rect(string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax, Vector2 position, Vector2 pivot)
+    {
+        var go = new GameObject(name, typeof(RectTransform));
+        go.transform.SetParent(parent, false);
+        var rt = (RectTransform)go.transform;
+        rt.anchorMin = anchorMin;
+        rt.anchorMax = anchorMax;
+        rt.pivot = pivot;
+        rt.anchoredPosition = position;
+        return rt;
+    }
+
+    /// <summary>A translucent panel with a thin accent line along its top edge. Anchored and pivoted at the same corner.</summary>
+    static RectTransform Panel(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size)
+    {
+        RectTransform rt = Rect(name, parent, anchor, anchor, position, anchor);
+        rt.sizeDelta = size;
+        var image = rt.gameObject.AddComponent<Image>();
+        image.color = PanelColor;
+        image.raycastTarget = false;
+        RectTransform line = Rect("Accent line", rt, new Vector2(0f, 1f), new Vector2(1f, 1f), Vector2.zero, new Vector2(0.5f, 1f));
+        line.sizeDelta = new Vector2(0f, 3f);
+        var lineImage = line.gameObject.AddComponent<Image>();
+        lineImage.color = Accent;
+        lineImage.raycastTarget = false;
+        return rt;
+    }
+
+    /// <summary>A bar: a dark track with a fill whose right anchor the HUD moves. Returns the fill's rect.</summary>
+    static RectTransform Bar(string name, Transform parent, Vector2 position, Vector2 size, out Image fillImage)
+    {
+        RectTransform track = Rect(name, parent, new Vector2(0f, 1f), new Vector2(0f, 1f), position, new Vector2(0f, 1f));
+        track.sizeDelta = size;
+        var trackImage = track.gameObject.AddComponent<Image>();
+        trackImage.color = new Color(1f, 1f, 1f, 0.12f);
+        trackImage.raycastTarget = false;
+        RectTransform fill = Rect("Fill", track, Vector2.zero, new Vector2(0f, 1f), Vector2.zero, new Vector2(0f, 0.5f));
+        fill.offsetMin = Vector2.zero;
+        fill.offsetMax = Vector2.zero;
+        fillImage = fill.gameObject.AddComponent<Image>();
+        fillImage.color = Accent;
+        fillImage.raycastTarget = false;
+        return fill;
+    }
+
+    /// <summary>A text box anchored at a point, with its pivot at the same point unless given.</summary>
+    static TMP_Text Text(string name, Transform parent, string text, float size, Color color, TextAlignmentOptions align,
+        Vector2 anchor, Vector2 position, Vector2 box, FontStyles style = FontStyles.Normal, Vector2? pivot = null)
+    {
+        RectTransform rt = Rect(name, parent, anchor, anchor, position, pivot ?? anchor);
+        rt.sizeDelta = box;
+        var tmp = rt.gameObject.AddComponent<TextMeshProUGUI>();
+        tmp.text = text;
+        tmp.fontSize = size;
+        tmp.color = color;
+        tmp.alignment = align;
+        tmp.fontStyle = style;
+        tmp.richText = true;
+        tmp.raycastTarget = false;
+        tmp.textWrappingMode = TextWrappingModes.NoWrap;
+        tmp.overflowMode = TextOverflowModes.Overflow;
+        return tmp;
+    }
+}

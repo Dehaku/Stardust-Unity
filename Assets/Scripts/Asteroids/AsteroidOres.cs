@@ -3,16 +3,7 @@ using Fraktalia.Utility.NativeNoise;
 using Fraktalia.VoxelGen;
 using UnityEngine;
 
-/// <summary>
-/// Every kind of matter a body's voxels can hold. The index is also the texture's slice in the
-/// matter texture array, so append new kinds at the end. Regolith, Basalt, Water ice and Ammonia
-/// are natural materials (MATERIALS.md); the rest are elements.
-/// </summary>
-public enum Matter
-{
-    Regolith = 0, Iron, Gold, Nickel, Copper, Titanium, Platinum, Silicon, Carbon, Magnesium, Aluminum, Uranium,
-    Basalt, WaterIce, Ammonia,
-}
+// The Matter enum lives in Assets/Scripts/Game/Core/Matter.cs (Stardust.Core), so the game logic and its tests can use it.
 
 /// <summary>
 /// One place to set what the voxel bodies are made of. Each body has its own palette
