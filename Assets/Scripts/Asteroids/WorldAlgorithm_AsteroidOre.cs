@@ -29,6 +29,7 @@ public class WorldAlgorithm_AsteroidOre : WorldAlgorithm
             Width = width,
             VoxelSize = targetGenerator.GetVoxelSize(Depth),
             RootSize = targetGenerator.RootSize,
+            ChunkOrigin = BodyChunks.ChunkOrigin(targetGenerator),
             VoxelData = worldGenerator.modificationReservoir.GetDataArray(Depth, targetGenerator.SubdivisionPower),
         };
         return job.Schedule(width * width * width, 64, handle);
@@ -45,6 +46,8 @@ public struct AsteroidOreJob : IJobParallelFor
     public int Width;
     public float VoxelSize;
     public float RootSize;
+    /// <summary>Where this chunk's corner sits relative to the body's centre.</summary>
+    public Vector3 ChunkOrigin;
     public NativeArray<NativeVoxelModificationData_Inner> VoxelData;
 
     public void Execute(int index)
@@ -53,9 +56,9 @@ public struct AsteroidOreJob : IJobParallelFor
         int y = index / Width % Width;
         int z = index / (Width * Width);
 
-        // Voxel centre in the generator's local space; the asteroid is centred in the volume.
+        // Voxel centre in the chunk's local space, then relative to the body's centre (the body is centred on its chunk grid).
         Vector3 local = new Vector3((x + 0.5f) * VoxelSize, (y + 0.5f) * VoxelSize, (z + 0.5f) * VoxelSize);
-        Vector3 fromCentre = local - Vector3.one * (RootSize * 0.5f);
+        Vector3 fromCentre = local + ChunkOrigin;
         float share = Field.Sample(fromCentre, Slot, ref Permutation);
 
         NativeVoxelModificationData_Inner info;

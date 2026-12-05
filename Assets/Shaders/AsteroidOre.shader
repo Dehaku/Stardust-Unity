@@ -149,7 +149,10 @@ Shader "Stardust/AsteroidOre"
                 }
 
                 // Back face = the inside of the rock seen through a gap: the same matter, dark and unlit.
-                if (!IS_FRONT_VFACE(facing, true, false))
+                // A face wound away from the camera whose normal still faces it is a chunk-border skirt (ChunkSkirts:
+                // its normal is the surface's), and it's lit like the surface around it.
+                bool normalFacesViewer = dot(input.normalWS, GetWorldSpaceViewDir(input.positionWS)) > 0;
+                if (!IS_FRONT_VFACE(facing, true, false) && !normalFacesViewer)
                     return half4(MixFog(albedo * _BackFaceTint.rgb, input.fogFactor), 1);
 
                 SurfaceData surfaceData = (SurfaceData)0;

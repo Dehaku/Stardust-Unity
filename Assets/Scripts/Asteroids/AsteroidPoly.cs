@@ -5,11 +5,19 @@ using Fraktalia.VoxelGen.World;
 using UnityEngine;
 
 /// <summary>
-/// One place to set how the voxel bodies (asteroids, planets) are built. Every body uses the same
-/// voxel spacing whatever its size: a body's volume is snapped to spacing x a power of two, and its
-/// data depth and mesh resolution follow from that. Shape comes from here unless the body has a
-/// BodyShape. Changes apply in edit mode and regenerate the bodies, which also undoes any damage.
-/// In play mode the bodies generate from what was saved; nothing is regenerated on start.
+/// One place to set how the voxel bodies (asteroids, planets) are built. Every body works the same way
+/// whatever its size: the same voxel spacing, the same physics (a moving Rigidbody with convex colliders)
+/// and the same tools. A body's volume is snapped to spacing x a power of two, and its data depth and mesh
+/// resolution follow from that.
+///
+/// A body bigger than Max Chunk Voxels across is split into a grid of chunks, each its own Voxelica
+/// generator (copies of the body's first one, made here and saved with the scene). An edit, a hull rebuild,
+/// a collider bake or a split then only pays for the chunks it touches. The body's size is its first
+/// chunk's Root Size times its chunks per axis; to resize a body, change its first chunk's Root Size
+/// (with one chunk that's the whole body).
+///
+/// Shape comes from here unless the body has a BodyShape. Changes apply in edit mode and regenerate the
+/// bodies, which also undoes any damage. In play mode the bodies generate from what was saved.
 /// </summary>
 [ExecuteAlways]
 public class AsteroidPoly : MonoBehaviour
@@ -18,7 +26,7 @@ public class AsteroidPoly : MonoBehaviour
     [SerializeField] List<VoxelGenerator> asteroids = new List<VoxelGenerator>();
 
     // Voxelica's hull only accepts powers of two for both values, so they're offered as dropdowns.
-    public enum PowerOfTwo { _1 = 1, _2 = 2, _4 = 4, _8 = 8, _16 = 16, _32 = 32, _64 = 64 }
+    public enum PowerOfTwo { _1 = 1, _2 = 2, _4 = 4, _8 = 8, _16 = 16, _32 = 32, _64 = 64, _128 = 128, _256 = 256 }
 
     [Header("Voxels")]
     [Tooltip("Distance between voxels in metres, the same on every body. Each body's volume is snapped to this x a power of two.")]
@@ -27,6 +35,10 @@ public class AsteroidPoly : MonoBehaviour
     [SerializeField] PowerOfTwo voxelsPerCell = PowerOfTwo._4;
     [Tooltip("Most hull cells per axis. Big bodies use bigger cells instead of more of them.")]
     [SerializeField] PowerOfTwo maxCellsPerAxis = PowerOfTwo._8;
+    [Tooltip("Most voxels along each axis of one chunk. A bigger body is split into a grid of chunks this size.")]
+    [SerializeField] PowerOfTwo maxChunkVoxels = PowerOfTwo._64;
+    [Tooltip("Width of the convex pieces a body's colliders are cut into, in voxels. A moving body needs convex colliders, and one convex piece fills in any hollow inside it, so pieces should be smaller than the holes tools dig (the grinder's face). Smaller is more exact but makes more colliders.")]
+    [SerializeField] PowerOfTwo colliderCellVoxels = PowerOfTwo._4;
     [Tooltip("Frames a hull rebuild may spread over (Voxelica's Frame Budget Per Cell). 0 finishes every rebuild inside one frame, which stalls the game when big cells change, e.g. grinding a planet. Higher is smoother but edits show a few frames later. In play, a Hull Budget Controller (if the scene has one) takes over and adjusts it to the frame rate.")]
     [SerializeField, Range(0, 100)] int hullFrameBudget = 20;
     [Tooltip("Deepest level the material shares are stored at. Big bodies store composition coarser than shape (depth 7 on a 128 m body = 1 m), which keeps generation time and memory down.")]
@@ -59,14 +71,17 @@ public class AsteroidPoly : MonoBehaviour
         active != null && active.isActiveAndEnabled && (active.pending || Time.realtimeSinceStartup < active.regenerateEndsAt);
 
     public static float VoxelSpacing => active != null ? active.voxelSpacing : 0.5f;
+    /// <summary>Width of the convex collider pieces, in metres (see Collider Cell Voxels).</summary>
+    public static float ColliderCellSize => (active != null ? (int)active.colliderCellVoxels : 4) * VoxelSpacing;
 
     /// <summary>Size of the cells a body's composition (palette shares) is stored at: the voxel size, or coarser on big bodies.</summary>
     public static float CompositionVoxelSize(VoxelGenerator generator)
     {
         float spacing = VoxelSpacing;
-        int depth = Mathf.Clamp(Mathf.RoundToInt(Mathf.Log(Mathf.Max(generator.RootSize, spacing * 2f) / spacing, 2f)), 1, 12);
+        float bodySize = BodyChunks.BodySize(generator);
+        int depth = Mathf.Clamp(Mathf.RoundToInt(Mathf.Log(Mathf.Max(bodySize, spacing * 2f) / spacing, 2f)), 1, 14);
         int cap = active != null ? active.compositionDepthCap : 7;
-        return generator.RootSize / (1 << Mathf.Min(depth, cap));
+        return bodySize / (1 << Mathf.Min(depth, cap));
     }
 
     void OnEnable()
@@ -110,8 +125,10 @@ public class AsteroidPoly : MonoBehaviour
         WakeEditor();
     }
 
+    static readonly Unity.Profiling.ProfilerMarker ProfileUpdate = new Unity.Profiling.ProfilerMarker("Stardust.Poly.Update");
     void Update()
     {
+        using var profileUpdate = ProfileUpdate.Auto();
         Tick();
         CountMesh();
     }
@@ -135,62 +152,137 @@ public class AsteroidPoly : MonoBehaviour
     /// <summary>Returns false when a generator is busy; Update tries again next frame.</summary>
     bool TryApply()
     {
-        foreach (VoxelGenerator generator in Targets())
-        {
-            if (generator == null) continue;
-            if (generator.IsInitialized && (generator.HullGeneratorsWorking || generator.VoxelTreeDirty || generator.Locked)) return false;
-        }
+        var bodies = new List<AsteroidBody>(Bodies());
+        foreach (AsteroidBody body in bodies)
+            foreach (VoxelGenerator generator in body.Chunks)
+                if (generator != null && generator.IsInitialized && (generator.HullGeneratorsWorking || generator.VoxelTreeDirty || generator.Locked)) return false;
 
-        foreach (VoxelGenerator generator in Targets())
+        foreach (AsteroidBody body in bodies)
         {
-            if (generator == null) continue;
-            int depth = SnapSize(generator);
-            ConfigureHull(generator, depth);
-            ConfigureLayers(generator, depth);
-            Regenerate(generator);
+            List<VoxelGenerator> chunks = LayOutChunks(body, out int bodyDepth, out int chunkDepth);
+            foreach (VoxelGenerator generator in chunks)
+            {
+                ConfigureHull(generator, chunkDepth, bodyDepth);
+                ConfigureLayers(generator, chunkDepth, bodyDepth, body.ChunksPerAxis);
+                Regenerate(generator);
+            }
+            ConfigureBody(body);
         }
         return true;
     }
 
-    IEnumerable<VoxelGenerator> Targets()
+    IEnumerable<AsteroidBody> Bodies()
     {
         if (asteroids != null && asteroids.Count > 0)
         {
-            foreach (VoxelGenerator generator in asteroids) yield return generator;
+            var seen = new HashSet<AsteroidBody>();
+            foreach (VoxelGenerator generator in asteroids)
+            {
+                AsteroidBody body = generator != null ? generator.GetComponentInParent<AsteroidBody>() : null;
+                if (body != null && seen.Add(body)) yield return body;
+            }
             yield break;
         }
-
-        foreach (AsteroidBody body in FindObjectsByType<AsteroidBody>())
-        {
-            VoxelGenerator generator = body.GetComponentInChildren<VoxelGenerator>();
-            if (generator != null) yield return generator;
-        }
+        foreach (AsteroidBody body in FindObjectsByType<AsteroidBody>()) yield return body;
     }
 
-    /// <summary>Snaps the volume to spacing x 2^depth, keeps it centred on its body, and returns the depth.</summary>
-    int SnapSize(VoxelGenerator generator)
+    IEnumerable<VoxelGenerator> Targets()
     {
-        int depth = Mathf.Clamp(Mathf.RoundToInt(Mathf.Log(Mathf.Max(generator.RootSize, voxelSpacing * 2f) / voxelSpacing, 2f)), 1, 12);
-        float size = voxelSpacing * (1 << depth);
-        if (!Mathf.Approximately(generator.RootSize, size))
-        {
-            generator.RootSize = size;
-            MarkDirty(generator);
-        }
-        // Bodies keep their generator centred on the body root (see the scene setup).
-        if (generator.transform.parent != null) generator.transform.localPosition = -Vector3.one * (size * 0.5f);
-        return depth;
+        foreach (AsteroidBody body in Bodies())
+            foreach (VoxelGenerator generator in body.Chunks)
+                if (generator != null) yield return generator;
     }
 
-    void ConfigureHull(VoxelGenerator generator, int depth)
+    /// <summary>
+    /// Snaps the body's volume to spacing x 2^depth and splits it into a grid of chunks no wider than Max Chunk
+    /// Voxels: the first chunk is kept, missing ones are copied from it, extra ones are removed. Each chunk gets
+    /// its grid position (Chunk Hash), size and place, with the grid centred on the body.
+    /// </summary>
+    List<VoxelGenerator> LayOutChunks(AsteroidBody body, out int bodyDepth, out int chunkDepth)
     {
-        int resolution = 1 << depth;
+        body.RefreshChunks();
+        var existing = new List<VoxelGenerator>(body.Chunks);
+        VoxelGenerator template = existing.Find(g => g.ChunkHash == Vector3Int.zero) ?? existing[0];
+
+        float bodySize = template.RootSize * body.ChunksPerAxis;
+        bodyDepth = Mathf.Clamp(Mathf.RoundToInt(Mathf.Log(Mathf.Max(bodySize, voxelSpacing * 2f) / voxelSpacing, 2f)), 1, 14);
+        int bodyVoxels = 1 << bodyDepth;
+        int chunkVoxels = Mathf.Min(bodyVoxels, (int)maxChunkVoxels);
+        chunkDepth = Mathf.RoundToInt(Mathf.Log(chunkVoxels, 2f));
+        int perAxis = bodyVoxels / chunkVoxels;
+        float chunkSize = voxelSpacing * chunkVoxels;
+        float size = voxelSpacing * bodyVoxels;
+        if (body.ChunksPerAxis != perAxis) { body.ChunksPerAxis = perAxis; MarkDirty(body); }
+
+        var byHash = new Dictionary<Vector3Int, VoxelGenerator>();
+        foreach (VoxelGenerator g in existing)
+        {
+            Vector3Int h = g.ChunkHash;
+            bool inGrid = h.x >= 0 && h.y >= 0 && h.z >= 0 && h.x < perAxis && h.y < perAxis && h.z < perAxis;
+            if (g != template && (!inGrid || byHash.ContainsKey(h))) { if (g.IsInitialized) g.CleanUp(); DestroyNow(g.gameObject); continue; }
+            if (g == template) h = template.ChunkHash = Vector3Int.zero;
+            byHash[h] = g;
+        }
+
+        var chunks = new List<VoxelGenerator>();
+        for (int z = 0; z < perAxis; z++)
+            for (int y = 0; y < perAxis; y++)
+                for (int x = 0; x < perAxis; x++)
+                {
+                    var hash = new Vector3Int(x, y, z);
+                    if (!byHash.TryGetValue(hash, out VoxelGenerator chunk)) chunk = CopyChunk(template, body.transform, hash);
+                    if (!Mathf.Approximately(chunk.RootSize, chunkSize)) chunk.RootSize = chunkSize;
+                    chunk.ChunkHash = hash;
+                    chunk.transform.localPosition = new Vector3(x, y, z) * chunkSize - Vector3.one * (size * 0.5f);
+                    chunk.transform.localRotation = Quaternion.identity;
+                    chunk.gameObject.name = perAxis == 1 ? template.gameObject.name.Split(' ')[0] : $"Chunk {x},{y},{z}";
+                    MarkDirty(chunk);
+                    MarkDirty(chunk.transform);
+                    chunks.Add(chunk);
+                }
+        body.RefreshChunks();
+        return chunks;
+    }
+
+    /// <summary>A new chunk: a copy of the template generator, without its hull pieces (they belong to the template).</summary>
+    static VoxelGenerator CopyChunk(VoxelGenerator template, Transform parent, Vector3Int hash)
+    {
+        GameObject copy = Instantiate(template.gameObject, parent);
+        foreach (VoxelPiece piece in copy.GetComponentsInChildren<VoxelPiece>(true))
+        {
+            if (piece.TryGetComponent(out MeshFilter filter)) filter.sharedMesh = null;
+            if (piece.TryGetComponent(out MeshCollider collider)) collider.sharedMesh = null;
+            piece.voxelMesh = null;
+            DestroyImmediate(piece.gameObject);
+        }
+        VoxelGenerator chunk = copy.GetComponent<VoxelGenerator>();
+        chunk.ChunkHash = hash;
+#if UNITY_EDITOR
+        // Voxelica treats a generator whose saved id isn't its own as an editor duplicate and copies the
+        // original's data into it; this copy generates its own.
+        chunk.instanceID = copy.GetEntityId();
+        if (!Application.isPlaying) UnityEditor.Undo.RegisterCreatedObjectUndo(copy, "Add chunk");
+#endif
+        return chunk;
+    }
+
+    /// <summary>Every body moves: a non-kinematic Rigidbody (its mass, centre of mass and inertia come from the voxels; see AsteroidBody).</summary>
+    static void ConfigureBody(AsteroidBody body)
+    {
+        Rigidbody rb = body.GetComponent<Rigidbody>();
+        if (rb != null && rb.isKinematic) { rb.isKinematic = false; MarkDirty(rb); }
+        if (rb != null && rb.useGravity) { rb.useGravity = false; MarkDirty(rb); }
+        if (rb != null && rb.collisionDetectionMode != CollisionDetectionMode.ContinuousSpeculative) { rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative; MarkDirty(rb); } // see AsteroidBody.Start
+    }
+
+    void ConfigureHull(VoxelGenerator generator, int chunkDepth, int bodyDepth)
+    {
+        int resolution = 1 << chunkDepth;
         BodyShape shape = generator.GetComponentInParent<BodyShape>();
-        bool isStatic = shape != null && shape.IsStatic;
         // A Body Shape can set its own cell size; otherwise big bodies use bigger cells instead of more of them.
         int cellWidth = shape != null && shape.CellVoxels > 0
             ? Mathf.Max(shape.CellVoxels, 2)
-            : Mathf.Max((int)voxelsPerCell, resolution / (int)maxCellsPerAxis, 2); // the hull needs at least 2
+            : Mathf.Max((int)voxelsPerCell, (1 << bodyDepth) / (int)maxCellsPerAxis, 2); // the hull needs at least 2
         cellWidth = Mathf.Min(cellWidth, resolution);
         int cells = Mathf.Max(1, resolution / cellWidth);
 
@@ -200,7 +292,7 @@ public class AsteroidPoly : MonoBehaviour
             hull.Cell_Subdivision = cells;
             hull.frameBudgetPerCell = hullFrameBudget;
             hull.NoCollision = false;
-            hull.ConvexCollider = !isStatic; // a moving Rigidbody needs convex colliders; a static body can use the exact mesh
+            hull.ConvexCollider = true; // every body is a moving Rigidbody, which needs convex colliders (ColliderBaker cuts them into small pieces)
 
             SurfaceModifier_Normals normals = null;
             foreach (SurfaceModifierContainer module in hull.PostProcessModules)
@@ -231,12 +323,10 @@ public class AsteroidPoly : MonoBehaviour
             MarkDirty(hull);
         }
 
-        Rigidbody body = generator.GetComponentInParent<Rigidbody>();
-        if (body != null && body.isKinematic != isStatic) { body.isKinematic = isStatic; MarkDirty(body); }
     }
 
     /// <summary>Shape on dimension 0, one material layer per palette slot on dimensions 1..N.</summary>
-    void ConfigureLayers(VoxelGenerator generator, int depth)
+    void ConfigureLayers(VoxelGenerator generator, int depth, int bodyDepth, int perAxis)
     {
         WorldGenerator world = generator.GetComponent<WorldGenerator>();
         if (world == null) return;
@@ -244,7 +334,8 @@ public class AsteroidPoly : MonoBehaviour
         int slots = palette != null ? palette.Count : 3;
         if (generator.DimensionCount != slots + 1) { generator.DimensionCount = slots + 1; MarkDirty(generator); }
         world.ClearUnusedDimensions = false;
-        int compositionDepth = Mathf.Min(depth, compositionDepthCap);
+        // The composition cap is for the whole body (depth 7 on a 128 m body = 1 m cells); a chunk is bodyDepth - depth levels smaller.
+        int compositionDepth = Mathf.Clamp(Mathf.Min(bodyDepth, compositionDepthCap) - (bodyDepth - depth), 1, depth);
 
         // One cluster per slot; remove extras, add missing ones.
         var existing = new Dictionary<int, WorldAlgorithmCluster>();
@@ -282,11 +373,15 @@ public class AsteroidPoly : MonoBehaviour
 
             foreach (WorldAlgorithm_PerlinNoise_Planet planet in cluster.GetComponentsInChildren<WorldAlgorithm_PerlinNoise_Planet>(true))
             {
-                planet.Radius = shape != null ? shape.Radius : radius;
-                planet.Amplitude = shape != null ? shape.Lumpiness : lumpiness;
-                planet.Frequency = shape != null ? shape.LumpFrequency : lumpFrequency;
+                // Voxelica sizes this pass in units of the chunk (its Root Size) and places it by Chunk Hash, so for a
+                // grid of perAxis chunks the body's values are scaled up by perAxis and the centre is the grid's middle.
+                // Every chunk then samples the same body-wide shape.
+                planet.Radius = (shape != null ? shape.Radius : radius) * perAxis;
+                planet.Amplitude = (shape != null ? shape.Lumpiness : lumpiness) * perAxis;
+                planet.Frequency = (shape != null ? shape.LumpFrequency : lumpFrequency) / perAxis;
                 planet.Octaves = shape != null ? shape.DetailLayers : detailLayers;
-                // Density drops by Falloff * 40 per volume width. Spread 255 over surfaceSoftness voxels of this depth.
+                planet.Center = -Vector3.one * (perAxis * 0.5f);
+                // Density drops by Falloff * 40 per chunk width. Spread 255 over surfaceSoftness voxels.
                 planet.Falloff = 255f * (1 << depth) / (40f * surfaceSoftness);
                 MarkDirty(planet);
             }

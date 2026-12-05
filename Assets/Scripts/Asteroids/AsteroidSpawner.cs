@@ -34,7 +34,7 @@ public class AsteroidSpawner : MonoBehaviour
     [SerializeField, Range(0f, 100f)] float minSpacing = 10f;
 
     [Header("Bodies")]
-    [Tooltip("Asteroids to copy. Empty = every moving asteroid in the scene when play starts.")]
+    [Tooltip("Asteroids to copy. Empty = every single-chunk body (every asteroid, not the planet) in the scene when play starts.")]
     [SerializeField] List<AsteroidBody> templates = new List<AsteroidBody>();
     [Tooltip("Give each copy a new random palette (same number of slots as its template).")]
     [SerializeField] bool randomPalette = true;
@@ -77,9 +77,8 @@ public class AsteroidSpawner : MonoBehaviour
         if (sources.Count == 0)
             foreach (AsteroidBody body in FindObjectsByType<AsteroidBody>())
             {
-                Rigidbody rb = body.GetComponent<Rigidbody>();
-                BodyShape shape = body.GetComponent<BodyShape>();
-                if (rb != null && !rb.isKinematic && (shape == null || !shape.IsStatic)) sources.Add(body);
+                // Asteroids only: single-chunk bodies (a planet is many chunks).
+                if (body.ChunksPerAxis <= 1) sources.Add(body);
             }
         foreach (AsteroidBody source in sources)
             if (source != null) prototypes.Add(MakePrototype(source));
@@ -102,8 +101,10 @@ public class AsteroidSpawner : MonoBehaviour
         return copy;
     }
 
+    static readonly Unity.Profiling.ProfilerMarker ProfileUpdate = new Unity.Profiling.ProfilerMarker("Stardust.Spawner.Update");
     void Update()
     {
+        using var profileUpdate = ProfileUpdate.Auto();
         spawned.RemoveAll(b => b == null); // ground away or removed
         alive = spawned.Count;
 
@@ -214,8 +215,10 @@ public class AsteroidSpawner : MonoBehaviour
         Gizmos.DrawWireSphere(centre != null ? centre.position : transform.position, radius);
     }
 
+    static readonly Unity.Profiling.ProfilerMarker ProfileOnGUI = new Unity.Profiling.ProfilerMarker("Stardust.Spawner.OnGUI");
     void OnGUI()
     {
+        using var profileOnGUI = ProfileOnGUI.Auto();
         if (!showOnScreen) return;
         style ??= new GUIStyle(GUI.skin.label) { fontSize = 12, alignment = TextAnchor.LowerRight, richText = true };
         string state = spawning ? (maxAlive > 0 && alive >= maxAlive ? "at max" : $"next in {Mathf.Max(0f, timer):0.0}s") : "paused";

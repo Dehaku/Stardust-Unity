@@ -1,0 +1,18 @@
+fileFormatVersion: 2
+guid: 84c6efe345dc1434ca02dee3a80d3c8f
+MonoImporter:
+  externalObjects: {}
+  serializedVersion: 2
+  defaultReferences: []
+  executionOrder: 0
+  icon: {instanceID: 0}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 162883
+  packageName: Voxelica - Voxel Engine
+  packageVersion: 2.0.6.0
+  assetPath: Assets/Fraktalia/VoxelGenerator/Scripts/Visualisation/Consolidated/SurfaceModifier/SurfaceModifier_MultiTexture_V2.cs
+  uploadId: 1037900

@@ -12,8 +12,13 @@ using UnityEngine;
 /// see-through seams flash along cell borders while a body is being ground.
 ///
 /// So the budget follows the frame rate, slowly: it rises while frames are slower than the target and
-/// a hull is rebuilding, and falls back toward the minimum while they're fast enough. Moving bodies
-/// (asteroids) have small cells that rebuild quickly anyway, so their share is capped separately.
+/// hull rebuilding is a real part of why (Voxelica's hull work, measured, takes at least Min Hull Share of
+/// the frame), and falls back toward the minimum otherwise. Small bodies (single-chunk asteroids) have
+/// small cells that rebuild quickly anyway, so their share is capped separately.
+///
+/// The hull share matters: frames can be slow for other reasons (physics after a split, say), and a bigger
+/// budget can't help those. It only makes every rebuild take longer, which once kept split halves showing
+/// their old, uncut meshes (and colliding with them) for minutes.
 /// </summary>
 public class HullBudgetController : MonoBehaviour
 {
@@ -27,16 +32,19 @@ public class HullBudgetController : MonoBehaviour
 
     [Header("Budget")]
     [Tooltip("Budget when play starts.")]
-    [SerializeField, Range(0f, 100f)] float startBudget = 10f;
+    [SerializeField, Range(0f, 100f)] float startBudget = 2f;
     [SerializeField, Range(0, 100)] int minBudget = 0;
-    [SerializeField, Range(0, 100)] int maxBudget = 30;
+    [Tooltip("Most frames one batch of cells may be spread over. Voxelica meshes one chunk at a time, so this also caps rebuild speed: at 30, a planet split took tens of seconds to rebuild; at 4, several times faster, with somewhat bigger single-frame spikes.")]
+    [SerializeField, Range(0, 100)] int maxBudget = 4;
     [Tooltip("Budget gained per second while frames are too slow.")]
     [SerializeField, Range(0.1f, 50f)] float raiseRate = 4f;
     [Tooltip("Budget shed per second while frames are fast enough.")]
     [SerializeField, Range(0.1f, 50f)] float lowerRate = 2f;
     [Tooltip("Only raise the budget while a hull is rebuilding. A slow frame with nothing rebuilding isn't something the budget can fix.")]
     [SerializeField] bool raiseOnlyWhileRebuilding = true;
-    [Tooltip("Most budget a moving body (an asteroid) gets. Their cells are small and rebuild fast, so spreading gains little and the seams show most. Static bodies (the planet) get the full budget.")]
+    [Tooltip("Only raise the budget when Voxelica's hull work takes at least this fraction of the frame. Below it the frames are slow for some other reason, and the budget eases back down instead (so rebuilds finish sooner).")]
+    [SerializeField, Range(0f, 1f)] float minHullShare = 0.2f;
+    [Tooltip("Most budget a small body (a single-chunk asteroid) gets. Their cells are small and rebuild fast, so spreading gains little and the seams show most. Bodies of several chunks (the planet) get the full budget.")]
     [SerializeField, Range(0, 100)] int movingBodyMax = 0;
 
     [Header("Readout")]
@@ -44,6 +52,10 @@ public class HullBudgetController : MonoBehaviour
     [SerializeField] float budget;
     [SerializeField] float smoothedFrameRate;
     [SerializeField] int hullsRebuilding;
+    [Tooltip("Main-thread milliseconds per frame in Voxelica's tree and hull updates (smoothed).")]
+    [SerializeField] float hullMs;
+
+    Unity.Profiling.ProfilerRecorder hullRecorder;
 
     struct Entry { public ModularUniformVisualHull hull; public VoxelGenerator generator; public bool moving; }
     readonly List<Entry> entries = new List<Entry>();
@@ -51,6 +63,9 @@ public class HullBudgetController : MonoBehaviour
     GUIStyle style;
 
     public float Budget => budget;
+
+    void OnEnable() => hullRecorder = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Scripts, "Voxelica.TreesAndHulls");
+    void OnDisable() => hullRecorder.Dispose();
 
     void Start()
     {
@@ -72,13 +87,15 @@ public class HullBudgetController : MonoBehaviour
         foreach (ModularUniformVisualHull hull in FindObjectsByType<ModularUniformVisualHull>())
         {
             VoxelGenerator generator = hull.GetComponentInParent<VoxelGenerator>();
-            BodyShape shape = hull.GetComponentInParent<BodyShape>();
-            entries.Add(new Entry { hull = hull, generator = generator, moving = shape == null || !shape.IsStatic });
+            AsteroidBody body = hull.GetComponentInParent<AsteroidBody>();
+            entries.Add(new Entry { hull = hull, generator = generator, moving = body == null || body.ChunksPerAxis <= 1 });
         }
     }
 
+    static readonly Unity.Profiling.ProfilerMarker ProfileUpdate = new Unity.Profiling.ProfilerMarker("Stardust.HullBudget.Update");
     void Update()
     {
+        using var profileUpdate = ProfileUpdate.Auto();
         refreshTimer -= Time.unscaledDeltaTime;
         if (refreshTimer <= 0f) { refreshTimer = 1f; Refresh(); }
 
@@ -91,11 +108,19 @@ public class HullBudgetController : MonoBehaviour
         foreach (Entry e in entries)
             if (e.generator != null && e.generator.HullGeneratorsWorking) hullsRebuilding++;
 
-        // Rise below the dead zone; ease back down whenever the target is met, so the budget keeps
-        // looking for the smallest value that holds the frame rate (fewer seams); hold in between.
-        if (smoothedFrameRate < targetFrameRate * (1f - tolerance) && (!raiseOnlyWhileRebuilding || hullsRebuilding > 0))
+        // Voxelica's hull work this frame (the marker is a Stardust edit in VoxelGenerator.Update).
+        float hullNow = hullRecorder.Valid ? hullRecorder.LastValue * 1e-6f : 0f;
+        hullMs = Mathf.Lerp(hullMs, hullNow, 1f - Mathf.Exp(-dt / smoothing));
+        float hullShare = hullMs / Mathf.Max(smoothedFrameTime * 1000f, 1e-3f);
+        bool hullsMatter = !hullRecorder.Valid || hullShare >= minHullShare;
+
+        // Rise below the dead zone when the hulls are a real part of the frame; ease back down whenever the
+        // target is met or the hulls aren't what's slow, so the budget keeps looking for the smallest value that
+        // holds the frame rate (fewer seams, quicker rebuilds); hold in between.
+        bool slow = smoothedFrameRate < targetFrameRate * (1f - tolerance);
+        if (slow && hullsMatter && (!raiseOnlyWhileRebuilding || hullsRebuilding > 0))
             budget += raiseRate * dt;
-        else if (smoothedFrameRate >= targetFrameRate)
+        else if (smoothedFrameRate >= targetFrameRate || !hullsMatter)
             budget -= lowerRate * dt;
         budget = Mathf.Clamp(budget, minBudget, maxBudget);
 
@@ -115,13 +140,15 @@ public class HullBudgetController : MonoBehaviour
         }
     }
 
+    static readonly Unity.Profiling.ProfilerMarker ProfileOnGUI = new Unity.Profiling.ProfilerMarker("Stardust.HullBudget.OnGUI");
     void OnGUI()
     {
+        using var profileOnGUI = ProfileOnGUI.Auto();
         if (!showOnScreen) return;
         style ??= new GUIStyle(GUI.skin.label) { fontSize = 12, alignment = TextAnchor.LowerRight, richText = true };
         string text = $"<color=#9AA0AA>Hull budget</color> {budget:0.0}  <color=#9AA0AA>({Mathf.Min(Mathf.RoundToInt(budget), movingBodyMax)} on asteroids)</color>   " +
                       $"{smoothedFrameRate:0} fps <color=#9AA0AA>/ {targetFrameRate:0}</color>   " +
-                      $"<color=#9AA0AA>rebuilding</color> {hullsRebuilding}";
+                      $"<color=#9AA0AA>rebuilding</color> {hullsRebuilding}  <color=#9AA0AA>hulls</color> {hullMs:0.0} ms";
         GUI.Label(new Rect(Screen.width - 610, Screen.height - 28, 600, 22), text, style);
     }
 }

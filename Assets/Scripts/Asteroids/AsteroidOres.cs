@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Fraktalia.Utility.NativeNoise;
 using Fraktalia.VoxelGen;
 using UnityEngine;
@@ -157,7 +158,7 @@ public class AsteroidOres : MonoBehaviour
     /// <summary>The ore layout for this generator's body, in the generator's local units (metres when unscaled).</summary>
     public static OreField GetField(VoxelGenerator generator, ref PermutationTable_Native permutation)
     {
-        float bodyRadius = Mathf.Max(0.01f, generator.RootSize * AsteroidPoly.RadiusFor(generator));
+        float bodyRadius = Mathf.Max(0.01f, BodyChunks.BodySize(generator) * AsteroidPoly.RadiusFor(generator)); // the whole body, not one chunk
         Matter[] palette = AsteroidPalette.For(generator);
         AsteroidOres s = active != null ? active : FindAnyObjectByType<AsteroidOres>();
         MatterSettings[] settings = Settings;
@@ -196,11 +197,23 @@ public class AsteroidOres : MonoBehaviour
     }
 
     static readonly float[] samples = new float[2048];
+    // Every chunk of a body, and every slot's pass in a chunk, asks for the same thresholds. Each one is 2048 noise
+    // samples and a sort on the main thread, so they're remembered by everything they depend on.
+    static readonly Dictionary<(int seed, int size, float frequency, Vector3 offset, float radius, float q), float> quantiles =
+        new Dictionary<(int, int, float, Vector3, float, float), float>();
 
     static float Quantile(ref PermutationTable_Native permutation, float frequency, Vector3 offset, float radius, float q)
     {
         if (q >= 1f) return 10f;  // abundance 0: nothing passes
         if (q <= 0f) return -10f; // abundance 1: everything passes
+        var key = (permutation.Seed, permutation.Size, frequency, offset, radius, q);
+        if (quantiles.TryGetValue(key, out float known)) return known;
+        if (quantiles.Count > 4096) quantiles.Clear(); // settings tweaked a lot in the editor
+        return quantiles[key] = SampleQuantile(ref permutation, frequency, offset, radius, q);
+    }
+
+    static float SampleQuantile(ref PermutationTable_Native permutation, float frequency, Vector3 offset, float radius, float q)
+    {
         var random = new System.Random(1234);
         for (int i = 0; i < samples.Length; i++)
         {

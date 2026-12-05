@@ -22,15 +22,39 @@ public static class AsteroidCutter
 
     static bool Modify(Collider collider, Vector3 worldPoint, float radius, VoxelModifyMode mode)
     {
-        VoxelGenerator generator = FindGenerator(collider);
-        if (generator == null || !generator.IsInitialized) return false;
+        VoxelGenerator hit = FindGenerator(collider);
+        if (hit == null) return false;
+        AsteroidBody body = hit.GetComponentInParent<AsteroidBody>();
+        bool any = false;
 
-        // Edit at the same depth the hull meshes at; finer edits wouldn't show, coarser ones would be blocky.
-        int depth = EditDepth(generator);
-        // Voxelica converts the world point into the generator's local space, so moving and spinning bodies are fine.
-        VoxelUtility.ModifyVoxelsSphere(generator, worldPoint, Quaternion.identity, radius, depth, 255, mode);
-        MarkForRecount(generator);
-        return true;
+        // Every chunk the sphere touches gets the edit; Voxelica drops the voxels that fall outside each one.
+        foreach (VoxelGenerator generator in body != null ? body.Chunks : (System.Collections.Generic.IReadOnlyList<VoxelGenerator>)new[] { hit })
+        {
+            if (generator == null || !generator.IsInitialized || !BodyChunks.Touches(generator, worldPoint, radius)) continue;
+            // Edit at the same depth the hull meshes at; finer edits wouldn't show, coarser ones would be blocky.
+            int depth = EditDepth(generator);
+            // Voxelica converts the world point into the generator's local space, so moving and spinning bodies are fine.
+            VoxelUtility.ModifyVoxelsSphere(generator, worldPoint, Quaternion.identity, radius, depth, 255, mode);
+            any = true;
+        }
+        if (any) MarkForRecount(hit);
+        return any;
+    }
+
+    /// <summary>CutAway on every chunk of a body that the plane reaches (see the generator version).</summary>
+    public static int CutAway(AsteroidBody body, Vector3 worldPoint, Vector3 worldNormal, bool allLayers = false)
+    {
+        int edits = 0;
+        var corners = new Vector3[8];
+        foreach (VoxelGenerator generator in body.Chunks)
+        {
+            if (generator == null) continue;
+            BodyChunks.WorldCorners(generator, corners);
+            bool reaches = false;
+            foreach (Vector3 c in corners) if (Vector3.Dot(c - worldPoint, worldNormal) > 0f) { reaches = true; break; }
+            if (reaches) edits += CutAway(generator, worldPoint, worldNormal, allLayers);
+        }
+        return edits;
     }
 
     /// <summary>Tells the body that owns this generator its voxels changed in a way only a full count can follow.</summary>
@@ -45,8 +69,10 @@ public static class AsteroidCutter
     /// The side the normal points to is removed. Works down the octree: a cell entirely on the
     /// removed side is cleared in one go at its own (coarse) depth, and only cells the plane
     /// crosses are split further, so even a planet cuts in a moment. Returns the number of edits.
+    /// With All Layers, the material layers are cleared too, not just density (a split uses this
+    /// so the removed half's data is freed, not just hidden).
     /// </summary>
-    public static int CutAway(VoxelGenerator generator, Vector3 worldPoint, Vector3 worldNormal)
+    public static int CutAway(VoxelGenerator generator, Vector3 worldPoint, Vector3 worldNormal, bool allLayers = false)
     {
         if (generator == null || !generator.IsInitialized || generator.Data == null) return 0;
         int depth = EditDepth(generator);
@@ -56,7 +82,8 @@ public static class AsteroidCutter
         Vector3 n = t.InverseTransformDirection(worldNormal).normalized;
         float d = Vector3.Dot(t.InverseTransformPoint(worldPoint), n);
         int edits = 0;
-        Split(generator, n, d, 0, Vector3.zero, generator.RootSize, depth, ref edits);
+        int layers = allLayers ? generator.DimensionCount : 1;
+        Split(generator, n, d, 0, Vector3.zero, generator.RootSize, depth, layers, ref edits);
 
         if (edits > 0)
         {
@@ -67,7 +94,7 @@ public static class AsteroidCutter
         return edits;
     }
 
-    static void Split(VoxelGenerator generator, Vector3 n, float d, int level, Vector3 corner, float size, int finest, ref int edits)
+    static void Split(VoxelGenerator generator, Vector3 n, float d, int level, Vector3 corner, float size, int finest, int layers, ref int edits)
     {
         // Signed distance of the cell's centre, and how far its corners reach along the normal.
         Vector3 centre = corner + Vector3.one * (size * 0.5f);
@@ -78,20 +105,20 @@ public static class AsteroidCutter
         if (level == finest)
         {
             if (distance <= 0f) return; // voxel centre on the kept side
-            generator._SetVoxel(centre, (byte)level, 0, 0);
+            for (int layer = 0; layer < layers; layer++) generator._SetVoxel(centre, (byte)level, 0, layer);
             edits++;
             return;
         }
         if (distance - reach > 0f && level > 0)
         {
-            generator._SetVoxel(centre, (byte)level, 0, 0); // whole cell removed: clears everything under it
+            for (int layer = 0; layer < layers; layer++) generator._SetVoxel(centre, (byte)level, 0, layer); // whole cell removed: clears everything under it
             edits++;
             return;
         }
 
         float h = size * 0.5f;
         for (int i = 0; i < 8; i++)
-            Split(generator, n, d, level + 1, corner + new Vector3((i & 1) * h, ((i >> 1) & 1) * h, ((i >> 2) & 1) * h), h, finest, ref edits);
+            Split(generator, n, d, level + 1, corner + new Vector3((i & 1) * h, ((i >> 1) & 1) * h, ((i >> 2) & 1) * h), h, finest, layers, ref edits);
     }
 
     /// <summary>The voxel depth the body's hull meshes at, which is the depth edits should use.</summary>

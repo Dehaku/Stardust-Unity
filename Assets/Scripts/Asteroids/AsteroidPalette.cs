@@ -108,8 +108,10 @@ public class AsteroidPalette : MonoBehaviour
     }
 
     // Hull pieces come and go as the hull rebuilds, so the slot table is pushed to all of them every frame.
+    static readonly Unity.Profiling.ProfilerMarker ProfileLateUpdate = new Unity.Profiling.ProfilerMarker("Stardust.Palette.LateUpdate");
     void LateUpdate()
     {
+        using var profileLateUpdate = ProfileLateUpdate.Auto();
         block ??= new MaterialPropertyBlock();
         Vector4 s0 = new Vector4(Slot(0), Slot(1), Slot(2), Slot(3));
         Vector4 s1 = new Vector4(Slot(4), Slot(5), Slot(6), Slot(7));

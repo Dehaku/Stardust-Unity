@@ -150,8 +150,10 @@ public class Grinder : MonoBehaviour
         t.localScale = scale;
     }
 
+    static readonly Unity.Profiling.ProfilerMarker ProfileUpdate = new Unity.Profiling.ProfilerMarker("Stardust.Grinder.Update");
     void Update()
     {
+        using var profileUpdate = ProfileUpdate.Auto();
         if (harvestZone == null) return;
         if (appliedTier != tier || !Mathf.Approximately(harvestZone.localScale.z, zoneDepth)) ApplyTierSize();
 
@@ -342,8 +344,10 @@ public class Grinder : MonoBehaviour
         return body != null ? body.name : generator.name;
     }
 
+    static readonly Unity.Profiling.ProfilerMarker ProfileFixedUpdate = new Unity.Profiling.ProfilerMarker("Stardust.Grinder.FixedUpdate");
     void FixedUpdate()
     {
+        using var profileFixedUpdate = ProfileFixedUpdate.Auto();
         if (feedStrength <= 0f || harvestZone == null) return;
 
         // Capture volume: the zone plus Feed Reach in front of it, and a little wider than the zone.

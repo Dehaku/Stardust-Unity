@@ -75,6 +75,7 @@ public class GrinderPilot : MonoBehaviour
     void SetPiloting(bool on)
     {
         piloting = on;
+        if (freeFly != null) freeFly.UpdateSplitLaser(false, default, default, null); // the beam starts off on either side
         if (freeFly != null) freeFly.enabled = !on;
         moveInput = turnInput = Vector3.zero;
         if (on) { orbitYaw = orbitPitch = 0f; }
@@ -97,8 +98,10 @@ public class GrinderPilot : MonoBehaviour
 
     float Width => grinder != null ? grinder.Width : 5f;
 
+    static readonly Unity.Profiling.ProfilerMarker ProfileUpdate = new Unity.Profiling.ProfilerMarker("Stardust.Pilot.Update");
     void Update()
     {
+        using var profileUpdate = ProfileUpdate.Auto();
         Keyboard keyboard = Keyboard.current;
         Mouse mouse = Mouse.current;
         if (keyboard == null || mouse == null) return;
@@ -108,6 +111,13 @@ public class GrinderPilot : MonoBehaviour
 
         if (keyboard.hKey.wasPressedThisFrame) showHelp = !showHelp;
         if (keyboard.zKey.wasPressedThisFrame) flightAssist = !flightAssist;
+        // The free-fly camera's split laser, aimed at the cursor and fired from the grinder's nose. (The free-fly
+        // script is disabled while piloting, so it's driven from here.)
+        if (freeFly != null && cam != null)
+        {
+            Ray aim = cam.ScreenPointToRay(mouse.position.ReadValue());
+            freeFly.UpdateSplitLaser(keyboard.rKey.isPressed, aim, transform.position + transform.forward * (Width * 0.6f), body);
+        }
         if (keyboard.vKey.wasPressedThisFrame) { orbitYaw = orbitPitch = 0f; zoom = 1f; }
         if (grinder != null)
         {
@@ -154,8 +164,10 @@ public class GrinderPilot : MonoBehaviour
         }
     }
 
+    static readonly Unity.Profiling.ProfilerMarker ProfileFixedUpdate = new Unity.Profiling.ProfilerMarker("Stardust.Pilot.FixedUpdate");
     void FixedUpdate()
     {
+        using var profileFixedUpdate = ProfileFixedUpdate.Auto();
         Quaternion rotation = body.rotation;
         Vector3 localVelocity = Quaternion.Inverse(rotation) * body.linearVelocity;
         Vector3 localSpin = Quaternion.Inverse(rotation) * body.angularVelocity;
@@ -186,8 +198,10 @@ public class GrinderPilot : MonoBehaviour
         body.AddRelativeTorque(angular, ForceMode.Acceleration);
     }
 
+    static readonly Unity.Profiling.ProfilerMarker ProfileLateUpdate = new Unity.Profiling.ProfilerMarker("Stardust.Pilot.LateUpdate");
     void LateUpdate()
     {
+        using var profileLateUpdate = ProfileLateUpdate.Auto();
         if (!piloting || cam == null) return;
 
         float w = Width;
@@ -203,8 +217,10 @@ public class GrinderPilot : MonoBehaviour
             Quaternion.Slerp(cam.transform.rotation, wantedRotation, t));
     }
 
+    static readonly Unity.Profiling.ProfilerMarker ProfileOnGUI = new Unity.Profiling.ProfilerMarker("Stardust.Pilot.OnGUI");
     void OnGUI()
     {
+        using var profileOnGUI = ProfileOnGUI.Auto();
         helpStyle ??= new GUIStyle(GUI.skin.box) { richText = true, alignment = TextAnchor.UpperLeft, fontSize = 14, padding = new RectOffset(10, 10, 8, 8) };
         if (!piloting) return; // free-fly mode shows its own help, which includes T
 
@@ -222,10 +238,12 @@ public class GrinderPilot : MonoBehaviour
             "<b>Space / Ctrl</b>  up / down    <b>Shift</b>  boost\n" +
             "<b>Right drag</b> or <b>arrows</b>  pitch, yaw    <b>Q / E</b>  roll\n" +
             "<b>X</b>  brake    <b>Z</b>  flight assist: " + (flightAssist ? "<color=#7CFC9A>on</color>" : "<color=#FF8A6A>off</color>") + "\n" +
-            "<b>[ / ]</b>  tier down / up\n" +
+            "<b>[ / ]</b>  tier down / up    <b>R (hold)</b>  split laser at the cursor\n" +
             "<b>Scroll</b>  zoom    <b>Middle drag</b>  look around    <b>V</b>  reset view\n" +
             "<b>T</b>  back to free-fly camera    <b>H</b>  hide help\n" +
             $"<color=#9AA0AA>Speed {v.magnitude:0.00} m/s    Spin {body.angularVelocity.magnitude * Mathf.Rad2Deg:0} °/s    Mass {body.mass:N0}</color>";
         GUI.Box(new Rect(10, 10, 470, 192), help, helpStyle);
+        string status = freeFly != null ? freeFly.SplitStatus : null;
+        if (status != null) GUI.Label(new Rect(14, 208, 700, 22), status);
     }
 }

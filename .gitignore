@@ -117,8 +117,27 @@ InitTestScene*.unity*
 # Asset Store packages: licensed per seat, not redistributable in this public repo.
 # Import them from the Package Manager (My Assets), then re-apply our Voxelica edits from
 # "Voxelica Stardust Edits.md" (section 1).
-/[Aa]ssets/Fraktalia/
+/[Aa]ssets/Fraktalia/**
 /[Aa]ssets/Fraktalia.meta
+# Exception: the Voxelica scripts we edited (see "Voxelica Stardust Edits.md", section 1).
+# Only these files are kept; the rest of the asset still comes from the Package Manager.
+!/Assets/Fraktalia/**/
+!/Assets/Fraktalia/VoxelGenerator/Scripts/Internal/VoxelTree/Jobs/NativeVoxelSetter.cs
+!/Assets/Fraktalia/VoxelGenerator/Scripts/Internal/VoxelTree/Jobs/NativeVoxelSetter.cs.meta
+!/Assets/Fraktalia/VoxelGenerator/Scripts/Visualisation/Consolidated/ModularUniformVisualHull.cs
+!/Assets/Fraktalia/VoxelGenerator/Scripts/Visualisation/Consolidated/ModularUniformVisualHull.cs.meta
+!/Assets/Fraktalia/VoxelGenerator/Scripts/Visualisation/Consolidated/SurfaceAlgorithms/Module_MarchingCubes_CPU.cs
+!/Assets/Fraktalia/VoxelGenerator/Scripts/Visualisation/Consolidated/SurfaceAlgorithms/Module_MarchingCubes_CPU.cs.meta
+!/Assets/Fraktalia/VoxelGenerator/Scripts/Visualisation/Consolidated/SurfaceModifier/SurfaceModifier_MultiTexture_V2.cs
+!/Assets/Fraktalia/VoxelGenerator/Scripts/Visualisation/Consolidated/SurfaceModifier/SurfaceModifier_MultiTexture_V2.cs.meta
+!/Assets/Fraktalia/VoxelGenerator/Scripts/Visualisation/Consolidated/SurfaceModifier/SurfaceModifier_Normals.cs
+!/Assets/Fraktalia/VoxelGenerator/Scripts/Visualisation/Consolidated/SurfaceModifier/SurfaceModifier_Normals.cs.meta
+!/Assets/Fraktalia/VoxelGenerator/Scripts/Visualisation/VoxelPiece.cs
+!/Assets/Fraktalia/VoxelGenerator/Scripts/Visualisation/VoxelPiece.cs.meta
+!/Assets/Fraktalia/VoxelGenerator/Scripts/VoxelGenerator.cs
+!/Assets/Fraktalia/VoxelGenerator/Scripts/VoxelGenerator.cs.meta
+!/Assets/Fraktalia/VoxelGenerator/Scripts/WorldGenerator/WorldGenerator.cs
+!/Assets/Fraktalia/VoxelGenerator/Scripts/WorldGenerator/WorldGenerator.cs.meta
 /[Aa]ssets/MultiTexture_URP/
 /[Aa]ssets/MultiTexture_URP.meta
 /[Aa]ssets/ModularSpaceFighterPBR/

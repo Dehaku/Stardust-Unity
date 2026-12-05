@@ -7,6 +7,11 @@ section 2 still holds.
 Every in-asset edit is marked with a `// Stardust edit:` comment, so you can find them all with a search for
 `Stardust edit` under `Assets/Fraktalia`.
 
+The edited scripts themselves are in the repo (see the exception in `.gitignore`); the rest of the asset
+is not. On a fresh clone, import Voxelica from the Package Manager, then restore our versions with
+`git checkout -- Assets/Fraktalia`. After a Voxelica update, merge the new vendor files with these by
+hand rather than overwriting either side, and add any new edited file to the `.gitignore` exception.
+
 Asset version: Voxelica V2, imported 2026-11-01.
 
 ---
@@ -154,6 +159,127 @@ The single "Leak Detected: 1 individual allocation" warning from the scratch mem
 
 **Check after re-applying:** regenerate a body (Asteroid Poly) while its hull is still rebuilding, and enter Play. No `InvalidOperationException`.
 
+### 1.5 Hooks for colliders and chunk skirts
+
+Small static hooks our scripts plug into, so Voxelica itself only calls out and stays otherwise unchanged.
+
+**`.../Visualisation/VoxelPiece.cs`:**
+```csharp
+// Stardust edit: lets the game take over collider building ... Return true when handled. Null = Voxelica's own behaviour.
+public static System.Func<VoxelPiece, bool, bool> ColliderOverride;
+// Stardust edit: told when a piece goes, so whoever took over its colliders can free what it made.
+public static System.Action<VoxelPiece> PieceDestroyed;
+```
+- First line of `EnableCollision`: `if (ColliderOverride != null && ColliderOverride(this, enable)) return; // Stardust edit`
+- First line of `OnDestroy`: `PieceDestroyed?.Invoke(this); // Stardust edit`
+- Used by `ColliderBaker` (see 2.11). With the hook set, the sliver check from 1.1 no longer runs (the baker has its own); 1.1 is kept for when the hook is null.
+
+**`.../Consolidated/ModularUniformVisualHull.cs`:**
+```csharp
+public static System.Action<ModularUniformVisualHull, int, NativeMeshData> BeforeCellApplied;
+public static System.Action<ModularUniformVisualHull, int, NativeMeshData> AfterCellApplied;
+```
+- In `finishCalculation`, per cell: `BeforeCellApplied?.Invoke(this, cellIndex, data);` just before `piece.Clear()`, and `AfterCellApplied?.Invoke(this, cellIndex, data);` after `OnVoxelPieceUpdated`.
+- Used by `ChunkSkirts` (see 2.12): it appends skirt triangles to the cell's `NativeMeshData` in Before and truncates the lists back in After.
+
+**Check after re-applying:** in Play, the Collider Baker object's readout shows colliders baked, and an asteroid still collides with the grinder.
+
+### 1.6 World generation: don't stall the main thread in Play
+
+**File:** `.../WorldGenerator/WorldGenerator.cs`.
+
+**Why:**
+- **Cause 1:** `processWorldGeneration` waits for each pass's job with `while (!handle.IsCompleted) { skips++; if (skips < 3) yield return null; }`. After 3 waits per generator it spins on the main thread until the job is done.
+- **Cause 2:** there's one shared routine (`CurrentWorkingRoutine`, static), and **every** generator's `Update` advances it through `UpdateRoutines`. With 76 generators (the planet's 64 chunks plus the asteroids) it took 76 steps a frame, so the whole planet generated inside one frame.
+- **Symptom:** a 7–9 s first frame in Play (`VoxelGenerator.Update`, self time).
+
+**Changes** (all marked `// Stardust edit`):
+1. Both job waits: `JobHandle.ScheduleBatchedJobs();` after `skips++`, and the condition becomes `if (skips < 3 || Application.isPlaying)`, so in Play it always yields. Edit mode is unchanged.
+2. `UpdateRoutines` gets a shared per-frame budget in Play:
+   ```csharp
+   public static float PlayModeBudgetMs = 4f;
+   static int budgetFrame = -1;
+   static double budgetUsedMs;
+   // at the top of UpdateRoutines, in Play: reset the total on a new frame; return (after updating Works) once it's used up.
+   // around the MoveNext: add the elapsed Stopwatch time to budgetUsedMs.
+   ```
+
+**Check after re-applying:** enter Play and look at the first frames in the Profiler; no `VoxelGenerator.Update` frame of seconds.
+
+### 1.7 Profiler markers
+
+Markers only, no behaviour change, all `// Stardust edit`:
+- `VoxelGenerator.Update`: `Voxelica.WorldGen` around `worldgenerator.UpdateRoutines()`, `Voxelica.TreesAndHulls` around `UpdateVoxelTreeRoutine.MoveNext()`.
+- `ModularUniformVisualHull.CalculateHullAsync`: `Voxelica.HullFinish` around `finishCalculation()`.
+- `ModularUniformVisualHull.CalculateHullAsync`: `Voxelica.Hull.Grid`, `Voxelica.Hull.Surface` and `Voxelica.Hull.PostProcess` around each stage's `function.MoveNext()`.
+- `VoxelGenerator`: `Voxelica.ApplyEdits` around `apply.MoveNext()` (queued voxel edits being written into the tree), both in the tree loop and in `updateHulls` after the lock wait.
+- Our own scripts mark their Update, LateUpdate, FixedUpdate and OnGUI as `Stardust.<Script>.<Method>`, and the split's phases as `Stardust.Split.*`.
+
+Our own scripts add `Stardust.ColliderCut`, `Stardust.ColliderAssign`, `Stardust.Skirts` and `Stardust.ChunkLinks`.
+
+### 1.8 `CleanUp` clears the "voxel tree dirty" flag
+
+**File:** `Assets/Fraktalia/VoxelGenerator/Scripts/VoxelGenerator.cs`, method `CleanUp`, after `IsInitialized = false;`:
+```csharp
+// Stardust edit: the data and its pending edits are gone, so nothing is dirty any more. ...
+VoxelTreeDirty = false;
+```
+
+**Why:**
+- **The cause:** `CleanUp` frees the data but left `VoxelTreeDirty` as it was. A generator cleaned up in the middle of an update (a script reload or a Play entry while bodies are still generating) stayed "dirty" for good. `WorldGenerator.Generate` refuses a dirty generator, and the flag is a private field, so Unity carries it across editor reloads.
+- **The symptom:** chunks that never come back (40 of the planet's 64 once), and the edit-mode auto-load doesn't retry (`hasloaded` is carried over too).
+- **Our side:** `BodyChunks` (edit mode, every 0.25 s) generates any body chunk left uninitialized.
+
+**Check after re-applying:** with the planet still generating, force a script reload; every chunk should come back.
+
+### 1.9 The hull lock remembers its holder; a dead update routine restarts
+
+**File:** `Assets/Fraktalia/VoxelGenerator/Scripts/VoxelGenerator.cs`, all marked `// Stardust edit`:
+- A static `asyncLockOwner` and `ReleaseAsyncLock()` (only the holder, or anyone if the holder is gone, clears `ContainerStaticLibrary.AsyncLock`), just above `updateHulls`.
+- In `updateHulls`:
+  - the wait is `while (AsyncLock && IsInitialized && asyncLockOwner != null && asyncLockOwner != this)`;
+  - after it, `if (!IsInitialized) { yield return null; yield break; }`;
+  - `asyncLockOwner = this;` after taking the lock;
+  - `ReleaseAsyncLock();` in place of `ContainerStaticLibrary.AsyncLock = false;`.
+- In `Update`, `UpdateVoxelTreeRoutine.MoveNext()` is wrapped in `try`/`catch`. On an exception it logs it, releases the lock if held, clears `IsUpdatingVoxelTree` and starts `updateVoxelTrees()` afresh.
+
+**Why:**
+- **Shared lists:** every hull's Marching Cubes job on core N writes the same lists (see 1.4), so hulls must calculate one generator at a time. `ContainerStaticLibrary.AsyncLock` is how Voxelica does that, but it's a plain flag.
+- **The race:** `CleanUp` (e.g. the splitter removing an empty piece, or a body removed when empty) runs the generator's routine to the end with `IsInitialized` false. That skipped the wait, took the lock, calculated, and cleared the lock while another generator was still mid-calculation. A third generator then started on the same lists. The first generator read a list still being written (`InvalidOperationException ... Module_MarchingCubes_CPU_Calculation.verticeArray`, from `beginCalculationasync` line ~128), and its routine died.
+- **The symptom:** after the exception, that chunk stayed "hull working" for good: never finished meshing, and its body never settled. Seen when slicing a piece of the planet into smaller and smaller slices (2026-12-04).
+- **The safety net:** without the restart, any exception in a generator's update routine freezes that generator forever (an iterator doesn't resume after throwing).
+
+**Check after re-applying:** cut thin slabs off a planet piece in quick succession, including cuts that leave empty pieces. There should be no `InvalidOperationException`, and within ~20 s no generator should stay busy.
+
+### 1.10 Edits that arrive while a generator waits for the hull lock are applied before its batch
+
+**File:** `Assets/Fraktalia/VoxelGenerator/Scripts/VoxelGenerator.cs`, all marked `// Stardust edit`:
+- The block of `updateVoxelTrees` that applies the queued voxel changes (schedule `UpdateVoxelTree_Job` per layer, wait, `NodesChanged`, clear the results, `VoxelTreeDirty = false`, `updateRegions()`) is moved, unchanged, into a new `IEnumerator applyPendingTreeChanges()`. `updateVoxelTrees` steps it where the block was.
+- In `updateHulls`, the lock wait is inside a loop: once the lock is free, if `VoxelTreeDirty` and it hasn't done so yet for this batch, it steps `applyPendingTreeChanges()` and waits for the lock again. At most once per batch.
+
+**Why:**
+- **The gap:** each pass of `updateVoxelTrees` applies queued edits, then calls `updateHulls`, which waits for the global hull lock (1.9). With many chunks rebuilding, a chunk spends most of its time in that wait. An edit queued meanwhile (`_SetVoxel` only queues) wasn't applied before the batch, so the batch meshed the old voxels. The edit's regions were marked afterwards, so those cells went to the back of the queue.
+- **The symptom:** a split made while the other half was still rebuilding showed the cut chunks uncut, as if the rock were duplicated into itself, for as long as the queue took (tens of seconds). Their colliders overlapped the other half by up to 1.5 m, and PhysX shoved the halves apart at metres per second once the split guard ended (2026-12-04).
+- **Once per batch** so constant edits (grinding) can't hold a chunk's batch back forever; those wait at most one batch, as before.
+
+**Check after re-applying:** split the planet, then split one half again while it's still rebuilding. Within ~20 s no collider of one piece should overlap another (and the pieces stay asleep).
+
+### 1.11 `ModularUniformVisualHull.BatchInFlight`
+
+**File:** `Assets/Fraktalia/VoxelGenerator/Scripts/Visualisation/Consolidated/ModularUniformVisualHull.cs`, above `IsWorking()`:
+```csharp
+public bool BatchInFlight => isWorking; // Stardust edit
+```
+**Why:** `IsWorking()` is also true while cells are only queued. `AsteroidSplitter` needs to know whether a batch is being calculated right now. Such a batch started from the voxels before the cut and would land after it, so the splitter waits (a few frames) before cutting a chunk that has one.
+
+### 1.12 Edit queues rest at 64 entries, not 10,000
+
+**Files:**
+- `Assets/Fraktalia/VoxelGenerator/Scripts/VoxelGenerator.cs`: new `public const int EDITBUFFERCAPACITY = 64;` next to `MINCAPACITY`, and the four `updatevoxeltree.result_*.Capacity = MINCAPACITY` lines in `updateVoxelTrees` use it.
+- `Assets/Fraktalia/VoxelGenerator/Scripts/Internal/VoxelTree/Jobs/NativeVoxelSetter.cs`: every `VoxelGenerator.MINCAPACITY` (8, in `Prepare` and the four `Execute*`) is now `VoxelGenerator.EDITBUFFERCAPACITY`.
+
+**Why:** with Memory Optimized on, each dimension's 12 edit queues are cut back to `MINCAPACITY` (10,000, rounded up to 16,384) after every use, so they never go below it. With 13 dimensions (rock and 12 ore layers), that is about 72 MB of empty queues per chunk, whatever the chunk holds: 4.6 GB for the 64-chunk planet, and another ~2.5 GB for each split, which copies up to 32 chunks. The voxels themselves were about 0.5 MB per dimension. The queues only grow through `Add`/`AddRange`, which resize as needed, so a small resting size is safe. `MINCAPACITY` still sets the node pool's floor (`NativeVoxelReservoir.ResetGarbage`).
+
 ### Not ours
 
 `Assets/Fraktalia/VoxelGenerator/Scripts/Internal/VoxelTree/NativeVoxelTree.cs.orig` and
@@ -170,8 +296,9 @@ Voxelica works today. If an update changes any of these, the matching script may
 ### 2.1 World passes over 10 million voxels are skipped unless "Ignore Warnings" is on
 
 - **Where in Voxelica:** `WorldAlgorithmCluster.IsSafe` skips a cluster whose `TargetDepth` has 10,000,000 voxels or more (depth 8 and up) unless `IgnoreWarnings` is set. Nothing is logged.
-- **Our workaround:** `AsteroidPoly.ConfigureLayers` sets `cluster.IgnoreWarnings` whenever a cluster's voxel count is at that limit or above. That's the planet's density pass, at depth 8 = 16.7 M voxels.
-- **Symptom if it breaks:** the planet generates empty (no mesh, density 0 everywhere).
+- **Our workaround:** `AsteroidPoly.ConfigureLayers` sets `cluster.IgnoreWarnings` whenever a cluster's voxel count is at that limit or above.
+- **Now rarely needed:** bodies are split into chunks of at most **Max Chunk Voxels** (64 by default, 262,144 voxels per pass), so no pass reaches the limit. It only matters if Max Chunk Voxels is raised to 256.
+- **Symptom if it breaks:** a body generates empty (no mesh, density 0 everywhere).
 
 ### 2.2 Worlds with "Ignore Warnings" don't Generate On Start
 
@@ -192,6 +319,7 @@ Voxelica works today. If an update changes any of these, the matching script may
 - **Our workaround:**
   - `AsteroidPoly` sets every body's hull to its **Hull Frame Budget** (20) in edit mode.
   - In play, the **Hull Budget Controller** GameObject (`HullBudgetController.cs`) takes over. It averages the frame rate (Smoothing), raises the budget slowly while a hull is rebuilding and frames are below the target's dead zone, and eases it back toward Min Budget while the target is met. Moving bodies (asteroids) are capped at **Moving Body Max** (0 = no seams), so only the planet spreads its rebuilds.
+- **The cap is also a speed limit:** Voxelica meshes one generator at a time (1.9), so a batch spread over N frames holds every other chunk back for N frames. At Max Budget 30, a planet split took tens of seconds to rebuild and the queue sometimes grew. Max Budget is now **4** (Start Budget 2): rebuilds finish several times faster, with bigger single-frame spikes (up to ~0.7 s while the planet generates).
 - **Seams happen even at budget 0:** a hull rebuilds at most `NumCores` cells per batch (4 on our bodies), one batch every few frames. A grinder step on an asteroid dirties ~32 of its 64 cells, so a step takes ~25–30 frames to land and cells briefly disagree. Tested: Num Cores 64 on an asteroid removed this entirely (median frame unchanged, p95 +3.5 ms); not applied.
 - **Cosmetic cover (applied):** `Assets/Shaders/AsteroidOre.shader` draws both sides (`Cull Off`, `_Cull = 0` for Lit's depth/shadow passes). Back faces render as the same matter, dark and unlit (**Back Face Tint** on the material), so a gap shows dark rock instead of the skybox. Our shader, not Voxelica's, but it exists because of this behaviour.
 - **Relies on:** `frameBudgetPerCell` being read at the start of each batch (it becomes `synchronitylevel`), and `VoxelGenerator.HullGeneratorsWorking`.
@@ -218,14 +346,25 @@ Hull cell size can't be changed during Play: `ModularUniformVisualHull.Rebuild` 
 ### 2.8 One generator can't queue more than 25,165,824 voxel changes per dimension
 
 - **Where in Voxelica:** `VoxelGenerator.MAXVOXELMODIFY`. `_SetVoxels_Inner` refuses a batch that would push a dimension's pending list past it and logs "Voxel Modification Cap exceeded!".
-- **Why it matters to us:** the planet's shape pass writes 16,777,216 changes (depth 8). If a second generation is queued before Voxelica applies the first, the second is refused.
+- **Why it matters to us:** when the planet was one generator, its shape pass wrote 16,777,216 changes (depth 8). If a second generation was queued before Voxelica applied the first, the second was refused. Chunked bodies (2.11) keep each chunk's pass far below the cap, so this shouldn't come back unless a single generator gets that big again.
 - **Seen:** once, on editor start-up (2026-12-04), from `WorldGenerator.processWorldGeneration` → `WorldAlgorithmCluster.Finish`. The planet still generated correctly (5,298,774 visible voxels, as usual), so the refused copy was a duplicate. Couldn't reproduce. If it shows up again with a missing or empty planet, look at what triggers generation twice at load (Asteroid Poly's first apply is the likely second caller).
 
-### 2.9 Starting Play rebuilds the planet from scratch
+### 2.9 Starting Play rebuilds every body from scratch
 
-- **Cost (editor):** generating the world adds ~8–10 s to entering Play. Then Voxelica writes the trees (`UpdateVoxelTree_Job`, two frames of ~0.4–0.5 s), and the first full hull and collider build costs a couple of 0.5–0.7 s frames about 4 s in.
-- **Status:** not changed. Options if it matters: save the planet with Voxelica's save system and load it instead of generating, or hide the first seconds behind a loading screen.
-- `AsteroidBody`'s own full count used to add one 0.5–0.7 s frame here; it's now spread over frames (Count Budget Ms).
+- **Cost (editor, chunked planet, measured 2026-12-04):**
+  - The first frame is ~6.7 s, mostly the editor entering Play (`EditorLoop`, ~4.7 s, editor only) plus `WorldGenerator.Start` → `GenerateBlock` for 76 generators (~0.8 s, 960,000 small allocations).
+  - The planet is generated, meshed and counted ~13 s in, with frames of 100–250 ms along the way (tree updates, hull finishes, collider assignment).
+  - Before 1.6 and the ore-threshold cache (`AsteroidOres.Quantile`), it was one 7–9 s frame and the planet took 22 s.
+- **Options if it matters:** save the bodies with Voxelica's save system and load them instead of generating, or hide the first seconds behind a loading screen.
+- `AsteroidBody`'s own full count is spread over frames (Count Budget Ms).
+
+### 2.9a Voxelica frees its memory only on reloads it notices (editor)
+
+- **Where in Voxelica:** generators free their native memory (voxel trees, hull buffers, pooled tree nodes in `NativeVoxelReservoir`) when Play mode changes, when a scene opens or closes, and from `VoxelGenerator.EditorUpdate` when it sees `EditorApplication.isCompiling`.
+- **The catch:** a reload it doesn't see (a forced or synchronous recompile, e.g. one started from a script or the command line, or `EditorUtility.RequestScriptReload`) skips all of it. Every body's memory leaks: 5.66 GB per reload with the chunked planet.
+- **What happened:** on 2026-12-04 a series of such recompiles took the editor to ~34 GB of committed memory on a 16 GB machine. Windows reported low virtual memory, Unity crashed in `UpdateVoxelTree_Job.Prepare` (an allocation failing), and other apps went down with it.
+- **Our workaround:** `VoxelicaReloadGuard.cs` runs Voxelica's own cleanup (`CleanUp` on every generator and procedural modifier, then `VoxelGenerator.CleanUpStatics`) on `AssemblyReloadEvents.beforeAssemblyReload`. Tested: three forced reloads in a row, memory flat (~7.4 GB allocated) and every body regenerated.
+- **Footprint:** all bodies together hold ~5.7 GB in the editor, 5.5 GB of it the planet (64 chunks x 13 layers, ~86 MB a chunk). Most of that isn't voxel data but per-generator buffers. Worth slimming before planets get bigger.
 
 ### 2.10 Values our scripts read from Voxelica
 
@@ -235,4 +374,85 @@ Hull cell size can't be changed during Play: `ModularUniformVisualHull.Rebuild` 
 - **Coarse-node edits:** `_SetVoxel` at a coarse depth replaces that node's whole subtree. `NativeVoxelNode.SetVoxel` calls `DestroyChildrenIgnoreID`, and the hierarchical cross-section in `AsteroidCutter.CutAway` depends on it.
 - **Hull fields:** `ModularUniformVisualHull.width` is voxels per cell and `Cell_Subdivision` is cells per axis. `AsteroidCutter.EditDepth` multiplies them.
 - **Material layers:** `SurfaceModifier_MultiTexture_V2` writes layers 1–4 to UV3 (`TEXCOORD2`), 5–8 to UV4 and 9–12 to UV5. It skips a layer whose dimension is `>= Data.Length`. `Assets/Shaders/AsteroidOre.shader` reads those channels.
+- **Splitting (`AsteroidSplitter`):**
+  - `VoxelSaveSystem.ConvertRaw_V2` reads every data layer out of a live body, and `VoxelSaveSystem.ApplyRawVoxelData` (the `RawVoxelData_V2` overload) fills another generator from it. These are the same calls Voxelica uses to copy data when you duplicate a generator in the editor (`VoxelGenerator.OnDuplicate`).
+  - The fill and the two cuts are queued in the same frame. This depends on `_SetVoxels(byte[], ...)` and `_SetVoxel` both adding to the same `changedata_set` list, which `UpdateVoxelTree_Job` applies in order. If that changes, the copy could show the whole body for a moment, or a cut could be overwritten by the copied data.
+  - The copy's `WorldGenerator.GenerateOnStart` and `VoxelSaveSystem.LoadOnStart` are switched off, or it would regenerate over the copied data.
 - **Memory reservoirs:** `NativeVoxelReservoir.PreserverReservoir` (true) keeps freed octree memory pooled. The profiler's reserved memory grows with each edit-mode regeneration while live memory stays flat; restarting the editor clears it.
+
+### 2.11 Chunked bodies (AsteroidBody, BodyChunks, AsteroidPoly)
+
+Every body is a root object (Rigidbody, AsteroidBody, palette) with one or more Voxelica generators as direct children on a grid. Asteroids have one chunk; the planet has 4 x 4 x 4 chunks of 32 m.
+- **Grid position:** each chunk's `ChunkHash` is its grid cell and its local position is `hash * RootSize - BodySize / 2`. World passes rely on Voxelica placing them by `ChunkHash` with `scale = RootSize` (`WorldGenerator.processWorldGeneration`). For `WorldAlgorithm_PerlinNoise_Planet` that means `Center = hash * RootSize + Center * scale`, and Radius, Amplitude, Frequency and Falloff scale by `scale`. `AsteroidPoly.ConfigureLayers` scales the body-wide values by chunks per axis so every chunk samples the same shape. `WorldAlgorithm_AsteroidOre` gets the chunk's offset itself (`BodyChunks.ChunkOrigin`).
+- **Neighbour links:** `VoxelGenerator.SetNeighbor(id, other)` with `id = 13 + x + 3y + 9z`. The hull reads voxels past the chunk's edge through these links (`NativeVoxelTree` neighbour pointers); without them every chunk closes its surface at its own borders (flat walls inside the planet, seams outside).
+  - `SetNeighbor` does nothing if the other chunk isn't initialized, and only sets the data pointers when both are. `CleanUp` / regeneration drops all links both ways (`RemoveAllNeighbors`).
+  - `Neighbours[]` is serialized with the scene, so it says nothing about whether the pointers behind it are set. `BodyChunks.MaintainLinks` keeps its own record (which data each side had when linked) and relinks when that changes, then rebuilds the chunk.
+  - Kept up every frame by each body's `Update` in Play, and from `EditorApplication.update` (every 0.25 s) in edit mode.
+- **Symptom if it breaks:** visible seams and flat walls along chunk borders; interior chunks with ~140,000 vertices instead of a few hundred.
+- **Splitting:** whole chunks on the far side move to the new body; only chunks the plane crosses are copied and cut. A moving chunk keeps its links to chunks moving with it and drops only those to chunks left behind (`BodyChunks.DetachFrom`).
+- **What a link change rebuilds:** only the cells along that face, edge or corner, on both sides (`BodyChunks.RebuildBorder`). A fresh chunk (new data) still rebuilds whole. Before, a split unlinked every moving chunk from everything, so almost every chunk of both halves rebuilt in full. That was most of the "rebuilding never catches up" queue.
+
+### 2.12 Level of detail and skirts (VoxelLod, ChunkSkirts)
+
+- `VoxelGenerator.SetLOD` → the hull meshes every 2^LOD-th voxel at its next update (`ModularUniformVisualHull.UpdateLOD` → full rebuild; `LODSize` = width, width/2, ... down to 2). Voxel data is untouched.
+- Voxelica's own crack fix (`Module_Transvoxel`) is marked unfinished by its author and isn't used. `ChunkSkirts` instead adds a skirt along each mesh edge that lies on a linked chunk border, through the hooks in 1.5. `AsteroidOre.shader` lights a back face whose normal faces the camera as surface, so skirts shade like the rock around them.
+- The **Voxel LOD** object in the scene runs it (Full Detail Distance, Max LOD; grinders count as viewers).
+- **Why the planet rarely looks any different:** it's 128 m across (4 chunks of 32 m), and Full Detail Distance (150 m) is measured to each chunk's nearest point. From anywhere near it, every chunk is within 150 m of a viewer, and the grinder parked by it is a viewer too. A chunk only changes LOD when it's rebuilt, and that waits its turn in the hull queue. To see it, lower Full Detail Distance (e.g. 20–30) or fly the camera a few hundred metres away with the grinder elsewhere, and watch the triangles in a wireframe view. The readout (`chunksPerLod`) shows how many chunks are at each level.
+
+### 2.13 Colliders built off the main thread (ColliderBaker)
+
+- Through `VoxelPiece.ColliderOverride` (1.5), each piece's mesh is cut into convex pieces about **Collider Cell Voxels** wide (Asteroid Poly, default 4 = 2 m), baked with `Physics.BakeMesh` in a job, then assigned to MeshColliders on a child object "Collider pieces" a frame or two later. Assigning a mesh baked with the same cooking options reuses the cooked data.
+- Small convex pieces are what let every body be a moving Rigidbody without filling in the holes the grinder digs.
+- Relies on `EnableCollision` being called after every mesh change (from `finishCalculation`) and on `VoxelPiece.timeOfLastChange`.
+- In edit mode bodies get no colliders at all.
+- **Pieces PhysX can't build (`ColliderBaker.MakeCookable`).** Cuts leave nearly flat patches (part of a flat cut face in a cell), thin slivers between close cuts, and near-duplicate points. PhysX's QuickHull logs errors on these ("convex hull does not have vertex-to-face info", "Failed to create Convex Mesh"), and on some inputs **crashes the editor** (`local::QuickHull::addPointToHull`, hit by a test on 2026-12-04). Before baking, a piece's points are therefore:
+  - merged when closer than 1% of a collider cell;
+  - dropped when the piece is smaller than a fifth of a voxel;
+  - thickened to half a voxel where the piece is thinner than that. A surface patch is thickened inward, against its triangles' facing; a needle is thickened both ways.
+  
+  So a flat cut face now gets a collider half a voxel deep; before, it got none. Tested on 8,000+ random flat, needle, speck and near-duplicate point sets: PhysX accepted every one that passed, with no errors.
+- **Pieces PhysX still refuses** (rare: one piece in a whole session of generating and splitting the planet, 2026-12-04) are not degenerate. The one caught was 12 well-spread points, 1.46 m across and 0.24 m thick, at about 22 m from the mesh origin on grid-aligned values. The same points moved anywhere else (even 32 m out), or nudged by 1 mm, cook fine, so it's the exact float values, not something MakeCookable can foresee. They say so only by logging an error on the cooking thread. Each worker notes which mesh it's cooking; an error logged meanwhile marks it (`Application.logMessageReceivedThreaded`). Marked meshes are left out instead of being put on a collider, which would cook them again on the main thread and log the errors again. `ColliderBaker.FailedBakes` counts them; `FailedSamples` keeps the vertices of the last 16, to work out what MakeCookable missed.
+- **Sleep:** changing a body's colliders wakes it and restarts PhysX's countdown to sleep. A body rebuilding changes some every frame, so it never got to sleep, and an awake body costs PhysX time for every one of its pieces every step. Measured: ~0.45 µs per piece per step whether moving or not, so ~9–12 ms per step for two planet halves (~19,000 pieces), against ~0.5 ms asleep. After assigning, the baker puts a body back to sleep if it was asleep, or slow enough that PhysX would sleep it anyway (kinetic energy per unit mass under `sleepThreshold`).
+
+### 2.14 Every body is dynamic
+
+- The planet is a non-kinematic Rigidbody like the asteroids (no gravity). Mass, centre of mass and inertia come from the voxel count (`AsteroidBody`), set explicitly on the Rigidbody, so PhysX doesn't derive them from the thousands of collider pieces.
+- Edit mode briefly logged "Dynamic actor with illegal collision shapes" while the planet switched over from non-convex colliders; it stops once the body regenerates.
+- **Before the first count** a body has the scene's placeholder mass (the planet's is 6,000) while its colliders appear chunk by chunk. Whatever they land on shoved it like a light body, and the velocity stayed when the real mass arrived: the planet drifted off at 3.4 m/s. Until its first count, `AsteroidBody.FixedUpdate` holds a body at its start motion. It only writes the velocity when something has changed it (and never while asleep): writing it wakes the body, and an awake generating planet cost 4–8 ms per physics step.
+- **Placeholder mass properties until the first count** (`AsteroidBody.UsePlaceholderMassProperties`, from `Start`): centre of mass at the body's centre, inertia of a solid ball its size. Left automatic, PhysX worked them out again over every collider piece each time one was added (~13,000 while the planet generates). That was 130–180 ms a frame, and with slow frames physics ran 14–16 steps a frame: 3–4 fps for the first ~15 s. Each time the centre of mass moved, the body also jumped to keep it in place, 6–7 m over the planet's generation, with its velocity reading zero. Now ~2 ms a frame, 12–45 fps while generating, and the planet doesn't move.
+- **`Settled` waits for world generation** (`AsteroidBody.WorldPending`: `WorldGenerator.workStack` not empty, or Generate On Start not run yet). Between world passes nothing on the generator itself is dirty, so the planet used to be counted halfway through generating (4.9 or 5.9 million kg depending on timing, against 6.56 million).
+- **Broadphase:** Project Settings > Physics is set to Automatic Box Pruning (was Sweep and Prune). It helps a little with tens of thousands of moving pieces (~9.0 → 8.6 ms per step); the big win is sleep (2.13).
+
+### 2.15 Splitting a chunked body
+
+- Whole chunks move to the new body by `SetParent`. PhysX then moves every live collider piece from one body to the other, one at a time (`Physics.HandleColliderHierarchyChanges`, ~1 s for 16 planet chunks). `AsteroidSplitter` switches the chunk's colliders off for the move and back on after: ~0.45 s.
+- The copied chunk takes the original's local pose under the new root. `Instantiate(chunk, holder)` keeps the local position relative to the holder, which put the copy in the wrong place and made the cuts (placed in world space) clear it entirely.
+- `SplitCollisionGuard` only compares pieces near the cut, sorted into a grid, once per frame (not per physics step; slow frames run many).
+- Bodies use **Continuous Speculative** collision detection (`AsteroidBody.Start`, `AsteroidPoly`): Continuous Dynamic cost ~14 ms per physics step in CCD work with ~13,500 pieces.
+- **Measured (planet, 2026-12-04):** split 0.72–0.85 s on the main thread, both halves rebuilt and counted ~2–6 s later with 100–900 ms frames meanwhile. Mass after = before minus the kerf slab (0.7%). Asteroids: ~20 ms, mass exact with kerf 0.
+- **The new body's Rigidbody gets fixed mass properties** (the original's centre of mass and inertia, until it's counted). Left automatic, PhysX worked them out again over every collider piece each time one was added; moving 50 planet chunks took 16 s. Now ~0.1–0.35 s.
+- **Stale pieces:** a cut chunk keeps its old meshes and colliders until its cells are rebuilt. At the split, pieces reaching past the cut lose their colliders (`ColliderBaker.DropColliders`) and pieces wholly past it are hidden until rebuilt.
+- **No cut during a hull batch:** `Split` returns null (try again next frame) while a chunk it would cut has a batch in progress (1.11). See also 1.10.
+- **Kerf:** at least two voxels (`AsteroidSplitter.MinKerfVoxels`). With one, the halves' surfaces (and pieces thickened by MakeCookable) could touch by 0.1–0.2 m, and PhysX pushed them apart once the guard ended. That woke them for good.
+- **Push:** one impulse shared by mass. The halves part at 2 × separation speed, and the lighter one takes more of it. Mass is guessed from the chunks on each side (a crossed chunk counts half), since the halves aren't counted yet. For bodies of several chunks, `SplitCollisionGuard` takes the push back off over 3 s once both halves are counted and they've drifted 1/8 of the body's size apart, so they can sleep. An awake planet half costs ~5 ms per physics step. (Before: the push fell with the square of the size past 32 m, so a planet half got ~0.03 m/s and barely moved.)
+- **Empty chunks are removed:** after a split, each half's next count notes the chunks with no visible rock, and `AsteroidBody.RemoveEmptyChunks` removes them once the body's hulls are idle. Each chunk costs memory whatever it holds (see 1.12), and the next split would copy it again. Neighbours are unlinked without a rebuild (`BodyChunks.Forget`): a hull with Closed Hull reads a missing neighbour as empty, which it was.
+- **`SplitCollisionGuard` lasts until the halves are 3 m apart** (`ClearDistance`, measured along the cut's normal between the bodies' roots, in the original's space). Before, it ended on a timer, and two cut faces a kerf apart, each made of thousands of small convex pieces, caught on each other at the slightest nudge. Big halves barely move apart on their own (see Push), so they usually keep ignoring each other near the cut until something moves them. Pushed back into each other near the cut, they pass through. Once neither half is rebuilding, it refreshes the ignored pairs every 0.5 s instead of every frame. Roots, not centres of mass: each half's centre of mass jumps to its own middle when it's counted, which ended the first version of this after a few seconds.
+- **The guard only looks at changed colliders.** It checked every piece near the cut against the other half every frame while either half rebuilt, and ignored the same pairs again each time: 64 ms per frame with three guards, the biggest cost after a split. Now it does one full pass at the split (only chunks near the plane), then only the pieces `ColliderBaker` hands new colliders (`ColliderBaker.CollidersAssigned`), each against a grid of the other half's pieces near the cut.
+- **Measured after these (planet cut in two, then a half cut again 12 s later, 2026-12-04):** splits 0.6–2 s; all three pieces asleep throughout; physics 0.3–1.2 ms per step; 15 → 46 fps over 30 s while rebuilding; no overlapping colliders; no errors. Mass 6,555,491 → 6,417,614: the two 1 m kerf slabs, 2.1%.
+
+### 2.16 A stand-in while a body generates (BodyStandIn)
+
+- **For now it's a plain light blue sphere** of the body's base radius (planet-pass radius plus the surface offset), slightly emissive, URP Lit, so it's obvious the body is still generating. `BodyStandIn.DetailedShape = true` switches back to the low-detail copy described below.
+- **What:** `AsteroidBody.Start` adds `BodyStandIn`. On its first LateUpdate, if any chunk isn't generated and meshed yet, it builds a low-detail copy of the body (an icosphere: 10,242 vertices for chunked bodies, 2,562 otherwise).
+  - **Shape:** pushed out to the surface by the same noise as Voxelica's planet pass on dimension 0. Read from the first chunk's `WorldAlgorithm_PerlinNoise_Planet`: radius, amplitude and frequency scaled by Root Size, octaves, lacunarity, gain, Normalized, and the falloff to the surface level.
+  - **Colour:** from the same `OreField` as world generation, written as slot shares into UV2–4.
+  - **Look:** it uses the hull's own material and the palette's `_SlotMatter` values, so it renders like the real body without the fine detail. Built in one Burst job: ~14 ms for all 14 bodies at Play start.
+- **Hiding the real pieces:** `ModularUniformVisualHull.AfterCellApplied` (1.5) sets `forceRenderingOff` on each new piece of a body behind a stand-in. When every chunk has been ready for 3 frames in a row, all pieces are shown at once and the stand-in goes; the timeout is 90 s.
+- **Ready means:** no queued world generation (`WorldGenerator.workStack`, public), `IsIdle`, not `HullsDirty`, not `Locked`.
+- **Skipped for:**
+  - split halves (`AsteroidBody.NoStandIn`, set by the splitter);
+  - bodies loaded from a save;
+  - bodies without the planet pass;
+  - bodies already meshed (e.g. spawner copies of generated prototypes).
+- **Measured (2026-12-04):** at Play start, the planet showed at ~19 s with the light blue sphere. Earlier the same day, every body sat behind its stand-in until ~26–30 s. That's how long Voxelica's hull meshing really takes: one generator at a time, behind the planet; a small asteroid's first piece appears at ~22 s. Before, this showed as chunks and asteroids popping in one by one.
+
