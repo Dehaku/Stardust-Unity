@@ -30,6 +30,14 @@ public class BodyShape : MonoBehaviour
     /// <summary>Voxel spacing in metres, or 0 to use Asteroid Poly's.</summary>
     public float VoxelSpacing => voxelSpacing;
 
+    /// <summary>Sets this body's voxel spacing and hull cell size (for bodies made at runtime; call AsteroidPoly.ApplyTo after).</summary>
+    public void SetResolution(float spacing, AsteroidPoly.PowerOfTwo cellVoxels)
+    {
+        voxelSpacing = Mathf.Max(0f, spacing);
+        voxelsPerCell = cellVoxels;
+        overrideCellSize = true;
+    }
+
     void OnValidate()
     {
         AsteroidPoly poly = FindAnyObjectByType<AsteroidPoly>();

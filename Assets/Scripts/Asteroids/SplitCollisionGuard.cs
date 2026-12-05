@@ -61,6 +61,20 @@ public class SplitCollisionGuard : MonoBehaviour
     public static int Live { get; private set; }
 
     /// <summary>
+    /// True while a guard keeps these two bodies (the halves of one split) apart along their cut. ColliderBaker's
+    /// proximity skips such a pair: along the cut their pieces ignore each other anyway, and switching on the pieces
+    /// of two freshly cut faces (a planet's: thousands, a kilometre across) cost ~80 ms a frame in proximity and
+    /// ~30 ms in physics.
+    /// </summary>
+    public static bool Guarding(AsteroidBody a, AsteroidBody b)
+    {
+        if (a == null || b == null) return false;
+        foreach (SplitCollisionGuard guard in all)
+            if (guard != null && ((guard.self == a && guard.other == b) || (guard.self == b && guard.other == a))) return true;
+        return false;
+    }
+
+    /// <summary>
     /// Body B ignores body A near the plane (world space, at the time of the split) for at least Seconds, and until
     /// they're Clear Distance apart. Push A and Push B are the velocities the split added to each; for bodies of
     /// several chunks they're taken back off once the halves have drifted Drift Fraction of their size apart.

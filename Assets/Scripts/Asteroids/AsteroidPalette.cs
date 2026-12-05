@@ -107,26 +107,54 @@ public class AsteroidPalette : MonoBehaviour
         if (poly != null) poly.ApplyNow(); // regenerate with the new palette
     }
 
-    // Hull pieces come and go as the hull rebuilds, so the slot table is pushed to all of them every frame.
+    // The shader reads which texture each slot uses from a property block on each hull piece's renderer. A renderer
+    // keeps its block, so a piece is coloured once, when it first gets a mesh (ColliderBaker.MeshChanged; pieces the
+    // hull makes anew, splits included, have none yet), and every piece again only when the slots change. Pushing it
+    // to every renderer every frame cost 30+ ms on a big planet, and on every hierarchy change ~17 ms while one rebuilt.
     static readonly Unity.Profiling.ProfilerMarker ProfileLateUpdate = new Unity.Profiling.ProfilerMarker("Stardust.Palette.LateUpdate");
+    static bool listening;
+
+    void OnEnable()
+    {
+        if (listening) return;
+        listening = true;
+        ColliderBaker.MeshChanged += Colour;
+    }
+
+    static void Colour(VoxelPiece piece)
+    {
+        MeshRenderer r = piece.meshrenderer;
+        if (r == null || r.HasPropertyBlock()) return;
+        AsteroidPalette palette = piece.GetComponentInParent<AsteroidPalette>();
+        if (palette != null) palette.Stamp(r);
+    }
+
+    void Stamp(Renderer r)
+    {
+        block ??= new MaterialPropertyBlock();
+        r.GetPropertyBlock(block);
+        block.SetVector(Slots0Id, new Vector4(Slot(0), Slot(1), Slot(2), Slot(3)));
+        block.SetVector(Slots1Id, new Vector4(Slot(4), Slot(5), Slot(6), Slot(7)));
+        block.SetVector(Slots2Id, new Vector4(Slot(8), Slot(9), Slot(10), Slot(11)));
+        r.SetPropertyBlock(block);
+    }
+
     void LateUpdate()
     {
         using var profileLateUpdate = ProfileLateUpdate.Auto();
-        block ??= new MaterialPropertyBlock();
         Vector4 s0 = new Vector4(Slot(0), Slot(1), Slot(2), Slot(3));
         Vector4 s1 = new Vector4(Slot(4), Slot(5), Slot(6), Slot(7));
         Vector4 s2 = new Vector4(Slot(8), Slot(9), Slot(10), Slot(11));
+        if (applied && s0 == appliedS0 && s1 == appliedS1 && s2 == appliedS2) return;
+        applied = true;
+        appliedS0 = s0; appliedS1 = s1; appliedS2 = s2;
         GetComponentsInChildren(true, renderers);
         foreach (Renderer r in renderers)
-        {
-            if (!(r is MeshRenderer) || r.GetComponent<VoxelPiece>() == null) continue;
-            r.GetPropertyBlock(block);
-            block.SetVector(Slots0Id, s0);
-            block.SetVector(Slots1Id, s1);
-            block.SetVector(Slots2Id, s2);
-            r.SetPropertyBlock(block);
-        }
+            if (r is MeshRenderer && r.GetComponent<VoxelPiece>() != null) Stamp(r);
     }
+
+    Vector4 appliedS0, appliedS1, appliedS2;
+    bool applied;
 
     float Slot(int i) => i < Count ? (float)slots[i] : -1f;
 }

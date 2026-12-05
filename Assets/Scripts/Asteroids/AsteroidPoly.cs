@@ -132,11 +132,26 @@ public class AsteroidPoly : MonoBehaviour
     {
         active = this;
         voxelSpacing = Mathf.Max(0.05f, voxelSpacing);
-        Request();
+        ApplyNow();
     }
 
     [ContextMenu("Apply Now")]
-    public void ApplyNow() => Request();
+    public void ApplyNow() { onlyBodies.Clear(); applyAll = true; Request(); }
+
+    /// <summary>Lays out and regenerates just this body (e.g. one spawned in Play), leaving the others as they are.</summary>
+    public void ApplyTo(AsteroidBody body)
+    {
+        if (body == null) return;
+        if (!(pending && applyAll)) // a full apply already queued covers it
+        {
+            applyAll = false;
+            if (!onlyBodies.Contains(body)) onlyBodies.Add(body);
+        }
+        Request();
+    }
+
+    readonly List<AsteroidBody> onlyBodies = new List<AsteroidBody>();
+    bool applyAll = true;
 
     void Request()
     {
@@ -149,13 +164,15 @@ public class AsteroidPoly : MonoBehaviour
     {
         using var profileUpdate = ProfileUpdate.Auto();
         Tick();
-        CountMesh();
+        // The readout walks every hull piece of every body: once a second in Play (it cost ~19 ms a frame with a big planet).
+        if (!Application.isPlaying || Time.unscaledTime >= nextCount) { nextCount = Time.unscaledTime + 1f; CountMesh(); }
     }
 
     void Tick()
     {
         if (!pending) return;
         pending = !TryApply();
+        if (!pending) { onlyBodies.Clear(); applyAll = true; }
         if (pending) WakeEditor();
         else regenerateEndsAt = Time.realtimeSinceStartup + 2f; // generation finishes over the next frames
     }
@@ -171,7 +188,8 @@ public class AsteroidPoly : MonoBehaviour
     /// <summary>Returns false when a generator is busy; Update tries again next frame.</summary>
     bool TryApply()
     {
-        var bodies = new List<AsteroidBody>(Bodies());
+        var bodies = applyAll || onlyBodies.Count == 0 ? new List<AsteroidBody>(Bodies()) : new List<AsteroidBody>(onlyBodies);
+        bodies.RemoveAll(b => b == null);
         foreach (AsteroidBody body in bodies)
             foreach (VoxelGenerator generator in body.Chunks)
                 if (generator != null && generator.IsInitialized && (generator.HullGeneratorsWorking || generator.VoxelTreeDirty || generator.Locked)) return false;
@@ -312,6 +330,7 @@ public class AsteroidPoly : MonoBehaviour
             hull.Cell_Subdivision = cells;
             hull.frameBudgetPerCell = hullFrameBudget;
             hull.NoCollision = false;
+            hull.NoDistanceCollision = false; // EnableCollision must run after every mesh change (ColliderBaker hooks it)
             hull.ConvexCollider = true; // every body is a moving Rigidbody, which needs convex colliders (ColliderBaker cuts them into small pieces)
 
             SurfaceModifier_Normals normals = null;
@@ -450,6 +469,8 @@ public class AsteroidPoly : MonoBehaviour
         AsteroidBody body = generator.GetComponentInParent<AsteroidBody>();
         if (body != null) body.MarkForRecount();
     }
+
+    float nextCount;
 
     void CountMesh()
     {

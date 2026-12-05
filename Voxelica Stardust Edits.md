@@ -422,7 +422,9 @@ Every body is a root object (Rigidbody, AsteroidBody, palette) with one or more 
   - Anything with a Rigidbody that isn't a body (found every 0.5 s; `ColliderBaker.Track` adds one at once, used for projectiles). It reaches as far as the box of its colliders, plus the grinder's `WorkBounds` (harvest zone, feed reach and the space behind the face).
   - Other bodies, piece against piece, where their boxes come close.
 
-  Each box is swept along the relative velocity for **Lookahead** (0.5 s) and grown by **Margin** (3 m). A piece switches on as soon as a box reaches it, and off after **Linger** (1 s) with nothing near. Measured in the grinder scene: 35–140 of 14,427 pieces on; grinding the planet with the tractor on gives `Physics.Simulate` 0.1 ms and 88 fps. The pass itself costs ~0.45 ms a frame. It works by chunk: a chunk's piece boxes are recomputed only when the chunk moves or is rebuilt, and pieces with nothing near and nothing to switch off are skipped.
+  Each box is swept along the relative velocity for **Lookahead** (0.5 s) and grown by **Margin** (3 m). A piece switches on as soon as a box reaches it, and off after **Linger** (1 s) with nothing near. Measured in the grinder scene: 35–140 of 14,427 pieces on; grinding the planet with the tractor on gives `Physics.Simulate` 0.1 ms and 88 fps.
+  - **How it stays cheap.** Piece boxes are kept in their chunk's own space and only change when a piece is rebuilt; a rebuilt piece just grows its chunk's box. Each step only chunk boxes go to world space. Whatever is near is tested body box first, then chunk box, then piece box, in the chunk's space. Each step only looks at the pieces that are near something or have colliders on (the active list); the counts are kept as pieces change. Cost: ~0.25 ms a frame with the 10x planet in the scene, 0.007 ms of it on pieces.
+  - **The halves of a split are skipped while their `SplitCollisionGuard` lives** (`SplitCollisionGuard.Guarding`): along the cut they ignore each other anyway. Splitting the 10x planet switched on 7,400 pieces along its kilometre-wide cut, and cost 77 ms a frame in proximity and 27 ms in physics while it rebuilt; skipped, 3.3 ms and 0.8 ms. Once the guard goes (halves 3 m apart, drift over), proximity treats them like any two bodies.
   - Tested: projectiles (25 m/s) hit bodies that had no pieces on; the grinder pushes asteroids with no pieces on; one asteroid knocks another; a split's halves part normally.
   - A piece switched back on goes through `CollidersAssigned` again, so `SplitCollisionGuard` re-ignores it against the other half.
   - Disabled colliders keep their mesh, so switching one back on doesn't re-cook it.
@@ -477,3 +479,23 @@ Every body is a root object (Rigidbody, AsteroidBody, palette) with one or more 
   - bodies already meshed (e.g. spawner copies of generated prototypes).
 - **Measured (2026-12-04):** at Play start, the planet showed at ~19 s with the light blue sphere. Earlier the same day, every body sat behind its stand-in until ~26–30 s. That's how long Voxelica's hull meshing really takes: one generator at a time, behind the planet; a small asteroid's first piece appears at ~22 s. Before, this showed as chunks and asteroids popping in one by one.
 
+### 2.17 Big bodies: the 10x planet stress test (2026-12-05)
+
+`StressPlanetSpawner` ("Stress Test Planet" in the grinder scene) makes **Planet XL** when Play starts: a copy of the planet, ten times as wide (1280 m volume, ~1075 m of rock, 6.6 billion mass), 300 m beyond the grinder. It's made only in Play, so the editor doesn't carry it. It needs `AsteroidPoly.ApplyTo(body)`, which lays out and regenerates one body (`ApplyNow` regenerates them all). Measured on a 16 GB, 8-core machine with a GTX 1060:
+
+- **At 2.5 m voxels it doesn't fit.** That's 512 voxels across: 512 chunks of 160 m, 134 million voxels. Laying out the chunks froze the game for 49 s. While all 512 hulls were being built, memory passed 8 GB above the scene's before one mesh was done; it was stopped there. Placed in the scene, it generated in edit mode and the editor reached 13.5 GB with the machine swapping. Memory goes by chunk (~8 MB each, 13 layers) and by hull cell (~14 KB each). A hull makes every cell's piece, surface or not: 262,144 with 8-voxel cells.
+- **At 5 m voxels it does**: 64 chunks of 320 m, 32,768 hull cells (3,570 with surface), ~35,000 collider pieces. Ready ~55 s after Play, with one 7 s freeze when the chunks are laid out; +0.9 GB (peak +1.8 GB).
+- **Idle:** 50–52 fps; proximity 0.25 ms; 8 of ~50,000 collider pieces on.
+- **Grinding it with the tractor on:** 61 fps, `Physics.Simulate` 0.2 ms. At 5 m voxels, deeper than the 2 m harvest zone, harvesting runs on the nearest-voxel fallback.
+- **Tools:** a projectile from 150 m hits; a 10 m dig rebuilds in one frame (72 ms). A voxel raycast from 2 km takes ~0.9 ms (worst 2 ms), as it steps through every 320 m chunk it crosses. Its hits land a median 2 m behind the colliders', which are 5 m convex pieces that bulge past the surface.
+- **Splitting it through the middle:** the split call freezes the game for 3.3–5.7 s (16 chunks moved, 32 cut; about half of it is `FillCopy`, writing the copied voxels into the new chunks). The halves then rebuild for ~14 s at ~15 fps, mostly Voxelica's hull rebuild and the composition count. Physics stays under 1 ms, and memory rises by ~0.45 GB.
+- **Costs that scaled with piece count, now fixed:**
+  - `AsteroidPalette` pushed its slot table to every renderer every frame (33 ms with this planet). It now colours a piece once, when the piece first gets a mesh (`ColliderBaker.MeshChanged`), and every piece again only when the slots change.
+  - `AsteroidPoly`'s triangle readout walked every piece every frame (19 ms). It's now once a second in Play.
+  - Empty hull pieces kept their renderers on, and Unity updates every enabled renderer's bounds whenever its body moves (11.6 ms while the tractor nudged the planet; now 2.4 ms). `ColliderBaker`'s hook (1.5) switches a piece's renderer off while its mesh is empty. It relies on `EnableCollision` running after every mesh change, so `AsteroidPoly` keeps `NoDistanceCollision` off.
+  - Proximity: see 2.13.
+- **Still to do for bigger or finer bodies:**
+  - Make hull pieces only for cells the surface passes through. That's a Voxelica change in `ModularUniformVisualHull`.
+  - Cut the per-chunk memory, or give a body bigger chunks.
+  - Move the split's `FillCopy` and the chunk layout off the main thread.
+  - Bake colliders only for pieces proximity wants, instead of all of them.

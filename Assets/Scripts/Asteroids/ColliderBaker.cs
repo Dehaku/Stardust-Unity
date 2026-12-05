@@ -102,9 +102,9 @@ public class ColliderBaker : MonoBehaviour
         public int baked;                                           // colliders 0..baked-1 have meshes
         public int onCount;
         public float nextExpiry;                                    // soonest keepUntil among those on
-        public Bounds worldBox;                                     // this step
-        public readonly List<Bounds> regions = new List<Bounds>();  // world boxes of what's near, this step
-        public readonly List<Bounds> localRegions = new List<Bounds>();
+        public bool inLive;                                         // in its chunk's live list
+        public bool active;                                         // in the baker's active list (near something, or some on)
+        public readonly List<Bounds> localRegions = new List<Bounds>(); // what's near, last step, generator-local
     }
 
     struct Request
@@ -155,8 +155,20 @@ public class ColliderBaker : MonoBehaviour
         VoxelPiece.PieceDestroyed = piece => { if (instance != null) instance.Release(piece); };
     }
 
+    /// <summary>A hull piece got a mesh with something in it (edit mode too). AsteroidPalette colours new pieces from here.</summary>
+    public static event System.Action<VoxelPiece> MeshChanged;
+
     static bool Override(VoxelPiece piece, bool enable)
     {
+        // Every mesh change comes through here, so an empty piece's renderer is switched off here too. A hull makes
+        // every cell's piece whether or not the surface passes through it (on a big planet ~9 in 10 are empty), and
+        // Unity updates each enabled renderer's bounds whenever the body moves (11 ms a frame on the 10x planet).
+        if (piece != null && piece.meshrenderer != null)
+        {
+            bool drawn = piece.voxelMesh != null && piece.voxelMesh.vertexCount > 0;
+            if (piece.meshrenderer.enabled != drawn) piece.meshrenderer.enabled = drawn;
+            if (drawn) MeshChanged?.Invoke(piece);
+        }
         if (instance != null) return instance.Handle(piece, enable);
         if (Application.isPlaying) return false; // no baker (shouldn't happen): Voxelica's own colliders
         if (piece != null && piece.meshcollider != null) { piece.meshcollider.sharedMesh = null; piece.meshcollider.enabled = false; }
@@ -186,7 +198,7 @@ public class ColliderBaker : MonoBehaviour
     bool Handle(VoxelPiece piece, bool enable)
     {
         if (piece == null || piece.meshcollider == null) return false;
-        if (!states.TryGetValue(piece, out PieceState state)) { states[piece] = state = new PieceState(); groupsDirty = true; }
+        if (!states.TryGetValue(piece, out PieceState state)) { states[piece] = state = new PieceState(); AddToChunk(state, piece); }
 
         Mesh mesh = piece.voxelMesh;
         bool wanted = enable && mesh != null && mesh.vertexCount > 0;
@@ -437,7 +449,7 @@ public class ColliderBaker : MonoBehaviour
         // Where each collider is, in the generator's space, for proximity; a new collider is only switched on if
         // something is near it (from the last physics step's regions), or if the piece isn't on a body.
         Resolve(state, piece);
-        if (state.chunk != null) state.chunk.boxesValid = false;
+        onTotal -= state.onCount;
         state.bounds.Clear();
         state.hasBounds = false;
         Matrix4x4 toGenerator = state.generator != null && count > 0
@@ -478,6 +490,15 @@ public class ColliderBaker : MonoBehaviour
         state.meshes.Clear();
         if (meshes != null) state.meshes.AddRange(meshes);
         collidersLive += CountLive(state);
+        onTotal += state.onCount;
+        if (state.onCount > 0 && state.body != null) MarkActive(state);
+        // The chunk's box only grows here (a piece that empties leaves it a little big until the next regroup).
+        ChunkInfo chunk = state.chunk;
+        if (chunk != null && chunk.boxesValid && state.hasBounds)
+        {
+            if (chunk.hasBox) chunk.localBox.Encapsulate(state.union); else { chunk.localBox = state.union; chunk.hasBox = true; }
+            if (!state.inLive) { chunk.live.Add(state); state.inLive = true; }
+        }
         if (count > 0 && CollidersAssigned != null)
         {
             assigned.Clear();
@@ -526,9 +547,11 @@ public class ColliderBaker : MonoBehaviour
     {
         if (!states.TryGetValue(piece, out PieceState state)) return;
         collidersLive -= CountLive(state);
+        onTotal -= state.onCount;
         DestroyAll(state.meshes);
         states.Remove(piece);
-        groupsDirty = true;
+        if (state.chunk != null) { state.chunk.pieces.Remove(state); if (state.inLive) state.chunk.live.Remove(state); state.inLive = false; }
+        state.piece = null; // the active list drops it
     }
 
     static void DestroyAll(List<Mesh> meshes)
@@ -573,7 +596,10 @@ public class ColliderBaker : MonoBehaviour
 
     struct Source { public Rigidbody body; public Bounds box; public Vector3 velocity; }
 
-    /// <summary>A chunk's pieces, with its transform read once a step and its pieces' world boxes kept until it moves.</summary>
+    /// <summary>
+    /// A chunk's pieces. Piece boxes stay in the chunk's own space (they only change when the chunk is rebuilt);
+    /// each step only the chunk's box is put into world space, and whatever is near is brought into the chunk's space.
+    /// </summary>
     sealed class ChunkInfo
     {
         public VoxelGenerator generator;
@@ -581,19 +607,21 @@ public class ColliderBaker : MonoBehaviour
         public bool resolved;
         public AsteroidBody body;
         public Rigidbody rigidbody;
-        public Matrix4x4 matrix;
+        public Matrix4x4 toWorld, toLocal;
         public bool boxesValid, hasBox;
-        public Bounds box;
+        public Bounds localBox, worldBox;
         public readonly List<PieceState> pieces = new List<PieceState>();
         public readonly List<PieceState> live = new List<PieceState>(); // pieces with colliders
     }
 
     sealed class BodyInfo
     {
+        public AsteroidBody body;
         public Rigidbody rigidbody;
+        public Vector3 velocity;
         public Bounds box;
         public bool hasBox, seen;
-        public readonly List<PieceState> pieces = new List<PieceState>();
+        public readonly List<ChunkInfo> chunks = new List<ChunkInfo>();
     }
 
     readonly List<Rigidbody> tracked = new List<Rigidbody>(); // things that aren't bodies
@@ -607,6 +635,18 @@ public class ColliderBaker : MonoBehaviour
     readonly List<Collider> sourceColliders = new List<Collider>();
     readonly List<MeshCollider> switchedOn = new List<MeshCollider>();
     readonly List<PieceState> nearA = new List<PieceState>(), nearB = new List<PieceState>();
+    readonly List<PieceState> withRegions = new List<PieceState>(); // pieces given regions last step
+    readonly List<PieceState> activePieces = new List<PieceState>(); // pieces Apply looks at: near something, or some on
+    bool proximityWas = true;
+    int onTotal;                                                       // colliders switched on, all pieces
+
+    void MarkActive(PieceState p)
+    {
+        if (p.active) return;
+        p.active = true;
+        activePieces.Add(p);
+    }
+    const int MaxRegions = 12; // past this, a piece's regions are merged into one box
     readonly HashSet<Rigidbody> proximitySleepers = new HashSet<Rigidbody>();
     float nextSourceScan;
 
@@ -621,20 +661,42 @@ public class ColliderBaker : MonoBehaviour
             using (GatherSourcesMarker.Auto()) GatherSources(now);
             using (RegionsMarker.Auto()) FindRegions();
         }
-        collidersOn = collidersAll = 0;
+        else if (withRegions.Count > 0) { foreach (PieceState p in withRegions) p.localRegions.Clear(); withRegions.Clear(); }
         using (ApplyMarker.Auto())
-            foreach (BodyInfo info in activeInfos)
-                foreach (PieceState piece in info.pieces) Apply(piece, now);
+        {
+            // Proximity just switched (either way): every piece needs a look once.
+            if (proximity != proximityWas)
+            {
+                proximityWas = proximity;
+                foreach (BodyInfo info in activeInfos)
+                    foreach (ChunkInfo chunk in info.chunks)
+                        foreach (PieceState piece in chunk.live) MarkActive(piece);
+            }
+            int kept = 0;
+            for (int i = 0; i < activePieces.Count; i++)
+            {
+                PieceState piece = activePieces[i];
+                if (piece.piece != null && piece.body != null)
+                {
+                    Apply(piece, now);
+                    if (piece.onCount > 0 || piece.localRegions.Count > 0 || (!proximity && piece.onCount < piece.baked)) { activePieces[kept++] = piece; continue; }
+                }
+                piece.active = false;
+            }
+            activePieces.RemoveRange(kept, activePieces.Count - kept);
+        }
+        collidersAll = collidersLive;
+        collidersOn = onTotal;
         foreach (Rigidbody body in proximitySleepers) if (body != null) body.Sleep(); // switching pieces wakes a body
         proximitySleepers.Clear();
         proximityMs = (float)clock.Elapsed.TotalMilliseconds;
     }
 
-    /// <summary>Sorts the pieces by chunk and body, and works out each piece's and each body's box in world space.</summary>
+    /// <summary>Sorts the chunks by body, and puts each chunk's and each body's box into world space.</summary>
     void GatherBodies()
     {
         if (groupsDirty) Regroup();
-        foreach (BodyInfo info in bodyInfos.Values) { info.pieces.Clear(); info.hasBox = false; info.seen = false; }
+        foreach (BodyInfo info in bodyInfos.Values) { info.chunks.Clear(); info.hasBox = false; info.seen = false; }
         activeInfos.Clear();
         foreach (ChunkInfo chunk in chunkList)
         {
@@ -650,50 +712,87 @@ public class ColliderBaker : MonoBehaviour
                 foreach (PieceState p in chunk.pieces) { p.body = chunk.body; p.rigidbody = chunk.rigidbody; p.parentSeen = parent; }
             }
             if (chunk.body == null) continue;
-            Matrix4x4 m = chunk.transform.localToWorldMatrix;
-            if (!chunk.boxesValid || m != chunk.matrix)
+            if (!chunk.boxesValid)
             {
-                chunk.matrix = m;
                 chunk.boxesValid = true;
                 chunk.hasBox = false;
+                foreach (PieceState p in chunk.live) p.inLive = false;
                 chunk.live.Clear();
                 foreach (PieceState p in chunk.pieces)
                 {
                     if (!p.hasBounds || p.piece == null) continue;
-                    p.worldBox = TransformBounds(m, p.union);
-                    if (chunk.hasBox) chunk.box.Encapsulate(p.worldBox); else { chunk.box = p.worldBox; chunk.hasBox = true; }
+                    p.inLive = true;
+                    if (chunk.hasBox) chunk.localBox.Encapsulate(p.union); else { chunk.localBox = p.union; chunk.hasBox = true; }
                     chunk.live.Add(p);
                 }
             }
             if (!chunk.hasBox) continue;
+            chunk.toWorld = chunk.transform.localToWorldMatrix;
+            chunk.toLocal = chunk.toWorld.inverse;
+            chunk.worldBox = TransformBounds(chunk.toWorld, chunk.localBox);
             if (!bodyInfos.TryGetValue(chunk.body, out BodyInfo info)) bodyInfos[chunk.body] = info = new BodyInfo();
-            if (!info.seen) { info.seen = true; info.rigidbody = chunk.rigidbody; activeInfos.Add(info); }
-            if (info.hasBox) info.box.Encapsulate(chunk.box); else { info.box = chunk.box; info.hasBox = true; }
-            info.pieces.AddRange(chunk.live);
+            if (!info.seen)
+            {
+                info.seen = true;
+                info.body = chunk.body;
+                info.rigidbody = chunk.rigidbody;
+                info.velocity = chunk.rigidbody != null && !chunk.rigidbody.isKinematic ? chunk.rigidbody.linearVelocity : Vector3.zero;
+                activeInfos.Add(info);
+            }
+            if (info.hasBox) info.box.Encapsulate(chunk.worldBox); else { info.box = chunk.worldBox; info.hasBox = true; }
+            info.chunks.Add(chunk);
         }
         goneBodies.Clear();
         foreach (KeyValuePair<AsteroidBody, BodyInfo> kv in bodyInfos) if (kv.Key == null || !kv.Value.seen) goneBodies.Add(kv.Key);
         foreach (AsteroidBody gone in goneBodies) bodyInfos.Remove(gone);
     }
 
-    /// <summary>Sorts the pieces into their chunks again (pieces came or went).</summary>
+    /// <summary>A new piece joins its chunk's list (pieces come and go one at a time; Regroup is for when chunks go).</summary>
+    void AddToChunk(PieceState p, VoxelPiece piece)
+    {
+        p.piece = piece;
+        if (p.generator == null) p.generator = piece.GetComponentInParent<VoxelGenerator>();
+        if (p.generator == null) { groupsDirty = true; return; } // not under a generator yet: sorted out by the next Regroup
+        if (!chunkInfos.TryGetValue(p.generator, out ChunkInfo chunk))
+        {
+            chunkInfos[p.generator] = chunk = new ChunkInfo { generator = p.generator, transform = p.generator.transform };
+            chunkList.Add(chunk);
+        }
+        p.chunk = chunk;
+        chunk.pieces.Add(p);
+        chunk.boxesValid = false;
+        p.body = chunk.body;
+        p.rigidbody = chunk.rigidbody;
+    }
+
+    /// <summary>Sorts all the pieces into their chunks again (a chunk went), and forgets pieces destroyed without word.</summary>
     void Regroup()
     {
         groupsDirty = false;
         foreach (ChunkInfo chunk in chunkList) chunk.pieces.Clear();
+        deadPieces.Clear();
         foreach (KeyValuePair<VoxelPiece, PieceState> kv in states)
         {
-            if (kv.Key == null) { groupsDirty = true; continue; }
+            if (kv.Key == null) { deadPieces.Add(kv.Key); continue; }
             PieceState p = kv.Value;
             if (p.piece == null) p.piece = kv.Key;
             if (p.generator == null) p.generator = kv.Key.GetComponentInParent<VoxelGenerator>();
-            if (p.generator == null) continue;
+            if (p.generator == null) { p.chunk = null; continue; }
             if (!chunkInfos.TryGetValue(p.generator, out ChunkInfo chunk))
                 chunkInfos[p.generator] = chunk = new ChunkInfo { generator = p.generator, transform = p.generator.transform };
             p.chunk = chunk;
             chunk.pieces.Add(p);
             chunk.boxesValid = false;
             chunk.resolved = false;
+        }
+        foreach (VoxelPiece dead in deadPieces)
+        {
+            PieceState p = states[dead];
+            collidersLive -= CountLive(p);
+            onTotal -= p.onCount;
+            p.piece = null;
+            DestroyAll(p.meshes);
+            states.Remove(dead);
         }
         chunkList.Clear();
         foreach (KeyValuePair<VoxelGenerator, ChunkInfo> kv in chunkInfos) if (kv.Key != null && kv.Value.pieces.Count > 0) chunkList.Add(kv.Value);
@@ -705,6 +804,7 @@ public class ColliderBaker : MonoBehaviour
         }
     }
     readonly List<VoxelGenerator> goneChunks = new List<VoxelGenerator>();
+    readonly List<VoxelPiece> deadPieces = new List<VoxelPiece>();
 
     /// <summary>Everything with a Rigidbody that isn't a body (found every half second, plus Track), as world boxes.</summary>
     void GatherSources(float now)
@@ -738,70 +838,99 @@ public class ColliderBaker : MonoBehaviour
         }
     }
 
-    /// <summary>Gives each piece the world boxes of whatever is near it this step.</summary>
+    /// <summary>
+    /// Gives each piece the boxes (in its chunk's space) of whatever is near it this step: bodies first by their
+    /// boxes, then chunk against chunk, and only then piece against piece.
+    /// </summary>
     void FindRegions()
     {
+        foreach (PieceState p in withRegions) p.localRegions.Clear();
+        withRegions.Clear();
         float grow = proximityMargin * 2f;
         for (int a = 0; a < activeInfos.Count; a++)
         {
             BodyInfo A = activeInfos[a];
             if (!A.hasBox) continue;
-            Vector3 vA = A.rigidbody != null ? A.rigidbody.linearVelocity : Vector3.zero;
 
             foreach (Source s in sources)
             {
-                Bounds box = Sweep(s.box, (s.velocity - vA) * proximityLookahead);
+                Bounds box = Sweep(s.box, (s.velocity - A.velocity) * proximityLookahead);
                 box.Expand(grow);
                 if (!box.Intersects(A.box)) continue;
-                foreach (PieceState p in A.pieces) if (p.worldBox.Intersects(box)) p.regions.Add(box);
+                foreach (ChunkInfo c in A.chunks)
+                {
+                    if (!c.worldBox.Intersects(box)) continue;
+                    Bounds local = TransformBounds(c.toLocal, box);
+                    foreach (PieceState p in c.live) if (p.union.Intersects(local)) AddRegion(p, local);
+                }
             }
 
-            // Another body: piece against piece, only where the two bodies' boxes overlap.
+            // Another body: chunk against chunk where the bodies come close, then piece against piece.
             for (int b = a + 1; b < activeInfos.Count; b++)
             {
                 BodyInfo B = activeInfos[b];
                 if (!B.hasBox) continue;
-                Vector3 rel = ((B.rigidbody != null ? B.rigidbody.linearVelocity : Vector3.zero) - vA) * proximityLookahead;
+                if (SplitCollisionGuard.Live > 0 && SplitCollisionGuard.Guarding(A.body, B.body)) continue; // halves of a split: the guard has their cut
+                Vector3 rel = (B.velocity - A.velocity) * proximityLookahead; // B's movement as seen from A
                 Bounds boxA = A.box; boxA.Expand(grow);
                 Bounds boxB = Sweep(B.box, rel); boxB.Expand(grow);
                 if (!boxA.Intersects(boxB)) continue;
-                Bounds overlap = Intersection(boxA, boxB);
-                nearA.Clear(); nearB.Clear();
-                foreach (PieceState p in A.pieces) if (p.worldBox.Intersects(overlap)) nearA.Add(p);
-                foreach (PieceState p in B.pieces) if (p.worldBox.Intersects(overlap)) nearB.Add(p);
-                foreach (PieceState pa in nearA)
+                foreach (ChunkInfo ca in A.chunks)
                 {
-                    Bounds ea = pa.worldBox; ea.Expand(grow);
-                    foreach (PieceState pb in nearB)
+                    Bounds ea = ca.worldBox; ea.Expand(grow);
+                    if (!ea.Intersects(boxB)) continue;
+                    foreach (ChunkInfo cb in B.chunks)
                     {
-                        Bounds eb = Sweep(pb.worldBox, rel); eb.Expand(grow);
+                        Bounds eb = Sweep(cb.worldBox, rel); eb.Expand(grow);
                         if (!ea.Intersects(eb)) continue;
-                        pa.regions.Add(eb);
-                        Bounds back = Sweep(pa.worldBox, -rel); back.Expand(grow);
-                        pb.regions.Add(back);
+                        PiecesNear(ca, cb, rel, grow);
                     }
                 }
             }
         }
     }
 
+    /// <summary>Two chunks of different bodies are close: each piece of one near a piece of the other gets that piece's box.</summary>
+    void PiecesNear(ChunkInfo ca, ChunkInfo cb, Vector3 rel, float grow)
+    {
+        // Each chunk's pieces within reach of the other chunk's box.
+        Bounds bInA = TransformBounds(ca.toLocal, Sweep(cb.worldBox, rel)); bInA.Expand(grow);
+        Bounds aInB = TransformBounds(cb.toLocal, Sweep(ca.worldBox, -rel)); aInB.Expand(grow);
+        nearA.Clear(); nearB.Clear();
+        foreach (PieceState p in ca.live) if (p.union.Intersects(bInA)) nearA.Add(p);
+        if (nearA.Count == 0) return;
+        foreach (PieceState p in cb.live) if (p.union.Intersects(aInB)) nearB.Add(p);
+        if (nearB.Count == 0) return;
+        Matrix4x4 bToA = ca.toLocal * cb.toWorld, aToB = cb.toLocal * ca.toWorld;
+        Vector3 relInA = ca.toLocal.MultiplyVector(rel), relInB = cb.toLocal.MultiplyVector(-rel);
+        foreach (PieceState pb in nearB)
+        {
+            Bounds pbInA = Sweep(TransformBounds(bToA, pb.union), relInA); pbInA.Expand(grow);
+            foreach (PieceState pa in nearA)
+            {
+                if (!pa.union.Intersects(pbInA)) continue;
+                AddRegion(pa, pbInA);
+                Bounds paInB = Sweep(TransformBounds(aToB, pa.union), relInB); paInB.Expand(grow);
+                AddRegion(pb, paInB);
+            }
+        }
+    }
+
+    void AddRegion(PieceState p, Bounds local)
+    {
+        if (p.localRegions.Count == 0) { withRegions.Add(p); MarkActive(p); }
+        if (p.localRegions.Count < MaxRegions) { p.localRegions.Add(local); return; }
+        Bounds merged = p.localRegions[MaxRegions - 1];
+        merged.Encapsulate(local);
+        p.localRegions[MaxRegions - 1] = merged;
+    }
+
     /// <summary>Switches the piece's colliders on where a region reaches them, off once nothing has for Linger seconds.</summary>
     void Apply(PieceState piece, float now)
     {
-        collidersAll += piece.baked;
-        // Nothing near and nothing to switch off yet: leave the piece be. (Most pieces, most steps.)
+        // Nothing near and nothing to switch off yet: leave the piece be.
         bool switchAllOn = !proximity || piece.body == null;
-        if (switchAllOn ? piece.onCount == piece.baked : piece.regions.Count == 0 && now < piece.nextExpiry)
-        {
-            collidersOn += piece.onCount;
-            return;
-        }
-        piece.localRegions.Clear();
-        if (!switchAllOn)
-        {
-            Matrix4x4 toLocal = piece.generator.transform.worldToLocalMatrix;
-            foreach (Bounds r in piece.regions) piece.localRegions.Add(TransformBounds(toLocal, r));
-        }
+        if (switchAllOn ? piece.onCount == piece.baked : piece.localRegions.Count == 0 && now < piece.nextExpiry) return;
         switchedOn.Clear();
         piece.nextExpiry = float.MaxValue;
         for (int i = 0; i < piece.baked && i < piece.colliders.Count; i++)
@@ -816,11 +945,11 @@ public class ColliderBaker : MonoBehaviour
                 c.enabled = on;
                 piece.isOn[i] = on;
                 piece.onCount += on ? 1 : -1;
+                onTotal += on ? 1 : -1;
                 if (on) switchedOn.Add(c);
             }
-            if (on) { collidersOn++; piece.nextExpiry = Mathf.Min(piece.nextExpiry, piece.keepUntil[i]); }
+            if (on) piece.nextExpiry = Mathf.Min(piece.nextExpiry, piece.keepUntil[i]);
         }
-        piece.regions.Clear();
         if (switchedOn.Count > 0 && CollidersAssigned != null) CollidersAssigned(piece.piece, switchedOn);
     }
 
