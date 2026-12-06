@@ -9,7 +9,8 @@ using UnityEngine.InputSystem;
 /// - Thrusters push along their facing, at their own position (AddForceAtPosition), so off-centre thrust spins the ship. Each fires
 ///   at max(0, dot(its direction, the wanted direction)) scaled toward the wanted force (ThrustAllocator). Nothing facing the wanted
 ///   way, nothing happens: there is no baseline thrust.
-/// - Gyroscopes give the turning torque, up to their total. With none the ship doesn't turn at all.
+/// - Gyroscopes give the turning torque, up to their total. With none the ship doesn't turn at all. They draw electricity
+///   (10 kW each at full torque, in proportion to the torque used); with no power there is no torque.
 /// - Flight assist (or the brake, or build mode) uses the thrusters to null drift and the gyroscopes to null spin, including the spin
 ///   the thrusters themselves cause.
 /// Mass and centre of mass come from ShipAssembly. Also drives the chase camera (OrbitCamera takes over while it is on).
@@ -44,6 +45,7 @@ public class ShipFlight : MonoBehaviour
     Rigidbody body;
     ShipAssembly assembly;
     Grinder grinder;
+    ShipPower power;
     Camera cam;
     ShipControls actions;
     InputAction aMove, aVertical, aRoll, aTurn, aLook, aLookHold, aLookAround, aZoom, aBoost, aBrake, aAssist, aReset;
@@ -70,6 +72,7 @@ public class ShipFlight : MonoBehaviour
         body = GetComponent<Rigidbody>();
         assembly = GetComponent<ShipAssembly>();
         grinder = GetComponent<Grinder>();
+        power = GetComponent<ShipPower>();
         body.useGravity = false;
         body.interpolation = RigidbodyInterpolation.Interpolate;
         body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
@@ -185,8 +188,19 @@ public class ShipFlight : MonoBehaviour
         }
         Vector3 thrustTorque = ThrustAllocator.Torque(stats, throttles).ToVector3();
         Vector3 torque = stats.TimesInertia(alpha.ToVec3()).ToVector3() - Vector3.Scale(thrustTorque, held);
-        torque = Vector3.Scale(torque, held);
-        body.AddRelativeTorque(Vector3.ClampMagnitude(torque, stats.GyroTorque), ForceMode.Force);
+        torque = Vector3.ClampMagnitude(Vector3.Scale(torque, held), stats.GyroTorque);
+        if (!GyrosPowered(stats, stats.GyroTorque > 0f ? torque.magnitude / stats.GyroTorque : 0f)) return;
+        body.AddRelativeTorque(torque, ForceMode.Force);
+    }
+
+    /// <summary>
+    /// Asks the ship's power for what the gyroscopes use at this share of their torque (10 kW each at full torque). True: they may turn
+    /// the ship this step. With no power part set up the gyroscopes always run, and one asked to do next to nothing needs no power.
+    /// </summary>
+    bool GyrosPowered(ShipStats stats, float share)
+    {
+        if (power == null || stats.GyroCount == 0 || share < 0.001f) return true;
+        return power.Draw(PowerUser.Gyroscopes, PartDef.Of(PartKind.Gyroscope).PowerUse * stats.GyroCount * Mathf.Clamp01(share));
     }
 
     static readonly Unity.Profiling.ProfilerMarker ProfileLateUpdate = new Unity.Profiling.ProfilerMarker("Stardust.Flight.LateUpdate");

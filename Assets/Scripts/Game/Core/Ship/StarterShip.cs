@@ -3,7 +3,8 @@
 /// behind it a compact cluster on the centre line (a storage bay against the grinder, then a gyroscope flanked by hull, then a
 /// battery, a solar generator as a roof over the three and the tractor beam on top of it), and twelve thrusters: two main thrusters
 /// pushing forward at the back, and a pair for every other direction on the grinder's flanks beside the centre of mass, so each pair
-/// pushes through it and the ship flies straight. About 4 m/s² every way on 1,520 Mass, like the old rig.
+/// pushes through it and the ship flies straight. A Builder bay under the gyroscope builds and removes parts. About 4 m/s² every way on
+/// 1,530 Mass, like the old rig.
 /// </summary>
 public static class StarterShip
 {
@@ -29,6 +30,7 @@ public static class StarterShip
         // A 3 x 3 panel lying flat as a roof over the cluster, its face up.
         Add(PartKind.SolarGenerator, Rot24.About(Int3.Right, -1), 1, 3, -3);
         Add(PartKind.TractorBeam, id, 2, 4, -2);
+        Add(PartKind.BuilderBay, id, 2, 1, -2);
 
         // Two main thrusters at the back, pushing forward.
         Add(PartKind.Thruster, face(0, 0, 1), 1, 2, -3);
@@ -47,5 +49,27 @@ public static class StarterShip
         Add(PartKind.Thruster, face(0, 0, -1), 2, 5, 3);
         Add(PartKind.Thruster, face(0, 0, -1), 2, -1, 3);
         return d;
+    }
+
+    /// <summary>
+    /// Gives a ship that has no Builder bay one (an older save): on the first free cell that touches it and isn't a thruster's exhaust
+    /// cell, so that parts can be built on it at all. Does nothing if it already has one.
+    /// </summary>
+    public static void EnsureBay(ShipDesign design)
+    {
+        if (design.CountOf(PartKind.BuilderBay) > 0) return;
+        var exhaust = new System.Collections.Generic.HashSet<Int3>();
+        foreach (ShipPart p in design.Parts) if (p.Kind == PartKind.Thruster) exhaust.Add(p.Origin - p.Facing);
+        Int3 min = new Int3(int.MaxValue, int.MaxValue, int.MaxValue), max = new Int3(int.MinValue, int.MinValue, int.MinValue);
+        foreach (ShipPart p in design.Parts) { min = Int3.Min(min, p.Origin); max = Int3.Max(max, p.End); }
+        for (int z = min.Z - 1; z <= max.Z; z++)
+        for (int y = min.Y - 1; y <= max.Y; y++)
+        for (int x = min.X - 1; x <= max.X; x++)
+        {
+            var cell = new Int3(x, y, z);
+            if (exhaust.Contains(cell) || !design.CanPlace(PartKind.BuilderBay, Rot24.Identity, cell, out _)) continue;
+            design.Place(PartKind.BuilderBay, Rot24.Identity, cell);
+            return;
+        }
     }
 }

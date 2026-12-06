@@ -1,0 +1,148 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+/// <summary>
+/// The ship's electricity (PARTS.md): batteries store it, solar generators make it, and the gyroscopes, the tractor, the grinder and
+/// the builder bays use it. This component runs Stardust.Core's PowerGrid from what the parts add up to: the batteries' capacity
+/// (kJ) and the solar output (kW). It is the ship's IPowerSource: the users call Draw once per physics step, and each step the
+/// stored energy moves by (generation - granted draw) x dt. The batteries start full; the level isn't saved.
+///
+/// A solar generator makes its full output x its exposure to the star x the cosine of the angle between its face and the star
+/// (ShipExposure), where the star is the scene's sun, the direction toward the directional light. That depends on how the ship is
+/// turned, so the panels are measured again a few times a second (10 Hz) and whenever the parts change.
+///
+/// It also decides the grinder's electricity: while a body is in the grinder's zone the grinder draws 100 kW, and without power it
+/// harvests nothing (Grinder.Powered). Put it on the ship root; ShipFlight and TractorBeam find it there.
+/// </summary>
+[RequireComponent(typeof(Rigidbody))]
+public class ShipPower : MonoBehaviour, IPowerSource
+{
+    [Header("Star")]
+    [Tooltip("The light the ship's solar generators look toward. Empty: the scene's sun (Lighting settings), or any directional light.")]
+    [SerializeField] Light sun;
+    [Tooltip("The direction toward the star in the world, when the scene has no directional light.")]
+    [SerializeField] Vector3 fallbackStarDirection = new Vector3(0.5f, 0.6f, -0.6f);
+    [Tooltip("How many times a second the solar generators' exposure is measured again, while the ship turns.")]
+    [SerializeField, Range(1f, 30f)] float exposureRate = 10f;
+
+    readonly PowerGrid grid = new PowerGrid();
+    readonly List<ShipPart> panels = new List<ShipPart>();
+    ShipAssembly assembly;
+    Grinder grinder;
+    float exposureTimer;
+    bool dirty = true;
+    float exposureSum, solarMax;
+
+    /// <summary>What the batteries hold, in kJ.</summary>
+    public float Stored => grid.Stored;
+    /// <summary>What the batteries hold at most, in kJ.</summary>
+    public float Capacity => grid.Capacity;
+    /// <summary>0 to 1: how full the batteries are.</summary>
+    public float Fraction => grid.Fraction;
+    /// <summary>What the solar generators make now, in kW.</summary>
+    public float Generation => grid.Generation;
+    /// <summary>What the users drew in the last physics step, in kW.</summary>
+    public float Consumption => grid.Consumption;
+    /// <summary>What the users asked for in the last physics step, in kW (more than Consumption while some are refused).</summary>
+    public float Demand => grid.Demand;
+    /// <summary>What the solar generators would make at full exposure facing the star, in kW.</summary>
+    public float SolarMax => solarMax;
+    /// <summary>0 to 1: the share of the panels' rays that get out toward the star (average over the panels; 0 with none).</summary>
+    public float SolarExposure => panels.Count > 0 ? exposureSum / panels.Count : 0f;
+    /// <summary>0 to 1: what the panels make now as a share of their full output (exposure and angle together).</summary>
+    public float SolarFraction => solarMax > 0f ? Mathf.Clamp01(grid.Generation / solarMax) : 0f;
+    /// <summary>The ship's solar generators.</summary>
+    public int SolarPanels => panels.Count;
+
+    /// <summary>What a user did in the last physics step: off (idle), on, or refused for lack of power.</summary>
+    public PowerState StateOf(PowerUser user) => grid.StateOf(user);
+    /// <summary>What a user asked for in the last physics step, in kW.</summary>
+    public float AskedBy(PowerUser user) => grid.AskedBy(user);
+
+    /// <summary>Asks for kW this physics step: true if the user is powered. See PowerGrid.</summary>
+    public bool Draw(PowerUser user, float kW) => grid.Draw(user, kW);
+
+    void Awake()
+    {
+        assembly = GetComponent<ShipAssembly>();
+        grinder = GetComponent<Grinder>();
+    }
+
+    void OnEnable()
+    {
+        if (assembly == null) return;
+        assembly.Power = this;
+        assembly.Changed += OnPartsChanged;
+        OnPartsChanged();
+    }
+
+    void OnDisable()
+    {
+        if (assembly == null) return;
+        assembly.Changed -= OnPartsChanged;
+        if (assembly.Power == (IPowerSource)this) assembly.Power = null;
+    }
+
+    void OnPartsChanged()
+    {
+        panels.Clear();
+        ShipStats stats = assembly.Stats;
+        if (stats == null) return;
+        foreach (ShipPart p in assembly.Design.Parts)
+            if (p.Kind == PartKind.SolarGenerator && p.Built) panels.Add(p);
+        solarMax = stats.SolarOutput;
+        grid.SetSources(stats.EnergyCapacity, grid.Generation);
+        dirty = true;
+    }
+
+    /// <summary>The direction toward the star in the world: from the ship toward the sun light.</summary>
+    Vector3 StarDirection()
+    {
+        if (sun == null) sun = RenderSettings.sun;
+        if (sun == null)
+        {
+            foreach (Light l in FindObjectsByType<Light>())
+                if (l.type == LightType.Directional && l.isActiveAndEnabled) { sun = l; break; }
+        }
+        return sun != null ? -sun.transform.forward : fallbackStarDirection.normalized;
+    }
+
+    /// <summary>Measures every panel's exposure to the star from the ship's present turn and adds up what they make.</summary>
+    void MeasureSolar()
+    {
+        Vec3 star = (Quaternion.Inverse(transform.rotation) * StarDirection()).ToVec3();
+        float output = 0f;
+        exposureSum = 0f;
+        foreach (ShipPart p in panels)
+        {
+            output += ShipExposure.SolarOutput(assembly.Design, p, star);
+            exposureSum += ShipExposure.Star(assembly.Design, p, star);
+        }
+        grid.Generation = output;
+    }
+
+    static readonly Unity.Profiling.ProfilerMarker ProfileFixedUpdate = new Unity.Profiling.ProfilerMarker("Stardust.Power.FixedUpdate");
+    void FixedUpdate()
+    {
+        using var profileFixedUpdate = ProfileFixedUpdate.Auto();
+        if (assembly == null || assembly.Stats == null) return;
+        float dt = Time.fixedDeltaTime;
+
+        exposureTimer -= dt;
+        if (dirty || exposureTimer <= 0f)
+        {
+            dirty = false;
+            exposureTimer = 1f / exposureRate;
+            MeasureSolar();
+        }
+
+        // The grinder draws while a body is in its zone, and works only when the power says so.
+        if (grinder != null)
+        {
+            bool wants = grinder.enabled && grinder.BodyInZone;
+            grinder.Powered = !wants || grid.Draw(PowerUser.Grinder, PartDef.Of(PartKind.Grinder).PowerUse);
+        }
+
+        grid.Step(dt);
+    }
+}

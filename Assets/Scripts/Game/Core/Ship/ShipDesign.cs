@@ -6,6 +6,7 @@ using System.Collections.Generic;
 /// cells, in any of the 24 orientations. The rules:
 /// - a new part must touch an existing part face to face (corners and edges don't count) and must not overlap one;
 /// - removing a part is refused if it is the last one or if it would split the ship in pieces (connectivity by face adjacency);
+///   damage ignores that rule: RemoveParts takes parts out and ConnectedGroups and Extract split what is left into pieces;
 /// - the grinder and the tractor beam are one per ship.
 /// Plain C#, no Unity types, so the rules are tested in EditMode.
 /// </summary>
@@ -111,11 +112,19 @@ public sealed class ShipDesign
     // ------------------------------------------------------------------ removing
 
     /// <summary>Whether a part could be removed: not the last one, and the rest must still be one piece.</summary>
-    public bool CanRemove(ShipPart part, out string reason)
+    public bool CanRemove(ShipPart part, out string reason) => CanRemove(part, null, out reason);
+
+    /// <summary>
+    /// Whether a part could be removed once the parts in AlsoGone (already queued for removal) are gone too: something must be left,
+    /// and what is left must be one piece.
+    /// </summary>
+    public bool CanRemove(ShipPart part, ICollection<ShipPart> alsoGone, out string reason)
     {
         if (part == null || !parts.Contains(part)) { reason = "Nothing to remove"; return false; }
-        if (parts.Count == 1) { reason = "Can't remove the last part"; return false; }
-        if (!IsConnectedWithout(part)) { reason = $"Removing the {part.Def.Name.ToLowerInvariant()} would split the ship"; return false; }
+        int gone = 1;
+        if (alsoGone != null) foreach (ShipPart p in alsoGone) if (p != part && parts.Contains(p)) gone++;
+        if (parts.Count - gone < 1) { reason = "Can't remove the last part"; return false; }
+        if (!IsConnectedWithout(part, alsoGone)) { reason = $"Removing the {part.Def.Name.ToLowerInvariant()} would split the ship"; return false; }
         reason = null;
         return true;
     }
@@ -132,12 +141,13 @@ public sealed class ShipDesign
     /// <summary>Whether every part can be reached from every other through shared faces.</summary>
     public bool IsConnected() => IsConnectedWithout(null);
 
-    bool IsConnectedWithout(ShipPart skip)
+    bool IsConnectedWithout(ShipPart skip, ICollection<ShipPart> alsoSkip = null)
     {
-        int total = parts.Count - (skip != null ? 1 : 0);
-        if (total <= 1) return true;
+        bool Skipped(ShipPart p) => p == skip || (alsoSkip != null && alsoSkip.Contains(p));
+        int total = 0;
         ShipPart start = null;
-        foreach (ShipPart p in parts) if (p != skip) { start = p; break; }
+        foreach (ShipPart p in parts) if (!Skipped(p)) { total++; if (start == null) start = p; }
+        if (total <= 1) return true;
 
         var seen = new HashSet<ShipPart> { start };
         var queue = new Queue<ShipPart>();
@@ -147,28 +157,100 @@ public sealed class ShipDesign
             ShipPart p = queue.Dequeue();
             foreach (Int3 c in p.Cells())
                 foreach (Int3 n in Neighbours)
-                    if (cells.TryGetValue(c + n, out ShipPart q) && q != skip && seen.Add(q)) queue.Enqueue(q);
+                    if (cells.TryGetValue(c + n, out ShipPart q) && !Skipped(q) && seen.Add(q)) queue.Enqueue(q);
         }
         return seen.Count == total;
     }
 
+    // ------------------------------------------------------------------ damage
+
+    /// <summary>Takes parts out with no rules about it (they were destroyed, or moved to another design). Parts that aren't here are ignored.</summary>
+    public void RemoveParts(IEnumerable<ShipPart> gone)
+    {
+        foreach (ShipPart part in gone)
+        {
+            if (!parts.Remove(part)) continue;
+            foreach (Int3 c in part.Cells()) cells.Remove(c);
+        }
+    }
+
+    /// <summary>
+    /// The pieces the design is in, each a group of parts joined face to face, the heaviest first (built Mass; then more parts; then the
+    /// part with the lowest id). A design that is whole gives one group.
+    /// </summary>
+    public List<List<ShipPart>> ConnectedGroups()
+    {
+        var groups = new List<List<ShipPart>>();
+        var seen = new HashSet<ShipPart>();
+        foreach (ShipPart start in parts)
+        {
+            if (!seen.Add(start)) continue;
+            var group = new List<ShipPart> { start };
+            for (int i = 0; i < group.Count; i++)
+                foreach (Int3 c in group[i].Cells())
+                    foreach (Int3 n in Neighbours)
+                        if (cells.TryGetValue(c + n, out ShipPart q) && seen.Add(q)) group.Add(q);
+            groups.Add(group);
+        }
+        groups.Sort((a, b) =>
+        {
+            int byMass = GroupMass(b).CompareTo(GroupMass(a));
+            if (byMass != 0) return byMass;
+            int byCount = b.Count.CompareTo(a.Count);
+            return byCount != 0 ? byCount : LowestId(a).CompareTo(LowestId(b));
+        });
+        return groups;
+    }
+
+    /// <summary>The Mass of a group's built parts.</summary>
+    public static float GroupMass(IEnumerable<ShipPart> group)
+    {
+        float mass = 0f;
+        foreach (ShipPart p in group) if (p.Built) mass += p.Def.Mass;
+        return mass;
+    }
+
+    static int LowestId(List<ShipPart> group)
+    {
+        int id = int.MaxValue;
+        foreach (ShipPart p in group) if (p.Id < id) id = p.Id;
+        return id;
+    }
+
+    /// <summary>
+    /// Moves a group's parts out of this design into a new one (the same parts, same cells, same ids), for a piece that broke off. The
+    /// new design keeps the ship's grid, so its parts stay where they were.
+    /// </summary>
+    public ShipDesign Extract(IReadOnlyCollection<ShipPart> group)
+    {
+        var piece = new ShipDesign();
+        foreach (ShipPart p in group)
+        {
+            if (!parts.Remove(p)) continue;
+            piece.parts.Add(p);
+            foreach (Int3 c in p.Cells()) { cells.Remove(c); piece.cells[c] = p; }
+            piece.nextId = Math.Max(piece.nextId, p.Id + 1);
+        }
+        return piece;
+    }
+
     // ------------------------------------------------------------------ saving
 
-    /// <summary>The design as plain data (what is written to the save file). Scaffolds aren't saved: only parts that finished building.</summary>
+    /// <summary>The design as plain data (what is written to the save file). Scaffolds are saved as scaffolds: they go on building after a load.</summary>
     public ShipDesignData ToData()
     {
         var data = new ShipDesignData();
         foreach (ShipPart p in parts)
         {
-            if (!p.Built) continue;
-            data.parts.Add(new ShipPartData { kind = p.Kind.ToString(), x = p.Origin.X, y = p.Origin.Y, z = p.Origin.Z, rot = p.Rotation.Index });
+            data.parts.Add(new ShipPartData { kind = p.Kind.ToString(), x = p.Origin.X, y = p.Origin.Y, z = p.Origin.Z, rot = p.Rotation.Index, scaffold = !p.Built });
         }
         return data;
     }
 
     /// <summary>
     /// Builds a design from saved data, checking every rule as it goes (parts that don't fit are an error, not skipped). Returns null with
-    /// a reason when the data is no good: an unknown part, an overlap, a part with nothing to touch, a broken ship. Parts come out built.
+    /// a reason when the data is no good: an unknown part, an overlap, a part with nothing to touch, a broken ship. Parts come out built, except
+    /// those saved as scaffolds.
     /// </summary>
     public static ShipDesign FromData(ShipDesignData data, out string error)
     {
@@ -194,7 +276,8 @@ public sealed class ShipDesign
                     error = why;
                     return null;
                 }
-                design.Place(kind, rot, origin);
+                ShipPart placed = design.Place(kind, rot, origin);
+                placed.Built = !d.scaffold;
                 left.RemoveAt(i);
                 i--;
                 progress = true;
@@ -209,15 +292,17 @@ public sealed class ShipDesign
 [Serializable]
 public sealed class ShipDesignData
 {
-    public int version = 1;
+    /// <summary>1: built parts only. 2: scaffolds too, and the starter ship has a Builder bay.</summary>
+    public int version = 2;
     public List<ShipPartData> parts = new List<ShipPartData>();
 }
 
-/// <summary>One saved part: the kind's name, the lowest corner of its box and its orientation index (0 to 23).</summary>
+/// <summary>One saved part: the kind's name, the lowest corner of its box, its orientation index (0 to 23) and whether it is still a scaffold.</summary>
 [Serializable]
 public sealed class ShipPartData
 {
     public string kind;
     public int x, y, z;
     public int rot;
+    public bool scaffold;
 }

@@ -241,7 +241,7 @@ public class ShipDesignTests
     }
 
     [Test]
-    public void ASavedDesignComesBackTheSameAndScaffoldsAreLeftOut()
+    public void ASavedDesignComesBackTheSameWithItsScaffoldsStillScaffolds()
     {
         ShipDesign d = StarterShip.Create();
         ShipPart scaffold = d.Place(PartKind.Hull, Id, new Int3(-1, -1, 0), out _);
@@ -251,10 +251,12 @@ public class ShipDesignTests
         scaffold.Built = false;
 
         ShipDesignData data = d.ToData();
-        Assert.AreEqual(d.Count - 1, data.parts.Count);
+        Assert.AreEqual(d.Count, data.parts.Count);
         ShipDesign copy = ShipDesign.FromData(data, out string error);
         Assert.IsNull(error);
-        Assert.AreEqual(d.Count - 1, copy.Count);
+        Assert.AreEqual(d.Count, copy.Count);
+        Assert.IsFalse(copy.PartAt(new Int3(5, 3, 0)).Built, "the scaffold is saved as a scaffold");
+        Assert.IsTrue(copy.PartAt(new Int3(0, 0, 0)).Built);
         var a = ShipStats.Compute(StarterShip.Create());
         var b = ShipStats.Compute(copy);
         Assert.AreEqual(a.Mass, b.Mass, 1e-3f);
@@ -573,11 +575,12 @@ public class StarterShipTests
         Assert.AreEqual(1, d.CountOf(PartKind.Battery));
         Assert.AreEqual(1, d.CountOf(PartKind.SolarGenerator));
         Assert.AreEqual(1, d.CountOf(PartKind.Gyroscope));
+        Assert.AreEqual(1, d.CountOf(PartKind.BuilderBay));
         Assert.AreEqual(12, d.CountOf(PartKind.Thruster));
         // Every cell belongs to exactly one part (no overlap): the cell count is the sum of the sizes.
         int cells = 0;
         foreach (ShipPart p in d.Parts) cells += p.Def.Cells;
-        Assert.AreEqual(125 + 1 + 1 + 2 + 1 + 9 + 1 + 12, cells); // grinder, bay, gyro, 2 hull, battery, solar, tractor, 12 thrusters
+        Assert.AreEqual(125 + 1 + 1 + 2 + 1 + 9 + 1 + 1 + 12, cells); // grinder, storage bay, gyro, 2 hull, battery, solar, tractor, builder bay, 12 thrusters
     }
 
     [Test]
@@ -596,7 +599,7 @@ public class StarterShipTests
     public void TheStarterShipFliesLikeTheOldRig()
     {
         ShipStats s = ShipStats.Compute(StarterShip.Create());
-        Assert.AreEqual(1520f, s.Mass, 1e-2f);
+        Assert.AreEqual(1530f, s.Mass, 1e-2f);
         Assert.IsTrue(s.HasGrinder);
         Assert.IsTrue(s.HasTractor);
         Assert.AreEqual(0, s.BlockedThrusters);

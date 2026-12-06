@@ -107,6 +107,14 @@ public class Grinder : MonoBehaviour
     MaterialPropertyBlock zoneBlock;
     Rigidbody ownBody;
 
+    /// <summary>
+    /// Whether the grinder has electricity to work. On by default; a ship's power system (ShipPower) sets it each physics step. Off: it
+    /// harvests nothing (it still notices a body in its zone, so the power system knows it wants to run).
+    /// </summary>
+    public bool Powered { get; set; } = true;
+    /// <summary>True while a body is within the harvest zone's reach (as of the last step): the grinder is, or would be, working.</summary>
+    public bool BodyInZone { get; private set; }
+
     /// <summary>Whether the grinder sets the Rigidbody's Mass itself (the default). Off when the ship's parts own it.</summary>
     public bool SetsMass { get => setsMass; set => setsMass = value; }
     public int Tier { get => tier; set { tier = Mathf.Clamp(value, 1, 10); ApplyTierSize(); } }
@@ -222,6 +230,20 @@ public class Grinder : MonoBehaviour
         int voxels = 0;
         string target = null;
         zoneRockVolume = 0f;
+        BodyInZone = false;
+
+        // Without power it harvests nothing, and carries no time over (it doesn't catch up when the power returns).
+        if (!Powered)
+        {
+            foreach (VoxelGenerator generator in generators)
+                if (generator != null && NearZone(generator)) { BodyInZone = true; break; }
+            pendingTime.Clear();
+            fallbackChunks.Clear();
+            voxelsInZone = 0;
+            rockFill = 0f;
+            currentTarget = null;
+            return;
+        }
 
         // With a sink, the Mass it has room for caps the step. A second of grinding gives at most the zone's volume
         // (with the strip behind it) x tier in Mass (the zone full of rock), and Mass and melting both scale with the
@@ -247,6 +269,7 @@ public class Grinder : MonoBehaviour
         {
             if (generator == null) continue;
             if (!NearZone(generator)) { pendingTime.Remove(generator); continue; }
+            BodyInZone = true;
 
             pendingTime.TryGetValue(generator, out float time);
             time = Mathf.Min(time + elapsed, 1f);

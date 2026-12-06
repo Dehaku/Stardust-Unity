@@ -8,6 +8,8 @@ public sealed class PlayerState
 {
     public int Credits { get; private set; }
     public ShipStorage Storage { get; }
+    /// <summary>Parts owned but not built into the ship. The starter ship's installed parts aren't counted here.</summary>
+    public PartInventory Parts { get; } = new PartInventory();
     /// <summary>The ship's own Mass (without cargo).</summary>
     public float HullMass { get; set; }
     /// <summary>Hull plus cargo: what the rank follows.</summary>
@@ -22,6 +24,40 @@ public sealed class PlayerState
     }
 
     public void AddCredits(int amount) => Credits += amount;
+
+    /// <summary>A new game: starting credits, empty storage and an empty part inventory.</summary>
+    public void NewGame()
+    {
+        Credits = Economy.StartingCredits;
+        Storage.Clear();
+        Parts.Load(null);
+    }
+
+    /// <summary>Credits, cargo and part inventory as save data.</summary>
+    public PlayerSaveData ToData()
+    {
+        var data = new PlayerSaveData { credits = Credits, cargo = new float[ShipStorage.MatterCount], parts = Parts.ToArray() };
+        for (int i = 0; i < data.cargo.Length; i++) data.cargo[i] = Storage.Amount((Matter)i);
+        return data;
+    }
+
+    /// <summary>Restores saved data (null changes nothing). Cargo is kept even if it is more than the capacity.</summary>
+    public void Apply(PlayerSaveData data)
+    {
+        if (data == null) return;
+        Credits = Math.Max(0, data.credits);
+        float capacity = Storage.Capacity;
+        Storage.Clear();
+        if (data.cargo != null)
+        {
+            float total = 0f;
+            foreach (float amount in data.cargo) if (amount > 0f) total += amount;
+            Storage.Capacity = Math.Max(capacity, total);
+            for (int i = 0; i < data.cargo.Length && i < ShipStorage.MatterCount; i++) Storage.Add((Matter)i, data.cargo[i]);
+        }
+        Storage.Capacity = capacity;
+        Parts.Load(data.parts);
+    }
 
     /// <summary>Pays out a delivered body's receipt. A null receipt pays nothing.</summary>
     public void Accept(BodyReceipt receipt)

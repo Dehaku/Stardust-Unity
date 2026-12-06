@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-/// <summary>The kinds of ship part. The order is the build palette's (keys 1 to 8).</summary>
+/// <summary>The kinds of ship part. The order is the build palette's (keys 1 to 9).</summary>
 public enum PartKind
 {
     Hull,
@@ -11,6 +11,7 @@ public enum PartKind
     SolarGenerator,
     Grinder,
     TractorBeam,
+    BuilderBay,
 }
 
 /// <summary>
@@ -29,6 +30,14 @@ public sealed class PartDef
     public const float StorageBayCapacity = 500f;
     /// <summary>The Mass of the grinder (5 x 5 x 5 cells at tier 1).</summary>
     public const float GrinderMass = 5 * 5 * 5 * MassPerCell;
+    /// <summary>A solar generator's output at full exposure, facing the star, in kW.</summary>
+    public const float SolarOutput = 150f;
+    /// <summary>What a battery stores, in kJ.</summary>
+    public const float BatteryCapacity = 10000f;
+    /// <summary>Drones in a tier 1 Builder bay.</summary>
+    public const int BuilderBayDrones = 2;
+    /// <summary>The default build time, in seconds.</summary>
+    public const float DefaultBuildSeconds = 10f;
 
     public PartKind Kind { get; }
     public string Name { get; }
@@ -44,25 +53,40 @@ public sealed class PartDef
     public float Storage { get; }
     /// <summary>Only one of these fits on a ship (the ship has one grinder component and one tractor).</summary>
     public bool Unique { get; }
+    /// <summary>Station price at tier 1, in credits (ECONOMY.md). Stations sell at this and buy back at Economy.StationBuyRate.</summary>
+    public float Price { get; }
+    /// <summary>Seconds a Builder drone takes to build it (IDEAS.md: 10 by default, some parts take longer).</summary>
+    public float BuildSeconds { get; }
+    /// <summary>Electricity it draws while running, in kW (PARTS.md). 0 for parts that use none.</summary>
+    public float PowerUse { get; }
+    /// <summary>Electricity it makes at best (full exposure, facing the star), in kW. Solar generator only.</summary>
+    public float PowerOutput { get; }
+    /// <summary>Electricity it stores, in kJ (kW x seconds). Battery only.</summary>
+    public float EnergyCapacity { get; }
+    /// <summary>Builder drones it holds. Builder bay only.</summary>
+    public int Drones { get; }
 
     public int Cells => Size.Volume;
     public float Mass => Cells * MassPerCell;
 
-    PartDef(PartKind kind, string name, string summary, Int3 size, float thrust = 0f, float torque = 0f, float storage = 0f, bool unique = false)
+    PartDef(PartKind kind, string name, string summary, Int3 size, float price, float thrust = 0f, float torque = 0f, float storage = 0f,
+        bool unique = false, float buildSeconds = DefaultBuildSeconds, float powerUse = 0f, float powerOutput = 0f, float energyCapacity = 0f, int drones = 0)
     {
-        Kind = kind; Name = name; Summary = summary; Size = size; Thrust = thrust; Torque = torque; Storage = storage; Unique = unique;
+        Kind = kind; Name = name; Summary = summary; Size = size; Price = price; Thrust = thrust; Torque = torque; Storage = storage; Unique = unique;
+        BuildSeconds = buildSeconds; PowerUse = powerUse; PowerOutput = powerOutput; EnergyCapacity = energyCapacity; Drones = drones;
     }
 
     static readonly PartDef[] defs =
     {
-        new PartDef(PartKind.Hull, "Hull", "Plain structure.", new Int3(1, 1, 1)),
-        new PartDef(PartKind.Thruster, "Thruster", "Pushes the ship along its facing. Needs the cell behind its nozzle clear.", new Int3(1, 1, 1), thrust: ThrusterForce),
-        new PartDef(PartKind.Gyroscope, "Gyroscope", "Turns the ship.", new Int3(1, 1, 1), torque: GyroTorque),
-        new PartDef(PartKind.StorageBay, "Storage bay", "Adds cargo capacity. The grinder needs one.", new Int3(1, 1, 1), storage: StorageBayCapacity),
-        new PartDef(PartKind.Battery, "Battery", "Does nothing yet.", new Int3(1, 1, 1)),
-        new PartDef(PartKind.SolarGenerator, "Solar generator", "Does nothing yet.", new Int3(3, 3, 1)),
-        new PartDef(PartKind.Grinder, "Grinder", "Melts the rock in front of it. One per ship.", new Int3(5, 5, 5), unique: true),
-        new PartDef(PartKind.TractorBeam, "Tractor beam", "Latches bodies and tows them. One per ship.", new Int3(1, 1, 1), unique: true),
+        new PartDef(PartKind.Hull, "Hull", "Plain structure.", new Int3(1, 1, 1), 28.1f),
+        new PartDef(PartKind.Thruster, "Thruster", "Pushes the ship along its facing. Its nozzle needs a clear line to space.", new Int3(1, 1, 1), 27.4f, thrust: ThrusterForce),
+        new PartDef(PartKind.Gyroscope, "Gyroscope", "Turns the ship. Uses 10 kW while turning.", new Int3(1, 1, 1), 15.8f, torque: GyroTorque, powerUse: 10f),
+        new PartDef(PartKind.StorageBay, "Storage bay", "Adds cargo capacity. The grinder needs one.", new Int3(1, 1, 1), 27.4f, storage: StorageBayCapacity),
+        new PartDef(PartKind.Battery, "Battery", "Stores electricity for the ship.", new Int3(1, 1, 1), 31.2f, energyCapacity: BatteryCapacity),
+        new PartDef(PartKind.SolarGenerator, "Solar generator", "Makes electricity from the star. Its face needs a clear view of it.", new Int3(3, 3, 1), 252.4f, buildSeconds: 15f, powerOutput: SolarOutput),
+        new PartDef(PartKind.Grinder, "Grinder", "Melts the rock in front of it. One per ship. Uses 100 kW while grinding.", new Int3(5, 5, 5), 1980f, unique: true, buildSeconds: 30f, powerUse: 100f),
+        new PartDef(PartKind.TractorBeam, "Tractor beam", "Latches bodies and tows them. One per ship. Uses 100 kW while latched.", new Int3(1, 1, 1), 336f, unique: true, powerUse: 100f),
+        new PartDef(PartKind.BuilderBay, "Builder bay", "Holds 2 Builder drones that build and remove parts. Uses 100 kW while its drones are out.", new Int3(1, 1, 1), 35.6f, powerUse: 100f, drones: BuilderBayDrones),
     };
 
     /// <summary>Every part, in palette order.</summary>

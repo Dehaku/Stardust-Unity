@@ -155,6 +155,9 @@ public class AsteroidPoly : MonoBehaviour
 
     void Request()
     {
+#if UNITY_EDITOR
+        if (EditorPause.Paused) return;
+#endif
         pending = true;
         WakeEditor();
     }
@@ -171,6 +174,9 @@ public class AsteroidPoly : MonoBehaviour
     void Tick()
     {
         if (!pending) return;
+#if UNITY_EDITOR
+        if (EditorPause.Paused) { pending = false; return; } // paused after it was requested
+#endif
         pending = !TryApply();
         if (!pending) { onlyBodies.Clear(); applyAll = true; }
         if (pending) WakeEditor();
@@ -445,7 +451,7 @@ public class AsteroidPoly : MonoBehaviour
     static void MarkDirty(Object o)
     {
 #if UNITY_EDITOR
-        if (!Application.isPlaying) UnityEditor.EditorUtility.SetDirty(o);
+        if (!Application.isPlaying && !EditorPause.Paused) UnityEditor.EditorUtility.SetDirty(o);
 #endif
     }
 

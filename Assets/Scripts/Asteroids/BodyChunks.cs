@@ -98,7 +98,7 @@ public static class BodyChunks
 
     static void EditorUpkeep()
     {
-        if (Application.isPlaying || UnityEditor.EditorApplication.timeSinceStartup < nextEditorCheck) return;
+        if (Application.isPlaying || EditorPause.Paused || UnityEditor.EditorApplication.timeSinceStartup < nextEditorCheck) return;
         nextEditorCheck = UnityEditor.EditorApplication.timeSinceStartup + 0.25;
         if (UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode || UnityEditor.EditorApplication.isCompiling) return;
         foreach (AsteroidBody body in Object.FindObjectsByType<AsteroidBody>())

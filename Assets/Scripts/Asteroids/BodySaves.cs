@@ -579,7 +579,7 @@ public class BodySaves : MonoBehaviour
     /// <summary>A second after the scene last changed, saves every body whose save is out of date; bodies still generating are tried again.</summary>
     static void AutoSaveStale()
     {
-        if (!checkPending || UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode) return;
+        if (!checkPending || EditorPause.Paused || UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode) return;
         double now = UnityEditor.EditorApplication.timeSinceStartup;
         if (now < checkAfter) return;
         checkAfter = now + 1.0;

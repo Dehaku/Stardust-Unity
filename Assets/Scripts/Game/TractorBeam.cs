@@ -20,6 +20,9 @@ using UnityEngine.InputSystem;
 /// The beam starts at the ship's tractor part (SetEmitter, called by ShipAssembly; a ship with no tractor part has no tractor), and
 /// aims along that part's facing. Held mode lines the body up on the grinder part's harvest zone wherever that sits on the ship.
 ///
+/// The beam uses electricity while it is latched (100 kW, from the ship's ShipPower). Unpowered it pulls nothing and doesn't reel; after
+/// Unpowered Release Seconds (3) without power it lets go of the body.
+///
 /// The tether lets go by itself when the body is removed, when it is too far away, and it moves to the other half when the
 /// body is split under the attach point. Everything is called by the player's key, or from code (TryLatch, LatchTo, Release).
 /// </summary>
@@ -59,6 +62,10 @@ public class TractorBeam : MonoBehaviour
 
     float heldGap = float.PositiveInfinity, heldGapTimer;
 
+    [Header("Power")]
+    [Tooltip("Seconds the tractor may go without power before it lets go of the body.")]
+    [SerializeField, Min(0.5f)] float unpoweredReleaseSeconds = 3f;
+
     [Header("Beam")]
     [SerializeField] LineRenderer line;
     [Tooltip("Unlit additive material for the beam (made by Stardust/Build Game Scene).")]
@@ -75,6 +82,7 @@ public class TractorBeam : MonoBehaviour
     // ---- state
     Rigidbody shipBody;
     Grinder grinder;
+    ShipPower power;
     OrbitCamera orbit;
     Transform emitter;
     bool hasEmitterSetting, inputEnabled = true;
@@ -84,12 +92,14 @@ public class TractorBeam : MonoBehaviour
     Rigidbody latchedRb;
     RigidbodyInterpolation latchedInterpolation;
     Vector3 localPoint, localNormal = Vector3.up;
-    float restLength, tension, lastForce, reelInput, nextProbe;
+    float restLength, tension, lastForce, reelInput, nextProbe, unpoweredFor;
     bool reelMoving;
 
     // ---- public state
     /// <summary>True while the tether is attached to a body.</summary>
     public bool Latched => latchedBody != null;
+    /// <summary>False while latched with no electricity: the tether is slack and won't reel. It lets go after Unpowered Release Seconds.</summary>
+    public bool Powered => unpoweredFor <= 0f;
     public AsteroidBody LatchedBody => latchedBody;
     /// <summary>How hard the tether is pulling, 0 (slack) to 1 (at its maximum force), smoothed a little.</summary>
     public float Tension => tension;
@@ -141,6 +151,7 @@ public class TractorBeam : MonoBehaviour
     {
         shipBody = GetComponent<Rigidbody>();
         grinder = GetComponent<Grinder>();
+        power = GetComponent<ShipPower>();
         orbit = GetComponent<OrbitCamera>();
         EnsureLine();
     }
@@ -218,7 +229,7 @@ public class TractorBeam : MonoBehaviour
         if (worldNormal.sqrMagnitude < 0.01f) worldNormal = Vector3.up;
         Bind(body, rb, worldPoint, worldNormal.normalized);
         restLength = Mathf.Clamp(Vector3.Distance(worldPoint, EmitterPosition), 0f, range);
-        tension = lastForce = 0f;
+        tension = lastForce = unpoweredFor = 0f;
         heldGap = float.PositiveInfinity; heldGapTimer = 0f;
         nextProbe = Time.time + ProbeInterval;
         shipBody.WakeUp();
@@ -250,7 +261,7 @@ public class TractorBeam : MonoBehaviour
         RestoreInterpolation();
         latchedBody = null;
         latchedRb = null;
-        tension = lastForce = Distance = 0f;
+        tension = lastForce = Distance = unpoweredFor = 0f;
         reelMoving = false;
         if (line != null) line.enabled = false;
         Detached?.Invoke(reason);
@@ -364,6 +375,22 @@ public class TractorBeam : MonoBehaviour
         float distance = delta.magnitude;
         Distance = distance;
         if (distance > breakDistance) { Release("tether snapped"); return; }
+
+        // Electricity: without it the tether goes slack (no pull, no reel), and after a few seconds the body is let go.
+        if (power != null && !power.Draw(PowerUser.TractorBeam, PartDef.Of(PartKind.TractorBeam).PowerUse))
+        {
+            unpoweredFor += dt;
+            reelMoving = false;
+            lastForce = 0f;
+            tension = Mathf.Lerp(tension, 0f, 1f - Mathf.Exp(-12f * dt));
+            if (unpoweredFor >= unpoweredReleaseSeconds)
+            {
+                Notice?.Invoke("Tractor released: no power");
+                Release("no power");
+            }
+            return;
+        }
+        unpoweredFor = 0f;
 
         // The reel. Reeling in can't wind the rest length further ahead of the body than the spring can pull
         // (past that the force is at its cap anyway, and the winch would only store up slack to unwind later).

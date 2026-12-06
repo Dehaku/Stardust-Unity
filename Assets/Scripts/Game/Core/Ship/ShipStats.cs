@@ -23,7 +23,7 @@ public static class ShipDirs
     }
 }
 
-/// <summary>One thruster as the flight code needs it: where it is, which way it pushes, how hard, and whether it can fire.</summary>
+/// <summary>One thruster as the flight code needs it: where it is, which way it pushes, how hard, and how clear its nozzle is.</summary>
 public readonly struct ThrusterSpec
 {
     public readonly int PartId;
@@ -33,13 +33,16 @@ public readonly struct ThrusterSpec
     public readonly Int3 Direction;
     /// <summary>Index of Direction in ShipDirs.</summary>
     public readonly int DirIndex;
+    /// <summary>The most it pushes, in newtons: its full thrust scaled by Exposure.</summary>
     public readonly float MaxForce;
-    /// <summary>False when the cell behind its nozzle is filled: it can't fire.</summary>
-    public readonly bool Active;
+    /// <summary>0 to 1: the fraction of rays from its nozzle that leave the ship (ShipExposure). Scales its thrust.</summary>
+    public readonly float Exposure;
+    /// <summary>False when nothing leaves its nozzle (Exposure 0): it can't fire.</summary>
+    public bool Active => Exposure > 0f;
 
-    public ThrusterSpec(int partId, Vec3 position, Int3 direction, float maxForce, bool active)
+    public ThrusterSpec(int partId, Vec3 position, Int3 direction, float maxForce, float exposure)
     {
-        PartId = partId; Position = position; Direction = direction; DirIndex = ShipDirs.Index(direction); MaxForce = maxForce; Active = active;
+        PartId = partId; Position = position; Direction = direction; DirIndex = ShipDirs.Index(direction); MaxForce = maxForce; Exposure = exposure;
     }
 }
 
@@ -72,10 +75,16 @@ public sealed class ShipStats
     public int GyroCount { get; private set; }
     public bool HasGrinder { get; private set; }
     public bool HasTractor { get; private set; }
+    /// <summary>What the batteries store together, in kJ.</summary>
+    public float EnergyCapacity { get; private set; }
+    /// <summary>What the solar generators make together at full exposure facing the star, in kW.</summary>
+    public float SolarOutput { get; private set; }
+    /// <summary>What every part that uses electricity would draw if all ran at once, in kW.</summary>
+    public float PeakPowerUse { get; private set; }
 
     public IReadOnlyList<ThrusterSpec> Thrusters => thrusters;
     readonly List<ThrusterSpec> thrusters = new List<ThrusterSpec>();
-    /// <summary>Thrusters that can't fire because their exhaust cell is filled.</summary>
+    /// <summary>Thrusters that can't fire because nothing gets out of their nozzle.</summary>
     public int BlockedThrusters { get; private set; }
     /// <summary>The most force the working thrusters give along each direction (ShipDirs order), in newtons.</summary>
     public float[] ThrustCapacity { get; } = new float[ShipDirs.Count];
@@ -101,6 +110,9 @@ public sealed class ShipStats
             if (def.Torque > 0f) { s.GyroTorque += def.Torque; s.GyroCount++; }
             if (p.Kind == PartKind.Grinder) s.HasGrinder = true;
             if (p.Kind == PartKind.TractorBeam) s.HasTractor = true;
+            s.EnergyCapacity += def.EnergyCapacity;
+            s.SolarOutput += def.PowerOutput;
+            s.PeakPowerUse += def.PowerUse;
             min = Int3.Min(min, p.Origin);
             max = Int3.Max(max, p.End);
 
@@ -116,10 +128,11 @@ public sealed class ShipStats
             if (def.Thrust > 0f)
             {
                 Int3 facing = p.Facing;
-                // Pushes along its facing; its nozzle and exhaust are on the other side: the cell behind it must be clear.
-                bool clear = !design.IsOccupied(p.Origin - facing);
-                s.thrusters.Add(new ThrusterSpec(p.Id, p.Center, facing, def.Thrust, clear));
-                if (clear) s.ThrustCapacity[ShipDirs.Index(facing)] += def.Thrust;
+                // Pushes along its facing; its nozzle and exhaust are on the other side, and the clearer that is the harder it pushes.
+                float exposure = ShipExposure.Thruster(design, p);
+                var spec = new ThrusterSpec(p.Id, p.Center, facing, def.Thrust * exposure, exposure);
+                s.thrusters.Add(spec);
+                if (spec.Active) s.ThrustCapacity[ShipDirs.Index(facing)] += spec.MaxForce;
                 else s.BlockedThrusters++;
             }
         }

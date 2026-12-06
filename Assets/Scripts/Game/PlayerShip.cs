@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -6,7 +7,7 @@ using UnityEngine.InputSystem;
 /// The player's ship (the grinder with flight controls and a tractor): owns the session's PlayerState (credits and
 /// storage), plugs the storage into the grinder, finds the nearest station, and does the station's business when Interact
 /// is pressed: sells the cargo at the Trade station, delivers the latched body at the Cargo and Quest stations. HUD, audio
-/// and the stations read from here. Nothing is saved yet; PlayerState is plain C# so a save can be added later.
+/// and the stations read from here. In build mode at a Trade station, Buy and Sell trade the selected part.
 /// </summary>
 [RequireComponent(typeof(Rigidbody))]
 public class PlayerShip : MonoBehaviour
@@ -22,6 +23,14 @@ public class PlayerShip : MonoBehaviour
     [Tooltip("Storage capacity in Mass for a ship with no ShipAssembly. With one, the ship's storage bays set it (500 each).")]
     [SerializeField, Min(1f)] float storageCapacity = ShipStorage.DefaultCapacity;
     [SerializeField, Min(0)] int startingCredits = Economy.StartingCredits;
+    [Tooltip("Creative: parts are free and unlimited (no part inventory is used) and the shop is closed.")]
+    [SerializeField] bool creative;
+    [Tooltip("Save credits, cargo and the part inventory to the save file, and load them at Play.")]
+    [SerializeField] bool persist = true;
+    [SerializeField] string saveFile = "player_state.json";
+
+    public bool Creative => creative;
+    public string SavePath => Path.Combine(Application.persistentDataPath, saveFile);
 
     public PlayerState State { get; private set; }
     public Rigidbody Body { get; private set; }
@@ -62,6 +71,8 @@ public class PlayerShip : MonoBehaviour
 
     ShipControls actions;
     InputAction interact;
+    ShipControls buildActions;
+    InputAction buy, sell;
     bool wasFull;
     DockStatus lastDock;
     readonly BodyContents contents = new BodyContents();
@@ -76,6 +87,8 @@ public class PlayerShip : MonoBehaviour
         Tractor = GetComponent<TractorBeam>();
         State = new PlayerState(storageCapacity, startingCredits, Body.mass);
         if (Grinder != null) Grinder.Sink = State.Storage;
+        if (Assembly != null) Assembly.Supply = creative ? null : State.Parts;
+        Load();
         ApplyParts();
     }
 
@@ -85,21 +98,101 @@ public class PlayerShip : MonoBehaviour
     {
         Active = this;
         if (Tractor != null) Tractor.Notice += OnTractorNotice;
-        if (Assembly != null) Assembly.Changed += ApplyParts;
+        if (Assembly != null) { Assembly.Changed += ApplyParts; Assembly.WasReset += OnShipReset; }
+        State.Parts.Changed += Save;
+        Sold += OnSaleDone;
+        BodyDelivered += OnDeliveryDone;
         if (controls == null) return;
         actions = new ShipControls(controls, actionMap);
         interact = actions["Interact"];
         actions.Enable();
+        buildActions = new ShipControls(controls, "Build");
+        buy = buildActions["Buy"];
+        sell = buildActions["Sell"];
+        buildActions.Enable();
     }
 
     void OnDisable()
     {
         if (Active == this) Active = null;
         if (Tractor != null) Tractor.Notice -= OnTractorNotice;
-        if (Assembly != null) Assembly.Changed -= ApplyParts;
+        if (Assembly != null) { Assembly.Changed -= ApplyParts; Assembly.WasReset -= OnShipReset; }
+        State.Parts.Changed -= Save;
+        Sold -= OnSaleDone;
+        BodyDelivered -= OnDeliveryDone;
+        Save();
         actions?.Dispose();
         actions = null;
+        buildActions?.Dispose();
+        buildActions = null;
         interact = null;
+        buy = null;
+        sell = null;
+    }
+
+    void OnSaleDone(SaleReceipt receipt) => Save();
+    void OnDeliveryDone(BodyReceipt receipt) => Save();
+
+    /// <summary>The ship went back to the starter ship: that is a new game too (starting credits, empty cargo and parts).</summary>
+    void OnShipReset()
+    {
+        State.NewGame();
+        Save();
+    }
+
+    void Load()
+    {
+        if (!persist) return;
+        try
+        {
+            if (File.Exists(SavePath)) State.Apply(JsonUtility.FromJson<PlayerSaveData>(File.ReadAllText(SavePath)));
+        }
+        catch (Exception e) { Debug.LogWarning($"[Stardust] Couldn't read the saved game ({SavePath}): {e.Message}"); }
+    }
+
+    void Save()
+    {
+        if (!persist || State == null) return;
+        try { File.WriteAllText(SavePath, JsonUtility.ToJson(State.ToData(), true)); }
+        catch (Exception e) { Debug.LogWarning($"[Stardust] Couldn't save the game: {e.Message}"); }
+    }
+
+    /// <summary>Whether the ship is docked at a Trade station (in range and slow enough), which opens the part shop.</summary>
+    public bool CanTradeParts => !creative && Station is TradeStation && Dock == DockStatus.Ready;
+
+    /// <summary>Why the part shop is closed, or null when it is open.</summary>
+    string ShopClosedReason()
+    {
+        if (creative) return "Creative mode: parts are free";
+        if (!(Station is TradeStation) || Dock == DockStatus.NoStation || Dock == DockStatus.Far) return "Dock at a Trade station to buy or sell parts";
+        if (Dock == DockStatus.TooFast) return $"Too fast to dock: slow below {Station.MaxDockSpeed:0} m/s";
+        return null;
+    }
+
+    /// <summary>Buys one of the part for full price at the docked Trade station. Says why (Notice, Refused) when it can't.</summary>
+    public bool TryBuyPart(PartKind kind)
+    {
+        string closed = ShopClosedReason();
+        if (closed != null) return Refuse(closed);
+        PartDef def = PartDef.Of(kind);
+        int price = PartShop.BuyPrice(kind);
+        if (PartShop.Buy(State, kind) != ShopResult.Ok) return Refuse($"Can't afford {def.Name}: {price:N0} cr (have {State.Credits:N0})");
+        Notice?.Invoke($"Bought {def.Name} -{price:N0} cr");
+        Save();
+        return true;
+    }
+
+    /// <summary>Sells one owned part back at the docked Trade station's buy rate. Says why when it can't.</summary>
+    public bool TrySellPart(PartKind kind)
+    {
+        string closed = ShopClosedReason();
+        if (closed != null) return Refuse(closed);
+        PartDef def = PartDef.Of(kind);
+        int value = PartShop.SellValue(kind, ((TradeStation)Station).BuyRate);
+        if (PartShop.Sell(State, kind, ((TradeStation)Station).BuyRate) != ShopResult.Ok) return Refuse($"No {def.Name} in the inventory to sell");
+        Notice?.Invoke($"Sold {def.Name} +{value:N0} cr");
+        Save();
+        return true;
     }
 
     void OnTractorNotice(string message) => Notice?.Invoke(message);
@@ -129,7 +222,13 @@ public class PlayerShip : MonoBehaviour
         wasFull = full;
 
         bool pressed = interact != null ? interact.WasPressedThisFrame() : Keyboard.current != null && Keyboard.current.tKey.wasPressedThisFrame;
-        if (pressed && !(Build != null && Build.Active)) TryInteract(); // T tips the build ghost in build mode
+        bool building = Build != null && Build.Active;
+        if (pressed && !building) TryInteract(); // T tips the build ghost in build mode
+        if (building && buy != null)
+        {
+            if (buy.WasPressedThisFrame()) TryBuyPart(Build.Selected);
+            if (sell.WasPressedThisFrame()) TrySellPart(Build.Selected);
+        }
     }
 
     /// <summary>Works out what delivering the latched body here would do (the Cargo and Quest stations only).</summary>

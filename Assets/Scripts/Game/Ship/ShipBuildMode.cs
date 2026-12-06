@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -6,10 +7,15 @@ using UnityEngine.InputSystem;
 /// Build mode (B toggles it). Flight input is off and flight assist holds the ship, but physics carry on, so the ship can still be
 /// moving ("build while flying"). The cursor is free and the orbit camera takes over (right or middle drag orbits, scroll zooms).
 /// A translucent ghost of the selected part follows the cursor onto the face of the part you point at: green when it can be placed,
-/// amber when it can but won't work (a thruster with its exhaust blocked), red when it can't, and Reason says why. Left click places
-/// it (it builds for a second as a scaffold), X or Delete removes the part under the cursor, R turns the ghost about the face
-/// normal, T tips it 90° about a perpendicular axis (together they reach all 24 orientations), 1 to 8 pick the part, Backspace
-/// twice resets to the starter ship, B or Esc leaves. Uses the "Build" action map of the controls asset.
+/// amber when it can but won't work (a thruster with its exhaust blocked), red when it can't, and Reason says why (a part you don't
+/// own is red too). Left click places it as a scaffold for a Builder drone to build, X or Delete removes the part under the cursor (a
+/// built part is queued for a drone to take off, a scaffold is cancelled and refunded), R turns the ghost about the face normal, T tips
+/// it 90° about a perpendicular axis (together they reach all 24 orientations), 1 to 9 pick the part, Backspace twice resets to the
+/// starter ship, B or Esc leaves.
+/// Copy and paste: Ctrl+click a part, then Ctrl+click another, selects every part lying inside the box around both; Ctrl+C copies the
+/// selection; Ctrl+V shows a ghost of the whole group on the face under the cursor (R and T turn it, left click pastes it as scaffolds,
+/// it is red when any part can't go or isn't owned). Esc cancels a paste, then a selection, and only then leaves build mode.
+/// Uses the "Build" action map of the controls asset.
 /// </summary>
 [RequireComponent(typeof(ShipAssembly))]
 public class ShipBuildMode : MonoBehaviour
@@ -19,6 +25,10 @@ public class ShipBuildMode : MonoBehaviour
     [SerializeField] InputActionAsset controls;
     [SerializeField] string shipMap = ShipControls.DefaultMap;
     [SerializeField] string buildMap = "Build";
+
+    [Header("Selection")]
+    [Tooltip("Drawn over each part picked with Ctrl+click. Empty: the amber ghost material.")]
+    [SerializeField] Material selectionMaterial;
 
     [Header("Pointing")]
     [Tooltip("How far from the camera the cursor can point at a part, in metres.")]
@@ -32,10 +42,15 @@ public class ShipBuildMode : MonoBehaviour
     TractorBeam tractor;
     OrbitCamera orbit;
     ShipControls shipActions, buildActions;
-    InputAction aToggle, aPoint, aPlace, aRemove, aRotate, aTip, aExit, aReset;
-    readonly InputAction[] aSelect = new InputAction[8];
+    InputAction aToggle, aPoint, aPlace, aRemove, aRotate, aTip, aExit, aReset, aCopy, aPaste, aModifier;
+    readonly InputAction[] aSelect = new InputAction[PartDef.All.Count];
     readonly RaycastHit[] hits = new RaycastHit[32];
-    readonly PartView[] ghosts = new PartView[8];
+    readonly PartView[] ghosts = new PartView[PartDef.All.Count];
+    GhostSet pasteGhosts, selectionGhosts;
+    readonly List<ShipPart> selection = new List<ShipPart>();
+    ShipPart firstCorner;
+    PartGroup clipboard, pasteGroup;
+    bool pasting, selectionDirty;
     PartView ghost;
     Material ghostMaterial;
     bool active, wasOrbiting;
@@ -46,6 +61,14 @@ public class ShipBuildMode : MonoBehaviour
     float resetUntil, messageUntil;
     string message;
 
+    /// <summary>A copied group is being laid out as a ghost (Ctrl+V); left click pastes it, Esc cancels.</summary>
+    public bool Pasting => pasting;
+    /// <summary>Parts picked with Ctrl+click.</summary>
+    public int SelectedCount => selection.Count;
+    /// <summary>The first corner of a selection box is set and the second is awaited.</summary>
+    public bool AwaitingSecondCorner => firstCorner != null;
+    /// <summary>Parts in the copied group (0 when nothing is copied).</summary>
+    public int ClipboardCount => clipboard != null ? clipboard.Count : 0;
     /// <summary>True while building.</summary>
     public bool Active => active;
     public PartKind Selected { get; private set; } = PartKind.Hull;
@@ -87,12 +110,15 @@ public class ShipBuildMode : MonoBehaviour
         buildActions = new ShipControls(controls, buildMap);
         aPoint = buildActions["Point"]; aPlace = buildActions["Place"]; aRemove = buildActions["Remove"];
         aRotate = buildActions["Rotate"]; aTip = buildActions["Tip"]; aExit = buildActions["Exit"]; aReset = buildActions["Reset"];
+        aCopy = buildActions["Copy"]; aPaste = buildActions["Paste"]; aModifier = buildActions["SelectModifier"];
         for (int i = 0; i < aSelect.Length; i++) aSelect[i] = buildActions["Select" + (i + 1)];
         if (active) buildActions.Enable();
+        assembly.Notice += Say;
     }
 
     void OnDisable()
     {
+        assembly.Notice -= Say;
         if (active) Leave();
         shipActions?.Dispose();
         buildActions?.Dispose();
@@ -118,6 +144,8 @@ public class ShipBuildMode : MonoBehaviour
         active = false;
         buildActions?.Disable();
         HideGhost();
+        StopPaste();
+        ClearSelection();
         hoverPart = null;
         resetUntil = 0f;
         if (flight != null) flight.InputEnabled = true;
@@ -139,31 +167,144 @@ public class ShipBuildMode : MonoBehaviour
             if (aToggle.WasPressedThisFrame()) Enter();
             return;
         }
-        if (Time.frameCount != enteredFrame && aExit.WasPressedThisFrame()) { Leave(); return; }
+        if (Time.frameCount != enteredFrame && aExit.WasPressedThisFrame())
+        {
+            if (!CancelPending()) Leave();
+            return;
+        }
 
         for (int i = 0; i < aSelect.Length; i++)
-            if (aSelect[i].WasPressedThisFrame()) Selected = (PartKind)i;
-        if (aRotate.WasPressedThisFrame()) Rotation = Rotation.Turned(normal);
-        if (aTip.WasPressedThisFrame()) Rotation = Rotation.Turned(PerpendicularTo(normal));
+            if (aSelect[i].WasPressedThisFrame()) { Selected = (PartKind)i; StopPaste(); }
+        if (aRotate.WasPressedThisFrame()) Turn(normal);
+        if (aTip.WasPressedThisFrame()) Turn(PerpendicularTo(normal));
         if (aReset.WasPressedThisFrame()) HandleReset();
+        if (aCopy.WasPressedThisFrame()) Copy();
+        if (aPaste.WasPressedThisFrame()) StartPaste();
 
+        PruneSelection();
         UpdateTarget();
         if (PointerOverUi) return;
-        if (aPlace.WasPressedThisFrame() && GhostShown && GhostValid)
+        if (aPlace.WasPressedThisFrame())
         {
-            ShipPart part = assembly.Place(Selected, Rotation, ghostOrigin, out string why);
-            if (part == null) Say(why);
+            if (aModifier.IsPressed()) PickCorner();
+            else if (pasting) { if (GhostShown && GhostValid) Paste(); }
+            else if (GhostShown && GhostValid)
+            {
+                ShipPart part = assembly.Place(Selected, Rotation, ghostOrigin, out string why);
+                if (part == null) Say(why);
+            }
         }
-        if (aRemove.WasPressedThisFrame())
+        if (aRemove.WasPressedThisFrame() && !pasting)
         {
             if (hoverPart == null) Say("Point at a part to remove it");
             else
             {
-                string name = hoverPart.Def.Name;
-                if (assembly.Remove(hoverPart, out string why)) { Say($"Removed the {name.ToLowerInvariant()}"); hoverPart = null; }
-                else Say(why);
+                string name = hoverPart.Def.Name.ToLowerInvariant();
+                switch (assembly.Remove(hoverPart, out string why))
+                {
+                    case RemoveOutcome.Queued: Say($"Removing the {name}: a drone will take it off"); break;
+                    case RemoveOutcome.Cancelled: Say($"Cancelled the {name}" + (assembly.Supply != null ? ": back in your inventory" : "")); hoverPart = null; break;
+                    default: Say(why); break;
+                }
             }
         }
+    }
+
+    /// <summary>Turns the ghost (or the pasted group's ghost) a quarter turn about a ship axis.</summary>
+    void Turn(Int3 axis)
+    {
+        if (pasting) pasteGroup = pasteGroup.Turned(Rot24.About(axis, 1));
+        else Rotation = Rotation.Turned(axis);
+    }
+
+    // ------------------------------------------------------------------ selecting, copying, pasting
+
+    /// <summary>Esc: cancels a paste, then a selection. False when there was nothing pending (so it leaves build mode).</summary>
+    bool CancelPending()
+    {
+        if (pasting) { StopPaste(); Say("Paste cancelled"); return true; }
+        if (selection.Count > 0 || firstCorner != null) { ClearSelection(); Say("Selection cleared"); return true; }
+        return false;
+    }
+
+    void PickCorner()
+    {
+        if (hoverPart == null) { Say("Point at a part to pick a corner"); return; }
+        if (firstCorner == null)
+        {
+            firstCorner = hoverPart;
+            selection.Clear();
+            selection.Add(hoverPart);
+            Say("First corner set: Ctrl+click the opposite part");
+        }
+        else
+        {
+            selection.Clear();
+            selection.AddRange(ShipSelection.Select(assembly.Design, firstCorner, hoverPart));
+            firstCorner = null;
+            Say($"Selected {selection.Count} part{(selection.Count == 1 ? "" : "s")}: Ctrl+C copies them");
+        }
+        selectionDirty = true;
+    }
+
+    void Copy()
+    {
+        if (selection.Count == 0) { Say("Nothing selected: Ctrl+click two parts to pick a box"); return; }
+        clipboard = PartGroup.FromParts(selection);
+        Say($"Copied {clipboard.Count} part{(clipboard.Count == 1 ? "" : "s")}: Ctrl+V to paste");
+    }
+
+    void StartPaste()
+    {
+        if (clipboard == null) { Say("Nothing copied: Ctrl+click two parts, then Ctrl+C"); return; }
+        pasting = true;
+        pasteGroup = clipboard;
+        HideGhost();
+    }
+
+    void StopPaste()
+    {
+        pasting = false;
+        pasteGroup = null;
+        pasteGhosts?.Clear();
+    }
+
+    void Paste()
+    {
+        int count = pasteGroup.Count;
+        if (assembly.Paste(pasteGroup, ghostOrigin, out string why))
+        {
+            Say($"Pasted {count} part{(count == 1 ? "" : "s")}: waiting for a drone");
+            StopPaste();
+        }
+        else Say(why);
+    }
+
+    void ClearSelection()
+    {
+        selection.Clear();
+        firstCorner = null;
+        selectionGhosts?.Clear();
+        selectionDirty = false;
+    }
+
+    /// <summary>Drops parts that are gone (removed, destroyed) from the selection, and redraws the highlights when it changed.</summary>
+    void PruneSelection()
+    {
+        ShipDesign design = assembly.Design;
+        if (selection.RemoveAll(p => design.PartAt(p.Origin) != p) > 0) selectionDirty = true;
+        if (firstCorner != null && design.PartAt(firstCorner.Origin) != firstCorner) firstCorner = null;
+        if (!selectionDirty) return;
+        selectionDirty = false;
+        selectionGhosts ??= new GhostSet(assembly, transform, "Selected");
+        selectionGhosts.Begin();
+        Material mark = selectionMaterial != null ? selectionMaterial : assembly.GhostWarn;
+        foreach (ShipPart p in selection)
+        {
+            ShipAssembly.PoseOf(p.Kind, p.Rotation, p.Origin, out Vector3 position, out Quaternion orientation);
+            selectionGhosts.Show(p.Kind, position, orientation, mark, 1.04f);
+        }
+        selectionGhosts.End();
     }
 
     /// <summary>A world axis at right angles to the normal, for T to tip about.</summary>
@@ -222,14 +363,31 @@ public class ShipBuildMode : MonoBehaviour
         var cell = new Int3(Mathf.FloorToInt(local.x), Mathf.FloorToInt(local.y), Mathf.FloorToInt(local.z));
         if (!hoverPart.Contains(cell)) cell = hoverPart.Origin; // numerically on an edge
 
+        if (pasting)
+        {
+            ghostOrigin = ShipDesign.OriginOnFace(pasteGroup.Size, cell, normal);
+            GhostValid = assembly.CanPaste(pasteGroup, ghostOrigin, out string pasteReason);
+            GhostWarning = false;
+            Reason = GhostValid ? $"Click to paste {pasteGroup.Count} part{(pasteGroup.Count == 1 ? "" : "s")}   [R] [T] turn   [Esc] cancel" : pasteReason;
+            GhostShown = true;
+            ShowPasteGhost();
+            return;
+        }
+        if (aModifier.IsPressed())
+        {
+            HideGhost();
+            Reason = firstCorner == null ? "Ctrl+click a part: first corner of a selection box" : "Ctrl+click another part: opposite corner";
+            return;
+        }
+
         PartDef def = PartDef.Of(Selected);
         Int3 footprint = Rotation.Footprint(def.Size);
         ghostOrigin = ShipDesign.OriginOnFace(footprint, cell, normal);
-        GhostValid = assembly.Design.CanPlace(Selected, Rotation, ghostOrigin, out string reason);
+        GhostValid = assembly.CanPlace(Selected, Rotation, ghostOrigin, out string reason);
         GhostWarning = false;
         if (GhostValid)
         {
-            string warn = Warning(footprint);
+            string warn = Warning();
             GhostWarning = warn != null;
             reason = warn ?? "Click to place";
         }
@@ -238,24 +396,38 @@ public class ShipBuildMode : MonoBehaviour
         ShowGhost(footprint);
     }
 
-    /// <summary>Whether a part that fits would still be a problem: a thruster pointing its exhaust into a part, or a part in a thruster's exhaust.</summary>
-    string Warning(Int3 footprint)
+    /// <summary>
+    /// Whether a part that fits would still be a problem: a thruster whose nozzle can't see out to space (ShipExposure), or a part that
+    /// would cut off the view of a thruster already there. Tried by placing the part for a moment.
+    /// </summary>
+    string Warning()
     {
         ShipDesign design = assembly.Design;
+        var before = new List<KeyValuePair<ShipPart, float>>();
+        foreach (ShipPart p in design.Parts)
+            if (p.Kind == PartKind.Thruster) before.Add(new KeyValuePair<ShipPart, float>(p, ShipExposure.Thruster(design, p)));
+
+        ShipPart probe = design.Place(Selected, Rotation, ghostOrigin, out _);
+        if (probe == null) return null;
+        string warning = null;
         if (Selected == PartKind.Thruster)
         {
-            Int3 exhaust = ghostOrigin - Rotation.Rotate(Int3.Forward);
-            if (design.IsOccupied(exhaust)) return "Placed here its exhaust is blocked: it won't fire";
+            float exposure = ShipExposure.Thruster(design, probe);
+            if (exposure <= 0f) warning = "Placed here its exhaust is blocked: it won't fire";
+            else if (exposure < 1f) warning = $"Its exhaust is partly blocked: it will push at {Mathf.RoundToInt(exposure * 100f)}%";
         }
-        foreach (ShipPart p in design.Parts)
+        if (warning == null)
         {
-            if (p.Kind != PartKind.Thruster) continue;
-            Int3 exhaust = p.Origin - p.Facing;
-            if (exhaust.X >= ghostOrigin.X && exhaust.Y >= ghostOrigin.Y && exhaust.Z >= ghostOrigin.Z &&
-                exhaust.X < ghostOrigin.X + footprint.X && exhaust.Y < ghostOrigin.Y + footprint.Y && exhaust.Z < ghostOrigin.Z + footprint.Z)
-                return "This would block a thruster's exhaust: it would stop firing";
+            foreach (KeyValuePair<ShipPart, float> t in before)
+            {
+                float now = ShipExposure.Thruster(design, t.Key);
+                if (now >= t.Value) continue;
+                warning = now <= 0f ? "This would block a thruster's exhaust: it would stop firing" : "This would partly block a thruster's exhaust: it would lose thrust";
+                break;
+            }
         }
-        return null;
+        design.RemoveParts(new[] { probe });
+        return warning;
     }
 
     void ShowGhost(Int3 footprint)
@@ -279,10 +451,73 @@ public class ShipBuildMode : MonoBehaviour
         if (wanted != ghostMaterial) { ghostMaterial = wanted; ghost.ShowMaterial(wanted); }
     }
 
+    void ShowPasteGhost()
+    {
+        pasteGhosts ??= new GhostSet(assembly, transform, "Paste");
+        pasteGhosts.Begin();
+        Material wanted = GhostValid ? assembly.GhostValid : assembly.GhostInvalid;
+        foreach (GroupPart g in pasteGroup.Parts)
+        {
+            ShipAssembly.PoseOf(g.Kind, g.Rotation, g.Origin + ghostOrigin, out Vector3 position, out Quaternion orientation);
+            pasteGhosts.Show(g.Kind, position, orientation, wanted, 1f);
+        }
+        pasteGhosts.End();
+    }
+
     void HideGhost()
     {
         if (ghost != null) ghost.gameObject.SetActive(false);
         ghost = null;
+        pasteGhosts?.Clear();
         GhostShown = false;
+    }
+
+    /// <summary>A pool of see-through part looks (one per part of a pasted group, or per selected part), reused from frame to frame.</summary>
+    sealed class GhostSet
+    {
+        readonly ShipAssembly assembly;
+        readonly Transform parent;
+        readonly string label;
+        readonly List<PartView>[] pool = new List<PartView>[PartDef.All.Count];
+        readonly List<Material>[] shown = new List<Material>[PartDef.All.Count];
+        readonly int[] used = new int[PartDef.All.Count];
+
+        public GhostSet(ShipAssembly assembly, Transform parent, string label)
+        {
+            this.assembly = assembly; this.parent = parent; this.label = label;
+            for (int i = 0; i < pool.Length; i++) { pool[i] = new List<PartView>(); shown[i] = new List<Material>(); }
+        }
+
+        public void Begin() => Array.Clear(used, 0, used.Length);
+
+        public void Show(PartKind kind, Vector3 position, Quaternion orientation, Material material, float scale)
+        {
+            int k = (int)kind, i = used[k]++;
+            if (i == pool[k].Count)
+            {
+                PartView prefab = assembly.Prefab(kind);
+                if (prefab == null) return;
+                PartView view = UnityEngine.Object.Instantiate(prefab, parent);
+                view.name = label + ": " + PartDef.Of(kind).Name;
+                view.Part = null;
+                view.SetCollidersEnabled(false);
+                pool[k].Add(view);
+                shown[k].Add(null);
+            }
+            PartView v = pool[k][i];
+            v.gameObject.SetActive(true);
+            v.transform.SetLocalPositionAndRotation(position, orientation);
+            v.transform.localScale = Vector3.one * scale;
+            if (shown[k][i] != material) { shown[k][i] = material; v.ShowMaterial(material); }
+        }
+
+        /// <summary>Hides the looks that weren't shown since Begin.</summary>
+        public void End()
+        {
+            for (int k = 0; k < pool.Length; k++)
+                for (int i = used[k]; i < pool[k].Count; i++) pool[k][i].gameObject.SetActive(false);
+        }
+
+        public void Clear() { Begin(); End(); }
     }
 }

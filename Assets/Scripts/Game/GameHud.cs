@@ -13,7 +13,7 @@ using UnityEngine.UI;
 /// the ship's stats (Mass, acceleration each way, turning), what the build ghost's colour means and the build keys. The scene builder makes the canvas and
 /// fills in the references below; this only updates them. It finds the ship through PlayerShip.Active.
 /// </summary>
-public class GameHud : MonoBehaviour
+public partial class GameHud : MonoBehaviour
 {
     [Header("Wiring (set by Stardust/Build Game Scene)")]
     [SerializeField] Canvas canvas;
@@ -187,6 +187,14 @@ public class GameHud : MonoBehaviour
         noticeUntil = Time.unscaledTime + noticeSeconds;
     }
 
+    // Extension points, each implemented in its own file (GameHud.Economy.cs, GameHud.Power.cs, GameHud.Builders.cs). Each runs
+    // once per frame after the rest of the HUD, while the ship and its state exist.
+    partial void UpdateEconomy(PlayerState state);
+    partial void UpdatePower(PlayerState state);
+    partial void UpdateBuilders(PlayerState state);
+    /// <summary>Extra text after a part's line in the build palette (owned count, price). Implemented by GameHud.Economy.cs.</summary>
+    partial void PaletteSuffix(PartKind kind, ref string suffix);
+
     static readonly Unity.Profiling.ProfilerMarker ProfileUpdate = new Unity.Profiling.ProfilerMarker("Stardust.Hud.Update");
     void Update()
     {
@@ -209,6 +217,9 @@ public class GameHud : MonoBehaviour
         UpdateQuest();
         UpdateFlight();
         UpdateBuild();
+        UpdateEconomy(state);
+        UpdatePower(state);
+        UpdateBuilders(state);
         if (notice != null) notice.gameObject.SetActive(Time.unscaledTime < noticeUntil);
         if (toast != null) toast.gameObject.SetActive(Time.unscaledTime < toastUntil);
     }
@@ -653,6 +664,9 @@ public class GameHud : MonoBehaviour
             sb.Append('[').Append((int)def.Kind + 1).Append("] ").Append(def.Name)
               .Append("<pos=44%>").Append(def.Size.X).Append('x').Append(def.Size.Y).Append('x').Append(def.Size.Z)
               .Append("<pos=68%>").Append(def.Mass.ToString("N0", Culture));
+            string suffix = null;
+            PaletteSuffix(def.Kind, ref suffix);
+            if (!string.IsNullOrEmpty(suffix)) sb.Append(suffix);
             if (selected) sb.Append("</b></color>");
             sb.Append('\n');
         }
