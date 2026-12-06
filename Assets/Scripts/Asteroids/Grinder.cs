@@ -26,6 +26,9 @@ public class Grinder : MonoBehaviour
     [Tooltip("Depth of the harvest zone in front of the grinder, in blocks (metres).")]
     [SerializeField, Range(1f, 4f)] float zoneDepth = 2f;
 
+    [Tooltip("On: the grinder sets the Rigidbody's Mass from its size (a solid cube, 10 per block), as the prototype does. Off: whoever owns the ship's Mass (the ship's parts) sets it.")]
+    [SerializeField] bool setsMass = true;
+
     [Header("Parts (resized by tier)")]
     [Tooltip("The harvest zone: a unit cube scaled to the zone size. Its blue +Z axis points away from the grinder.")]
     [SerializeField] Transform harvestZone;
@@ -104,6 +107,8 @@ public class Grinder : MonoBehaviour
     MaterialPropertyBlock zoneBlock;
     Rigidbody ownBody;
 
+    /// <summary>Whether the grinder sets the Rigidbody's Mass itself (the default). Off when the ship's parts own it.</summary>
+    public bool SetsMass { get => setsMass; set => setsMass = value; }
     public int Tier { get => tier; set { tier = Mathf.Clamp(value, 1, 10); ApplyTierSize(); } }
     /// <summary>Width in blocks (metres): 5 at tier 1, +2 per tier.</summary>
     public int Width => WidthForTier(tier);
@@ -145,7 +150,7 @@ public class Grinder : MonoBehaviour
 #endif
     }
 
-    /// <summary>Scales the body, zone and trim to the tier's width and sets the Rigidbody's mass.</summary>
+    /// <summary>Scales the body, zone and trim to the tier's width and (unless Sets Mass is off) sets the Rigidbody's mass.</summary>
     public void ApplyTierSize()
     {
         float w = Width;
@@ -176,7 +181,7 @@ public class Grinder : MonoBehaviour
             compositionReadout.transform.localPosition = new Vector3(half + 1f + 3.5f * size, 0f, half);
         }
         Rigidbody rb = ownBody != null ? ownBody : GetComponent<Rigidbody>();
-        if (rb != null) rb.mass = w * w * w * BlockMass;
+        if (setsMass && rb != null) rb.mass = w * w * w * BlockMass;
     }
 
     static void SetTrim(Transform t, Vector3 position, Vector3 scale)

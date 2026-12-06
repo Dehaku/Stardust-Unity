@@ -3,12 +3,14 @@ using System.Globalization;
 using System.Text;
 using TMPro;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 /// <summary>
 /// The game's HUD (uGUI + TextMeshPro): credits, storage bar and what's in it, rank, a marker and edge pointer for each
 /// station (own colour and label), dock, sale and delivery prompts, the tractor's target readout, the Quest station's
-/// current request, a storage-full warning and the last sale's or delivery's receipt. The scene builder makes the canvas and
+/// current request, a storage-full warning and the last sale's or delivery's receipt. In build mode it also shows the part palette,
+/// the ship's stats (Mass, acceleration each way, turning), what the build ghost's colour means and the build keys. The scene builder makes the canvas and
 /// fills in the references below; this only updates them. It finds the ship through PlayerShip.Active.
 /// </summary>
 public class GameHud : MonoBehaviour
@@ -40,6 +42,20 @@ public class GameHud : MonoBehaviour
     [SerializeField] RectTransform questPanel;
     [SerializeField] TMP_Text questText;
     [SerializeField] TMP_Text toast;
+    [Header("Build mode (set by Stardust/Build Game Scene)")]
+    [Tooltip("The part palette panel: left side, shown only while building.")]
+    [SerializeField] RectTransform buildPalette;
+    [SerializeField] TMP_Text paletteText;
+    [SerializeField] TMP_Text partInfoText;
+    [Tooltip("The ship's stats panel: right side, shown only while building.")]
+    [SerializeField] RectTransform buildStats;
+    [SerializeField] TMP_Text statsText;
+    [Tooltip("Why the ghost is green, amber or red, above the key help.")]
+    [SerializeField] TMP_Text buildReason;
+    [SerializeField] TMP_Text buildHelp;
+    [Tooltip("The flight controls reminder, hidden while building.")]
+    [SerializeField] TMP_Text controlsHint;
+
     [Tooltip("HUD panels the station markers are kept out of (credits, cargo, quest, speed).")]
     [SerializeField] RectTransform[] avoidRects;
 
@@ -67,6 +83,7 @@ public class GameHud : MonoBehaviour
 
     PlayerShip ship;
     OrbitCamera orbit;
+    ShipBuildMode build;
     float noticeUntil, toastUntil;
     readonly StringBuilder sb = new StringBuilder(256);
     readonly StringBuilder sb2 = new StringBuilder(256);
@@ -95,6 +112,7 @@ public class GameHud : MonoBehaviour
     {
         ship = s;
         orbit = s.GetComponent<OrbitCamera>();
+        build = s.Build;
         ship.Sold += OnSold;
         ship.BodyDelivered += OnBodyDelivered;
         ship.QuestCompleted += OnQuestCompleted;
@@ -190,6 +208,7 @@ public class GameHud : MonoBehaviour
         UpdateTractor();
         UpdateQuest();
         UpdateFlight();
+        UpdateBuild();
         if (notice != null) notice.gameObject.SetActive(Time.unscaledTime < noticeUntil);
         if (toast != null) toast.gameObject.SetActive(Time.unscaledTime < toastUntil);
     }
@@ -258,6 +277,8 @@ public class GameHud : MonoBehaviour
             warning.gameObject.SetActive(full);
             if (full)
             {
+                string line = state.Storage.Capacity <= 0f ? "NO STORAGE BAY: GRINDER OFFLINE" : "STORAGE FULL: GRINDER OFFLINE";
+                if (warning.text != line) warning.text = line;
                 Color c = alert;
                 c.a = 0.65f + 0.35f * Mathf.Sin(Time.unscaledTime * 6f);
                 warning.color = c;
@@ -284,7 +305,7 @@ public class GameHud : MonoBehaviour
                 color = alert;
                 break;
             default:
-                if (full) { main = "FLY TO THE TRADE STATION TO SELL"; color = alert; }
+                if (full && state.Storage.Capacity > 0f) { main = "FLY TO THE TRADE STATION TO SELL"; color = alert; }
                 break;
         }
         if (prompt != null)
@@ -441,13 +462,13 @@ public class GameHud : MonoBehaviour
         if (targetRoot == null) return;
         TractorBeam beam = ship.Tractor;
         Camera cam = Camera.main;
-        if (beam == null || cam == null || canvas == null) { targetRoot.gameObject.SetActive(false); return; }
+        if (beam == null || !beam.Installed || cam == null || canvas == null || (build != null && build.Active)) { targetRoot.gameObject.SetActive(false); return; }
 
         AsteroidBody body = beam.Latched ? beam.LatchedBody : beam.Target;
         Vector3 aim;
         if (body != null) aim = beam.Latched ? body.transform.position : beam.TargetPoint;
         else if (orbit != null && orbit.Active) aim = cam.transform.position + cam.transform.forward * beam.Range;
-        else aim = beam.EmitterPosition + ship.transform.forward * beam.Range;
+        else aim = beam.EmitterPosition + beam.AimForward * beam.Range;
 
         Vector3 view = cam.WorldToScreenPoint(aim);
         if (view.z <= 0f) { targetRoot.gameObject.SetActive(false); return; }
@@ -574,10 +595,115 @@ public class GameHud : MonoBehaviour
         if (flightText == null) return;
         sb.Clear();
         sb.Append("<size=70%>SPEED</size>  <b>").Append(ship.Speed.ToString("0.0", Culture)).Append("</b> m/s");
-        if (ship.Pilot != null)
+        if (build != null && build.Active) sb.Append("\n<size=70%><color=#").Append(Hex(accent)).Append(">BUILD MODE</color></size>");
+        else if (ship.Pilot != null)
             sb.Append("\n<size=70%>ASSIST ").Append(ship.Pilot.FlightAssist ? "ON" : "OFF").Append("</size>");
         if (ship.Tractor != null && ship.Tractor.Latched)
             sb.Append("\n<size=70%>TOWING ").Append(ship.Tractor.LatchedBody.VisibleMass.ToString("N0", Culture)).Append(" Mass</size>");
         Put(flightText, sb);
+    }
+
+    // ------------------------------------------------------------------ build mode
+
+    float buildStamp = -1f;
+
+    static bool PointerIn(RectTransform rect, Vector2 screen) =>
+        rect != null && rect.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(rect, screen, null);
+
+    void UpdateBuild()
+    {
+        bool on = build != null && build.Active;
+        if (buildPalette != null) buildPalette.gameObject.SetActive(on);
+        if (buildStats != null) buildStats.gameObject.SetActive(on);
+        if (buildReason != null) buildReason.gameObject.SetActive(on);
+        if (buildHelp != null) buildHelp.gameObject.SetActive(on);
+        if (controlsHint != null) controlsHint.gameObject.SetActive(!on);
+        if (build == null) return;
+        Vector2 pointer = Mouse.current != null ? Mouse.current.position.ReadValue() : Vector2.zero;
+        build.PointerOverUi = on && (PointerIn(buildPalette, pointer) || PointerIn(buildStats, pointer));
+        if (!on) return;
+
+        // The reason under the ghost (or what the last action said), coloured like the ghost.
+        if (buildReason != null)
+        {
+            string message = build.Message;
+            Color color = message != null ? accent : !build.GhostShown ? new Color(0.7f, 0.78f, 0.85f) : !build.GhostValid ? alert : build.GhostWarning ? new Color(1f, 0.82f, 0.35f) : good;
+            string text = message ?? build.Reason;
+            if (build.Hover != null && message == null) text += "      <size=70%>pointing at: " + build.Hover.Def.Name.ToLowerInvariant() + "   [X] remove</size>";
+            if (buildReason.text != text) buildReason.text = text;
+            buildReason.color = color;
+        }
+
+        // The rest changes slowly: a few times a second is plenty.
+        if (Time.unscaledTime - buildStamp < 0.1f) return;
+        buildStamp = Time.unscaledTime;
+        BuildPalette();
+        BuildStats();
+    }
+
+    void BuildPalette()
+    {
+        if (paletteText == null) return;
+        sb.Clear();
+        sb.Append("<size=70%><color=#7B8794>PART<pos=44%>SIZE<pos=68%>MASS</color></size>\n");
+        foreach (PartDef def in PartDef.All)
+        {
+            bool selected = def.Kind == build.Selected;
+            if (selected) sb.Append("<color=#").Append(Hex(accent)).Append("><b>");
+            sb.Append('[').Append((int)def.Kind + 1).Append("] ").Append(def.Name)
+              .Append("<pos=44%>").Append(def.Size.X).Append('x').Append(def.Size.Y).Append('x').Append(def.Size.Z)
+              .Append("<pos=68%>").Append(def.Mass.ToString("N0", Culture));
+            if (selected) sb.Append("</b></color>");
+            sb.Append('\n');
+        }
+        Put(paletteText, sb);
+
+        if (partInfoText == null) return;
+        PartDef sel = PartDef.Of(build.Selected);
+        sb.Clear();
+        sb.Append(sel.Summary).Append("\n<size=75%><color=#9AA7B3>faces ").Append(ShipDirs.Name(ShipDirs.Index(build.Rotation.Rotate(Int3.Forward)))).Append("   [R] turn  [T] tip</color></size>");
+        Put(partInfoText, sb);
+    }
+
+    void BuildStats()
+    {
+        if (statsText == null || ship.Assembly == null || ship.Assembly.Stats == null) return;
+        ShipStats stats = ship.Assembly.Stats;
+        sb.Clear();
+        sb.Append("<size=70%><color=#7B8794>SHIP</color></size>\n");
+        sb.Append("Mass <b>").Append(stats.Mass.ToString("N0", Culture)).Append("</b><pos=48%>Parts <b>").Append(stats.PartCount).Append("</b>");
+        if (ship.Assembly.ScaffoldCount > 0) sb.Append(" <size=70%><color=#").Append(Hex(accent)).Append(">+").Append(ship.Assembly.ScaffoldCount).Append(" building</color></size>");
+        sb.Append("\nCargo <b>").Append(stats.StorageCapacity.ToString("N0", Culture)).Append("</b><pos=48%>COM <size=80%>")
+          .Append(stats.Com.X.ToString("0.0", Culture)).Append(' ').Append(stats.Com.Y.ToString("0.0", Culture)).Append(' ').Append(stats.Com.Z.ToString("0.0", Culture)).Append("</size>");
+
+        sb.Append("\n\n<size=70%><color=#7B8794>MAX ACCELERATION  m/s²</color></size>");
+        int[] order = { 4, 5, 2, 3, 1, 0 }; // forward back, up down, left right
+        for (int i = 0; i < order.Length; i++)
+        {
+            int dir = order[i];
+            float a = stats.MaxAcceleration(dir);
+            sb.Append(i % 2 == 0 ? "\n" : "<pos=48%>").Append(ShipDirs.Name(dir)).Append(" <color=#").Append(Hex(a > 0f ? good : alert)).Append("><b>").Append(a.ToString("0.0", Culture)).Append("</b></color>");
+        }
+
+        sb.Append("\n\n<size=70%><color=#7B8794>TURNING  deg/s²   gyros ").Append(stats.GyroCount).Append("  (").Append(stats.GyroTorque.ToString("N0", Culture)).Append(" N·m)</color></size>\n");
+        string[] axes = { "pitch", "yaw", "roll" };
+        for (int axis = 0; axis < 3; axis++)
+        {
+            float a = stats.MaxAngularAcceleration(axis) * Mathf.Rad2Deg;
+            sb.Append(axis == 0 ? "" : "<pos=" + (axis * 33) + "%>").Append(axes[axis]).Append(" <color=#").Append(Hex(a > 0f ? good : alert)).Append("><b>").Append(a.ToString("0", Culture)).Append("</b></color>");
+        }
+
+        // Things that won't work.
+        string warn = "<color=#" + Hex(alert) + ">";
+        sb.Append("\n<size=75%>");
+        if (!stats.HasGrinder) sb.Append('\n').Append(warn).Append("No grinder: nothing to mine with</color>");
+        if (stats.StorageCapacity <= 0f) sb.Append('\n').Append(warn).Append("No storage bay: the grinder can't harvest</color>");
+        if (!stats.HasTractor) sb.Append('\n').Append(warn).Append("No tractor beam: nothing to tow with</color>");
+        if (stats.GyroCount == 0) sb.Append('\n').Append(warn).Append("No gyroscope: the ship can't turn</color>");
+        if (stats.BlockedThrusters > 0) sb.Append('\n').Append(warn).Append(stats.BlockedThrusters).Append(" thruster(s) blocked: clear the cell behind the nozzle</color>");
+        for (int dir = 0; dir < ShipDirs.Count; dir++)
+            if (stats.ThrustCapacity[dir] <= 0f) sb.Append('\n').Append(warn).Append("No thruster pushes ").Append(ShipDirs.Name(dir)).Append("</color>");
+        sb.Append("</size>");
+        Put(statsText, sb);
     }
 }

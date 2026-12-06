@@ -2,11 +2,11 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// A free orbit camera around the ship, as an alternative to the chase camera (GrinderPilot's). The camera-mode key
+/// A free orbit camera around the ship, as an alternative to the chase camera (ShipFlight's). The camera-mode key
 /// switches between them. While orbiting, hold the right or middle mouse button and move the mouse to swing around the
 /// ship, and scroll to zoom; the ship keeps flying (the mouse doesn't steer it then; the arrow keys and Q / E still do).
 /// </summary>
-[RequireComponent(typeof(GrinderPilot))]
+[RequireComponent(typeof(ShipFlight))]
 public class OrbitCamera : MonoBehaviour
 {
     [Header("Input")]
@@ -24,7 +24,7 @@ public class OrbitCamera : MonoBehaviour
     [SerializeField, Range(0.02f, 1f)] float sensitivity = 0.2f;
     [SerializeField, Range(1f, 30f)] float followSharpness = 14f;
 
-    GrinderPilot pilot;
+    ShipFlight pilot;
     Camera cam;
     ShipControls actions;
     InputAction aMode, aLook, aHoldRight, aHoldMiddle, aZoom, aReset;
@@ -34,10 +34,12 @@ public class OrbitCamera : MonoBehaviour
     bool haveOffset;
 
     public bool Active => active;
+    /// <summary>True while the camera is held in orbit (build mode): the camera-mode key does nothing.</summary>
+    public bool Pinned { get; set; }
 
     void Awake()
     {
-        pilot = GetComponent<GrinderPilot>();
+        pilot = GetComponent<ShipFlight>();
         zoomDistance = distance;
     }
 
@@ -74,7 +76,7 @@ public class OrbitCamera : MonoBehaviour
         // Start from wherever the chase camera is, so the switch doesn't jump.
         if (cam == null) cam = Camera.main;
         if (cam == null) return;
-        Vector3 offset = cam.transform.position - transform.position;
+        Vector3 offset = cam.transform.position - pilot.FocusPoint;
         if (offset.sqrMagnitude < 1e-4f) offset = -transform.forward;
         Vector3 dir = offset.normalized;
         pitch = Mathf.Asin(Mathf.Clamp(dir.y, -1f, 1f)) * Mathf.Rad2Deg;
@@ -87,7 +89,7 @@ public class OrbitCamera : MonoBehaviour
     {
         using var profileUpdate = ProfileUpdate.Auto();
         if (actions == null) return;
-        if (aMode.WasPressedThisFrame()) SetActive(!active);
+        if (aMode.WasPressedThisFrame() && !Pinned) SetActive(!active);
         if (!active) return;
 
         if (aReset.WasPressedThisFrame()) { yaw = transform.eulerAngles.y; pitch = 15f; zoomDistance = distance; }
@@ -112,7 +114,7 @@ public class OrbitCamera : MonoBehaviour
         if (!haveOffset) { smoothedOffset = wanted; haveOffset = true; }
         // The offset is smoothed, not the position, so the camera never lags behind a fast ship.
         smoothedOffset = Vector3.Slerp(smoothedOffset, wanted, 1f - Mathf.Exp(-followSharpness * Time.deltaTime));
-        Vector3 focus = transform.position;
+        Vector3 focus = pilot.FocusPoint;
         cam.transform.SetPositionAndRotation(focus + smoothedOffset, Quaternion.LookRotation(-smoothedOffset, Vector3.up));
     }
 }

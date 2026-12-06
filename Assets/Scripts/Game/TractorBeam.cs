@@ -17,6 +17,9 @@ using UnityEngine.InputSystem;
 /// centre line, which is what the old feed did: the body is held against the face and followed as it melts away, never driven in
 /// faster than the grinder melts it. Cargo being full doesn't matter here: towing never looks at the storage.
 ///
+/// The beam starts at the ship's tractor part (SetEmitter, called by ShipAssembly; a ship with no tractor part has no tractor), and
+/// aims along that part's facing. Held mode lines the body up on the grinder part's harvest zone wherever that sits on the ship.
+///
 /// The tether lets go by itself when the body is removed, when it is too far away, and it moves to the other half when the
 /// body is split under the attach point. Everything is called by the player's key, or from code (TryLatch, LatchTo, Release).
 /// </summary>
@@ -73,6 +76,8 @@ public class TractorBeam : MonoBehaviour
     Rigidbody shipBody;
     Grinder grinder;
     OrbitCamera orbit;
+    Transform emitter;
+    bool hasEmitterSetting, inputEnabled = true;
     ShipControls actions;
     InputAction aTractor, aReel;
     AsteroidBody latchedBody;
@@ -111,9 +116,26 @@ public class TractorBeam : MonoBehaviour
     /// <summary>A short message for the player (nothing to latch, still scanning...).</summary>
     public event Action<string> Notice;
 
-    /// <summary>Where the beam starts: the middle of the grinder's front face.</summary>
-    public Vector3 EmitterPosition => transform.TransformPoint(EmitterLocal);
-    Vector3 EmitterLocal => new Vector3(0f, 0f, (grinder != null ? grinder.Width : 5f) * 0.5f);
+    /// <summary>Where the beam starts: the tractor part's emitter, or (with none set) the middle of the grinder's front face.</summary>
+    public Vector3 EmitterPosition => emitter != null ? emitter.position : transform.TransformPoint(EmitterLocal);
+    Vector3 EmitterLocal => emitter != null ? transform.InverseTransformPoint(emitter.position) : new Vector3(0f, 0f, (grinder != null ? grinder.Width : 5f) * 0.5f);
+    /// <summary>The way the beam points: the tractor part's facing (the ship's forward when none is set).</summary>
+    public Vector3 AimForward => emitter != null ? emitter.forward : transform.forward;
+    /// <summary>False when the ship has no tractor part: nothing latches, and the player's keys do nothing.</summary>
+    public bool Installed => !hasEmitterSetting || emitter != null;
+    /// <summary>Whether the tractor keys (latch, reel) are read. Off in build mode, where the same keys mean other things.</summary>
+    public bool InputEnabled { get => inputEnabled; set => inputEnabled = value; }
+
+    /// <summary>
+    /// Sets the tractor part's emitter (its +Z is the beam's direction). Null: the ship has no tractor, and a latched body is let go.
+    /// A ship nobody calls this on (no parts) keeps the old beam, from the grinder's front face.
+    /// </summary>
+    public void SetEmitter(Transform part)
+    {
+        hasEmitterSetting = true;
+        emitter = part;
+        if (part == null) { Release("no tractor beam"); Target = null; }
+    }
 
     void Awake()
     {
@@ -169,6 +191,7 @@ public class TractorBeam : MonoBehaviour
     /// <summary>Latches onto whatever is under the aim, if it's a counted body within range. Returns whether it did.</summary>
     public bool TryLatch()
     {
+        if (!Installed) { Notice?.Invoke("No tractor beam fitted"); return false; }
         if (Latched) return false;
         ScanNow();
         if (Target == null) { Notice?.Invoke("Nothing in tractor range"); return false; }
@@ -253,7 +276,8 @@ public class TractorBeam : MonoBehaviour
         using var profileUpdate = ProfileUpdate.Auto();
 
         bool pressed;
-        if (aTractor != null) { pressed = aTractor.WasPressedThisFrame(); reelInput = aReel.ReadValue<float>(); }
+        if (!inputEnabled) { pressed = false; reelInput = 0f; }
+        else if (aTractor != null) { pressed = aTractor.WasPressedThisFrame(); reelInput = aReel.ReadValue<float>(); }
         else
         {
             Keyboard k = Keyboard.current;
@@ -263,6 +287,7 @@ public class TractorBeam : MonoBehaviour
         if (pressed) { if (Latched) Release(); else TryLatch(); }
 
         if (latchedRb != null && latchedBody == null) { Release("body removed"); }
+        if (!Installed) { Target = null; return; }
         if (Latched)
         {
             Target = null;
@@ -275,18 +300,18 @@ public class TractorBeam : MonoBehaviour
     void ScanNow()
     {
         Target = null;
-        Vector3 emitter = EmitterPosition;
+        Vector3 emitterPoint = EmitterPosition;
         Ray ray;
         float lead = 0f;
         Camera cam = Camera.main;
         if (orbit != null && orbit.Active && cam != null)
         {
             ray = new Ray(cam.transform.position, cam.transform.forward); // orbiting: what the camera looks at
-            lead = Vector3.Distance(ray.origin, emitter);
+            lead = Vector3.Distance(ray.origin, emitterPoint);
         }
-        else ray = new Ray(emitter, transform.forward); // the chase camera looks along the ship's nose
+        else ray = new Ray(emitterPoint, AimForward); // the chase camera looks along the tractor's facing
         if (!BodyRaycast.Raycast(ray, range + lead, shipBody, out BodyHit hit) || hit.body == null) return;
-        if ((hit.point - emitter).sqrMagnitude > range * range) return;
+        if ((hit.point - emitterPoint).sqrMagnitude > range * range) return;
         Target = hit.body;
         TargetPoint = hit.point;
         targetNormal = hit.normal;
@@ -390,9 +415,11 @@ public class TractorBeam : MonoBehaviour
     float SteerHeld()
     {
         Quaternion rotation = shipBody.rotation;
-        Vector3 forward = rotation * Vector3.forward, right = rotation * Vector3.right, up = rotation * Vector3.up;
-        Transform zone = grinder != null ? grinder.HarvestZone : null;
-        Vector3 zonePosition = zone != null ? shipBody.position + rotation * zone.localPosition : shipBody.position + rotation * EmitterLocal;
+        Transform zone = grinder != null && grinder.enabled ? grinder.HarvestZone : null;
+        // The zone's pose in the ship's frame (the grinder part can sit anywhere, turned any way), applied to the physics pose.
+        Quaternion zoneRotation = zone != null ? rotation * (Quaternion.Inverse(transform.rotation) * zone.rotation) : rotation;
+        Vector3 forward = zoneRotation * Vector3.forward, right = zoneRotation * Vector3.right, up = zoneRotation * Vector3.up;
+        Vector3 zonePosition = zone != null ? shipBody.position + rotation * transform.InverseTransformPoint(zone.position) : shipBody.position + rotation * EmitterLocal;
         Vector3 centre = latchedRb.worldCenterOfMass;
         Vector3 toZone = zonePosition - centre;
         float distance = toZone.magnitude;

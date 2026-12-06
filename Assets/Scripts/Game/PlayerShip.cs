@@ -19,14 +19,16 @@ public class PlayerShip : MonoBehaviour
     [SerializeField] string actionMap = ShipControls.DefaultMap;
 
     [Header("Session")]
-    [Tooltip("Storage bay capacity in Mass. A placeholder: the design doesn't give one yet.")]
+    [Tooltip("Storage capacity in Mass for a ship with no ShipAssembly. With one, the ship's storage bays set it (500 each).")]
     [SerializeField, Min(1f)] float storageCapacity = ShipStorage.DefaultCapacity;
     [SerializeField, Min(0)] int startingCredits = Economy.StartingCredits;
 
     public PlayerState State { get; private set; }
     public Rigidbody Body { get; private set; }
     public Grinder Grinder { get; private set; }
-    public GrinderPilot Pilot { get; private set; }
+    public ShipFlight Pilot { get; private set; }
+    public ShipAssembly Assembly { get; private set; }
+    public ShipBuildMode Build { get; private set; }
     public TractorBeam Tractor { get; private set; }
 
     /// <summary>The nearest station, its distance, and whether the ship can do business there.</summary>
@@ -68,16 +70,22 @@ public class PlayerShip : MonoBehaviour
     {
         Body = GetComponent<Rigidbody>();
         Grinder = GetComponent<Grinder>();
-        Pilot = GetComponent<GrinderPilot>();
+        Pilot = GetComponent<ShipFlight>();
+        Assembly = GetComponent<ShipAssembly>();
+        Build = GetComponent<ShipBuildMode>();
         Tractor = GetComponent<TractorBeam>();
         State = new PlayerState(storageCapacity, startingCredits, Body.mass);
         if (Grinder != null) Grinder.Sink = State.Storage;
+        ApplyParts();
     }
+
+    void Start() => ApplyParts();
 
     void OnEnable()
     {
         Active = this;
         if (Tractor != null) Tractor.Notice += OnTractorNotice;
+        if (Assembly != null) Assembly.Changed += ApplyParts;
         if (controls == null) return;
         actions = new ShipControls(controls, actionMap);
         interact = actions["Interact"];
@@ -88,12 +96,20 @@ public class PlayerShip : MonoBehaviour
     {
         if (Active == this) Active = null;
         if (Tractor != null) Tractor.Notice -= OnTractorNotice;
+        if (Assembly != null) Assembly.Changed -= ApplyParts;
         actions?.Dispose();
         actions = null;
         interact = null;
     }
 
     void OnTractorNotice(string message) => Notice?.Invoke(message);
+
+    /// <summary>The ship's parts changed: the storage bays set the capacity (no bay, no room: the grinder can't harvest).</summary>
+    void ApplyParts()
+    {
+        if (Assembly == null || Assembly.Stats == null || State == null) return;
+        State.Storage.Capacity = Assembly.Stats.StorageCapacity;
+    }
 
     static readonly Unity.Profiling.ProfilerMarker ProfileUpdate = new Unity.Profiling.ProfilerMarker("Stardust.PlayerShip.Update");
     void Update()
@@ -113,7 +129,7 @@ public class PlayerShip : MonoBehaviour
         wasFull = full;
 
         bool pressed = interact != null ? interact.WasPressedThisFrame() : Keyboard.current != null && Keyboard.current.tKey.wasPressedThisFrame;
-        if (pressed) TryInteract();
+        if (pressed && !(Build != null && Build.Active)) TryInteract(); // T tips the build ghost in build mode
     }
 
     /// <summary>Works out what delivering the latched body here would do (the Cargo and Quest stations only).</summary>

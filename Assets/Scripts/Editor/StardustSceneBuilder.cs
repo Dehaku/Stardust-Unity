@@ -179,7 +179,8 @@ public static class StardustSceneBuilder
         GameObject hudPrefab = MakeHudPrefab();
 
         var ship = (GameObject)PrefabUtility.InstantiatePrefab(shipPrefab, scene);
-        ship.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+        // The starter ship's grinder fills cells 0 to 4 of the ship's grid: put its middle where the old rig was (the origin).
+        ship.transform.SetPositionAndRotation(new Vector3(-2.5f, -2.5f, -2.5f), Quaternion.identity);
         PlaceStation(tradePrefab, scene, "Trade Station", TradePosition, 200f);
         PlaceStation(cargoPrefab, scene, "Cargo Station", CargoPosition, 70f);
         PlaceStation(questPrefab, scene, "Quest Station", QuestPosition, 320f);
@@ -322,17 +323,55 @@ public static class StardustSceneBuilder
         if (composition != null) composition.gameObject.SetActive(false);
         Set(ship.GetComponent<Grinder>(), "compositionReadout", p => p.objectReferenceValue = null); // so the grinder never switches it back on
 
-        GrinderPilot pilot = ship.GetComponent<GrinderPilot>();
-        Set(pilot, "controls", p => p.objectReferenceValue = controls);
-        Set(pilot, "debugGui", p => p.boolValue = false);
-        Set(pilot, "startPiloting", p => p.boolValue = true);
-        Set(pilot, "showHelp", p => p.boolValue = false);
+        // The grinder rig (body, trim, harvest zone, readouts) becomes one object the ship's parts can place wherever the grinder part is.
+        var rig = new GameObject("Grinder Rig").transform;
+        rig.SetParent(ship.transform, false);
+        foreach (string childName in new[] { "Body", "Front Trim", "Harvest Zone", "Readout", "Composition Readout" })
+        {
+            Transform child = FindDeep(ship.transform, childName);
+            if (child != null) child.SetParent(rig, false);
+        }
+        MeshRenderer rigBody = rig.Find("Body") != null ? rig.Find("Body").GetComponent<MeshRenderer>() : null;
+
+        // The old pilot's force code is gone from this scene (ShipFlight flies from parts); its see-through material stays, for the grinder body.
+        GrinderPilot oldPilot = ship.GetComponent<GrinderPilot>();
+        Material seeThrough = null;
+        if (oldPilot != null)
+        {
+            SerializedProperty st = new SerializedObject(oldPilot).FindProperty("seeThroughMaterial");
+            if (st != null) seeThrough = st.objectReferenceValue as Material;
+            Object.DestroyImmediate(oldPilot);
+        }
+        Grinder grinderComponent = ship.GetComponent<Grinder>();
+        Set(grinderComponent, "setsMass", p => p.boolValue = false); // the parts' cells set the ship's Mass
+
+        ShipFlight flight = ship.AddComponent<ShipFlight>();
+        Set(flight, "controls", p => p.objectReferenceValue = controls);
 
         PlayerShip player = ship.AddComponent<PlayerShip>();
         Set(player, "controls", p => p.objectReferenceValue = controls);
 
         OrbitCamera orbit = ship.AddComponent<OrbitCamera>();
         Set(orbit, "controls", p => p.objectReferenceValue = controls);
+
+        // The parts: a look per kind, the materials for scaffolds and the build ghost, and build mode.
+        PartMaterials partMaterials = MakePartMaterials();
+        PartView[] partViews = MakePartPrefabs(partMaterials);
+        ShipAssembly assembly = ship.AddComponent<ShipAssembly>();
+        Set(assembly, "partPrefabs", p =>
+        {
+            p.arraySize = partViews.Length;
+            for (int i = 0; i < partViews.Length; i++) p.GetArrayElementAtIndex(i).objectReferenceValue = partViews[i];
+        });
+        Set(assembly, "scaffoldMaterial", p => p.objectReferenceValue = partMaterials.Scaffold);
+        Set(assembly, "ghostValidMaterial", p => p.objectReferenceValue = partMaterials.GhostValid);
+        Set(assembly, "ghostInvalidMaterial", p => p.objectReferenceValue = partMaterials.GhostInvalid);
+        Set(assembly, "ghostWarnMaterial", p => p.objectReferenceValue = partMaterials.GhostWarn);
+        Set(assembly, "grinderRig", p => p.objectReferenceValue = rig);
+        Set(assembly, "grinderBody", p => p.objectReferenceValue = rigBody);
+        Set(assembly, "seeThroughMaterial", p => p.objectReferenceValue = seeThrough);
+        ShipBuildMode buildMode = ship.AddComponent<ShipBuildMode>();
+        Set(buildMode, "controls", p => p.objectReferenceValue = controls);
 
         // The tractor: its beam is a LineRenderer on a child, with an unlit additive material (made here).
         var beamObject = new GameObject("Tractor beam");
@@ -362,6 +401,12 @@ public static class StardustSceneBuilder
         Set(audio, "dockBlip", p => p.objectReferenceValue = LoadClip("UI/UI_Open.wav"));
 
         return SavePrefab(ship, "PlayerShip");
+    }
+
+    static Transform FindDeep(Transform root, string name)
+    {
+        foreach (Transform t in root.GetComponentsInChildren<Transform>(true)) if (t != root && t.name == name) return t;
+        return null;
     }
 
     /// <summary>The tractor beam's material: unlit and additive, from URP's particle shader (blend set by hand, as its inspector would).</summary>
@@ -444,6 +489,180 @@ public static class StardustSceneBuilder
         GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, path);
         Object.DestroyImmediate(root);
         return prefab;
+    }
+
+    // ------------------------------------------------------------------ ship parts (looks)
+
+    const string TextureFolder = "Assets/ThirdParty/Archanor/Sci-Fi Arsenal/Sci-Fi Textures/Textures/";
+
+    /// <summary>The materials the part looks and the build ghost use (all assets in Prefabs/Stardust/Materials).</summary>
+    sealed class PartMaterials
+    {
+        public Material[] ByKind = new Material[8];
+        public Material Scaffold, GhostValid, GhostInvalid, GhostWarn;
+        public Material Nozzle, NozzleBlocked, Flame, Band, Panel, Ring, Dark, Lens, Terminal;
+    }
+
+    static Texture2D LoadTexture(string file)
+    {
+        var texture = AssetDatabase.LoadAssetAtPath<Texture2D>(TextureFolder + file);
+        if (texture == null) Debug.LogWarning($"[Stardust] Texture {TextureFolder}{file} not found: that material is a flat colour.");
+        return texture;
+    }
+
+    /// <summary>A URP Lit material made (or updated in place) as an asset: tinted, with an optional base map and normal map from the project's Sci-Fi Arsenal textures.</summary>
+    static Material LitMaterial(string name, Color tint, string baseMap, string normalMap, float metallic, float smoothness, Color? emission = null)
+    {
+        string path = $"{PrefabFolder}/Materials/{name}.mat";
+        var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (material == null)
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null) shader = Shader.Find("Standard");
+            material = new Material(shader);
+            AssetDatabase.CreateAsset(material, path);
+        }
+        material.SetColor("_BaseColor", tint);
+        material.SetFloat("_Metallic", metallic);
+        material.SetFloat("_Smoothness", smoothness);
+        Texture2D map = string.IsNullOrEmpty(baseMap) ? null : LoadTexture(baseMap);
+        material.SetTexture("_BaseMap", map);
+        Texture2D normal = string.IsNullOrEmpty(normalMap) ? null : LoadTexture(normalMap);
+        material.SetTexture("_BumpMap", normal);
+        if (normal != null) { material.EnableKeyword("_NORMALMAP"); material.SetFloat("_BumpScale", 1f); }
+        else material.DisableKeyword("_NORMALMAP");
+        if (emission.HasValue && emission.Value.maxColorComponent > 0f)
+        {
+            material.EnableKeyword("_EMISSION");
+            material.SetColor("_EmissionColor", emission.Value);
+            material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.BakedEmissive;
+        }
+        else { material.DisableKeyword("_EMISSION"); material.SetColor("_EmissionColor", Color.black); }
+        EditorUtility.SetDirty(material);
+        return material;
+    }
+
+    /// <summary>A see-through URP Lit material (alpha blended, no depth write, no shadows): the scaffold, the ghost and the flame.</summary>
+    static Material GlassMaterial(string name, Color color, Color emission)
+    {
+        Material material = LitMaterial(name, color, null, null, 0f, 0.5f, emission);
+        material.SetOverrideTag("RenderType", "Transparent");
+        SetFloat(material, "_Surface", 1f);                                  // transparent
+        SetFloat(material, "_Blend", 0f);                                    // alpha
+        SetFloat(material, "_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+        SetFloat(material, "_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+        SetFloat(material, "_SrcBlendAlpha", (float)UnityEngine.Rendering.BlendMode.One);
+        SetFloat(material, "_DstBlendAlpha", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+        SetFloat(material, "_ZWrite", 0f);
+        material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        material.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+        material.SetShaderPassEnabled("ShadowCaster", false);
+        material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+        EditorUtility.SetDirty(material);
+        return material;
+    }
+
+    static PartMaterials MakePartMaterials()
+    {
+        var m = new PartMaterials();
+        // Each kind has its own tint over the project's textures: floor tiles, crates and pipes.
+        m.ByKind[(int)PartKind.Hull] = LitMaterial("PartHull", new Color(0.72f, 0.78f, 0.86f), "floortile4.png", "floortile4_n.png", 0.5f, 0.45f);
+        m.ByKind[(int)PartKind.Thruster] = LitMaterial("PartThruster", new Color(1f, 0.62f, 0.3f), "pipe01.png", "pipe01_n.png", 0.6f, 0.5f);
+        m.ByKind[(int)PartKind.Gyroscope] = LitMaterial("PartGyroscope", new Color(0.75f, 0.55f, 1f), "pipe01.png", "pipe01_n.png", 0.7f, 0.55f);
+        m.ByKind[(int)PartKind.StorageBay] = LitMaterial("PartStorage", new Color(1f, 0.85f, 0.45f), "crate2.png", "crate2_n.png", 0.2f, 0.35f);
+        m.ByKind[(int)PartKind.Battery] = LitMaterial("PartBattery", new Color(0.55f, 1f, 0.6f), "floortile09.png", "floortile09_n.png", 0.4f, 0.4f);
+        m.ByKind[(int)PartKind.SolarGenerator] = LitMaterial("PartSolar", new Color(0.35f, 0.45f, 0.62f), "floortile4.png", "floortile4_n.png", 0.5f, 0.45f);
+        m.ByKind[(int)PartKind.Grinder] = LitMaterial("PartGrinder", new Color(0.85f, 0.6f, 0.35f), "floortile4.png", "floortile4_n.png", 0.5f, 0.45f);
+        m.ByKind[(int)PartKind.TractorBeam] = LitMaterial("PartTractor", new Color(0.4f, 0.9f, 1f), "pipe01.png", "pipe01_n.png", 0.6f, 0.5f);
+        m.Nozzle = LitMaterial("PartNozzle", new Color(1f, 0.55f, 0.2f), null, null, 0.2f, 0.4f, new Color(1f, 0.4f, 0.1f) * 1.5f);
+        m.NozzleBlocked = LitMaterial("PartNozzleBlocked", new Color(0.9f, 0.1f, 0.08f), null, null, 0.2f, 0.4f, new Color(1f, 0.05f, 0.03f) * 2f);
+        m.Band = LitMaterial("PartBand", new Color(0.25f, 0.2f, 0.12f), null, null, 0.6f, 0.4f);
+        m.Panel = LitMaterial("PartSolarPanel", new Color(0.05f, 0.12f, 0.35f), null, null, 0.9f, 0.9f, new Color(0.02f, 0.06f, 0.2f));
+        m.Ring = LitMaterial("PartRing", new Color(0.8f, 0.82f, 0.9f), null, null, 0.95f, 0.8f);
+        m.Dark = LitMaterial("PartDark", new Color(0.12f, 0.13f, 0.16f), null, null, 0.7f, 0.4f);
+        m.Lens = LitMaterial("PartLens", new Color(0.3f, 0.9f, 1f), null, null, 0.2f, 0.9f, new Color(0.2f, 0.8f, 1f) * 1.5f);
+        m.Terminal = LitMaterial("PartTerminal", new Color(0.9f, 0.9f, 0.4f), null, null, 0.9f, 0.7f);
+        m.Flame = GlassMaterial("PartFlame", new Color(1f, 0.6f, 0.2f, 0.75f), new Color(1f, 0.5f, 0.1f) * 2.5f);
+        m.Scaffold = GlassMaterial("PartScaffold", new Color(0.35f, 0.9f, 1f, 0.35f), new Color(0.1f, 0.4f, 0.55f));
+        m.GhostValid = GlassMaterial("GhostValid", new Color(0.3f, 1f, 0.45f, 0.4f), new Color(0.05f, 0.5f, 0.15f));
+        m.GhostInvalid = GlassMaterial("GhostInvalid", new Color(1f, 0.2f, 0.2f, 0.4f), new Color(0.55f, 0.04f, 0.04f));
+        m.GhostWarn = GlassMaterial("GhostWarn", new Color(1f, 0.75f, 0.2f, 0.4f), new Color(0.5f, 0.3f, 0.02f));
+        return m;
+    }
+
+    /// <summary>One look per kind of part, saved as prefabs (Prefabs/Stardust/Parts/Part_X.prefab). Returns their PartViews in PartKind order.</summary>
+    static PartView[] MakePartPrefabs(PartMaterials m)
+    {
+        EnsureFolder(PrefabFolder + "/Parts");
+        var views = new PartView[8];
+        foreach (PartDef def in PartDef.All)
+        {
+            var root = new GameObject("Part_" + def.Kind);
+            var view = root.AddComponent<PartView>();
+            Set(view, "kind", p => p.enumValueIndex = (int)def.Kind);
+            var box = root.AddComponent<BoxCollider>();
+            box.size = new Vector3(def.Size.X, def.Size.Y, def.Size.Z);
+            Transform t = root.transform;
+            Material body = m.ByKind[(int)def.Kind];
+            Vector3 size = new Vector3(def.Size.X, def.Size.Y, def.Size.Z);
+            Quaternion alongZ = Quaternion.Euler(90f, 0f, 0f); // a cylinder primitive stands along Y: this lays it along Z
+
+            Prim(PrimitiveType.Cube, t, "Body", Vector3.zero, Quaternion.identity, size, body);
+            switch (def.Kind)
+            {
+                case PartKind.Thruster:
+                {
+                    // Pushes along +Z; the nozzle and its exhaust are on the -Z side.
+                    Prim(PrimitiveType.Cylinder, t, "Nozzle bell", new Vector3(0f, 0f, -0.58f), alongZ, new Vector3(0.74f, 0.1f, 0.74f), m.Dark);
+                    GameObject lip = Prim(PrimitiveType.Cylinder, t, "Nozzle", new Vector3(0f, 0f, -0.7f), alongZ, new Vector3(0.52f, 0.04f, 0.52f), m.Nozzle);
+                    var flame = new GameObject("Flame").transform; // scaled along Z by the throttle
+                    flame.SetParent(t, false);
+                    flame.localPosition = new Vector3(0f, 0f, -0.74f);
+                    GameObject cone = Prim(PrimitiveType.Cylinder, flame, "Flame cone", new Vector3(0f, 0f, -0.6f), alongZ, new Vector3(0.4f, 0.6f, 0.4f), m.Flame);
+                    cone.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    Set(view, "nozzle", p => p.objectReferenceValue = lip.GetComponent<MeshRenderer>());
+                    Set(view, "blockedMaterial", p => p.objectReferenceValue = m.NozzleBlocked);
+                    Set(view, "flame", p => p.objectReferenceValue = flame);
+                    break;
+                }
+                case PartKind.Gyroscope:
+                    Prim(PrimitiveType.Cylinder, t, "Ring", Vector3.zero, Quaternion.identity, new Vector3(1.08f, 0.05f, 1.08f), m.Ring);
+                    Prim(PrimitiveType.Cylinder, t, "Disc top", new Vector3(0f, 0.5f, 0f), Quaternion.identity, new Vector3(0.6f, 0.02f, 0.6f), m.Ring);
+                    Prim(PrimitiveType.Cylinder, t, "Disc bottom", new Vector3(0f, -0.5f, 0f), Quaternion.identity, new Vector3(0.6f, 0.02f, 0.6f), m.Ring);
+                    break;
+                case PartKind.StorageBay:
+                    Prim(PrimitiveType.Cube, t, "Band top", new Vector3(0f, 0.3f, 0f), Quaternion.identity, new Vector3(1.04f, 0.12f, 1.04f), m.Band);
+                    Prim(PrimitiveType.Cube, t, "Band bottom", new Vector3(0f, -0.3f, 0f), Quaternion.identity, new Vector3(1.04f, 0.12f, 1.04f), m.Band);
+                    break;
+                case PartKind.Battery:
+                    Prim(PrimitiveType.Cylinder, t, "Terminal left", new Vector3(-0.2f, 0.53f, 0f), Quaternion.identity, new Vector3(0.2f, 0.03f, 0.2f), m.Terminal);
+                    Prim(PrimitiveType.Cylinder, t, "Terminal right", new Vector3(0.2f, 0.53f, 0f), Quaternion.identity, new Vector3(0.2f, 0.03f, 0.2f), m.Terminal);
+                    break;
+                case PartKind.SolarGenerator:
+                    // A flat panel on the +Z face of the 3 x 3 x 1 box.
+                    Prim(PrimitiveType.Cube, t, "Panel", new Vector3(0f, 0f, 0.53f), Quaternion.identity, new Vector3(2.8f, 2.8f, 0.06f), m.Panel);
+                    break;
+                case PartKind.TractorBeam:
+                {
+                    Prim(PrimitiveType.Cylinder, t, "Barrel", new Vector3(0f, 0f, 0.62f), alongZ, new Vector3(0.5f, 0.12f, 0.5f), m.Ring);
+                    Prim(PrimitiveType.Cylinder, t, "Lens", new Vector3(0f, 0f, 0.75f), alongZ, new Vector3(0.34f, 0.02f, 0.34f), m.Lens);
+                    var emitter = new GameObject("Emitter").transform; // the beam starts here and points along +Z
+                    emitter.SetParent(t, false);
+                    emitter.localPosition = new Vector3(0f, 0f, 0.78f);
+                    Set(view, "emitter", p => p.objectReferenceValue = emitter);
+                    break;
+                }
+                case PartKind.Grinder:
+                {
+                    // Only the scaffold and the ghost use this: a 5 x 5 x 5 block with its harvest zone in front. Built, the ship's own rig is drawn.
+                    Prim(PrimitiveType.Cube, t, "Zone", new Vector3(0f, 0f, 3.5f), Quaternion.identity, new Vector3(5f, 5f, 2f), body);
+                    break;
+                }
+            }
+            GameObject saved = SavePrefab(root, $"Parts/Part_{def.Kind}");
+            views[(int)def.Kind] = saved.GetComponent<PartView>();
+        }
+        return views;
     }
 
     // ------------------------------------------------------------------ station
@@ -553,7 +772,7 @@ public static class StardustSceneBuilder
         return new Bounds(Vector3.zero, new Vector3(68f, 40f, 68f));
     }
 
-    static void Prim(PrimitiveType type, Transform parent, string name, Vector3 pos, Quaternion rot, Vector3 scale, Material material)
+    static GameObject Prim(PrimitiveType type, Transform parent, string name, Vector3 pos, Quaternion rot, Vector3 scale, Material material)
     {
         GameObject go = GameObject.CreatePrimitive(type);
         go.name = name;
@@ -562,6 +781,7 @@ public static class StardustSceneBuilder
         go.transform.SetLocalPositionAndRotation(pos, rot);
         go.transform.localScale = scale;
         go.GetComponent<MeshRenderer>().sharedMaterial = material;
+        return go;
     }
 
     static Material MakeMaterial(string name, Color color, Color emission)
@@ -668,8 +888,21 @@ public static class StardustSceneBuilder
         TMP_Text toast = Text("Toast", t, "", 40, QuestColor, TextAlignmentOptions.Top, new Vector2(0.5f, 1f), new Vector2(-40f, -100f), new Vector2(640f, 60f), FontStyles.Bold);
 
         // Bottom centre: a faint controls reminder.
-        Text("Controls hint", t, "W S A D move   Space / Ctrl up, down   Q E roll   Hold right mouse and move to steer   Shift boost   X brake   Z assist   F latch / release tractor   R G reel in / out   Tab camera   T sell or deliver",
+        TMP_Text controlsHint = Text("Controls hint", t, "W S A D move   Space / Ctrl up, down   Q E roll   Hold right mouse and move to steer   Shift boost   X brake   Z assist   F latch / release tractor   R G reel in / out   Tab camera   T sell or deliver   B build",
             18, new Color(0.6f, 0.7f, 0.78f, 0.55f), TextAlignmentOptions.Bottom, new Vector2(0.5f, 0f), new Vector2(0f, 10f), new Vector2(1700f, 28f));
+
+        // Build mode (B): the part palette on the left, the ship's stats on the right, and under them what the ghost's colour means and the keys.
+        RectTransform palette = Panel("Build palette", t, new Vector2(0f, 0.5f), new Vector2(32f, 0f), new Vector2(560f, 420f));
+        TMP_Text paletteText = Text("Palette", palette, "", 26, Color.white, TextAlignmentOptions.TopLeft, new Vector2(0f, 1f), new Vector2(24f, -16f), new Vector2(512f, 290f));
+        paletteText.lineSpacing = -5f;
+        TMP_Text partInfo = Text("Part info", palette, "", 24, Color.white, TextAlignmentOptions.TopLeft, new Vector2(0f, 1f), new Vector2(24f, -316f), new Vector2(512f, 90f));
+        partInfo.textWrappingMode = TextWrappingModes.Normal;
+        RectTransform statsPanel = Panel("Build stats", t, new Vector2(1f, 0.5f), new Vector2(-32f, -30f), new Vector2(560f, 590f));
+        TMP_Text statsText = Text("Stats", statsPanel, "", 24, Color.white, TextAlignmentOptions.TopLeft, new Vector2(0f, 1f), new Vector2(24f, -16f), new Vector2(512f, 556f));
+        statsText.textWrappingMode = TextWrappingModes.Normal;
+        TMP_Text buildReason = Text("Build reason", t, "", 30, Color.white, TextAlignmentOptions.Bottom, new Vector2(0.5f, 0f), new Vector2(0f, 76f), new Vector2(1500f, 44f), FontStyles.Bold);
+        TMP_Text buildHelp = Text("Build help", t, "1-8 part   Left click place   X / Delete remove   R turn   T tip   Backspace (twice) reset to the starter ship   Right drag orbit   Scroll zoom   B / Esc leave",
+            18, new Color(0.6f, 0.7f, 0.78f, 0.8f), TextAlignmentOptions.Bottom, new Vector2(0.5f, 0f), new Vector2(0f, 10f), new Vector2(1800f, 28f));
 
         var so = new SerializedObject(hud);
         void Ref(string field, Object value)
@@ -685,8 +918,11 @@ public static class StardustSceneBuilder
         Ref("marker", marker); Ref("markerPointer", pointerRoot); Ref("markerLabel", markerLabel);
         Ref("targetRoot", targetRoot); Ref("reticleText", reticle); Ref("targetText", targetInfo);
         Ref("questPanel", questRect); Ref("questText", questText); Ref("toast", toast);
+        Ref("buildPalette", palette); Ref("paletteText", paletteText); Ref("partInfoText", partInfo);
+        Ref("buildStats", statsPanel); Ref("statsText", statsText); Ref("buildReason", buildReason); Ref("buildHelp", buildHelp);
+        Ref("controlsHint", controlsHint);
         SerializedProperty avoid = so.FindProperty("avoidRects"); // the panels the station markers keep out of
-        Object[] panels = { topLeft, bottomLeft, questRect, flight.rectTransform };
+        Object[] panels = { topLeft, bottomLeft, questRect, flight.rectTransform, palette, statsPanel };
         avoid.arraySize = panels.Length;
         for (int i = 0; i < panels.Length; i++) avoid.GetArrayElementAtIndex(i).objectReferenceValue = panels[i];
         so.ApplyModifiedPropertiesWithoutUndo();
@@ -698,6 +934,10 @@ public static class StardustSceneBuilder
         toast.gameObject.SetActive(false);
         targetRoot.gameObject.SetActive(false);
         marker.gameObject.SetActive(false); // a template: the HUD makes one marker per station from it
+        palette.gameObject.SetActive(false); // the HUD shows these while the ship is in build mode
+        statsPanel.gameObject.SetActive(false);
+        buildReason.gameObject.SetActive(false);
+        buildHelp.gameObject.SetActive(false);
         salePanelRect.gameObject.SetActive(false);
         salePanelRect.SetAsLastSibling(); // the receipt is drawn over everything else
         return SavePrefab(root, "GameHud");

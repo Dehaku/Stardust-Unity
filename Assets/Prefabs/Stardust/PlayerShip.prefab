@@ -33,7 +33,7 @@ Transform:
   - {fileID: 7897361530454643254}
   - {fileID: 2185711001918714290}
   - {fileID: 7456289544927631591}
-  m_Father: {fileID: 3421009459317635679}
+  m_Father: {fileID: 4470032271463046040}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1327014313524262635
 GameObject:
@@ -66,7 +66,7 @@ Transform:
   m_LocalScale: {x: 5, y: 5, z: 2}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 3421009459317635679}
+  m_Father: {fileID: 4470032271463046040}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!33 &1545728276695807046
 MeshFilter:
@@ -278,9 +278,11 @@ GameObject:
   - component: {fileID: 3421009459317635679}
   - component: {fileID: 7188385431255416052}
   - component: {fileID: 3163213939149097840}
-  - component: {fileID: 471683899293400056}
+  - component: {fileID: 5247844553153614201}
   - component: {fileID: 6607907841519747430}
   - component: {fileID: 3030587081380464870}
+  - component: {fileID: 7257877528121072563}
+  - component: {fileID: 2797434723926927690}
   - component: {fileID: 2488874364515281591}
   - component: {fileID: 3842966063780992059}
   m_Layer: 0
@@ -303,11 +305,7 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 4309482827061706050}
-  - {fileID: 2280667881526243087}
-  - {fileID: 4038911504817095882}
-  - {fileID: 7237694186031781618}
-  - {fileID: 8013302575745655739}
+  - {fileID: 4470032271463046040}
   - {fileID: 3296805598452489188}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
@@ -326,6 +324,7 @@ MonoBehaviour:
   tier: 1
   stepInterval: 0.2
   zoneDepth: 2
+  setsMass: 0
   harvestZone: {fileID: 4038911504817095882}
   body: {fileID: 4309482827061706050}
   trimTop: {fileID: 7862675792594629762}
@@ -368,7 +367,7 @@ Rigidbody:
   m_Interpolate: 1
   m_Constraints: 0
   m_CollisionDetection: 2
---- !u!114 &471683899293400056
+--- !u!114 &5247844553153614201
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -377,26 +376,19 @@ MonoBehaviour:
   m_GameObject: {fileID: 4031264241305810853}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 75d4cf3226d24a945a978cb98d0ebafe, type: 3}
+  m_Script: {fileID: 11500000, guid: 618c4fea79782ad4a9ada841de2a228b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::GrinderPilot
-  thrust: 4
+  m_EditorClassIdentifier: Assembly-CSharp::ShipFlight
+  commandAcceleration: 4
   boost: 3
   turnRate: 60
-  turnAcceleration: 180
   mouseFullTurn: 12
   flightAssist: 1
   distance: 2.6
   height: 0.9
   followSharpness: 8
-  seeThrough:
-  - {fileID: 245170754955247849}
-  seeThroughMaterial: {fileID: 2100000, guid: 72244d535731f844faa712725e62285c, type: 2}
-  startPiloting: 1
-  showHelp: 0
   controls: {fileID: -944628639613478452, guid: 975c1b83893a69b4fa0e0f37873b3b49, type: 3}
   actionMap: Ship
-  debugGui: 0
 --- !u!114 &6607907841519747430
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -433,6 +425,57 @@ MonoBehaviour:
   maxDistance: 14
   sensitivity: 0.2
   followSharpness: 14
+--- !u!114 &7257877528121072563
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4031264241305810853}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 23a16bbe381608f44abf436ff02b6299, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ShipAssembly
+  partPrefabs:
+  - {fileID: 788575733320888111, guid: 8833c1ee573641441b5fd27f47bd436a, type: 3}
+  - {fileID: 860222499860165350, guid: a2c7a50ca5ab3094394d51d31610b95e, type: 3}
+  - {fileID: 806855865346134993, guid: 067da0892f41d474f87e56369ff2c762, type: 3}
+  - {fileID: 7395354718739304324, guid: 1b7e3d4dd74becb488ec8b877a834195, type: 3}
+  - {fileID: 1602440032181810445, guid: a6e2b6a12eae3544badc2439bc6281ef, type: 3}
+  - {fileID: 4635432678784193648, guid: 9348b056b36002442a9631b756f75419, type: 3}
+  - {fileID: 6832732626254444982, guid: 8f1154e9074f07444b246888e0ad9bd5, type: 3}
+  - {fileID: 3586617110432306463, guid: a356b59effbf7af47b2a725b10350d73, type: 3}
+  scaffoldMaterial: {fileID: 2100000, guid: 3988ff3f3d6f97848842aac1d3f143aa, type: 2}
+  ghostValidMaterial: {fileID: 2100000, guid: d6e775759ec5e9e42ba0b04f7d88445c, type: 2}
+  ghostInvalidMaterial: {fileID: 2100000, guid: 48807791b1eb95149b659b5db1a3eff1, type: 2}
+  ghostWarnMaterial: {fileID: 2100000, guid: a6e9b0bb9bb03694c8a1b0e3261b0b6a, type: 2}
+  scaffoldFrom: {r: 0.35, g: 0.9, b: 1, a: 0.18}
+  scaffoldTo: {r: 0.35, g: 0.9, b: 1, a: 0.6}
+  grinderRig: {fileID: 4470032271463046040}
+  grinderBody: {fileID: 245170754955247849}
+  seeThroughMaterial: {fileID: 2100000, guid: 72244d535731f844faa712725e62285c, type: 2}
+  buildSeconds: 1
+  persist: 1
+  saveFile: ship_design.json
+--- !u!114 &2797434723926927690
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4031264241305810853}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2f391723295ef5a49a1e642adf9fe157, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ShipBuildMode
+  controls: {fileID: -944628639613478452, guid: 975c1b83893a69b4fa0e0f37873b3b49, type: 3}
+  shipMap: Ship
+  buildMap: Build
+  reach: 300
+  resetConfirmSeconds: 3
+  messageSeconds: 3
 --- !u!114 &2488874364515281591
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -710,7 +753,7 @@ RectTransform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 3421009459317635679}
+  m_Father: {fileID: 4470032271463046040}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
@@ -1041,6 +1084,42 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!1 &8600884950617524688
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 4470032271463046040}
+  m_Layer: 0
+  m_Name: Grinder Rig
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &4470032271463046040
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8600884950617524688}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 4309482827061706050}
+  - {fileID: 2280667881526243087}
+  - {fileID: 4038911504817095882}
+  - {fileID: 7237694186031781618}
+  - {fileID: 8013302575745655739}
+  m_Father: {fileID: 3421009459317635679}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &8622570571703674219
 GameObject:
   m_ObjectHideFlags: 0
@@ -1073,7 +1152,7 @@ Transform:
   m_LocalScale: {x: 5, y: 5, z: 5}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 3421009459317635679}
+  m_Father: {fileID: 4470032271463046040}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!33 &5406763292351501222
 MeshFilter:
@@ -1183,7 +1262,7 @@ RectTransform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 3421009459317635679}
+  m_Father: {fileID: 4470032271463046040}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
