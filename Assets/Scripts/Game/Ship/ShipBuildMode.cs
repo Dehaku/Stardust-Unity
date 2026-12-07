@@ -15,8 +15,9 @@ using UnityEngine.InputSystem;
 /// Removing many: with a selection, holding X for a second queues every selected part; holding Shift and X for a second queues the part
 /// under the cursor and every part that would be cut off from the ship's anchor without it (ShipRemoval). The parts are queued outermost
 /// first so the ship never splits while the drones work, and the selection is cleared. Letting go early cancels it.
-/// Copy and paste: Ctrl+click a part, then Ctrl+click another, selects every part lying inside the box around both; Ctrl+C copies the
-/// selection, held by the part under the cursor (the grab point, drawn in the anchor colour while a selection exists). Ctrl+V sets a ghost
+/// Copy and paste: Ctrl+click a part starts a selection box round its whole footprint, and each further Ctrl+click on a part outside
+/// the box grows it to take that part in (a Ctrl+click on a part already inside does nothing); every part lying entirely inside the box
+/// is selected, and the box's twelve edges are drawn. Ctrl+C copies the selection, held by the part under the cursor (the grab point, drawn in the anchor colour while a selection exists). Ctrl+V sets a ghost
 /// of the whole group beside the original parts, where it fits, and it stays there (it does not follow the mouse): the arrow keys and Page
 /// Up / Page Down nudge it a cell along the ship axes nearest the camera's right, forward and up (hold to repeat), R and T turn it about
 /// the grab point, H mirrors it across the ship's left-right centre, a left click on a part's face puts the grab point on that face, and
@@ -36,6 +37,14 @@ public class ShipBuildMode : MonoBehaviour
     [Header("Selection")]
     [Tooltip("Drawn over each part picked with Ctrl+click. Empty: the amber ghost material.")]
     [SerializeField] Material selectionMaterial;
+    [Tooltip("Unlit glowing material for the twelve edges of the selection box. Empty: no box is drawn.")]
+    [SerializeField] Material edgeMaterial;
+    [Tooltip("Thickness of the selection box's edges, in metres.")]
+    [SerializeField, Range(0.01f, 0.2f)] float edgeWidth = 0.08f;
+    [Tooltip("How far the selection box's edges stand outside the parts, in metres, so they don't flicker against part faces.")]
+    [SerializeField, Range(0f, 0.2f)] float edgePadding = 0.03f;
+    [Tooltip("Colour of the selection box's edges (the same yellow as the selection glass).")]
+    [SerializeField, ColorUsage(false, true)] Color edgeColor = new Color(1f, 0.85f, 0.2f);
     [Tooltip("Drawn over the part a copy would be held by (the grab point), and over the held part of the paste ghost. Empty: the green ghost material.")]
     [SerializeField] Material anchorMaterial;
 
@@ -71,7 +80,12 @@ public class ShipBuildMode : MonoBehaviour
     readonly PartView[] ghosts = new PartView[PartDef.All.Count];
     GhostSet pasteGhosts, selectionGhosts, removeGhosts, anchorGhosts;
     readonly List<ShipPart> selection = new List<ShipPart>();
-    ShipPart firstCorner, anchorShown;
+    ShipPart anchorShown;
+    SelectionBox box;
+    readonly List<ShipPart> scratch = new List<ShipPart>();
+    LineRenderer edges;
+    SelectionBox edgesDrawn;
+    bool edgesOn;
     PartGroup clipboard, pasteGroup;
     Int3 copyOrigin;
     PasteAxes pasteAxes = PasteAxes.Identity;
@@ -95,10 +109,8 @@ public class ShipBuildMode : MonoBehaviour
 
     /// <summary>A copied group is being laid out as a ghost (Ctrl+V); Enter pastes it, Esc cancels.</summary>
     public bool Pasting => pasting;
-    /// <summary>Parts picked with Ctrl+click.</summary>
+    /// <summary>Parts inside the selection box.</summary>
     public int SelectedCount => selection.Count;
-    /// <summary>The first corner of a selection box is set and the second is awaited.</summary>
-    public bool AwaitingSecondCorner => firstCorner != null;
     /// <summary>Parts in the copied group (0 when nothing is copied).</summary>
     public int ClipboardCount => clipboard != null ? clipboard.Count : 0;
     /// <summary>True while building.</summary>
@@ -228,12 +240,13 @@ public class ShipBuildMode : MonoBehaviour
         }
 
         PruneSelection();
+        ShowEdges(!pasting && !box.IsEmpty);
         UpdateTarget();
         UpdateAnchorPreview();
         if (PointerOverUi) { StopRemoveHold(); return; }
         if (aPlace.WasPressedThisFrame())
         {
-            if (aModifier.IsPressed()) PickCorner();
+            if (aModifier.IsPressed()) GrowSelection();
             else if (pasting) PlaceByAnchor();
             else if (GhostShown && GhostValid)
             {
@@ -336,38 +349,43 @@ public class ShipBuildMode : MonoBehaviour
 
     // ------------------------------------------------------------------ selecting, copying, pasting
 
-    /// <summary>Esc: cancels a paste, then a selection. False when there was nothing pending (so it leaves build mode).</summary>
+    /// <summary>Esc: cancels a paste, then the selection box. False when there was nothing pending (so it leaves build mode).</summary>
     bool CancelPending()
     {
         if (removeHolding) { StopRemoveHold(); return true; }
         if (pasting) { StopPaste(); Say("Paste cancelled"); return true; }
-        if (selection.Count > 0 || firstCorner != null) { ClearSelection(); Say("Selection cleared"); return true; }
+        if (!box.IsEmpty) { ClearSelection(); Say("Selection cleared"); return true; }
         return false;
     }
 
-    void PickCorner()
+    /// <summary>Ctrl+click: grows the selection box to hold the whole footprint of the part under the cursor, and reselects what is inside it.</summary>
+    void GrowSelection()
     {
-        if (hoverPart == null) { Say("Point at a part to pick a corner"); return; }
-        if (firstCorner == null)
-        {
-            firstCorner = hoverPart;
-            selection.Clear();
-            selection.Add(hoverPart);
-            Say("First corner set: Ctrl+click the opposite part");
-        }
-        else
-        {
-            selection.Clear();
-            selection.AddRange(ShipSelection.Select(assembly.Design, firstCorner, hoverPart));
-            firstCorner = null;
-            Say($"Selected {selection.Count} part{(selection.Count == 1 ? "" : "s")}: Ctrl+C copies them");
-        }
+        if (hoverPart == null) { Say("Point at a part to select it"); return; }
+        if (box.Holds(hoverPart)) { Say("Already in the selection"); return; }
+        box = box.Including(hoverPart);
+        selectionDirty = true;
+        RefreshSelection();
+        Say($"Selected {selection.Count} part{(selection.Count == 1 ? "" : "s")} ({SizeText(box.Size)}): Ctrl+C copies them");
+    }
+
+    static string SizeText(Int3 size) => $"{size.X}\u00D7{size.Y}\u00D7{size.Z}";
+
+    /// <summary>Sets the selection to the parts inside the box now; flags a redraw if that changed it.</summary>
+    void RefreshSelection()
+    {
+        ShipSelection.PartsInside(assembly.Design, box, scratch);
+        bool same = scratch.Count == selection.Count;
+        for (int i = 0; same && i < scratch.Count; i++) same = scratch[i] == selection[i];
+        if (same) return;
+        selection.Clear();
+        selection.AddRange(scratch);
         selectionDirty = true;
     }
 
     void Copy()
     {
-        if (selection.Count == 0) { Say("Nothing selected: Ctrl+click two parts to pick a box"); return; }
+        if (selection.Count == 0) { Say("Nothing selected: Ctrl+click parts to select them"); return; }
         ShipPart anchor = ShipSelection.AnchorCandidate(selection, hoverPart, hasHit, ToVec3(hitPoint));
         clipboard = PartGroup.FromParts(selection, anchor, out copyOrigin);
         Say($"Copied {clipboard.Count} part{(clipboard.Count == 1 ? "" : "s")}, held by the {anchor.Def.Name.ToLowerInvariant()}: Ctrl+V to paste");
@@ -376,7 +394,7 @@ public class ShipBuildMode : MonoBehaviour
     /// <summary>Ctrl+V: the ghost goes beside the original parts, to the camera's right if it fits there, else left, else above.</summary>
     void StartPaste()
     {
-        if (clipboard == null) { Say("Nothing copied: Ctrl+click two parts, then Ctrl+C"); return; }
+        if (clipboard == null) { Say("Nothing copied: Ctrl+click parts, then Ctrl+C"); return; }
         pasting = true;
         pasteGroup = clipboard;
         pasteAxes = CameraAxes();
@@ -463,7 +481,8 @@ public class ShipBuildMode : MonoBehaviour
     void ClearSelection()
     {
         selection.Clear();
-        firstCorner = null;
+        box = SelectionBox.None;
+        ShowEdges(false);
         selectionGhosts?.Clear();
         anchorGhosts?.Clear();
         anchorShown = null;
@@ -492,8 +511,11 @@ public class ShipBuildMode : MonoBehaviour
     void PruneSelection()
     {
         ShipDesign design = assembly.Design;
-        if (selection.RemoveAll(p => design.PartAt(p.Origin) != p) > 0) selectionDirty = true;
-        if (firstCorner != null && design.PartAt(firstCorner.Origin) != firstCorner) firstCorner = null;
+        if (!box.IsEmpty)
+        {
+            RefreshSelection(); // the design may have changed: parts gone, or new ones inside the box
+            if (selection.Count == 0) { ClearSelection(); return; }
+        }
         if (!selectionDirty) return;
         selectionDirty = false;
         selectionGhosts ??= new GhostSet(assembly, transform, "Selected");
@@ -506,6 +528,44 @@ public class ShipBuildMode : MonoBehaviour
         }
         selectionGhosts.End();
     }
+
+    /// <summary>Shows the selection box's twelve edges (one line that retraces three of them), padded outward, or hides them.</summary>
+    void ShowEdges(bool on)
+    {
+        if (on == edgesOn && (!on || edgesDrawn.Min == box.Min && edgesDrawn.Max == box.Max)) return;
+        edgesOn = on;
+        if (edges == null)
+        {
+            if (!on || edgeMaterial == null) return;
+            var go = new GameObject("Selection box");
+            go.transform.SetParent(transform, false);
+            edges = go.AddComponent<LineRenderer>();
+            edges.useWorldSpace = false;
+            edges.sharedMaterial = edgeMaterial;
+            edges.numCornerVertices = 2;
+            edges.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            edges.receiveShadows = false;
+            edges.positionCount = EdgePath.Length;
+        }
+        edges.enabled = on;
+        if (!on) return;
+        edgesDrawn = box;
+        edges.startWidth = edges.endWidth = edgeWidth;
+        edges.startColor = edges.endColor = edgeColor;
+        Vector3 low = box.Min.ToVector3() - Vector3.one * edgePadding, high = box.Max.ToVector3() + Vector3.one * edgePadding;
+        for (int i = 0; i < EdgePath.Length; i++)
+        {
+            Int3 c = EdgePath[i];
+            edges.SetPosition(i, new Vector3(c.X == 0 ? low.x : high.x, c.Y == 0 ? low.y : high.y, c.Z == 0 ? low.z : high.z));
+        }
+    }
+
+    // Corners of the box (0 = low, 1 = high on each axis) in the order one line visits all twelve edges, retracing the three it must.
+    static readonly Int3[] EdgePath =
+    {
+        new Int3(0, 0, 0), new Int3(1, 0, 0), new Int3(1, 1, 0), new Int3(0, 1, 0), new Int3(0, 0, 0), new Int3(0, 0, 1), new Int3(1, 0, 1), new Int3(1, 0, 0),
+        new Int3(1, 0, 1), new Int3(1, 1, 1), new Int3(1, 1, 0), new Int3(1, 1, 1), new Int3(0, 1, 1), new Int3(0, 1, 0), new Int3(0, 1, 1), new Int3(0, 0, 1),
+    };
 
     /// <summary>A world axis at right angles to the normal, for T to tip about.</summary>
     static Int3 PerpendicularTo(Int3 n) => n.Y != 0 ? Int3.Right : Int3.Up;
@@ -549,7 +609,7 @@ public class ShipBuildMode : MonoBehaviour
         if (aModifier.IsPressed())
         {
             HideGhost();
-            Reason = firstCorner == null ? "Ctrl+click a part: first corner of a selection box" : "Ctrl+click another part: opposite corner";
+            Reason = "Ctrl+click a part: grow the selection box to take it in";
             return;
         }
 

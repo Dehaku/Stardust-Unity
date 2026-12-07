@@ -484,6 +484,10 @@ MonoBehaviour:
   shipMap: Ship
   buildMap: Build
   selectionMaterial: {fileID: 2100000, guid: 3bda9b9c930e3fa46974b5f0ce0d03b7, type: 2}
+  edgeMaterial: {fileID: 2100000, guid: 3bd2849bdcec1734db26682b92d279e9, type: 2}
+  edgeWidth: 0.08
+  edgePadding: 0.03
+  edgeColor: {r: 1, g: 0.85, b: 0.2, a: 1}
   anchorMaterial: {fileID: 2100000, guid: fa73c4e0080bfc74bb1a4f55eab2b398, type: 2}
   nudgeDelay: 0.35
   nudgeRate: 8

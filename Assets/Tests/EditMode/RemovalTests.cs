@@ -246,7 +246,7 @@ public class RemovalTests
     {
         ShipDesign d = StarterShip.Create();
         ShipPart a = d.Find(PartKind.Cockpit), b = d.Find(PartKind.SolarGenerator);
-        RemovalPlan plan = ShipRemoval.ForSelection(d, ShipSelection.Select(d, a, b), null);
+        RemovalPlan plan = ShipRemoval.ForSelection(d, SelectionTests.Pick(d, a, b), null);
         Assert.IsTrue(plan.Allowed, plan.Reason);
         foreach (ShipPart p in plan.Parts)
         {

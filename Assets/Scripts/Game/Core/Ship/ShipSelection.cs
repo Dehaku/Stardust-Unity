@@ -2,35 +2,50 @@ using System;
 using System.Collections.Generic;
 
 /// <summary>
-/// Picking parts with a box (build mode's copy): two clicked parts give the smallest box that holds both, and every part lying entirely
-/// inside that box is selected. Plain C#, tested in EditMode.
+/// A box of cells for picking parts (build mode's selection): Min is its lowest cell, Max one past its highest, so a part's whole
+/// footprint is the box from its Origin to its End. Ctrl+click grows it round each clicked part. An empty box holds nothing.
 /// </summary>
+public readonly struct SelectionBox
+{
+    readonly bool set;
+    public readonly Int3 Min, Max;
+
+    SelectionBox(Int3 min, Int3 max) { set = true; Min = min; Max = max; }
+
+    /// <summary>Whether there is no box yet.</summary>
+    public bool IsEmpty => !set;
+
+    /// <summary>No box yet.</summary>
+    public static SelectionBox None => default;
+
+    /// <summary>The cells along each axis (zero for an empty box).</summary>
+    public Int3 Size => IsEmpty ? Int3.Zero : Max - Min;
+
+    /// <summary>Whether every cell of the part is inside the box.</summary>
+    public bool Holds(ShipPart part) =>
+        !IsEmpty && part.Origin.X >= Min.X && part.Origin.Y >= Min.Y && part.Origin.Z >= Min.Z && part.End.X <= Max.X && part.End.Y <= Max.Y && part.End.Z <= Max.Z;
+
+    /// <summary>The smallest box that holds this one and the part's whole footprint (the part's own footprint when this one is empty).</summary>
+    public SelectionBox Including(ShipPart part) =>
+        IsEmpty ? new SelectionBox(part.Origin, part.End) : new SelectionBox(Int3.Min(Min, part.Origin), Int3.Max(Max, part.End));
+}
+
+/// <summary>Picking parts with a <see cref="SelectionBox"/>: every part lying entirely inside it is selected. Plain C#, tested in EditMode.</summary>
 public static class ShipSelection
 {
-    /// <summary>The smallest box of cells that holds both parts: Min is its lowest corner, Max one past its highest.</summary>
-    public static void BoxAround(ShipPart a, ShipPart b, out Int3 min, out Int3 max)
-    {
-        min = Int3.Min(a.Origin, b.Origin);
-        max = Int3.Max(a.End, b.End);
-    }
-
-    /// <summary>Whether every cell of a part is inside the box (Min inclusive, Max exclusive).</summary>
-    public static bool Inside(ShipPart part, Int3 min, Int3 max) =>
-        part.Origin.X >= min.X && part.Origin.Y >= min.Y && part.Origin.Z >= min.Z && part.End.X <= max.X && part.End.Y <= max.Y && part.End.Z <= max.Z;
-
     /// <summary>The parts of the design that lie entirely inside the box, in the design's order.</summary>
-    public static List<ShipPart> PartsInside(ShipDesign design, Int3 min, Int3 max)
+    public static List<ShipPart> PartsInside(ShipDesign design, SelectionBox box)
     {
         var inside = new List<ShipPart>();
-        foreach (ShipPart p in design.Parts) if (Inside(p, min, max)) inside.Add(p);
+        PartsInside(design, box, inside);
         return inside;
     }
 
-    /// <summary>The parts picked by clicking two parts: everything inside the smallest box that holds both.</summary>
-    public static List<ShipPart> Select(ShipDesign design, ShipPart first, ShipPart second)
+    /// <summary>Fills <paramref name="inside"/> (cleared first) with the parts that lie entirely inside the box.</summary>
+    public static void PartsInside(ShipDesign design, SelectionBox box, List<ShipPart> inside)
     {
-        BoxAround(first, second, out Int3 min, out Int3 max);
-        return PartsInside(design, min, max);
+        inside.Clear();
+        foreach (ShipPart p in design.Parts) if (box.Holds(p)) inside.Add(p);
     }
 
     /// <summary>The part with the lowest origin (smallest X, then Y, then Z), or null for none.</summary>

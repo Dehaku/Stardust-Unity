@@ -385,6 +385,7 @@ public static partial class StardustSceneBuilder
         Set(tractor, "controls", p => p.objectReferenceValue = controls);
         Set(tractor, "line", p => p.objectReferenceValue = beamLine);
         Set(tractor, "beamMaterial", p => p.objectReferenceValue = beamMaterial);
+        Set(buildMode, "edgeMaterial", p => p.objectReferenceValue = beamMaterial); // the selection box's edges: the same unlit additive look, tinted yellow by the line
 
         // All the ship's and the stations' sounds come from the Industrial Sound FX pack. Any clip that's missing stays silent.
         ShipAudio audio = ship.AddComponent<ShipAudio>();
@@ -941,7 +942,7 @@ public static partial class StardustSceneBuilder
         statsText.textWrappingMode = TextWrappingModes.Normal;
         TMP_Text buildReason = Text("Build reason", t, "", 30, Color.white, TextAlignmentOptions.Bottom, new Vector2(0.5f, 0f), new Vector2(0f, 76f), new Vector2(1500f, 44f), FontStyles.Bold);
         TMP_Text buildHelp = Text("Build help", t, "1-0 part   Click place   X remove   Hold X: selection   Hold Shift+X: part + attached   R / T turn   Ctrl+Z undo   Ctrl+Y redo   I creative   P buy  O sell (docked)   B / Esc leave\n" +
-            "Ctrl+click two parts: select   Ctrl+C copy (aim at the grab part)   Ctrl+V paste   Arrows, PgUp / PgDn nudge   H mirror   Click a face: move there   Enter place   Backspace x2 new game",
+            "Ctrl+click parts: grow selection   Ctrl+C copy (aim at the grab part)   Ctrl+V paste   Arrows, PgUp / PgDn nudge   H mirror   Click a face: move there   Enter place   Backspace x2 new game",
             18, new Color(0.6f, 0.7f, 0.78f, 0.8f), TextAlignmentOptions.Bottom, new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(1800f, 50f));
 
         var so = new SerializedObject(hud);

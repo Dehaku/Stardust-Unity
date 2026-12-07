@@ -561,18 +561,18 @@ public class CopyPasteTests
     }
 
     /// <summary>The group in the box from the thruster to the last hull: a hull, the thruster above it, the gyroscope, a hull.</summary>
-    static PartGroup RowGroup(ShipDesign d) => PartGroup.FromParts(ShipSelection.Select(d, d.PartAt(new Int3(1, 1, 0)), d.PartAt(new Int3(3, 0, 0))));
+    static PartGroup RowGroup(ShipDesign d) => PartGroup.FromParts(SelectionTests.Pick(d, d.PartAt(new Int3(1, 1, 0)), d.PartAt(new Int3(3, 0, 0))));
 
     [Test]
     public void TwoClickedPartsSelectEveryPartEntirelyInsideTheBoxAroundThem()
     {
         ShipDesign d = Row();
-        List<ShipPart> picked = ShipSelection.Select(d, d.PartAt(new Int3(0, 0, 0)), d.PartAt(new Int3(2, 0, 0)));
+        List<ShipPart> picked = SelectionTests.Pick(d, d.PartAt(new Int3(0, 0, 0)), d.PartAt(new Int3(2, 0, 0)));
         Assert.AreEqual(3, picked.Count, "the box is one cell tall: the thruster above sticks out of it and the hull at x 3 is outside");
         Assert.IsFalse(picked.Contains(d.PartAt(new Int3(1, 1, 0))));
         Assert.IsFalse(picked.Contains(d.PartAt(new Int3(3, 0, 0))));
 
-        picked = ShipSelection.Select(d, d.PartAt(new Int3(1, 1, 0)), d.PartAt(new Int3(3, 0, 0)));
+        picked = SelectionTests.Pick(d, d.PartAt(new Int3(1, 1, 0)), d.PartAt(new Int3(3, 0, 0)));
         Assert.AreEqual(4, picked.Count);
         Assert.IsTrue(picked.Contains(d.PartAt(new Int3(1, 1, 0))));
         Assert.IsFalse(picked.Contains(d.PartAt(new Int3(0, 0, 0))));
@@ -585,10 +585,10 @@ public class CopyPasteTests
         ShipPart a = d.Place(PartKind.Hull, Id, new Int3(0, 0, 0));
         ShipPart solar = d.Place(PartKind.SolarGenerator, Id, new Int3(-1, -1, 1)); // 3 x 3 x 1 over the hull's +Z face
         ShipPart b = d.Place(PartKind.Hull, Id, new Int3(0, 0, -1));
-        List<ShipPart> picked = ShipSelection.Select(d, a, b);
+        List<ShipPart> picked = SelectionTests.Pick(d, a, b);
         Assert.AreEqual(2, picked.Count);
         Assert.IsFalse(picked.Contains(solar));
-        Assert.AreEqual(3, ShipSelection.Select(d, b, solar).Count, "the box round the lower hull and the panel holds the hull between them too");
+        Assert.AreEqual(3, SelectionTests.Pick(d, b, solar).Count, "the box round the lower hull and the panel holds the hull between them too");
     }
 
     [Test]
@@ -642,7 +642,7 @@ public class CopyPasteTests
         var d = new ShipDesign();
         ShipPart a = d.Place(PartKind.Hull, Id, new Int3(0, 0, 0));
         ShipPart b = d.Place(PartKind.Hull, Id, new Int3(1, 0, 0));
-        return PartGroup.FromParts(ShipSelection.Select(d, a, b));
+        return PartGroup.FromParts(SelectionTests.Pick(d, a, b));
     }
 
     [Test]
