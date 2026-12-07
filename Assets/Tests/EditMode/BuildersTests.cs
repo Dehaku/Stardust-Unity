@@ -353,13 +353,14 @@ public class ShipBuilderTests
     public void CancellingAScaffoldRefundsItWhetherWaitingOrInProgress()
     {
         var supply = new BuildersFakeSupply();
-        supply.Give(PartKind.Hull, 4);
+        supply.Give(PartKind.Hull, 5);
         ShipBuilder b = Starter(supply);
         ShipPart first = b.Place(PartKind.Hull, Id, new Int3(5, 3, 0), out _);
         ShipPart second = b.Place(PartKind.Hull, Id, new Int3(5, 3, 1), out _);
-        ShipPart third = b.Place(PartKind.Hull, Id, new Int3(5, 3, 2), out _);
+        b.Place(PartKind.Hull, Id, new Int3(5, 3, 2), out _);
+        ShipPart third = b.Place(PartKind.Hull, Id, new Int3(5, 3, 3), out _);
         Assert.AreEqual(1, supply.Count(PartKind.Hull));
-        for (int i = 0; i < 100; i++) b.Queue.Update(0.05f, true); // 5 s: two drones are out and working, the third job waits
+        for (int i = 0; i < 100; i++) b.Queue.Update(0.05f, true); // 5 s: three drones (the bay's two and the cockpit's) are out and working, the fourth job waits
         Assert.AreEqual(1, b.Queue.Waiting);
         Assert.IsTrue(b.Queue.Jobs[0].HasDrone);
 
@@ -531,14 +532,14 @@ public class ShipBuilderTests
     }
 
     [Test]
-    public void TheStarterShipHasABuilderBayWithTwoDrones()
+    public void TheStarterShipHasABuilderBayAndACockpitWithThreeDrones()
     {
         ShipDesign d = StarterShip.Create();
         var q = new BuilderQueue(d);
         Assert.IsTrue(q.HasBay);
-        Assert.AreEqual(2, q.DroneCount);
+        Assert.AreEqual(3, q.DroneCount, "the bay's two and the cockpit's one");
         ShipStats s = ShipStats.Compute(d);
-        Assert.AreEqual(1530f, s.Mass, 1e-2f);
+        Assert.AreEqual(1540f, s.Mass, 1e-2f);
         Assert.AreEqual(0, s.BlockedThrusters);
     }
 }

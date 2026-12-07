@@ -4,7 +4,7 @@ using UnityEngine;
 /// <summary>
 /// Collision damage. A hard hit destroys whole parts, never single blocks: a contact whose relative speed along its normal is over
 /// Destroy Speed destroys the part that contact is on (found through the part's collider, else the grid cell under the contact point).
-/// The part is lost with no refund and bursts into sparks. If the ship is in pieces afterwards the heaviest stays the ship and the others
+/// The part is lost with no refund and bursts into sparks. If the ship is in pieces afterwards the heaviest piece (the one with the cockpit on a tie) stays the ship and the others
 /// break off as loose bodies (ShipAssembly.DestroyPart). The last part is never destroyed. Hits by your own loose pieces in the first
 /// second after they broke off, and by the body you are towing, don't count. Put it on the ship root.
 /// </summary>

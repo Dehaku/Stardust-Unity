@@ -3,6 +3,7 @@ using TMPro;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.UI;
 
 public static partial class StardustSceneBuilder
 {
@@ -98,5 +99,33 @@ public static partial class StardustSceneBuilder
         hud.FindProperty("buildersText").objectReferenceValue = text;
         avoidPanels.Add(panel);
         panel.gameObject.SetActive(false); // the HUD shows it in build mode and while there is work queued
+
+        // The removal spinner: a ring in the middle of the screen that fills while X is held, with what it will do under it. Not a panel
+        // (it is only there for a second), so the markers and the layout leave it alone. The ring sprite is made by the HUD in code.
+        RectTransform spinner = Rect("Remove spinner", canvas, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(0.5f, 0.5f));
+        spinner.sizeDelta = new Vector2(96f, 96f);
+        Image Ring(string name, Color color)
+        {
+            RectTransform ring = Rect(name, spinner, Vector2.zero, Vector2.one, Vector2.zero, new Vector2(0.5f, 0.5f));
+            ring.offsetMin = Vector2.zero;
+            ring.offsetMax = Vector2.zero;
+            var image = ring.gameObject.AddComponent<Image>();
+            image.color = color;
+            image.raycastTarget = false;
+            return image;
+        }
+        Image track = Ring("Track", new Color(1f, 1f, 1f, 0.16f));
+        Image fill = Ring("Fill", new Color(1f, 0.55f, 0.3f));
+        fill.type = Image.Type.Filled;
+        fill.fillMethod = Image.FillMethod.Radial360;
+        fill.fillOrigin = (int)Image.Origin360.Top;
+        fill.fillClockwise = true;
+        fill.fillAmount = 0f;
+        TMP_Text label = Text("Label", spinner, "Remove", 26, Color.white, TextAlignmentOptions.Top, new Vector2(0.5f, 0f), new Vector2(0f, -10f), new Vector2(520f, 36f), FontStyles.Bold, new Vector2(0.5f, 1f));
+        hud.FindProperty("removeSpinner").objectReferenceValue = spinner;
+        hud.FindProperty("removeTrack").objectReferenceValue = track;
+        hud.FindProperty("removeFill").objectReferenceValue = fill;
+        hud.FindProperty("removeLabel").objectReferenceValue = label;
+        spinner.gameObject.SetActive(false); // the HUD shows it while X is held
     }
 }

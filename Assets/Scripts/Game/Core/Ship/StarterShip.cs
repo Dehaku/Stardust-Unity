@@ -3,8 +3,9 @@
 /// behind it a compact cluster on the centre line (a storage bay against the grinder, then a gyroscope flanked by hull, then a
 /// battery, a solar generator as a roof over the three and the tractor beam on top of it), and twelve thrusters: two main thrusters
 /// pushing forward at the back, and a pair for every other direction on the grinder's flanks beside the centre of mass, so each pair
-/// pushes through it and the ship flies straight. A Builder bay under the gyroscope builds and removes parts. About 4 m/s² every way on
-/// 1,530 Mass, like the old rig.
+/// pushes through it and the ship flies straight. A Builder bay under the gyroscope builds and removes parts, and the cockpit, the ship's
+/// anchor and a second dock for one drone, stands on top of the tractor beam looking forward along the grinder's top. About 4 m/s² every way
+/// on 1,540 Mass, like the old rig.
 /// </summary>
 public static class StarterShip
 {
@@ -31,6 +32,7 @@ public static class StarterShip
         Add(PartKind.SolarGenerator, Rot24.About(Int3.Right, -1), 1, 3, -3);
         Add(PartKind.TractorBeam, id, 2, 4, -2);
         Add(PartKind.BuilderBay, id, 2, 1, -2);
+        Add(PartKind.Cockpit, id, 2, 5, -2);
 
         // Two main thrusters at the back, pushing forward.
         Add(PartKind.Thruster, face(0, 0, 1), 1, 2, -3);
@@ -52,12 +54,12 @@ public static class StarterShip
     }
 
     /// <summary>
-    /// Gives a ship that has no Builder bay one (an older save): on the first free cell that touches it and isn't a thruster's exhaust
-    /// cell, so that parts can be built on it at all. Does nothing if it already has one.
+    /// Gives a ship that has no Builder bay (or cockpit: anything that holds drones) one (an older save): on the first free cell that touches
+    /// it and isn't a thruster's exhaust cell, so that parts can be built on it at all. Does nothing if it already has a drone dock.
     /// </summary>
     public static void EnsureBay(ShipDesign design)
     {
-        if (design.CountOf(PartKind.BuilderBay) > 0) return;
+        foreach (ShipPart p in design.Parts) if (p.Def.HoldsDrones) return;
         var exhaust = new System.Collections.Generic.HashSet<Int3>();
         foreach (ShipPart p in design.Parts) if (p.Kind == PartKind.Thruster) exhaust.Add(p.Origin - p.Facing);
         Int3 min = new Int3(int.MaxValue, int.MaxValue, int.MaxValue), max = new Int3(int.MinValue, int.MinValue, int.MinValue);

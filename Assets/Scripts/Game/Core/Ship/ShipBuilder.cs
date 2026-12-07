@@ -14,7 +14,7 @@ public enum RemoveOutcome
 /// <summary>
 /// What the player does to a ship's design, with the Supply and the Builder bays in the loop: placing and pasting take parts from the
 /// Supply and leave scaffolds for drones to build, cancelling a scaffold gives its part back, removing a built part queues a drone to
-/// take it off and gives it back when the drone docks, and a destroyed part is simply lost. With no Supply (null) parts are free and
+/// take it off and gives it back when the drone docks (many at once: outermost first, see ShipRemoval), and a destroyed part is simply lost. With no Supply (null) parts are free and
 /// unlimited. Plain C#, so the rules are tested in EditMode; ShipAssembly makes the looks.
 /// </summary>
 public sealed class ShipBuilder
@@ -112,8 +112,38 @@ public sealed class ShipBuilder
         return RemoveOutcome.Cancelled;
     }
 
+    /// <summary>The plan for taking off the picked parts (a box selection) with what is already queued counted in. See ShipRemoval.ForSelection.</summary>
+    public RemovalPlan PlanRemoval(IEnumerable<ShipPart> picked) => ShipRemoval.ForSelection(Design, picked, Queue.QueuedRemovals());
+
+    /// <summary>The plan for taking off a part and everything that would be cut off from the anchor without it. See ShipRemoval.WithDependents.</summary>
+    public RemovalPlan PlanRemovalWithDependents(ShipPart part) => ShipRemoval.WithDependents(Design, part, Queue.QueuedRemovals());
+
     /// <summary>
-    /// A part destroyed by damage: lost, with no refund. If that breaks the ship in pieces, the heaviest stays the design and each other piece
+    /// Carries out a plan made just before: built parts are queued for drones in the plan's order (outermost first); a scaffold is cancelled
+    /// at once and its part goes back to the Supply, and goes into Cancelled so the caller can drop its look. A scaffold that is holding
+    /// parts of the batch on (cancelling it now would cut them off) has a drone take it off like a built part. Returns how many are queued.
+    /// </summary>
+    public int Remove(RemovalPlan plan, List<ShipPart> cancelled)
+    {
+        int queued = 0;
+        foreach (ShipPart part in plan.Parts)
+        {
+            if (!part.Built && Design.CanRemove(part, out _))
+            {
+                Queue.Drop(part);
+                Design.Remove(part, out _);
+                Supply?.Give(part.Kind);
+                cancelled?.Add(part);
+                continue;
+            }
+            Queue.Drop(part); // a scaffold's own building job
+            if (Queue.QueueRemoval(part) != null) queued++;
+        }
+        return queued;
+    }
+
+    /// <summary>
+    /// A part destroyed by damage: lost, with no refund. If that breaks the ship in pieces, the anchor (the heaviest piece; the one with the cockpit on a tie) stays the design and each other piece
     /// is taken out of it as a design of its own (the same parts, on the same grid). Null if refused: it never destroys the last part.
     /// </summary>
     public List<ShipDesign> Destroy(ShipPart part)

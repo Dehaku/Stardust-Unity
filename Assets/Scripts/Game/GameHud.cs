@@ -631,7 +631,7 @@ public partial class GameHud : MonoBehaviour
         if (controlsHint != null) controlsHint.gameObject.SetActive(!on);
         if (build == null) return;
         Vector2 pointer = Mouse.current != null ? Mouse.current.position.ReadValue() : Vector2.zero;
-        build.PointerOverUi = on && (PointerIn(buildPalette, pointer) || PointerIn(buildStats, pointer));
+        build.PointerOverUi = HudArranger.Arranging || (on && (PointerIn(buildPalette, pointer) || PointerIn(buildStats, pointer)));
         if (!on) return;
 
         // The reason under the ghost (or what the last action said), coloured like the ghost.
@@ -661,7 +661,7 @@ public partial class GameHud : MonoBehaviour
         {
             bool selected = def.Kind == build.Selected;
             if (selected) sb.Append("<color=#").Append(Hex(accent)).Append("><b>");
-            sb.Append('[').Append((int)def.Kind + 1).Append("] ").Append(def.Name)
+            sb.Append('[').Append(((int)def.Kind + 1) % 10).Append("] ").Append(def.Name) // the tenth part is on key 0
               .Append("<pos=44%>").Append(def.Size.X).Append('x').Append(def.Size.Y).Append('x').Append(def.Size.Z)
               .Append("<pos=68%>").Append(def.Mass.ToString("N0", Culture));
             string suffix = null;

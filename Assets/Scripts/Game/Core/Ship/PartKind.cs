@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-/// <summary>The kinds of ship part. The order is the build palette's (keys 1 to 9).</summary>
+/// <summary>The kinds of ship part. The order is the build palette's (keys 1 to 9, then 0). New kinds go at the end: saves store the part inventory by index.</summary>
 public enum PartKind
 {
     Hull,
@@ -12,6 +12,7 @@ public enum PartKind
     Grinder,
     TractorBeam,
     BuilderBay,
+    Cockpit,
 }
 
 /// <summary>
@@ -36,6 +37,10 @@ public sealed class PartDef
     public const float BatteryCapacity = 10000f;
     /// <summary>Drones in a tier 1 Builder bay.</summary>
     public const int BuilderBayDrones = 2;
+    /// <summary>Drones in the cockpit.</summary>
+    public const int CockpitDrones = 1;
+    /// <summary>What the cockpit draws while its drone is out, in kW: a Builder bay's 100 kW for 2 drones, pro rata for one.</summary>
+    public const float CockpitPowerUse = 50f;
     /// <summary>The default build time, in seconds.</summary>
     public const float DefaultBuildSeconds = 10f;
 
@@ -63,8 +68,11 @@ public sealed class PartDef
     public float PowerOutput { get; }
     /// <summary>Electricity it stores, in kJ (kW x seconds). Battery only.</summary>
     public float EnergyCapacity { get; }
-    /// <summary>Builder drones it holds. Builder bay only.</summary>
+    /// <summary>Builder drones it holds. Builder bay and cockpit.</summary>
     public int Drones { get; }
+
+    /// <summary>It holds Builder drones (a Builder bay or the cockpit), so it counts as a drone dock everywhere.</summary>
+    public bool HoldsDrones => Drones > 0;
 
     public int Cells => Size.Volume;
     public float Mass => Cells * MassPerCell;
@@ -87,6 +95,7 @@ public sealed class PartDef
         new PartDef(PartKind.Grinder, "Grinder", "Melts the rock in front of it. One per ship. Uses 100 kW while grinding.", new Int3(5, 5, 5), 1980f, unique: true, buildSeconds: 30f, powerUse: 100f),
         new PartDef(PartKind.TractorBeam, "Tractor beam", "Latches bodies and tows them. One per ship. Uses 100 kW while latched.", new Int3(1, 1, 1), 336f, unique: true, powerUse: 100f),
         new PartDef(PartKind.BuilderBay, "Builder bay", "Holds 2 Builder drones that build and remove parts. Uses 100 kW while its drones are out.", new Int3(1, 1, 1), 35.6f, powerUse: 100f, drones: BuilderBayDrones),
+        new PartDef(PartKind.Cockpit, "Cockpit", "The starter block. Holds 1 Builder drone. One per ship. Uses 50 kW while its drone is out.", new Int3(1, 1, 1), 120f, unique: true, powerUse: CockpitPowerUse, drones: CockpitDrones),
     };
 
     /// <summary>Every part, in palette order.</summary>

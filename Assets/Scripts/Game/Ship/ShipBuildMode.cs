@@ -10,8 +10,11 @@ using UnityEngine.InputSystem;
 /// amber when it can but won't work (a thruster with its exhaust blocked), red when it can't, and Reason says why (a part you don't
 /// own is red too). Left click places it as a scaffold for a Builder drone to build, X or Delete removes the part under the cursor (a
 /// built part is queued for a drone to take off, a scaffold is cancelled and refunded), R turns the ghost about the face normal, T tips
-/// it 90° about a perpendicular axis (together they reach all 24 orientations), 1 to 9 pick the part, Backspace twice resets to the
+/// it 90° about a perpendicular axis (together they reach all 24 orientations), 1 to 9 and 0 pick the part, Backspace twice resets to the
 /// starter ship, B or Esc leaves.
+/// Removing many: with a selection, holding X for a second queues every selected part; holding Shift and X for a second queues the part
+/// under the cursor and every part that would be cut off from the ship's anchor without it (ShipRemoval). The parts are queued outermost
+/// first so the ship never splits while the drones work, and the selection is cleared. Letting go early cancels it.
 /// Copy and paste: Ctrl+click a part, then Ctrl+click another, selects every part lying inside the box around both; Ctrl+C copies the
 /// selection; Ctrl+V shows a ghost of the whole group on the face under the cursor (R and T turn it, left click pastes it as scaffolds,
 /// it is red when any part can't go or isn't owned). Esc cancels a paste, then a selection, and only then leaves build mode.
@@ -30,6 +33,10 @@ public class ShipBuildMode : MonoBehaviour
     [Tooltip("Drawn over each part picked with Ctrl+click. Empty: the amber ghost material.")]
     [SerializeField] Material selectionMaterial;
 
+    [Header("Removing")]
+    [Tooltip("Seconds X (or Shift+X) is held to remove a selection, or a part and what hangs off it.")]
+    [SerializeField, Range(0.3f, 3f)] float removeHoldSeconds = 1f;
+
     [Header("Pointing")]
     [Tooltip("How far from the camera the cursor can point at a part, in metres.")]
     [SerializeField, Range(10f, 1000f)] float reach = 300f;
@@ -42,11 +49,11 @@ public class ShipBuildMode : MonoBehaviour
     TractorBeam tractor;
     OrbitCamera orbit;
     ShipControls shipActions, buildActions;
-    InputAction aToggle, aPoint, aPlace, aRemove, aRotate, aTip, aExit, aReset, aCopy, aPaste, aModifier;
+    InputAction aToggle, aPoint, aPlace, aRemove, aRotate, aTip, aExit, aReset, aCopy, aPaste, aModifier, aRemoveModifier;
     readonly InputAction[] aSelect = new InputAction[PartDef.All.Count];
     readonly RaycastHit[] hits = new RaycastHit[32];
     readonly PartView[] ghosts = new PartView[PartDef.All.Count];
-    GhostSet pasteGhosts, selectionGhosts;
+    GhostSet pasteGhosts, selectionGhosts, removeGhosts;
     readonly List<ShipPart> selection = new List<ShipPart>();
     ShipPart firstCorner;
     PartGroup clipboard, pasteGroup;
@@ -58,6 +65,10 @@ public class ShipBuildMode : MonoBehaviour
     Int3 normal = Int3.Up;
     Int3 ghostOrigin;
     ShipPart hoverPart;
+    bool removeHolding, removeDependents;
+    float removeStart;
+    ShipPart removeTarget;
+    string removeLabel = "";
     float resetUntil, messageUntil;
     string message;
 
@@ -82,6 +93,12 @@ public class ShipBuildMode : MonoBehaviour
     public bool GhostWarning { get; private set; }
     /// <summary>Why the ghost is as it is: what is wrong, or "Click to place".</summary>
     public string Reason { get; private set; } = "";
+    /// <summary>X (or Shift+X) is being held to remove a selection or a part with what hangs off it.</summary>
+    public bool RemoveHolding => removeHolding;
+    /// <summary>How far through the hold, 0 to 1 (the HUD's spinner); 0 when not holding.</summary>
+    public float RemoveProgress => removeHolding ? Mathf.Clamp01((Time.unscaledTime - removeStart) / removeHoldSeconds) : 0f;
+    /// <summary>What the spinner says: "Remove", or "Remove + 6 attached" when the parts hanging off one are going too.</summary>
+    public string RemoveLabel => removeLabel;
     /// <summary>The part under the cursor (X removes it), or null.</summary>
     public ShipPart Hover => hoverPart;
     /// <summary>A short message about the last action (a removal refused, the reset), for a few seconds; null otherwise.</summary>
@@ -110,7 +127,7 @@ public class ShipBuildMode : MonoBehaviour
         buildActions = new ShipControls(controls, buildMap);
         aPoint = buildActions["Point"]; aPlace = buildActions["Place"]; aRemove = buildActions["Remove"];
         aRotate = buildActions["Rotate"]; aTip = buildActions["Tip"]; aExit = buildActions["Exit"]; aReset = buildActions["Reset"];
-        aCopy = buildActions["Copy"]; aPaste = buildActions["Paste"]; aModifier = buildActions["SelectModifier"];
+        aCopy = buildActions["Copy"]; aPaste = buildActions["Paste"]; aModifier = buildActions["SelectModifier"]; aRemoveModifier = buildActions["RemoveModifier"];
         for (int i = 0; i < aSelect.Length; i++) aSelect[i] = buildActions["Select" + (i + 1)];
         if (active) buildActions.Enable();
         assembly.Notice += Say;
@@ -146,6 +163,7 @@ public class ShipBuildMode : MonoBehaviour
         HideGhost();
         StopPaste();
         ClearSelection();
+        StopRemoveHold();
         hoverPart = null;
         resetUntil = 0f;
         if (flight != null) flight.InputEnabled = true;
@@ -183,7 +201,7 @@ public class ShipBuildMode : MonoBehaviour
 
         PruneSelection();
         UpdateTarget();
-        if (PointerOverUi) return;
+        if (PointerOverUi) { StopRemoveHold(); return; }
         if (aPlace.WasPressedThisFrame())
         {
             if (aModifier.IsPressed()) PickCorner();
@@ -194,20 +212,7 @@ public class ShipBuildMode : MonoBehaviour
                 if (part == null) Say(why);
             }
         }
-        if (aRemove.WasPressedThisFrame() && !pasting)
-        {
-            if (hoverPart == null) Say("Point at a part to remove it");
-            else
-            {
-                string name = hoverPart.Def.Name.ToLowerInvariant();
-                switch (assembly.Remove(hoverPart, out string why))
-                {
-                    case RemoveOutcome.Queued: Say($"Removing the {name}: a drone will take it off"); break;
-                    case RemoveOutcome.Cancelled: Say($"Cancelled the {name}" + (assembly.Supply != null ? ": back in your inventory" : "")); hoverPart = null; break;
-                    default: Say(why); break;
-                }
-            }
-        }
+        UpdateRemove();
     }
 
     /// <summary>Turns the ghost (or the pasted group's ghost) a quarter turn about a ship axis.</summary>
@@ -217,11 +222,96 @@ public class ShipBuildMode : MonoBehaviour
         else Rotation = Rotation.Turned(axis);
     }
 
+    // ------------------------------------------------------------------ removing
+
+    /// <summary>
+    /// X: with nothing selected, a tap removes the part under the cursor (a scaffold is cancelled). With a selection, or with Shift held,
+    /// X has to be held for the hold time (the spinner); letting go early cancels it.
+    /// </summary>
+    void UpdateRemove()
+    {
+        if (removeHolding) { ContinueRemoveHold(); return; }
+        if (!aRemove.WasPressedThisFrame() || pasting) return;
+        bool dependents = aRemoveModifier.IsPressed();
+        if (dependents || selection.Count > 0) StartRemoveHold(dependents);
+        else RemoveHovered();
+    }
+
+    void RemoveHovered()
+    {
+        if (hoverPart == null) { Say("Point at a part to remove it"); return; }
+        string name = hoverPart.Def.Name.ToLowerInvariant();
+        switch (assembly.Remove(hoverPart, out string why))
+        {
+            case RemoveOutcome.Queued: Say($"Removing the {name}: a drone will take it off"); break;
+            case RemoveOutcome.Cancelled: Say($"Cancelled the {name}" + (assembly.Supply != null ? ": back in your inventory" : "")); hoverPart = null; break;
+            default: Say(why); break;
+        }
+    }
+
+    /// <summary>The plan for what the hold is on now: the part under the cursor when it began and what hangs off it, or the selection.</summary>
+    RemovalPlan CurrentRemovePlan() => removeDependents ? assembly.PlanRemovalWithDependents(removeTarget) : assembly.PlanRemoval(selection);
+
+    void StartRemoveHold(bool dependents)
+    {
+        if (dependents && hoverPart == null) { Say("Point at a part to remove it and what hangs off it"); return; }
+        removeDependents = dependents;
+        removeTarget = dependents ? hoverPart : null;
+        RemovalPlan plan = CurrentRemovePlan();
+        if (!plan.Allowed) { Say(plan.Reason); return; }
+        removeHolding = true;
+        removeStart = Time.unscaledTime;
+        ShowRemoval(plan);
+    }
+
+    void ContinueRemoveHold()
+    {
+        if (!aRemove.IsPressed())
+        {
+            StopRemoveHold();
+            Say(removeDependents ? "Hold Shift+X to remove the part and what hangs off it" : "Hold X to remove the selection");
+            return;
+        }
+        RemovalPlan plan = CurrentRemovePlan(); // the ship changes while a drone works: keep the preview true
+        if (!plan.Allowed) { StopRemoveHold(); Say(plan.Reason); return; }
+        ShowRemoval(plan);
+        if (RemoveProgress < 1f) return;
+
+        StopRemoveHold();
+        int queued = assembly.Remove(plan, out int cancelled);
+        string text = queued > 0 ? $"Removing {queued} part{(queued == 1 ? "" : "s")}: drones will take them off" : "";
+        if (cancelled > 0) text += (text.Length > 0 ? "; " : "") + $"cancelled {cancelled} scaffold{(cancelled == 1 ? "" : "s")}";
+        Say(text);
+        ClearSelection();
+    }
+
+    /// <summary>Draws the parts that will go in red and sets the spinner's label.</summary>
+    void ShowRemoval(RemovalPlan plan)
+    {
+        removeLabel = removeDependents && plan.Count > 1 ? $"Remove + {plan.Count - 1} attached" : "Remove";
+        removeGhosts ??= new GhostSet(assembly, transform, "Removing");
+        removeGhosts.Begin();
+        foreach (ShipPart p in plan.Parts)
+        {
+            ShipAssembly.PoseOf(p.Kind, p.Rotation, p.Origin, out Vector3 position, out Quaternion orientation);
+            removeGhosts.Show(p.Kind, position, orientation, assembly.GhostInvalid, 1.06f);
+        }
+        removeGhosts.End();
+    }
+
+    void StopRemoveHold()
+    {
+        removeHolding = false;
+        removeTarget = null;
+        removeGhosts?.Clear();
+    }
+
     // ------------------------------------------------------------------ selecting, copying, pasting
 
     /// <summary>Esc: cancels a paste, then a selection. False when there was nothing pending (so it leaves build mode).</summary>
     bool CancelPending()
     {
+        if (removeHolding) { StopRemoveHold(); return true; }
         if (pasting) { StopPaste(); Say("Paste cancelled"); return true; }
         if (selection.Count > 0 || firstCorner != null) { ClearSelection(); Say("Selection cleared"); return true; }
         return false;

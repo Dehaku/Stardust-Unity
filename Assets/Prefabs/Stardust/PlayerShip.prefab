@@ -453,6 +453,7 @@ MonoBehaviour:
   - {fileID: 6832732626254444982, guid: 8f1154e9074f07444b246888e0ad9bd5, type: 3}
   - {fileID: 3586617110432306463, guid: a356b59effbf7af47b2a725b10350d73, type: 3}
   - {fileID: 4032060279805937652, guid: d5dc291518b209f4daab502205f41144, type: 3}
+  - {fileID: 4050876130948279768, guid: 1f17703532bff2d438a43058e6f649d4, type: 3}
   scaffoldMaterial: {fileID: 2100000, guid: 3988ff3f3d6f97848842aac1d3f143aa, type: 2}
   ghostValidMaterial: {fileID: 2100000, guid: d6e775759ec5e9e42ba0b04f7d88445c, type: 2}
   ghostInvalidMaterial: {fileID: 2100000, guid: 48807791b1eb95149b659b5db1a3eff1, type: 2}
@@ -482,6 +483,7 @@ MonoBehaviour:
   shipMap: Ship
   buildMap: Build
   selectionMaterial: {fileID: 2100000, guid: 3bda9b9c930e3fa46974b5f0ce0d03b7, type: 2}
+  removeHoldSeconds: 1
   reach: 300
   resetConfirmSeconds: 3
   messageSeconds: 3

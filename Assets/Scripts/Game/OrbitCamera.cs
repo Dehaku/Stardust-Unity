@@ -5,6 +5,7 @@ using UnityEngine.InputSystem;
 /// A free orbit camera around the ship, as an alternative to the chase camera (ShipFlight's). The camera-mode key
 /// switches between them. While orbiting, hold the right or middle mouse button and move the mouse to swing around the
 /// ship, and scroll to zoom; the ship keeps flying (the mouse doesn't steer it then; the arrow keys and Q / E still do).
+/// The camera-mode key (Tab) switches on a short tap only: held longer it arranges the HUD (HudArranger) instead.
 /// </summary>
 [RequireComponent(typeof(ShipFlight))]
 public class OrbitCamera : MonoBehaviour
@@ -32,6 +33,8 @@ public class OrbitCamera : MonoBehaviour
     float yaw, pitch, zoomDistance;
     Vector3 smoothedOffset;
     bool haveOffset;
+    float modeDownTime;
+    bool modeIsTap;
 
     public bool Active => active;
     /// <summary>True while the camera is held in orbit (build mode): the camera-mode key does nothing.</summary>
@@ -89,8 +92,8 @@ public class OrbitCamera : MonoBehaviour
     {
         using var profileUpdate = ProfileUpdate.Auto();
         if (actions == null) return;
-        if (aMode.WasPressedThisFrame() && !Pinned) SetActive(!active);
-        if (!active) return;
+        UpdateModeKey();
+        if (!active || HudArranger.Arranging) return;
 
         if (aReset.WasPressedThisFrame()) { yaw = transform.eulerAngles.y; pitch = 15f; zoomDistance = distance; }
         if (aHoldRight.IsPressed() || aHoldMiddle.IsPressed())
@@ -101,6 +104,20 @@ public class OrbitCamera : MonoBehaviour
         }
         float scroll = aZoom.ReadValue<Vector2>().y;
         if (Mathf.Abs(scroll) > 0.01f) zoomDistance = Mathf.Clamp(zoomDistance * (scroll > 0f ? 1f / 1.12f : 1.12f), minDistance, maxDistance);
+    }
+
+    /// <summary>
+    /// Switches the camera mode when the key is released after a tap: within HudArrangement.TapSeconds, with no scroll and no
+    /// mouse button meanwhile (that would be arranging the HUD, not a tap).
+    /// </summary>
+    void UpdateModeKey()
+    {
+        if (aMode.WasPressedThisFrame()) { modeDownTime = Time.unscaledTime; modeIsTap = true; }
+        if (aMode.IsPressed() && (Mathf.Abs(aZoom.ReadValue<Vector2>().y) > 0.01f || aHoldRight.IsPressed() || aHoldMiddle.IsPressed()
+            || (Mouse.current != null && Mouse.current.leftButton.isPressed))) modeIsTap = false;
+        if (!aMode.WasReleasedThisFrame()) return;
+        if (modeIsTap && Time.unscaledTime - modeDownTime < HudArrangement.TapSeconds && !Pinned) SetActive(!active);
+        modeIsTap = false;
     }
 
     static readonly Unity.Profiling.ProfilerMarker ProfileLateUpdate = new Unity.Profiling.ProfilerMarker("Stardust.Orbit.LateUpdate");

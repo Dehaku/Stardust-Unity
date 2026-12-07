@@ -416,6 +416,8 @@ public static partial class StardustSceneBuilder
     static partial void HudEconomy(Transform canvas, SerializedObject hud, List<Object> avoidPanels);
     static partial void HudPower(Transform canvas, SerializedObject hud, List<Object> avoidPanels);
     static partial void HudBuilders(Transform canvas, SerializedObject hud, List<Object> avoidPanels);
+    /// <summary>Hook for the HUD layout (Tab to arrange): Panels is every panel the player may move and scale.</summary>
+    static partial void HudLayout(Transform canvas, SerializedObject hud, List<Object> panels);
 
     static Transform FindDeep(Transform root, string name)
     {
@@ -514,7 +516,7 @@ public static partial class StardustSceneBuilder
     {
         public Material[] ByKind = new Material[PartDef.All.Count];
         public Material Scaffold, GhostValid, GhostInvalid, GhostWarn;
-        public Material Nozzle, NozzleBlocked, Flame, Band, Panel, Ring, Dark, Lens, Terminal;
+        public Material Nozzle, NozzleBlocked, Flame, Band, Panel, Ring, Dark, Lens, Terminal, Window;
     }
 
     static Texture2D LoadTexture(string file)
@@ -589,6 +591,7 @@ public static partial class StardustSceneBuilder
         m.ByKind[(int)PartKind.Grinder] = LitMaterial("PartGrinder", new Color(0.85f, 0.6f, 0.35f), "floortile4.png", "floortile4_n.png", 0.5f, 0.45f);
         m.ByKind[(int)PartKind.TractorBeam] = LitMaterial("PartTractor", new Color(0.4f, 0.9f, 1f), "pipe01.png", "pipe01_n.png", 0.6f, 0.5f);
         m.ByKind[(int)PartKind.BuilderBay] = LitMaterial("PartBuilder", new Color(0.5f, 0.95f, 0.8f), "floortile09.png", "floortile09_n.png", 0.5f, 0.45f);
+        m.ByKind[(int)PartKind.Cockpit] = LitMaterial("PartCockpit", new Color(0.78f, 0.82f, 0.9f), "floortile4.png", "floortile4_n.png", 0.5f, 0.5f);
         m.Nozzle = LitMaterial("PartNozzle", new Color(1f, 0.55f, 0.2f), null, null, 0.2f, 0.4f, new Color(1f, 0.4f, 0.1f) * 1.5f);
         m.NozzleBlocked = LitMaterial("PartNozzleBlocked", new Color(0.9f, 0.1f, 0.08f), null, null, 0.2f, 0.4f, new Color(1f, 0.05f, 0.03f) * 2f);
         m.Band = LitMaterial("PartBand", new Color(0.25f, 0.2f, 0.12f), null, null, 0.6f, 0.4f);
@@ -596,6 +599,7 @@ public static partial class StardustSceneBuilder
         m.Ring = LitMaterial("PartRing", new Color(0.8f, 0.82f, 0.9f), null, null, 0.95f, 0.8f);
         m.Dark = LitMaterial("PartDark", new Color(0.12f, 0.13f, 0.16f), null, null, 0.7f, 0.4f);
         m.Lens = LitMaterial("PartLens", new Color(0.3f, 0.9f, 1f), null, null, 0.2f, 0.9f, new Color(0.2f, 0.8f, 1f) * 1.5f);
+        m.Window = LitMaterial("PartWindow", new Color(1f, 0.85f, 0.45f), null, null, 0.1f, 0.95f, new Color(1f, 0.75f, 0.3f) * 1.6f);
         m.Terminal = LitMaterial("PartTerminal", new Color(0.9f, 0.9f, 0.4f), null, null, 0.9f, 0.7f);
         m.Flame = GlassMaterial("PartFlame", new Color(1f, 0.6f, 0.2f, 0.75f), new Color(1f, 0.5f, 0.1f) * 2.5f);
         m.Scaffold = GlassMaterial("PartScaffold", new Color(0.35f, 0.9f, 1f, 0.35f), new Color(0.1f, 0.4f, 0.55f));
@@ -679,6 +683,12 @@ public static partial class StardustSceneBuilder
                     Prim(PrimitiveType.Cylinder, t, "Dock light", new Vector3(0f, 0f, 0.595f), alongZ, new Vector3(0.22f, 0.01f, 0.22f), m.Lens);
                     break;
                 }
+                case PartKind.Cockpit:
+                    // A hull-coloured cube with a glowing window on its forward (+Z) side, in a dark frame, and a small beacon on its roof.
+                    Prim(PrimitiveType.Cube, t, "Window frame", new Vector3(0f, 0.08f, 0.503f), Quaternion.identity, new Vector3(0.82f, 0.52f, 0.012f), m.Dark);
+                    Prim(PrimitiveType.Cube, t, "Window", new Vector3(0f, 0.08f, 0.51f), Quaternion.identity, new Vector3(0.7f, 0.4f, 0.012f), m.Window);
+                    Prim(PrimitiveType.Cylinder, t, "Beacon", new Vector3(0f, 0.53f, -0.2f), Quaternion.identity, new Vector3(0.14f, 0.03f, 0.14f), m.Lens);
+                    break;
                 case PartKind.Grinder:
                 {
                     // Only the scaffold and the ghost use this: a 5 x 5 x 5 block with its harvest zone in front. Built, the ship's own rig is drawn.
@@ -919,16 +929,16 @@ public static partial class StardustSceneBuilder
             18, new Color(0.6f, 0.7f, 0.78f, 0.55f), TextAlignmentOptions.Bottom, new Vector2(0.5f, 0f), new Vector2(0f, 10f), new Vector2(1700f, 28f));
 
         // Build mode (B): the part palette on the left, the ship's stats on the right, and under them what the ghost's colour means and the keys.
-        RectTransform palette = Panel("Build palette", t, new Vector2(0f, 0.5f), new Vector2(32f, -12f), new Vector2(560f, 440f));
-        TMP_Text paletteText = Text("Palette", palette, "", 26, Color.white, TextAlignmentOptions.TopLeft, new Vector2(0f, 1f), new Vector2(24f, -16f), new Vector2(512f, 290f));
+        RectTransform palette = Panel("Build palette", t, new Vector2(0f, 0.5f), new Vector2(32f, -16f), new Vector2(560f, 456f)); // ten part lines: clear of the part shop above (top 328 px from the screen top) and the storage panel below
+        TMP_Text paletteText = Text("Palette", palette, "", 26, Color.white, TextAlignmentOptions.TopLeft, new Vector2(0f, 1f), new Vector2(24f, -16f), new Vector2(512f, 316f));
         paletteText.lineSpacing = -5f;
-        TMP_Text partInfo = Text("Part info", palette, "", 24, Color.white, TextAlignmentOptions.TopLeft, new Vector2(0f, 1f), new Vector2(24f, -316f), new Vector2(512f, 90f));
+        TMP_Text partInfo = Text("Part info", palette, "", 24, Color.white, TextAlignmentOptions.TopLeft, new Vector2(0f, 1f), new Vector2(24f, -336f), new Vector2(512f, 110f));
         partInfo.textWrappingMode = TextWrappingModes.Normal;
         RectTransform statsPanel = Panel("Build stats", t, new Vector2(1f, 0.5f), new Vector2(-32f, -30f), new Vector2(560f, 590f));
         TMP_Text statsText = Text("Stats", statsPanel, "", 24, Color.white, TextAlignmentOptions.TopLeft, new Vector2(0f, 1f), new Vector2(24f, -16f), new Vector2(512f, 556f));
         statsText.textWrappingMode = TextWrappingModes.Normal;
         TMP_Text buildReason = Text("Build reason", t, "", 30, Color.white, TextAlignmentOptions.Bottom, new Vector2(0.5f, 0f), new Vector2(0f, 76f), new Vector2(1500f, 44f), FontStyles.Bold);
-        TMP_Text buildHelp = Text("Build help", t, "1-9 part   Click place   X remove / cancel   R turn   T tip   Ctrl+click two parts select   Ctrl+C copy   Ctrl+V paste   P buy  O sell (docked)   Backspace x2 new game   Right drag orbit   B / Esc leave",
+        TMP_Text buildHelp = Text("Build help", t, "1-0 part  Click place  X remove (hold with selection)  Shift+X hold remove attached  R turn  T tip  Ctrl+click x2 select  Ctrl+C copy  Ctrl+V paste  P buy  O sell (docked)  Backspace x2 new game  Right drag orbit  B / Esc leave",
             18, new Color(0.6f, 0.7f, 0.78f, 0.8f), TextAlignmentOptions.Bottom, new Vector2(0.5f, 0f), new Vector2(0f, 10f), new Vector2(1800f, 28f));
 
         var so = new SerializedObject(hud);
@@ -955,6 +965,7 @@ public static partial class StardustSceneBuilder
         SerializedProperty avoid = so.FindProperty("avoidRects"); // the panels the station markers keep out of
         var panelList = new List<Object> { topLeft, bottomLeft, questRect, flight.rectTransform, palette, statsPanel };
         panelList.AddRange(extraPanels);
+        HudLayout(t, so, panelList);
         Object[] panels = panelList.ToArray();
         avoid.arraySize = panels.Length;
         for (int i = 0; i < panels.Length; i++) avoid.GetArrayElementAtIndex(i).objectReferenceValue = panels[i];

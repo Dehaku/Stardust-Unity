@@ -10,7 +10,7 @@ using UnityEngine;
 /// grinder, the tractor and the cargo capacity exist only if their parts do. A part placed is taken from the Supply and shows as a
 /// scaffold until a Builder drone has built it (Stardust.Core's BuilderQueue runs the drones; BuilderDrones draws them); removing a
 /// built part queues a drone to take it off and carry it home, and cancelling a scaffold refunds it at once. Damage destroys whole
-/// parts and breaks the ship into pieces (DestroyPart). The design is saved as JSON in the persistent data path whenever it changes
+/// parts and breaks the ship into pieces (DestroyPart), and the heaviest piece stays the ship. The design is saved as JSON in the persistent data path whenever it changes
 /// (unbuilt scaffolds too), and loaded at Play (the starter ship if there is no save). Put it on the ship root, which holds the Rigidbody.
 /// </summary>
 [RequireComponent(typeof(Rigidbody))]
@@ -221,6 +221,29 @@ public class ShipAssembly : MonoBehaviour
         return outcome;
     }
 
+    /// <summary>
+    /// Removes the parts of a plan (ShipRemoval): built parts are queued for drones, outermost first, and redden; scaffolds are cancelled
+    /// and refunded at once. Returns how many are queued; Cancelled is how many scaffolds went.
+    /// </summary>
+    public int Remove(RemovalPlan plan, out int cancelled)
+    {
+        var gone = new List<ShipPart>();
+        int queued = builder.Remove(plan, gone);
+        var cancelledSet = new HashSet<ShipPart>(gone);
+        foreach (ShipPart part in plan.Parts)
+            if (!cancelledSet.Contains(part) && views.TryGetValue(part.Id, out PartView marked) && marked != null) marked.SetTint(removalFrom);
+        foreach (ShipPart part in gone) DiscardView(part);
+        cancelled = gone.Count;
+        if (gone.Count > 0) { Recompute(); Save(); }
+        return queued;
+    }
+
+    /// <summary>The plan for taking off a selection of parts at once (see ShipRemoval.ForSelection).</summary>
+    public RemovalPlan PlanRemoval(IEnumerable<ShipPart> picked) => builder.PlanRemoval(picked);
+
+    /// <summary>The plan for taking off a part and everything cut off from the anchor without it (see ShipRemoval.WithDependents).</summary>
+    public RemovalPlan PlanRemovalWithDependents(ShipPart part) => builder.PlanRemovalWithDependents(part);
+
     void DiscardView(ShipPart part)
     {
         if (!views.TryGetValue(part.Id, out PartView view)) return;
@@ -254,8 +277,8 @@ public class ShipAssembly : MonoBehaviour
     // ------------------------------------------------------------------ damage
 
     /// <summary>
-    /// Destroys a whole part (a hard hit): it is lost, with no refund. If that leaves the ship in pieces the heaviest stays the ship and
-    /// the others become loose bodies that drift away. The last part is never destroyed (false). Returns the loose bodies made.
+    /// Destroys a whole part (a hard hit): it is lost, with no refund. If that leaves the ship in pieces the heaviest piece
+    /// (the one with the cockpit on a tie) stays the ship and the others become loose bodies that drift away. The last part is never destroyed (false). Returns the loose bodies made.
     /// </summary>
     public bool DestroyPart(ShipPart part, List<LooseBody> loose = null)
     {
@@ -336,9 +359,9 @@ public class ShipAssembly : MonoBehaviour
     {
         if (reapplyBody) { reapplyBody = false; ApplyToBody(); } // colliders added this frame may have reset Unity's own centre of mass
 
-        // Each bay with a drone out draws its power; with none to give, the drones hold still this step.
-        int bays = builder.Queue.BaysWithDronesOut;
-        buildersPowered = Power == null || bays == 0 || Power.Draw(PowerUser.BuilderBays, bays * PartDef.Of(PartKind.BuilderBay).PowerUse);
+        // Each bay (and the cockpit) with a drone out draws its power; with none to give, the drones hold still this step.
+        float draw = builder.Queue.PowerDraw;
+        buildersPowered = Power == null || draw <= 0f || Power.Draw(PowerUser.BuilderBays, draw);
     }
 
     /// <summary>The grinder is drawn see-through while flying so you can see past it, and solid while building.</summary>

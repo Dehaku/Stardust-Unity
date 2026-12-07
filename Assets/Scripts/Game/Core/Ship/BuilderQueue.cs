@@ -59,8 +59,8 @@ public sealed class BuildJob
 }
 
 /// <summary>
-/// The Builder bays' work (IDEAS.md): jobs wait in first in, first out order; each takes one drone of a built Builder bay (Drones each,
-/// nearest bay with a drone at home). The drone flies out, works for the part's Build Seconds (half that to take a part off), and flies
+/// The Builder bays' work (IDEAS.md): jobs wait in first in, first out order; each takes one drone of a built Builder bay or cockpit (Drones
+/// each, nearest one with a drone at home). The drone flies out, works for the part's Build Seconds (half that to take a part off), and flies
 /// home. A built scaffold starts working when the drone is done; a removed part leaves the design when the drone has taken it off and
 /// is handed over (Delivered) when the drone docks. With no bay, jobs just wait. Plain C#, so the rules are tested in EditMode; the
 /// caller feeds it time and says whether the ship has power (unpowered drones hold still).
@@ -103,11 +103,11 @@ public sealed class BuilderQueue
 
     // ------------------------------------------------------------------ bays and counts
 
-    /// <summary>Whether any Builder bay is built.</summary>
-    public bool HasBay { get { foreach (ShipPart p in design.Parts) if (p.Kind == PartKind.BuilderBay && p.Built) return true; return false; } }
+    /// <summary>Whether any Builder bay or cockpit is built (anything that holds drones).</summary>
+    public bool HasBay { get { foreach (ShipPart p in design.Parts) if (p.Def.HoldsDrones && p.Built) return true; return false; } }
 
-    /// <summary>The drones the built bays hold.</summary>
-    public int DroneCount { get { int n = 0; foreach (ShipPart p in design.Parts) if (p.Kind == PartKind.BuilderBay && p.Built) n += p.Def.Drones; return n; } }
+    /// <summary>The drones the built bays and the cockpit hold.</summary>
+    public int DroneCount { get { int n = 0; foreach (ShipPart p in design.Parts) if (p.Def.HoldsDrones && p.Built) n += p.Def.Drones; return n; } }
 
     /// <summary>Drones that are out (flying, working or coming home).</summary>
     public int DronesBusy { get { int n = 0; foreach (BuildJob j in jobs) if (j.HasDrone) n++; return n; } }
@@ -115,7 +115,7 @@ public sealed class BuilderQueue
     /// <summary>Jobs still waiting for a drone.</summary>
     public int Waiting { get { int n = 0; foreach (BuildJob j in jobs) if (j.Phase == BuildJobPhase.Waiting) n++; return n; } }
 
-    /// <summary>How many bays have a drone out (each draws its power while one is).</summary>
+    /// <summary>How many bays (or the cockpit) have a drone out (each draws its power while one is).</summary>
     public int BaysWithDronesOut
     {
         get
@@ -123,6 +123,23 @@ public sealed class BuilderQueue
             var seen = new HashSet<int>();
             foreach (BuildJob j in jobs) if (j.HasDrone) seen.Add(j.BayId);
             return seen.Count;
+        }
+    }
+
+    /// <summary>What the docks with a drone out draw together, in kW: a bay 100, the cockpit 50 (each part's own PowerUse, once however many of its drones are out).</summary>
+    public float PowerDraw
+    {
+        get
+        {
+            var seen = new HashSet<int>();
+            float kW = 0f;
+            foreach (BuildJob j in jobs)
+            {
+                if (!j.HasDrone || !seen.Add(j.BayId)) continue;
+                ShipPart dock = DockById(j.BayId);
+                if (dock != null) kW += dock.Def.PowerUse;
+            }
+            return kW;
         }
     }
 
@@ -295,7 +312,13 @@ public sealed class BuilderQueue
 
     ShipPart BayById(int id)
     {
-        foreach (ShipPart p in design.Parts) if (p.Id == id && p.Kind == PartKind.BuilderBay && p.Built) return p;
+        ShipPart p = DockById(id);
+        return p != null && p.Built ? p : null;
+    }
+
+    ShipPart DockById(int id)
+    {
+        foreach (ShipPart p in design.Parts) if (p.Id == id && p.Def.HoldsDrones) return p;
         return null;
     }
 
@@ -306,7 +329,7 @@ public sealed class BuilderQueue
         float bestDistance = float.MaxValue;
         foreach (ShipPart bay in design.Parts)
         {
-            if (bay.Kind != PartKind.BuilderBay || !bay.Built) continue;
+            if (!bay.Def.HoldsDrones || !bay.Built) continue;
             int out0 = 0;
             foreach (BuildJob j in jobs) if (j.HasDrone && j.BayId == bay.Id) out0++;
             if (out0 >= bay.Def.Drones) continue;

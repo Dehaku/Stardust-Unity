@@ -7,7 +7,7 @@ using System.Collections.Generic;
 /// - a new part must touch an existing part face to face (corners and edges don't count) and must not overlap one;
 /// - removing a part is refused if it is the last one or if it would split the ship in pieces (connectivity by face adjacency);
 ///   damage ignores that rule: RemoveParts takes parts out and ConnectedGroups and Extract split what is left into pieces;
-/// - the grinder and the tractor beam are one per ship.
+/// - the grinder, the tractor beam and the cockpit are one per ship.
 /// Plain C#, no Unity types, so the rules are tested in EditMode.
 /// </summary>
 public sealed class ShipDesign
@@ -139,9 +139,24 @@ public sealed class ShipDesign
     }
 
     /// <summary>Whether every part can be reached from every other through shared faces.</summary>
-    public bool IsConnected() => IsConnectedWithout(null);
+    public bool IsConnected() => IsConnectedWithout(null, null);
 
-    bool IsConnectedWithout(ShipPart skip, ICollection<ShipPart> alsoSkip = null)
+    /// <summary>Whether the parts left would be one piece (and at least one part) once the parts in Gone are taken out.</summary>
+    public bool IsOnePieceWithout(ICollection<ShipPart> gone)
+    {
+        foreach (ShipPart p in parts) if (gone == null || !gone.Contains(p)) return IsConnectedWithout(null, gone);
+        return false;
+    }
+
+    /// <summary>The parts that share a face with this one, each once, added to Into.</summary>
+    public void AdjacentParts(ShipPart part, List<ShipPart> into)
+    {
+        foreach (Int3 c in part.Cells())
+            foreach (Int3 n in Neighbours)
+                if (cells.TryGetValue(c + n, out ShipPart q) && q != part && !into.Contains(q)) into.Add(q);
+    }
+
+    bool IsConnectedWithout(ShipPart skip, ICollection<ShipPart> alsoSkip)
     {
         bool Skipped(ShipPart p) => p == skip || (alsoSkip != null && alsoSkip.Contains(p));
         int total = 0;
@@ -175,27 +190,33 @@ public sealed class ShipDesign
     }
 
     /// <summary>
-    /// The pieces the design is in, each a group of parts joined face to face, the heaviest first (built Mass; then more parts; then the
-    /// part with the lowest id). A design that is whole gives one group.
+    /// The pieces the design is in, each a group of parts joined face to face. The first is the one that stays the ship (the anchor): the
+    /// heaviest piece (built Mass; on a tie the one with the cockpit, then more parts, then the part with the lowest id); the rest
+    /// follow, heaviest first. A design that is whole gives one group.
     /// </summary>
-    public List<List<ShipPart>> ConnectedGroups()
+    public List<List<ShipPart>> ConnectedGroups() => ConnectedGroupsWithout(null);
+
+    /// <summary>The pieces the design would be in, in the order of ConnectedGroups, once the parts in Gone are taken out (the design itself is left as it is).</summary>
+    public List<List<ShipPart>> ConnectedGroupsWithout(ICollection<ShipPart> gone)
     {
         var groups = new List<List<ShipPart>>();
         var seen = new HashSet<ShipPart>();
         foreach (ShipPart start in parts)
         {
-            if (!seen.Add(start)) continue;
+            if ((gone != null && gone.Contains(start)) || !seen.Add(start)) continue;
             var group = new List<ShipPart> { start };
             for (int i = 0; i < group.Count; i++)
                 foreach (Int3 c in group[i].Cells())
                     foreach (Int3 n in Neighbours)
-                        if (cells.TryGetValue(c + n, out ShipPart q) && seen.Add(q)) group.Add(q);
+                        if (cells.TryGetValue(c + n, out ShipPart q) && (gone == null || !gone.Contains(q)) && seen.Add(q)) group.Add(q);
             groups.Add(group);
         }
         groups.Sort((a, b) =>
         {
             int byMass = GroupMass(b).CompareTo(GroupMass(a));
             if (byMass != 0) return byMass;
+            int byCockpit = HasCockpit(b).CompareTo(HasCockpit(a));
+            if (byCockpit != 0) return byCockpit;
             int byCount = b.Count.CompareTo(a.Count);
             return byCount != 0 ? byCount : LowestId(a).CompareTo(LowestId(b));
         });
@@ -208,6 +229,12 @@ public sealed class ShipDesign
         float mass = 0f;
         foreach (ShipPart p in group) if (p.Built) mass += p.Def.Mass;
         return mass;
+    }
+
+    static bool HasCockpit(List<ShipPart> group)
+    {
+        foreach (ShipPart p in group) if (p.Kind == PartKind.Cockpit) return true;
+        return false;
     }
 
     static int LowestId(List<ShipPart> group)

@@ -47,6 +47,7 @@ public class LooseBody : MonoBehaviour
 
         var rb = go.AddComponent<Rigidbody>();
         rb.useGravity = false;
+        rb.interpolation = RigidbodyInterpolation.Interpolate; // like the ship: the camera follows the interpolated ship, so an uninterpolated piece jitters
         rb.linearDamping = 0f;
         rb.angularDamping = 0f;
         rb.mass = Mathf.Max(1f, stats.Mass);
