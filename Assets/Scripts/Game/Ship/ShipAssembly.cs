@@ -10,7 +10,8 @@ using UnityEngine;
 /// grinder, the tractor and the cargo capacity exist only if their parts do. A part placed is taken from the Supply and shows as a
 /// scaffold until a Builder drone has built it (Stardust.Core's BuilderQueue runs the drones; BuilderDrones draws them); removing a
 /// built part queues a drone to take it off and carry it home, and cancelling a scaffold refunds it at once. Damage destroys whole
-/// parts and breaks the ship into pieces (DestroyPart), and the heaviest piece stays the ship. The design is saved as JSON in the persistent data path whenever it changes
+/// parts and breaks the ship into pieces (DestroyPart), and the heaviest piece stays the ship. Undo and Redo take back the player's last
+/// 50 placements, pastes and removals (Stardust.Core's BuildHistory). In creative (Instant) parts are built and removed at once. The design is saved as JSON in the persistent data path whenever it changes
 /// (unbuilt scaffolds too), and loaded at Play (the starter ship if there is no save). Put it on the ship root, which holds the Rigidbody.
 /// </summary>
 [RequireComponent(typeof(Rigidbody))]
@@ -56,7 +57,7 @@ public class ShipAssembly : MonoBehaviour
     ShipBuilder builder;
     IPartSupply supply;
     Material grinderBodyNormal;
-    bool building, reapplyBody, buildersPowered = true;
+    bool building, reapplyBody, buildersPowered = true, instant;
 
     public ShipDesign Design => design;
     /// <summary>What the built parts add up to (Mass, thrust, torque, capacity...).</summary>
@@ -93,6 +94,8 @@ public class ShipAssembly : MonoBehaviour
 
     /// <summary>Where placed parts come from and removed parts go home to. Null: parts are free and unlimited.</summary>
     public IPartSupply Supply { get => supply; set { supply = value; if (builder != null) builder.Supply = value; } }
+    /// <summary>Creative: placing and pasting build at once and removing is at once, with no drones or power. Scaffolds already waiting still need a drone.</summary>
+    public bool Instant { get => instant; set { instant = value; if (builder != null) builder.Instant = value; } }
     /// <summary>The ship's electricity, which the Builder bays draw on. Null: always powered.</summary>
     public IPowerSource Power { get; set; }
 
@@ -112,10 +115,10 @@ public class ShipAssembly : MonoBehaviour
         SetBuilding(false);
     }
 
-    /// <summary>Makes the looks and the build queue for the design: unbuilt scaffolds (from a save) wait for a drone again.</summary>
+    /// <summary>Makes the looks and the build queue for the design: unbuilt scaffolds (from a save) wait for a drone again. The undo history starts empty.</summary>
     void UseDesign()
     {
-        builder = new ShipBuilder(design, supply);
+        builder = new ShipBuilder(design, supply) { Instant = instant };
         builder.Queue.Built += OnPartBuilt;
         builder.Queue.TakenOff += OnTakenOff;
         builder.Queue.Refused += OnRefused;
@@ -181,7 +184,7 @@ public class ShipAssembly : MonoBehaviour
     {
         ShipPart part = builder.Place(kind, rotation, origin, out reason);
         if (part == null) return null;
-        CreateView(part, false);
+        CreateView(part, part.Built);
         Recompute(); // the new cells may block a thruster's exhaust
         Save();
         return part;
@@ -195,11 +198,40 @@ public class ShipAssembly : MonoBehaviour
     {
         List<ShipPart> placed = builder.Paste(group, origin, out reason);
         if (placed == null) return false;
-        foreach (ShipPart part in placed) CreateView(part, false);
+        foreach (ShipPart part in placed) CreateView(part, part.Built);
         Recompute();
         Save();
         return true;
     }
+
+    /// <summary>
+    /// Takes back the last placement, paste or removal (Ctrl+Z); the notice says what was done and what was skipped. False when nothing
+    /// could be undone.
+    /// </summary>
+    public bool Undo() => Show(builder.History.Undo());
+
+    /// <summary>Does the last undone step again (Ctrl+Y). False when nothing could be redone.</summary>
+    public bool Redo() => Show(builder.History.Redo());
+
+    /// <summary>Makes the looks match what an undo or redo did, and tells the player.</summary>
+    bool Show(HistoryResult result)
+    {
+        foreach (ShipPart part in result.Gone) DiscardView(part);
+        foreach (ShipPart part in result.Placed) CreateView(part, part.Built);
+        foreach (ShipPart part in result.Marked) if (views.TryGetValue(part.Id, out PartView marked) && marked != null) marked.SetTint(removalFrom);
+        foreach (ShipPart part in result.Kept)
+        {
+            if (!views.TryGetValue(part.Id, out PartView kept) || kept == null) continue;
+            if (part.Built) kept.ShowBuilt();
+            else kept.SetTint(scaffoldFrom);
+        }
+        if (result.Changed) { Recompute(); Save(); }
+        Announce(result.Message);
+        return result.Done > 0;
+    }
+
+    /// <summary>Tells the player something about the building (it shows with the build mode's messages).</summary>
+    public void Announce(string message) => Notice?.Invoke(message);
 
     /// <summary>
     /// Removes a part. A scaffold is cancelled and refunded at once; a built part is queued for a drone to take off (it stays in place

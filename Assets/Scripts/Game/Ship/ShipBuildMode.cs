@@ -16,8 +16,12 @@ using UnityEngine.InputSystem;
 /// under the cursor and every part that would be cut off from the ship's anchor without it (ShipRemoval). The parts are queued outermost
 /// first so the ship never splits while the drones work, and the selection is cleared. Letting go early cancels it.
 /// Copy and paste: Ctrl+click a part, then Ctrl+click another, selects every part lying inside the box around both; Ctrl+C copies the
-/// selection; Ctrl+V shows a ghost of the whole group on the face under the cursor (R and T turn it, left click pastes it as scaffolds,
-/// it is red when any part can't go or isn't owned). Esc cancels a paste, then a selection, and only then leaves build mode.
+/// selection, held by the part under the cursor (the grab point, drawn in the anchor colour while a selection exists). Ctrl+V sets a ghost
+/// of the whole group beside the original parts, where it fits, and it stays there (it does not follow the mouse): the arrow keys and Page
+/// Up / Page Down nudge it a cell along the ship axes nearest the camera's right, forward and up (hold to repeat), R and T turn it about
+/// the grab point, H mirrors it across the ship's left-right centre, a left click on a part's face puts the grab point on that face, and
+/// Enter pastes it as scaffolds (it is red when any part can't go or isn't owned). Esc cancels a paste, then a selection, and only then
+/// leaves build mode.
 /// Uses the "Build" action map of the controls asset.
 /// </summary>
 [RequireComponent(typeof(ShipAssembly))]
@@ -32,6 +36,14 @@ public class ShipBuildMode : MonoBehaviour
     [Header("Selection")]
     [Tooltip("Drawn over each part picked with Ctrl+click. Empty: the amber ghost material.")]
     [SerializeField] Material selectionMaterial;
+    [Tooltip("Drawn over the part a copy would be held by (the grab point), and over the held part of the paste ghost. Empty: the green ghost material.")]
+    [SerializeField] Material anchorMaterial;
+
+    [Header("Pasting")]
+    [Tooltip("Seconds a nudge key is held before it starts to repeat.")]
+    [SerializeField, Range(0.1f, 1f)] float nudgeDelay = 0.35f;
+    [Tooltip("Cells per second a held nudge key moves the paste ghost once it repeats.")]
+    [SerializeField, Range(2f, 30f)] float nudgeRate = 8f;
 
     [Header("Removing")]
     [Tooltip("Seconds X (or Shift+X) is held to remove a selection, or a part and what hangs off it.")]
@@ -49,15 +61,24 @@ public class ShipBuildMode : MonoBehaviour
     TractorBeam tractor;
     OrbitCamera orbit;
     ShipControls shipActions, buildActions;
-    InputAction aToggle, aPoint, aPlace, aRemove, aRotate, aTip, aExit, aReset, aCopy, aPaste, aModifier, aRemoveModifier;
+    InputAction aToggle, aPoint, aPlace, aRemove, aRotate, aTip, aExit, aReset, aCopy, aPaste, aModifier, aRemoveModifier, aMirror, aConfirm;
     readonly InputAction[] aSelect = new InputAction[PartDef.All.Count];
+    // Nudge keys and what each does, as cells along the camera's (right, forward, up): right, left, forward, back, up, down.
+    readonly InputAction[] aNudge = new InputAction[6];
+    static readonly Int3[] NudgeSteps = { new Int3(1, 0, 0), new Int3(-1, 0, 0), new Int3(0, 1, 0), new Int3(0, -1, 0), new Int3(0, 0, 1), new Int3(0, 0, -1) };
+    readonly float[] nextNudge = new float[6];
     readonly RaycastHit[] hits = new RaycastHit[32];
     readonly PartView[] ghosts = new PartView[PartDef.All.Count];
-    GhostSet pasteGhosts, selectionGhosts, removeGhosts;
+    GhostSet pasteGhosts, selectionGhosts, removeGhosts, anchorGhosts;
     readonly List<ShipPart> selection = new List<ShipPart>();
-    ShipPart firstCorner;
+    ShipPart firstCorner, anchorShown;
     PartGroup clipboard, pasteGroup;
+    Int3 copyOrigin;
+    PasteAxes pasteAxes = PasteAxes.Identity;
     bool pasting, selectionDirty;
+    bool hasHit;
+    Vector3 hitPoint;
+    Int3 hitCell;
     PartView ghost;
     Material ghostMaterial;
     bool active, wasOrbiting;
@@ -72,7 +93,7 @@ public class ShipBuildMode : MonoBehaviour
     float resetUntil, messageUntil;
     string message;
 
-    /// <summary>A copied group is being laid out as a ghost (Ctrl+V); left click pastes it, Esc cancels.</summary>
+    /// <summary>A copied group is being laid out as a ghost (Ctrl+V); Enter pastes it, Esc cancels.</summary>
     public bool Pasting => pasting;
     /// <summary>Parts picked with Ctrl+click.</summary>
     public int SelectedCount => selection.Count;
@@ -128,6 +149,9 @@ public class ShipBuildMode : MonoBehaviour
         aPoint = buildActions["Point"]; aPlace = buildActions["Place"]; aRemove = buildActions["Remove"];
         aRotate = buildActions["Rotate"]; aTip = buildActions["Tip"]; aExit = buildActions["Exit"]; aReset = buildActions["Reset"];
         aCopy = buildActions["Copy"]; aPaste = buildActions["Paste"]; aModifier = buildActions["SelectModifier"]; aRemoveModifier = buildActions["RemoveModifier"];
+        aMirror = buildActions["Mirror"]; aConfirm = buildActions["Confirm"];
+        string[] nudgeNames = { "NudgeRight", "NudgeLeft", "NudgeForward", "NudgeBack", "NudgeUp", "NudgeDown" };
+        for (int i = 0; i < aNudge.Length; i++) aNudge[i] = buildActions[nudgeNames[i]];
         for (int i = 0; i < aSelect.Length; i++) aSelect[i] = buildActions["Select" + (i + 1)];
         if (active) buildActions.Enable();
         assembly.Notice += Say;
@@ -193,19 +217,24 @@ public class ShipBuildMode : MonoBehaviour
 
         for (int i = 0; i < aSelect.Length; i++)
             if (aSelect[i].WasPressedThisFrame()) { Selected = (PartKind)i; StopPaste(); }
-        if (aRotate.WasPressedThisFrame()) Turn(normal);
-        if (aTip.WasPressedThisFrame()) Turn(PerpendicularTo(normal));
         if (aReset.WasPressedThisFrame()) HandleReset();
         if (aCopy.WasPressedThisFrame()) Copy();
         if (aPaste.WasPressedThisFrame()) StartPaste();
+        if (pasting) UpdatePasteKeys();
+        else
+        {
+            if (aRotate.WasPressedThisFrame()) Turn(normal);
+            if (aTip.WasPressedThisFrame()) Turn(PerpendicularTo(normal));
+        }
 
         PruneSelection();
         UpdateTarget();
+        UpdateAnchorPreview();
         if (PointerOverUi) { StopRemoveHold(); return; }
         if (aPlace.WasPressedThisFrame())
         {
             if (aModifier.IsPressed()) PickCorner();
-            else if (pasting) { if (GhostShown && GhostValid) Paste(); }
+            else if (pasting) PlaceByAnchor();
             else if (GhostShown && GhostValid)
             {
                 ShipPart part = assembly.Place(Selected, Rotation, ghostOrigin, out string why);
@@ -215,12 +244,8 @@ public class ShipBuildMode : MonoBehaviour
         UpdateRemove();
     }
 
-    /// <summary>Turns the ghost (or the pasted group's ghost) a quarter turn about a ship axis.</summary>
-    void Turn(Int3 axis)
-    {
-        if (pasting) pasteGroup = pasteGroup.Turned(Rot24.About(axis, 1));
-        else Rotation = Rotation.Turned(axis);
-    }
+    /// <summary>Turns the ghost a quarter turn about a ship axis.</summary>
+    void Turn(Int3 axis) => Rotation = Rotation.Turned(axis);
 
     // ------------------------------------------------------------------ removing
 
@@ -244,7 +269,10 @@ public class ShipBuildMode : MonoBehaviour
         switch (assembly.Remove(hoverPart, out string why))
         {
             case RemoveOutcome.Queued: Say($"Removing the {name}: a drone will take it off"); break;
-            case RemoveOutcome.Cancelled: Say($"Cancelled the {name}" + (assembly.Supply != null ? ": back in your inventory" : "")); hoverPart = null; break;
+            case RemoveOutcome.Cancelled:
+                Say(assembly.Instant ? $"Removed the {name}" : $"Cancelled the {name}" + (assembly.Supply != null ? ": back in your inventory" : ""));
+                hoverPart = null;
+                break;
             default: Say(why); break;
         }
     }
@@ -340,15 +368,19 @@ public class ShipBuildMode : MonoBehaviour
     void Copy()
     {
         if (selection.Count == 0) { Say("Nothing selected: Ctrl+click two parts to pick a box"); return; }
-        clipboard = PartGroup.FromParts(selection);
-        Say($"Copied {clipboard.Count} part{(clipboard.Count == 1 ? "" : "s")}: Ctrl+V to paste");
+        ShipPart anchor = ShipSelection.AnchorCandidate(selection, hoverPart, hasHit, ToVec3(hitPoint));
+        clipboard = PartGroup.FromParts(selection, anchor, out copyOrigin);
+        Say($"Copied {clipboard.Count} part{(clipboard.Count == 1 ? "" : "s")}, held by the {anchor.Def.Name.ToLowerInvariant()}: Ctrl+V to paste");
     }
 
+    /// <summary>Ctrl+V: the ghost goes beside the original parts, to the camera's right if it fits there, else left, else above.</summary>
     void StartPaste()
     {
         if (clipboard == null) { Say("Nothing copied: Ctrl+click two parts, then Ctrl+C"); return; }
         pasting = true;
         pasteGroup = clipboard;
+        pasteAxes = CameraAxes();
+        ghostOrigin = PasteLayout.InPlaceOrigin(copyOrigin, clipboard.Size, pasteAxes, origin => assembly.CanPaste(clipboard, origin, out _));
         HideGhost();
     }
 
@@ -359,12 +391,70 @@ public class ShipBuildMode : MonoBehaviour
         pasteGhosts?.Clear();
     }
 
+    /// <summary>The paste keys: arrows and Page Up / Page Down nudge (held keys repeat), R and T turn about the grab point, H mirrors.</summary>
+    void UpdatePasteKeys()
+    {
+        pasteAxes = CameraAxes();
+        for (int i = 0; i < aNudge.Length; i++)
+        {
+            bool step = aNudge[i].WasPressedThisFrame();
+            if (step) nextNudge[i] = Time.unscaledTime + nudgeDelay;
+            else if (aNudge[i].IsPressed() && Time.unscaledTime >= nextNudge[i])
+            {
+                step = true;
+                nextNudge[i] = Time.unscaledTime + 1f / nudgeRate;
+            }
+            if (step) ghostOrigin = PasteLayout.Nudge(ghostOrigin, pasteAxes, NudgeSteps[i].X, NudgeSteps[i].Y, NudgeSteps[i].Z);
+        }
+        // R spins it about the axis that is up on screen, T tips it about the one that is right on screen.
+        if (aRotate.WasPressedThisFrame()) TurnPaste(pasteAxes.Up);
+        if (aTip.WasPressedThisFrame()) TurnPaste(pasteAxes.Right);
+        if (aMirror.WasPressedThisFrame()) MirrorPaste();
+        if (aConfirm.WasPressedThisFrame()) Paste();
+    }
+
+    /// <summary>Turns the paste group a quarter turn about a ship axis, keeping the grab point's cell where it is.</summary>
+    void TurnPaste(Int3 axis)
+    {
+        PartGroup turned = pasteGroup.Turned(Rot24.About(axis, 1));
+        ghostOrigin = pasteGroup.OriginKeepingAnchor(ghostOrigin, turned);
+        pasteGroup = turned;
+    }
+
+    /// <summary>Flips the paste group across the ship's left-right centre (the middle of the ship's extent in X) and moves the ghost across with it.</summary>
+    void MirrorPaste()
+    {
+        PasteLayout.RangeX(assembly.Design, out int min, out int max);
+        ghostOrigin = pasteGroup.MirroredOrigin(ghostOrigin, min, max);
+        pasteGroup = pasteGroup.Mirrored();
+    }
+
+    /// <summary>A left click on a part's face: the group's grab part goes on the cell in front of it (the paste is not made).</summary>
+    void PlaceByAnchor()
+    {
+        if (hoverPart == null) return;
+        ghostOrigin = pasteGroup.OriginForAnchorBox(ShipDesign.OriginOnFace(pasteGroup.Anchor.Footprint, hitCell, normal));
+        UpdatePasteGhost();
+    }
+
+    /// <summary>The ship axes closest to the camera's right, forward and up (what the paste keys move along).</summary>
+    PasteAxes CameraAxes()
+    {
+        Camera cam = Camera.main;
+        if (cam == null) return PasteAxes.Identity;
+        Transform t = cam.transform;
+        return PasteAxes.From(ToVec3(transform.InverseTransformDirection(t.right)), ToVec3(transform.InverseTransformDirection(t.forward)), ToVec3(transform.InverseTransformDirection(t.up)));
+    }
+
+    static Vec3 ToVec3(Vector3 v) => new Vec3(v.x, v.y, v.z);
+
+    /// <summary>Enter: pastes the group as scaffolds, or says why it can't be.</summary>
     void Paste()
     {
         int count = pasteGroup.Count;
         if (assembly.Paste(pasteGroup, ghostOrigin, out string why))
         {
-            Say($"Pasted {count} part{(count == 1 ? "" : "s")}: waiting for a drone");
+            Say($"Pasted {count} part{(count == 1 ? "" : "s")}" + (assembly.Instant ? "" : ": waiting for a drone"));
             StopPaste();
         }
         else Say(why);
@@ -375,8 +465,28 @@ public class ShipBuildMode : MonoBehaviour
         selection.Clear();
         firstCorner = null;
         selectionGhosts?.Clear();
+        anchorGhosts?.Clear();
+        anchorShown = null;
         selectionDirty = false;
     }
+
+    /// <summary>While parts are selected, draws the one a copy would be held by (under the cursor, else the nearest to it) in the anchor colour.</summary>
+    void UpdateAnchorPreview()
+    {
+        ShipPart candidate = !pasting && selection.Count > 0 ? ShipSelection.AnchorCandidate(selection, hoverPart, hasHit, ToVec3(hitPoint)) : null;
+        if (candidate == anchorShown) return;
+        anchorShown = candidate;
+        anchorGhosts ??= new GhostSet(assembly, transform, "Anchor");
+        anchorGhosts.Begin();
+        if (candidate != null)
+        {
+            ShipAssembly.PoseOf(candidate.Kind, candidate.Rotation, candidate.Origin, out Vector3 position, out Quaternion orientation);
+            anchorGhosts.Show(candidate.Kind, position, orientation, AnchorLook, 1.08f);
+        }
+        anchorGhosts.End();
+    }
+
+    Material AnchorLook => anchorMaterial != null ? anchorMaterial : assembly.GhostValid;
 
     /// <summary>Drops parts that are gone (removed, destroyed) from the selection, and redraws the highlights when it changed.</summary>
     void PruneSelection()
@@ -428,9 +538,50 @@ public class ShipBuildMode : MonoBehaviour
     {
         GhostShown = false;
         hoverPart = null;
+        hasHit = false;
         Camera cam = Camera.main;
-        if (cam == null || PointerOverUi) { HideGhost(); Reason = ""; return; }
+        bool pointing = cam != null && !PointerOverUi;
+        if (pointing) Probe(cam);
+        if (pasting) { UpdatePasteGhost(); return; } // the paste ghost stays where the keys put it, whatever the cursor does
+        if (!pointing) { HideGhost(); Reason = ""; return; }
+        if (hoverPart == null) { HideGhost(); Reason = "Point at a part's face to build on it"; return; }
 
+        if (aModifier.IsPressed())
+        {
+            HideGhost();
+            Reason = firstCorner == null ? "Ctrl+click a part: first corner of a selection box" : "Ctrl+click another part: opposite corner";
+            return;
+        }
+
+        PartDef def = PartDef.Of(Selected);
+        Int3 footprint = Rotation.Footprint(def.Size);
+        ghostOrigin = ShipDesign.OriginOnFace(footprint, hitCell, normal);
+        GhostValid = assembly.CanPlace(Selected, Rotation, ghostOrigin, out string reason);
+        GhostWarning = false;
+        if (GhostValid)
+        {
+            string warn = Warning();
+            GhostWarning = warn != null;
+            reason = warn ?? "Click to place";
+        }
+        Reason = reason;
+        GhostShown = true;
+        ShowGhost(footprint);
+    }
+
+    /// <summary>The paste ghost where the keys have put it: green when the group can be pasted there, red (with the reason) when not.</summary>
+    void UpdatePasteGhost()
+    {
+        GhostValid = assembly.CanPaste(pasteGroup, ghostOrigin, out string pasteReason);
+        GhostWarning = false;
+        Reason = GhostValid ? $"[Enter] paste {pasteGroup.Count} part{(pasteGroup.Count == 1 ? "" : "s")}   click a face to move it   [Esc] cancel" : pasteReason;
+        GhostShown = true;
+        ShowPasteGhost();
+    }
+
+    /// <summary>Casts the cursor's ray at the ship's parts: sets the part under it, the face's normal, the cell hit and the point hit.</summary>
+    void Probe(Camera cam)
+    {
         Ray ray = cam.ScreenPointToRay(aPoint.ReadValue<Vector2>());
         int count = Physics.RaycastNonAlloc(ray, hits, reach, ~0, QueryTriggerInteraction.Ignore);
         float best = float.MaxValue;
@@ -445,45 +596,15 @@ public class ShipBuildMode : MonoBehaviour
             hit = hits[i];
             hitView = view;
         }
-        if (hitView == null) { HideGhost(); Reason = "Point at a part's face to build on it"; return; }
+        if (hitView == null) return;
 
         hoverPart = hitView.Part;
+        hasHit = true;
         normal = ShipConvert.SnapToAxis(transform.InverseTransformDirection(hit.normal));
-        Vector3 local = transform.InverseTransformPoint(hit.point) - normal.ToVector3() * 0.01f;
-        var cell = new Int3(Mathf.FloorToInt(local.x), Mathf.FloorToInt(local.y), Mathf.FloorToInt(local.z));
-        if (!hoverPart.Contains(cell)) cell = hoverPart.Origin; // numerically on an edge
-
-        if (pasting)
-        {
-            ghostOrigin = ShipDesign.OriginOnFace(pasteGroup.Size, cell, normal);
-            GhostValid = assembly.CanPaste(pasteGroup, ghostOrigin, out string pasteReason);
-            GhostWarning = false;
-            Reason = GhostValid ? $"Click to paste {pasteGroup.Count} part{(pasteGroup.Count == 1 ? "" : "s")}   [R] [T] turn   [Esc] cancel" : pasteReason;
-            GhostShown = true;
-            ShowPasteGhost();
-            return;
-        }
-        if (aModifier.IsPressed())
-        {
-            HideGhost();
-            Reason = firstCorner == null ? "Ctrl+click a part: first corner of a selection box" : "Ctrl+click another part: opposite corner";
-            return;
-        }
-
-        PartDef def = PartDef.Of(Selected);
-        Int3 footprint = Rotation.Footprint(def.Size);
-        ghostOrigin = ShipDesign.OriginOnFace(footprint, cell, normal);
-        GhostValid = assembly.CanPlace(Selected, Rotation, ghostOrigin, out string reason);
-        GhostWarning = false;
-        if (GhostValid)
-        {
-            string warn = Warning();
-            GhostWarning = warn != null;
-            reason = warn ?? "Click to place";
-        }
-        Reason = reason;
-        GhostShown = true;
-        ShowGhost(footprint);
+        hitPoint = transform.InverseTransformPoint(hit.point);
+        Vector3 local = hitPoint - normal.ToVector3() * 0.01f;
+        hitCell = new Int3(Mathf.FloorToInt(local.x), Mathf.FloorToInt(local.y), Mathf.FloorToInt(local.z));
+        if (!hoverPart.Contains(hitCell)) hitCell = hoverPart.Origin; // numerically on an edge
     }
 
     /// <summary>
@@ -551,6 +672,9 @@ public class ShipBuildMode : MonoBehaviour
             ShipAssembly.PoseOf(g.Kind, g.Rotation, g.Origin + ghostOrigin, out Vector3 position, out Quaternion orientation);
             pasteGhosts.Show(g.Kind, position, orientation, wanted, 1f);
         }
+        GroupPart held = pasteGroup.Anchor; // the grab part gets the anchor colour over its green or red
+        ShipAssembly.PoseOf(held.Kind, held.Rotation, held.Origin + ghostOrigin, out Vector3 heldPosition, out Quaternion heldOrientation);
+        pasteGhosts.Show(held.Kind, heldPosition, heldOrientation, AnchorLook, 1.08f);
         pasteGhosts.End();
     }
 

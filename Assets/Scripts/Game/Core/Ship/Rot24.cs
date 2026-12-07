@@ -57,6 +57,20 @@ public readonly struct Rot24 : IEquatable<Rot24>
     /// <summary>This orientation turned a further quarter turn about a ship-frame axis (what the build ghost's rotate keys do).</summary>
     public Rot24 Turned(Int3 axis, int quarterTurns = 1) => Then(About(axis, quarterTurns));
 
+    /// <summary>
+    /// This orientation reflected across the ship's left-right plane (X becomes -X). A reflection isn't a turn, so the result is the turn
+    /// whose facing (Z) and up (Y) are the reflected facing and up; its own X then comes out the other way round from a true reflection.
+    /// That is fine for every part there is (each looks the same either way round). Facing and up are axis directions at right angles,
+    /// so such a turn always exists, whichever way the part faces (along X included).
+    /// </summary>
+    public Rot24 Mirrored()
+    {
+        Int3 up = MirrorX(ColumnY), forward = MirrorX(ColumnZ);
+        return new Rot24(Tables.Find(up.Cross(forward), up, forward));
+    }
+
+    static Int3 MirrorX(Int3 v) => new Int3(-v.X, v.Y, v.Z);
+
     // v turned 90° about the unit axis n, right-handed: n (n.v) + n x v.
     static Int3 Quarter(Int3 n, Int3 v) => n * n.Dot(v) + n.Cross(v);
 

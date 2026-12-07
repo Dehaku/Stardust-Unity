@@ -372,6 +372,7 @@ public static partial class StardustSceneBuilder
         Set(assembly, "seeThroughMaterial", p => p.objectReferenceValue = seeThrough);
         ShipBuildMode buildMode = ship.AddComponent<ShipBuildMode>();
         Set(buildMode, "controls", p => p.objectReferenceValue = controls);
+        Set(buildMode, "anchorMaterial", p => p.objectReferenceValue = partMaterials.Anchor);
 
         // The tractor: its beam is a LineRenderer on a child, with an unlit additive material (made here).
         var beamObject = new GameObject("Tractor beam");
@@ -515,7 +516,7 @@ public static partial class StardustSceneBuilder
     sealed class PartMaterials
     {
         public Material[] ByKind = new Material[PartDef.All.Count];
-        public Material Scaffold, GhostValid, GhostInvalid, GhostWarn;
+        public Material Scaffold, GhostValid, GhostInvalid, GhostWarn, Anchor;
         public Material Nozzle, NozzleBlocked, Flame, Band, Panel, Ring, Dark, Lens, Terminal, Window;
     }
 
@@ -606,6 +607,7 @@ public static partial class StardustSceneBuilder
         m.GhostValid = GlassMaterial("GhostValid", new Color(0.3f, 1f, 0.45f, 0.4f), new Color(0.05f, 0.5f, 0.15f));
         m.GhostInvalid = GlassMaterial("GhostInvalid", new Color(1f, 0.2f, 0.2f, 0.4f), new Color(0.55f, 0.04f, 0.04f));
         m.GhostWarn = GlassMaterial("GhostWarn", new Color(1f, 0.75f, 0.2f, 0.4f), new Color(0.5f, 0.3f, 0.02f));
+        m.Anchor = GlassMaterial("AnchorGlass", new Color(1f, 0.35f, 0.9f, 0.5f), new Color(0.55f, 0.08f, 0.45f)); // magenta: cyan is the scaffold colour
         return m;
     }
 
@@ -938,8 +940,9 @@ public static partial class StardustSceneBuilder
         TMP_Text statsText = Text("Stats", statsPanel, "", 24, Color.white, TextAlignmentOptions.TopLeft, new Vector2(0f, 1f), new Vector2(24f, -16f), new Vector2(512f, 556f));
         statsText.textWrappingMode = TextWrappingModes.Normal;
         TMP_Text buildReason = Text("Build reason", t, "", 30, Color.white, TextAlignmentOptions.Bottom, new Vector2(0.5f, 0f), new Vector2(0f, 76f), new Vector2(1500f, 44f), FontStyles.Bold);
-        TMP_Text buildHelp = Text("Build help", t, "1-0 part  Click place  X remove (hold with selection)  Shift+X hold remove attached  R turn  T tip  Ctrl+click x2 select  Ctrl+C copy  Ctrl+V paste  P buy  O sell (docked)  Backspace x2 new game  Right drag orbit  B / Esc leave",
-            18, new Color(0.6f, 0.7f, 0.78f, 0.8f), TextAlignmentOptions.Bottom, new Vector2(0.5f, 0f), new Vector2(0f, 10f), new Vector2(1800f, 28f));
+        TMP_Text buildHelp = Text("Build help", t, "1-0 part   Click place   X remove   Hold X: selection   Hold Shift+X: part + attached   R / T turn   Ctrl+Z undo   Ctrl+Y redo   I creative   P buy  O sell (docked)   B / Esc leave\n" +
+            "Ctrl+click two parts: select   Ctrl+C copy (aim at the grab part)   Ctrl+V paste   Arrows, PgUp / PgDn nudge   H mirror   Click a face: move there   Enter place   Backspace x2 new game",
+            18, new Color(0.6f, 0.7f, 0.78f, 0.8f), TextAlignmentOptions.Bottom, new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(1800f, 50f));
 
         var so = new SerializedObject(hud);
         void Ref(string field, Object value)

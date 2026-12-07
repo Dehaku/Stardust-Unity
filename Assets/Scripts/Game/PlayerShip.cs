@@ -23,13 +23,14 @@ public class PlayerShip : MonoBehaviour
     [Tooltip("Storage capacity in Mass for a ship with no ShipAssembly. With one, the ship's storage bays set it (500 each).")]
     [SerializeField, Min(1f)] float storageCapacity = ShipStorage.DefaultCapacity;
     [SerializeField, Min(0)] int startingCredits = Economy.StartingCredits;
-    [Tooltip("Creative: parts are free and unlimited (no part inventory is used) and the shop is closed.")]
+    [Tooltip("Where creative mode starts: parts are free and build at once (no part inventory is used) and the shop is closed. I toggles it in build mode, and a save file remembers the choice.")]
     [SerializeField] bool creative;
-    [Tooltip("Save credits, cargo and the part inventory to the save file, and load them at Play.")]
+    [Tooltip("Save credits, cargo, the part inventory and creative mode to the save file, and load them at Play.")]
     [SerializeField] bool persist = true;
     [SerializeField] string saveFile = "player_state.json";
 
-    public bool Creative => creative;
+    /// <summary>Creative mode is on: parts are free and unlimited, placing and removing are instant, and the part shop is closed.</summary>
+    public bool Creative => State != null ? State.Creative : creative;
     public string SavePath => Path.Combine(Application.persistentDataPath, saveFile);
 
     public PlayerState State { get; private set; }
@@ -87,9 +88,33 @@ public class PlayerShip : MonoBehaviour
         Tractor = GetComponent<TractorBeam>();
         State = new PlayerState(storageCapacity, startingCredits, Body.mass);
         if (Grinder != null) Grinder.Sink = State.Storage;
-        if (Assembly != null) Assembly.Supply = creative ? null : State.Parts;
+        State.Creative = creative;
         Load();
+        ApplyCreative();
         ApplyParts();
+    }
+
+    /// <summary>Turns creative mode on or off (saved): the ship draws on no part inventory and builds at once while it is on. The inventory is untouched.</summary>
+    public void SetCreative(bool on)
+    {
+        State.Creative = on;
+        ApplyCreative();
+        Save();
+    }
+
+    /// <summary>Flips creative mode and says so (in build mode, I).</summary>
+    public void ToggleCreative()
+    {
+        SetCreative(!Creative);
+        if (Assembly != null) Assembly.Announce(Creative ? "Creative mode on: parts are free and build instantly" : "Creative mode off");
+    }
+
+    /// <summary>The ship's Supply and instant building follow the creative flag: no Supply (free, unlimited) and no drones while it is on.</summary>
+    void ApplyCreative()
+    {
+        if (Assembly == null) return;
+        Assembly.Supply = Creative ? null : State.Parts;
+        Assembly.Instant = Creative;
     }
 
     void Start() => ApplyParts();
@@ -158,12 +183,12 @@ public class PlayerShip : MonoBehaviour
     }
 
     /// <summary>Whether the ship is docked at a Trade station (in range and slow enough), which opens the part shop.</summary>
-    public bool CanTradeParts => !creative && Station is TradeStation && Dock == DockStatus.Ready;
+    public bool CanTradeParts => !Creative && Station is TradeStation && Dock == DockStatus.Ready;
 
     /// <summary>Why the part shop is closed, or null when it is open.</summary>
     string ShopClosedReason()
     {
-        if (creative) return "Creative mode: parts are free";
+        if (Creative) return "Creative mode: parts are free";
         if (!(Station is TradeStation) || Dock == DockStatus.NoStation || Dock == DockStatus.Far) return "Dock at a Trade station to buy or sell parts";
         if (Dock == DockStatus.TooFast) return $"Too fast to dock: slow below {Station.MaxDockSpeed:0} m/s";
         return null;

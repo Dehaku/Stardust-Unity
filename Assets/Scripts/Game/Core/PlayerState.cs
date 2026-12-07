@@ -10,6 +10,8 @@ public sealed class PlayerState
     public ShipStorage Storage { get; }
     /// <summary>Parts owned but not built into the ship. The starter ship's installed parts aren't counted here.</summary>
     public PartInventory Parts { get; } = new PartInventory();
+    /// <summary>Creative mode: parts are free and build at once, and the part shop is closed. Saved with the rest. A new game leaves it as it is.</summary>
+    public bool Creative { get; set; }
     /// <summary>The ship's own Mass (without cargo).</summary>
     public float HullMass { get; set; }
     /// <summary>Hull plus cargo: what the rank follows.</summary>
@@ -33,10 +35,10 @@ public sealed class PlayerState
         Parts.Load(null);
     }
 
-    /// <summary>Credits, cargo and part inventory as save data.</summary>
+    /// <summary>Credits, cargo, part inventory and creative mode as save data.</summary>
     public PlayerSaveData ToData()
     {
-        var data = new PlayerSaveData { credits = Credits, cargo = new float[ShipStorage.MatterCount], parts = Parts.ToArray() };
+        var data = new PlayerSaveData { credits = Credits, cargo = new float[ShipStorage.MatterCount], parts = Parts.ToArray(), creative = Creative };
         for (int i = 0; i < data.cargo.Length; i++) data.cargo[i] = Storage.Amount((Matter)i);
         return data;
     }
@@ -46,6 +48,7 @@ public sealed class PlayerState
     {
         if (data == null) return;
         Credits = Math.Max(0, data.credits);
+        Creative = data.creative;
         float capacity = Storage.Capacity;
         Storage.Clear();
         if (data.cargo != null)

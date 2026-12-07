@@ -4,7 +4,7 @@ using UnityEngine.UI;
 
 /// <summary>
 /// The HUD's Builders panel (above the flight readout, bottom right): how many drones are out of how many, the jobs waiting, and what
-/// is wrong when something is ("No Builder bay", "No power"). Shown in build mode and whenever there is work queued. Also the removal
+/// is wrong when something is ("No Builder bay", "No power"), or a CREATIVE tag in creative mode (no drones then). Shown in build mode and whenever there is work queued. Also the removal
 /// spinner at the centre of the screen: a ring that fills while X (or Shift+X) is held to remove a selection or a part and what hangs
 /// off it, with what it will do under it.
 /// </summary>
@@ -34,9 +34,13 @@ public partial class GameHud
         int jobs = queue.Jobs.Count;
         int waiting = queue.Waiting;
         sb.Clear();
-        sb.Append("<size=70%><color=#7B8794>BUILDERS</color></size>  drones <b>").Append(queue.DronesBusy).Append('/').Append(queue.DroneCount)
-          .Append("</b> out   queued <b>").Append(waiting).Append("</b>\n");
-        if (!queue.HasBay)
+        bool creative = ship.Creative;
+        sb.Append("<size=70%><color=#7B8794>BUILDERS</color></size>  ");
+        if (creative) sb.Append("<color=#").Append(Hex(accent)).Append("><b>CREATIVE</b></color>  <size=70%>[I] to leave</size>\n");
+        else sb.Append("drones <b>").Append(queue.DronesBusy).Append('/').Append(queue.DroneCount).Append("</b> out   queued <b>").Append(waiting).Append("</b>\n");
+        if (creative && jobs == 0)
+            sb.Append("<color=#7B8794>Parts are free and build at once</color>");
+        else if (!queue.HasBay)
             sb.Append("<color=#").Append(Hex(alert)).Append(">No Builder bay").Append(jobs > 0 ? ": jobs wait" : "").Append("</color>");
         else if (!ship.Assembly.BuildersPowered)
             sb.Append("<color=#").Append(Hex(alert)).Append(">No power: drones hold still</color>");

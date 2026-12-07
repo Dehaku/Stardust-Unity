@@ -6,8 +6,13 @@ using UnityEngine.InputSystem;
 
 public static partial class StardustSceneBuilder
 {
-    // The part economy needs nothing added to the ship: PlayerShip reads the Build map's Buy and Sell from the controls it already has.
-    static partial void ShipEconomy(GameObject ship, InputActionAsset controls) { }
+    // PlayerShip reads the Build map's Buy and Sell from the controls it already has. BuildShortcuts adds the Build map's Undo, Redo
+    // and Creative keys.
+    static partial void ShipEconomy(GameObject ship, InputActionAsset controls)
+    {
+        BuildShortcuts shortcuts = ship.AddComponent<BuildShortcuts>();
+        Set(shortcuts, "controls", p => p.objectReferenceValue = controls);
+    }
 
     /// <summary>The part shop panel: under the credits panel (top left), above the build palette; shown in build mode at a Trade station.</summary>
     static partial void HudEconomy(Transform canvas, SerializedObject hud, List<Object> avoidPanels)

@@ -208,6 +208,24 @@ public sealed class BuilderQueue
         }
     }
 
+    /// <summary>
+    /// Takes back a queued removal: a waiting job just goes, a drone already out turns round and flies home empty-handed, and the part
+    /// stays. False if no removal was queued on it (or the drone has already taken it off the ship).
+    /// </summary>
+    public bool CancelRemoval(ShipPart part)
+    {
+        if (!IsRemovalQueued(part)) return false;
+        Drop(part);
+        return true;
+    }
+
+    /// <summary>Whether a drone is carrying a removed part of this kind home (it joins the Supply when the drone docks).</summary>
+    public bool IsCarrying(PartKind kind)
+    {
+        foreach (BuildJob j in jobs) if (j.Carrying && j.Part.Kind == kind) return true;
+        return false;
+    }
+
     // ------------------------------------------------------------------ running
 
     /// <summary>Advances the drones by dt seconds. Unpowered, they launch (if a drone is free) but hold still.</summary>
