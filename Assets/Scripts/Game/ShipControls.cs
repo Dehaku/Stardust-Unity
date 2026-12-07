@@ -20,6 +20,8 @@ public sealed class ShipControls : System.IDisposable
 
     /// <summary>The named action; throws if the asset doesn't have it.</summary>
     public InputAction this[string name] => map.FindAction(name, true);
+    /// <summary>The named action, or null if the asset doesn't have it.</summary>
+    public InputAction FindAction(string name) => map.FindAction(name, false);
 
     public void Enable() => map.Enable();
     public void Disable() => map.Disable();

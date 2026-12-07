@@ -23,7 +23,7 @@ public static class ShipDirs
     }
 }
 
-/// <summary>One thruster as the flight code needs it: where it is, which way it pushes, how hard, and how clear its nozzle is.</summary>
+/// <summary>One thruster (a chemical Thruster or a Photon thruster) as the flight code needs it: where it is, which way it pushes, how hard, and how clear its nozzle is.</summary>
 public readonly struct ThrusterSpec
 {
     public readonly int PartId;
@@ -39,10 +39,12 @@ public readonly struct ThrusterSpec
     public readonly float Exposure;
     /// <summary>False when nothing leaves its nozzle (Exposure 0): it can't fire.</summary>
     public bool Active => Exposure > 0f;
+    /// <summary>A Photon thruster: it pushes on electricity and burns no propellant. False: a chemical Thruster, which burns Propellant.</summary>
+    public readonly bool Photon;
 
-    public ThrusterSpec(int partId, Vec3 position, Int3 direction, float maxForce, float exposure)
+    public ThrusterSpec(int partId, Vec3 position, Int3 direction, float maxForce, float exposure, bool photon = false)
     {
-        PartId = partId; Position = position; Direction = direction; DirIndex = ShipDirs.Index(direction); MaxForce = maxForce; Exposure = exposure;
+        PartId = partId; Position = position; Direction = direction; DirIndex = ShipDirs.Index(direction); MaxForce = maxForce; Exposure = exposure; Photon = photon;
     }
 }
 
@@ -86,15 +88,27 @@ public sealed class ShipStats
     readonly List<ThrusterSpec> thrusters = new List<ThrusterSpec>();
     /// <summary>Thrusters that can't fire because nothing gets out of their nozzle.</summary>
     public int BlockedThrusters { get; private set; }
-    /// <summary>The most force the working thrusters give along each direction (ShipDirs order), in newtons.</summary>
+    /// <summary>The most force the working thrusters (photon and chemical) give along each direction (ShipDirs order), in newtons.</summary>
     public float[] ThrustCapacity { get; } = new float[ShipDirs.Count];
+    /// <summary>The part of ThrustCapacity that comes from Photon thrusters: what the ship can still do with no propellant (given power), in newtons.</summary>
+    public float[] PhotonCapacity { get; } = new float[ShipDirs.Count];
+    /// <summary>How many Photon thrusters the ship has (blocked ones included).</summary>
+    public int PhotonCount { get; private set; }
+    /// <summary>How many chemical Thrusters the ship has (blocked ones included): the ones that burn Propellant.</summary>
+    public int ChemicalCount { get; private set; }
 
     /// <summary>Lowest corner and one-past-highest corner of the built parts' cells (for framing the camera).</summary>
     public Int3 BoundsMin { get; private set; }
     public Int3 BoundsMax { get; private set; }
     public Int3 BoundsSize => BoundsMax - BoundsMin;
 
-    public static ShipStats Compute(ShipDesign design)
+    /// <summary>Mass the ship carries that isn't parts (a body welded in a cargo bay or clamped on), in Mass. Included in Mass.</summary>
+    public float CarriedMass { get; private set; }
+
+    public static ShipStats Compute(ShipDesign design) => Compute(design, null);
+
+    /// <summary>The ship's stats, counting carried loads (bodies in cargo bays or clamped on) as solid balls of their Mass.</summary>
+    public static ShipStats Compute(ShipDesign design, IReadOnlyList<CarriedLoad> carried)
     {
         var s = new ShipStats();
         double mass = 0, cx = 0, cy = 0, cz = 0;
@@ -116,12 +130,13 @@ public sealed class ShipStats
             min = Int3.Min(min, p.Origin);
             max = Int3.Max(max, p.End);
 
+            float blockMass = def.MassPerBlock;
             foreach (Int3 c in p.Cells())
             {
-                mass += PartDef.MassPerCell;
-                cx += PartDef.MassPerCell * (c.X + 0.5);
-                cy += PartDef.MassPerCell * (c.Y + 0.5);
-                cz += PartDef.MassPerCell * (c.Z + 0.5);
+                mass += blockMass;
+                cx += blockMass * (c.X + 0.5);
+                cy += blockMass * (c.Y + 0.5);
+                cz += blockMass * (c.Z + 0.5);
                 s.CellCount++;
             }
 
@@ -130,13 +145,28 @@ public sealed class ShipStats
                 Int3 facing = p.Facing;
                 // Pushes along its facing; its nozzle and exhaust are on the other side, and the clearer that is the harder it pushes.
                 float exposure = ShipExposure.Thruster(design, p);
-                var spec = new ThrusterSpec(p.Id, p.Center, facing, def.Thrust * exposure, exposure);
+                bool photon = p.Kind == PartKind.PhotonThruster;
+                var spec = new ThrusterSpec(p.Id, p.Center, facing, def.Thrust * exposure, exposure, photon);
                 s.thrusters.Add(spec);
-                if (spec.Active) s.ThrustCapacity[ShipDirs.Index(facing)] += spec.MaxForce;
+                if (photon) s.PhotonCount++; else s.ChemicalCount++;
+                if (spec.Active)
+                {
+                    s.ThrustCapacity[ShipDirs.Index(facing)] += spec.MaxForce;
+                    if (photon) s.PhotonCapacity[ShipDirs.Index(facing)] += spec.MaxForce;
+                }
                 else s.BlockedThrusters++;
             }
         }
         if (s.PartCount == 0) { s.Mass = 0f; s.Com = Vec3.Zero; s.PrincipalMoments = new Vec3(1f, 1f, 1f); s.PrincipalAxisX = new Vec3(1, 0, 0); s.PrincipalAxisY = new Vec3(0, 1, 0); s.PrincipalAxisZ = new Vec3(0, 0, 1); return s; }
+
+        if (carried != null)
+            foreach (CarriedLoad load in carried)
+            {
+                if (!(load.Mass > 0f)) continue;
+                mass += load.Mass;
+                cx += load.Mass * load.Centre.X; cy += load.Mass * load.Centre.Y; cz += load.Mass * load.Centre.Z;
+                s.CarriedMass += load.Mass;
+            }
 
         s.BoundsMin = min;
         s.BoundsMax = max;
@@ -149,9 +179,10 @@ public sealed class ShipStats
         foreach (ShipPart p in design.Parts)
         {
             if (!p.Built) continue;
+            double blockMass = p.Def.MassPerBlock;
             foreach (Int3 c in p.Cells())
             {
-                double m = PartDef.MassPerCell;
+                double m = blockMass;
                 double rx = c.X + 0.5 - comX, ry = c.Y + 0.5 - comY, rz = c.Z + 0.5 - comZ;
                 double r2 = rx * rx + ry * ry + rz * rz;
                 I[0, 0] += m * (r2 - rx * rx) + m / 6.0;
@@ -160,6 +191,18 @@ public sealed class ShipStats
                 I[0, 1] -= m * rx * ry; I[0, 2] -= m * rx * rz; I[1, 2] -= m * ry * rz;
             }
         }
+        if (carried != null)
+            foreach (CarriedLoad load in carried)
+            {
+                if (!(load.Mass > 0f)) continue;
+                double m = load.Mass, own = 0.4 * m * load.Radius * load.Radius; // a solid ball: 2/5 m r²
+                double rx = load.Centre.X - comX, ry = load.Centre.Y - comY, rz = load.Centre.Z - comZ;
+                double r2 = rx * rx + ry * ry + rz * rz;
+                I[0, 0] += m * (r2 - rx * rx) + own;
+                I[1, 1] += m * (r2 - ry * ry) + own;
+                I[2, 2] += m * (r2 - rz * rz) + own;
+                I[0, 1] -= m * rx * ry; I[0, 2] -= m * rx * rz; I[1, 2] -= m * ry * rz;
+            }
         I[1, 0] = I[0, 1]; I[2, 0] = I[0, 2]; I[2, 1] = I[1, 2];
         for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) s.Inertia[r * 3 + c] = (float)I[r, c];
         s.Diagonalise(I);
@@ -168,6 +211,9 @@ public sealed class ShipStats
 
     /// <summary>The most acceleration the thrusters give along a direction (ShipDirs index), in m/s². 0 with no thrusters pointing that way.</summary>
     public float MaxAcceleration(int dirIndex) => Mass > 0f ? ThrustCapacity[dirIndex] / Mass : 0f;
+
+    /// <summary>The most acceleration the Photon thrusters alone give along a direction (ShipDirs index), in m/s²: what is left with no propellant.</summary>
+    public float MaxPhotonAcceleration(int dirIndex) => Mass > 0f ? PhotonCapacity[dirIndex] / Mass : 0f;
 
     /// <summary>The ship's moment of inertia about a unit axis through its centre of mass (kg m²).</summary>
     public float InertiaAbout(Vec3 axis)
@@ -234,4 +280,14 @@ public sealed class ShipStats
         PrincipalAxisY = ay.Normalized;
         PrincipalAxisZ = az.Normalized;
     }
+}
+
+/// <summary>Something the ship carries that isn't a part: a body welded in a cargo bay or clamped on. Centre is in ship (design) metres.</summary>
+public readonly struct CarriedLoad
+{
+    public readonly float Mass;
+    public readonly Vec3 Centre;
+    /// <summary>Its rough radius in metres, for its own inertia.</summary>
+    public readonly float Radius;
+    public CarriedLoad(float mass, Vec3 centre, float radius) { Mass = mass; Centre = centre; Radius = radius; }
 }

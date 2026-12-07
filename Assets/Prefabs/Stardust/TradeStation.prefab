@@ -143,6 +143,7 @@ MonoBehaviour:
   marker: {fileID: 0}
   markerColor: {r: 0.5, g: 0.89, b: 1, a: 1}
   buyRate: 0.8
+  matterMarkup: 1.25
 --- !u!1001 &1764538569157009217
 PrefabInstance:
   m_ObjectHideFlags: 0

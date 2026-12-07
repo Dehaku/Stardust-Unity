@@ -21,7 +21,8 @@ using UnityEngine.InputSystem;
 /// aims along that part's facing. Held mode lines the body up on the grinder part's harvest zone wherever that sits on the ship.
 ///
 /// The beam uses electricity while it is latched (100 kW, from the ship's ShipPower). Unpowered it pulls nothing and doesn't reel; after
-/// Unpowered Release Seconds (3) without power it lets go of the body.
+/// Unpowered Release Seconds (3) without power it lets go of the body. It makes heat while it is latched (the ship's IShipHeat); if its
+/// part overheats it lets go at once and won't latch again until it has cooled.
 ///
 /// The tether lets go by itself when the body is removed, when it is too far away, and it moves to the other half when the
 /// body is split under the attach point. Everything is called by the player's key, or from code (TryLatch, LatchTo, Release).
@@ -83,6 +84,8 @@ public class TractorBeam : MonoBehaviour
     Rigidbody shipBody;
     Grinder grinder;
     ShipPower power;
+    ShipAssembly assembly;
+    ShipPart tractorPart;
     OrbitCamera orbit;
     Transform emitter;
     bool hasEmitterSetting, inputEnabled = true;
@@ -133,6 +136,8 @@ public class TractorBeam : MonoBehaviour
     public Vector3 AimForward => emitter != null ? emitter.forward : transform.forward;
     /// <summary>False when the ship has no tractor part: nothing latches, and the player's keys do nothing.</summary>
     public bool Installed => !hasEmitterSetting || emitter != null;
+    /// <summary>True while the tractor part is shut down for being too hot: it won't latch and lets go of a body.</summary>
+    public bool Overheated => tractorPart != null && assembly != null && assembly.Heat != null && assembly.Heat.IsShutdown(tractorPart);
     /// <summary>Whether the tractor keys (latch, reel) are read. Off in build mode, where the same keys mean other things.</summary>
     public bool InputEnabled { get => inputEnabled; set => inputEnabled = value; }
 
@@ -144,6 +149,8 @@ public class TractorBeam : MonoBehaviour
     {
         hasEmitterSetting = true;
         emitter = part;
+        if (assembly == null) assembly = GetComponent<ShipAssembly>();
+        tractorPart = part != null && assembly != null && assembly.Design != null ? assembly.Design.Find(PartKind.TractorBeam) : null;
         if (part == null) { Release("no tractor beam"); Target = null; }
     }
 
@@ -152,6 +159,7 @@ public class TractorBeam : MonoBehaviour
         shipBody = GetComponent<Rigidbody>();
         grinder = GetComponent<Grinder>();
         power = GetComponent<ShipPower>();
+        assembly = GetComponent<ShipAssembly>();
         orbit = GetComponent<OrbitCamera>();
         EnsureLine();
     }
@@ -204,6 +212,7 @@ public class TractorBeam : MonoBehaviour
     {
         if (!Installed) { Notice?.Invoke("No tractor beam fitted"); return false; }
         if (Latched) return false;
+        if (Overheated) { Notice?.Invoke("Tractor beam too hot: it can't latch until it cools"); return false; }
         ScanNow();
         if (Target == null) { Notice?.Invoke("Nothing in tractor range"); return false; }
         return LatchTo(Target, TargetPoint, targetNormal);
@@ -215,6 +224,7 @@ public class TractorBeam : MonoBehaviour
     public bool LatchTo(AsteroidBody body, Vector3 worldPoint, Vector3 worldNormal)
     {
         if (body == null || !body.isActiveAndEnabled) return false;
+        if (Overheated) { Notice?.Invoke("Tractor beam too hot: it can't latch until it cools"); return false; }
         Rigidbody rb = body.GetComponent<Rigidbody>();
         if (rb == null || rb.isKinematic) return false;
         if (!IsFinite(worldPoint)) return false;
@@ -364,6 +374,12 @@ public class TractorBeam : MonoBehaviour
         }
         if (latchedRb == null || shipBody == null) { Release("body removed"); return; }
         float dt = Time.fixedDeltaTime;
+        if (Overheated)
+        {
+            Notice?.Invoke("Tractor released: the beam overheated");
+            Release("overheated");
+            return;
+        }
 
         Vector3 bodyPoint = latchedRb.position + latchedRb.rotation * localPoint;
         Vector3 nose = shipBody.position + shipBody.rotation * EmitterLocal;
@@ -391,6 +407,7 @@ public class TractorBeam : MonoBehaviour
             return;
         }
         unpoweredFor = 0f;
+        if (tractorPart != null) assembly.Heat?.Produce(tractorPart, PartHeat.WorkKW(PartKind.TractorBeam)); // latched and powered: it works
 
         // The reel. Reeling in can't wind the rest length further ahead of the body than the spring can pull
         // (past that the force is at its cap anyway, and the winch would only store up slack to unwind later).

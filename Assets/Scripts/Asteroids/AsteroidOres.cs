@@ -20,9 +20,10 @@ public class AsteroidOres : MonoBehaviour
     public const int MaxSlots = 12;
     /// <summary>Asteroids and moons: 1 natural material + up to 5 elements (BODIES.md).</summary>
     public const int MaxAsteroidSlots = 6;
-    public static readonly int MatterCount = System.Enum.GetValues(typeof(Matter)).Length;
+    /// <summary>The kinds of matter bodies are made of (the ores: MatterInfo.OreCount); the rest only exist in ship storage.</summary>
+    public static readonly int MatterCount = MatterInfo.OreCount;
 
-    public static bool IsNatural(Matter m) => m == Matter.Regolith || m == Matter.Basalt || m == Matter.WaterIce || m == Matter.Ammonia;
+    public static bool IsNatural(Matter m) => MatterInfo.IsNatural(m);
 
     /// <summary>Voxelica dimension that holds a palette slot's share.</summary>
     public static int Dimension(int slot) => slot + 1;
@@ -141,7 +142,12 @@ public class AsteroidOres : MonoBehaviour
     }
 
     public static string Name(Matter m) => m.ToString();
-    public static Color UiColor(Matter m) => Settings[(int)m].uiColor;
+    /// <summary>The matter's HUD colour. Kinds bodies aren't made of (refined elements, made materials) share one per group.</summary>
+    public static Color UiColor(Matter m)
+    {
+        if ((int)m < Settings.Length) return Settings[(int)m].uiColor;
+        return MatterInfo.Group(m) == MatterGroup.Material ? new Color(0.95f, 0.85f, 0.6f) : new Color(0.7f, 0.85f, 1f);
+    }
 
     /// <summary>Smallest vein, in composition cells (see AsteroidPoly's Composition Depth Cap).</summary>
     const float MinVeinCells = 8f;

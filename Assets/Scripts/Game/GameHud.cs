@@ -192,6 +192,12 @@ public partial class GameHud : MonoBehaviour
     partial void UpdateEconomy(PlayerState state);
     partial void UpdatePower(PlayerState state);
     partial void UpdateBuilders(PlayerState state);
+    // Milestone 7 (GameHud.Crafting.cs, .Fuel.cs, .Heat.cs, .Cargo.cs, .Palette.cs).
+    partial void UpdateCrafting(PlayerState state);
+    partial void UpdateFuel(PlayerState state);
+    partial void UpdateHeat(PlayerState state);
+    partial void UpdateCargoBays(PlayerState state);
+    partial void UpdatePalettePages(PlayerState state);
     /// <summary>Extra text after a part's line in the build palette (owned count, price). Implemented by GameHud.Economy.cs.</summary>
     partial void PaletteSuffix(PartKind kind, ref string suffix);
 
@@ -220,6 +226,11 @@ public partial class GameHud : MonoBehaviour
         UpdateEconomy(state);
         UpdatePower(state);
         UpdateBuilders(state);
+        UpdateCrafting(state);
+        UpdateFuel(state);
+        UpdateHeat(state);
+        UpdateCargoBays(state);
+        UpdatePalettePages(state);
         if (notice != null) notice.gameObject.SetActive(Time.unscaledTime < noticeUntil);
         if (toast != null) toast.gameObject.SetActive(Time.unscaledTime < toastUntil);
     }
@@ -656,12 +667,15 @@ public partial class GameHud : MonoBehaviour
     {
         if (paletteText == null) return;
         sb.Clear();
-        sb.Append("<size=70%><color=#7B8794>PART<pos=44%>SIZE<pos=68%>MASS</color></size>\n");
-        foreach (PartDef def in PartDef.All)
+        PalettePages.Page page = PalettePages.Get(build.Page);
+        sb.Append("<size=70%><color=#7B8794>").Append(page.Name.ToUpperInvariant()).Append(' ').Append(PalettePages.Wrap(build.Page) + 1).Append('/').Append(PalettePages.Count)
+          .Append("<pos=44%>SIZE<pos=68%>MASS</color></size>\n");
+        for (int slot = 0; slot < page.Kinds.Count; slot++)
         {
+            PartDef def = PartDef.Of(page.Kinds[slot]);
             bool selected = def.Kind == build.Selected;
             if (selected) sb.Append("<color=#").Append(Hex(accent)).Append("><b>");
-            sb.Append('[').Append(((int)def.Kind + 1) % 10).Append("] ").Append(def.Name) // the tenth part is on key 0
+            sb.Append('[').Append(PalettePages.KeyLabel(slot)).Append("] ").Append(def.Name) // the tenth part is on key 0
               .Append("<pos=44%>").Append(def.Size.X).Append('x').Append(def.Size.Y).Append('x').Append(def.Size.Z)
               .Append("<pos=68%>").Append(def.Mass.ToString("N0", Culture));
             string suffix = null;
@@ -670,6 +684,7 @@ public partial class GameHud : MonoBehaviour
             if (selected) sb.Append("</b></color>");
             sb.Append('\n');
         }
+        sb.Append("<size=70%><color=#7B8794>[ ] other pages, or the wheel</color></size>");
         Put(paletteText, sb);
 
         if (partInfoText == null) return;
@@ -697,6 +712,16 @@ public partial class GameHud : MonoBehaviour
             int dir = order[i];
             float a = stats.MaxAcceleration(dir);
             sb.Append(i % 2 == 0 ? "\n" : "<pos=48%>").Append(ShipDirs.Name(dir)).Append(" <color=#").Append(Hex(a > 0f ? good : alert)).Append("><b>").Append(a.ToString("0.0", Culture)).Append("</b></color>");
+        }
+        if (stats.PhotonCount > 0)
+        {
+            sb.Append("\n<size=75%><color=#7B8794>With no propellant (photon thrusters):</color>");
+            for (int i = 0; i < order.Length; i++)
+            {
+                float a = stats.MaxPhotonAcceleration(order[i]);
+                if (a > 0f) sb.Append("  ").Append(ShipDirs.Name(order[i])).Append(' ').Append(a.ToString("0.00", Culture));
+            }
+            sb.Append("</size>");
         }
 
         sb.Append("\n\n<size=70%><color=#7B8794>TURNING  deg/s²   gyros ").Append(stats.GyroCount).Append("  (").Append(stats.GyroTorque.ToString("N0", Culture)).Append(" N·m)</color></size>\n");

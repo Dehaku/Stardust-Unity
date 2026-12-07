@@ -98,6 +98,31 @@ public class ShipAssembly : MonoBehaviour
     public bool Instant { get => instant; set { instant = value; if (builder != null) builder.Instant = value; } }
     /// <summary>The ship's electricity, which the Builder bays draw on. Null: always powered.</summary>
     public IPowerSource Power { get; set; }
+    /// <summary>The ship's heat. Parts that work report the heat they make to it. Null: nothing heats up.</summary>
+    public IShipHeat Heat { get => heat; set { heat = value; if (builder != null) builder.Queue.Heat = value; } }
+    IShipHeat heat;
+
+    readonly Dictionary<object, CarriedLoad> carried = new Dictionary<object, CarriedLoad>();
+    readonly List<CarriedLoad> carriedList = new List<CarriedLoad>();
+
+    /// <summary>
+    /// Adds (or moves) a load the ship carries that isn't a part, such as a body welded in a cargo bay or clamped on, so the ship's
+    /// Mass, centre of mass and inertia count it. Key is whatever owns the load (the bay or clamp). Centre is in ship-local metres.
+    /// </summary>
+    public void SetCarried(object key, float mass, Vector3 localCentre, float radius)
+    {
+        if (key == null) return;
+        carried[key] = new CarriedLoad(mass, Vec3Of(localCentre), radius);
+        Recompute();
+    }
+
+    /// <summary>Stops counting a load set with SetCarried.</summary>
+    public void ClearCarried(object key)
+    {
+        if (key != null && carried.Remove(key)) Recompute();
+    }
+
+    static Vec3 Vec3Of(Vector3 v) => new Vec3(v.x, v.y, v.z);
 
     void Awake()
     {
@@ -119,6 +144,7 @@ public class ShipAssembly : MonoBehaviour
     void UseDesign()
     {
         builder = new ShipBuilder(design, supply) { Instant = instant };
+        builder.Queue.Heat = heat;
         builder.Queue.Built += OnPartBuilt;
         builder.Queue.TakenOff += OnTakenOff;
         builder.Queue.Refused += OnRefused;
@@ -409,7 +435,9 @@ public class ShipAssembly : MonoBehaviour
     /// <summary>Works out what the built parts add up to and sets the ship up for it: Rigidbody, grinder, tractor, cargo capacity.</summary>
     void Recompute()
     {
-        stats = ShipStats.Compute(design);
+        carriedList.Clear();
+        carriedList.AddRange(carried.Values);
+        stats = ShipStats.Compute(design, carriedList);
         if (throttles.Length != stats.Thrusters.Count)
         {
             throttles = new float[stats.Thrusters.Count];

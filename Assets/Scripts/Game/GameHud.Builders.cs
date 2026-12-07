@@ -5,7 +5,7 @@ using UnityEngine.UI;
 /// <summary>
 /// The HUD's Builders panel (above the flight readout, bottom right): how many drones are out of how many, the jobs waiting, and what
 /// is wrong when something is ("No Builder bay", "No power"), or a CREATIVE tag in creative mode (no drones then). Shown in build mode and whenever there is work queued. Also the removal
-/// spinner at the centre of the screen: a ring that fills while X (or Shift+X) is held to remove a selection or a part and what hangs
+/// spinner at the centre of the screen: a ring that fills while X is held to remove a selection or a part and what hangs
 /// off it, with what it will do under it.
 /// </summary>
 public partial class GameHud

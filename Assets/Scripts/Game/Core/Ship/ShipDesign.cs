@@ -82,6 +82,7 @@ public sealed class ShipDesign
         for (int y = origin.Y; y < origin.Y + footprint.Y; y++)
         for (int z = origin.Z; z < origin.Z + footprint.Z; z++)
         {
+            if (def.Hollow && PartDef.InHollow(new Int3(x, y, z), origin, footprint)) continue; // a hollow part's inside is empty: parts may stand there
             if (cells.TryGetValue(new Int3(x, y, z), out ShipPart other)) { reason = $"Overlaps the {other.Def.Name.ToLowerInvariant()}"; return false; }
         }
         if (parts.Count == 0) { reason = null; return true; }
@@ -90,8 +91,11 @@ public sealed class ShipDesign
         for (int x = origin.X; x < origin.X + footprint.X && !touching; x++)
         for (int y = origin.Y; y < origin.Y + footprint.Y && !touching; y++)
         for (int z = origin.Z; z < origin.Z + footprint.Z && !touching; z++)
+        {
+            if (def.Hollow && PartDef.InHollow(new Int3(x, y, z), origin, footprint)) continue;
             foreach (Int3 n in Neighbours)
                 if (cells.ContainsKey(new Int3(x, y, z) + n)) { touching = true; break; }
+        }
         if (!touching) { reason = "Must touch a part face to face"; return false; }
         reason = null;
         return true;

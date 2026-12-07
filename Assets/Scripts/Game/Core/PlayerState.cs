@@ -10,6 +10,8 @@ public sealed class PlayerState
     public ShipStorage Storage { get; }
     /// <summary>Parts owned but not built into the ship. The starter ship's installed parts aren't counted here.</summary>
     public PartInventory Parts { get; } = new PartInventory();
+    /// <summary>The auto-production switches and stock targets of the ship's crafting machines. Saved with the rest.</summary>
+    public CraftingSettings Crafting { get; } = new CraftingSettings();
     /// <summary>Creative mode: parts are free and build at once, and the part shop is closed. Saved with the rest. A new game leaves it as it is.</summary>
     public bool Creative { get; set; }
     /// <summary>The ship's own Mass (without cargo).</summary>
@@ -27,18 +29,25 @@ public sealed class PlayerState
 
     public void AddCredits(int amount) => Credits += amount;
 
-    /// <summary>A new game: starting credits, empty storage and an empty part inventory.</summary>
+    /// <summary>A new game: starting credits, empty storage, an empty part inventory and the default crafting settings. See GiveStarterMatter.</summary>
     public void NewGame()
     {
         Credits = Economy.StartingCredits;
         Storage.Clear();
         Parts.Load(null);
+        Crafting.Reset();
     }
 
-    /// <summary>Credits, cargo, part inventory and creative mode as save data.</summary>
+    /// <summary>What a new game starts with in cargo: this much Propellant. The game adds it after NewGame, or when there is no saved game.</summary>
+    public const float StarterPropellant = 100f;
+
+    /// <summary>Puts the starting Propellant in cargo (as much as fits).</summary>
+    public void GiveStarterMatter() => Storage.Add(Matter.Propellant, StarterPropellant);
+
+    /// <summary>Credits, cargo, part inventory, creative mode and crafting settings as save data.</summary>
     public PlayerSaveData ToData()
     {
-        var data = new PlayerSaveData { credits = Credits, cargo = new float[ShipStorage.MatterCount], parts = Parts.ToArray(), creative = Creative };
+        var data = new PlayerSaveData { credits = Credits, cargo = new float[ShipStorage.MatterCount], parts = Parts.ToArray(), creative = Creative, crafting = Crafting.ToData() };
         for (int i = 0; i < data.cargo.Length; i++) data.cargo[i] = Storage.Amount((Matter)i);
         return data;
     }
@@ -60,6 +69,7 @@ public sealed class PlayerState
         }
         Storage.Capacity = capacity;
         Parts.Load(data.parts);
+        Crafting.Apply(data.crafting);
     }
 
     /// <summary>Pays out a delivered body's receipt. A null receipt pays nothing.</summary>

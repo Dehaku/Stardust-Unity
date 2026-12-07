@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 
 /// <summary>
-/// Taking several parts off at once (build mode: hold X with a selection, or Shift+X for a part and everything hanging off it). Parts
+/// Taking several parts off at once (build mode: hold X with a selection, or on a part to take it and everything hanging off it). Parts
 /// is the order the drones are queued in; Reason says why not when nothing may be removed.
 /// </summary>
 public sealed class RemovalPlan

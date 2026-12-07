@@ -89,7 +89,7 @@ public class PlayerShip : MonoBehaviour
         State = new PlayerState(storageCapacity, startingCredits, Body.mass);
         if (Grinder != null) Grinder.Sink = State.Storage;
         State.Creative = creative;
-        Load();
+        if (!Load()) State.GiveStarterMatter();
         ApplyCreative();
         ApplyParts();
     }
@@ -125,6 +125,7 @@ public class PlayerShip : MonoBehaviour
         if (Tractor != null) Tractor.Notice += OnTractorNotice;
         if (Assembly != null) { Assembly.Changed += ApplyParts; Assembly.WasReset += OnShipReset; }
         State.Parts.Changed += Save;
+        State.Crafting.Changed += Save;
         Sold += OnSaleDone;
         BodyDelivered += OnDeliveryDone;
         if (controls == null) return;
@@ -143,6 +144,7 @@ public class PlayerShip : MonoBehaviour
         if (Tractor != null) Tractor.Notice -= OnTractorNotice;
         if (Assembly != null) { Assembly.Changed -= ApplyParts; Assembly.WasReset -= OnShipReset; }
         State.Parts.Changed -= Save;
+        State.Crafting.Changed -= Save;
         Sold -= OnSaleDone;
         BodyDelivered -= OnDeliveryDone;
         Save();
@@ -158,21 +160,26 @@ public class PlayerShip : MonoBehaviour
     void OnSaleDone(SaleReceipt receipt) => Save();
     void OnDeliveryDone(BodyReceipt receipt) => Save();
 
-    /// <summary>The ship went back to the starter ship: that is a new game too (starting credits, empty cargo and parts).</summary>
+    /// <summary>The ship went back to the starter ship: that is a new game too (starting credits and propellant, no other cargo, no parts, default crafting settings).</summary>
     void OnShipReset()
     {
         State.NewGame();
+        State.GiveStarterMatter();
         Save();
     }
 
-    void Load()
+    /// <summary>Loads the saved game, if there is one. False when there was none (a new game), or it couldn't be read.</summary>
+    bool Load()
     {
-        if (!persist) return;
+        if (!persist) return false;
         try
         {
-            if (File.Exists(SavePath)) State.Apply(JsonUtility.FromJson<PlayerSaveData>(File.ReadAllText(SavePath)));
+            if (!File.Exists(SavePath)) return false;
+            State.Apply(JsonUtility.FromJson<PlayerSaveData>(File.ReadAllText(SavePath)));
+            return true;
         }
         catch (Exception e) { Debug.LogWarning($"[Stardust] Couldn't read the saved game ({SavePath}): {e.Message}"); }
+        return false;
     }
 
     void Save()
@@ -186,10 +193,18 @@ public class PlayerShip : MonoBehaviour
     public bool CanTradeParts => !Creative && Station is TradeStation && Dock == DockStatus.Ready;
 
     /// <summary>Why the part shop is closed, or null when it is open.</summary>
-    string ShopClosedReason()
+    string ShopClosedReason() => Creative ? "Creative mode: parts are free" : DockReason("buy or sell parts");
+
+    /// <summary>Whether the ship is docked at a Trade station (in range and slow enough), which lets it buy Propellant and elements.</summary>
+    public bool CanBuyMatter => Station is TradeStation && Dock == DockStatus.Ready;
+
+    /// <summary>Why Propellant and elements can't be bought now (not docked at a Trade station, or too fast), or null when they can.</summary>
+    public string MatterShopClosedReason => DockReason("buy matter");
+
+    /// <summary>Why the ship can't trade at a station now (not docked at a Trade station, or too fast), or null when it can.</summary>
+    string DockReason(string what)
     {
-        if (Creative) return "Creative mode: parts are free";
-        if (!(Station is TradeStation) || Dock == DockStatus.NoStation || Dock == DockStatus.Far) return "Dock at a Trade station to buy or sell parts";
+        if (!(Station is TradeStation) || Dock == DockStatus.NoStation || Dock == DockStatus.Far) return $"Dock at a Trade station to {what}";
         if (Dock == DockStatus.TooFast) return $"Too fast to dock: slow below {Station.MaxDockSpeed:0} m/s";
         return null;
     }
@@ -216,6 +231,27 @@ public class PlayerShip : MonoBehaviour
         int value = PartShop.SellValue(kind, ((TradeStation)Station).BuyRate);
         if (PartShop.Sell(State, kind, ((TradeStation)Station).BuyRate) != ShopResult.Ok) return Refuse($"No {def.Name} in the inventory to sell");
         Notice?.Invoke($"Sold {def.Name} +{value:N0} cr");
+        Save();
+        return true;
+    }
+
+    /// <summary>
+    /// Buys Mass of Propellant or an element at the docked Trade station, at its price times the markup (as much as the cargo has room
+    /// for). Says why (Notice, Refused) when it can't.
+    /// </summary>
+    public bool TryBuyMatter(Matter matter, float mass)
+    {
+        string closed = MatterShopClosedReason;
+        if (closed != null) return Refuse(closed);
+        string name = MatterInfo.DisplayName(matter);
+        float markup = ((TradeStation)Station).MatterMarkup;
+        switch (MatterShop.Buy(State, matter, mass, out float bought, markup))
+        {
+            case ShopResult.NotForSale: return Refuse($"The station doesn't sell {name}");
+            case ShopResult.NoRoom: return Refuse("No room in the cargo hold");
+            case ShopResult.CannotAfford: return Refuse($"Can't afford {name}: {MatterShop.Cost(matter, Math.Min(mass, State.Storage.Free), markup):N0} cr (have {State.Credits:N0})");
+        }
+        Notice?.Invoke($"Bought {bought:0} {name} -{MatterShop.Cost(matter, bought, markup):N0} cr");
         Save();
         return true;
     }

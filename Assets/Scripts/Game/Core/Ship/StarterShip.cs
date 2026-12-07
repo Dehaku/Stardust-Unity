@@ -4,8 +4,8 @@
 /// battery, a solar generator as a roof over the three and the tractor beam on top of it), and twelve thrusters: two main thrusters
 /// pushing forward at the back, and a pair for every other direction on the grinder's flanks beside the centre of mass, so each pair
 /// pushes through it and the ship flies straight. A Builder bay under the gyroscope builds and removes parts, and the cockpit, the ship's
-/// anchor and a second dock for one drone, stands on top of the tractor beam looking forward along the grinder's top. About 4 m/s² every way
-/// on 1,540 Mass, like the old rig.
+/// anchor and a second dock for one drone, stands on top of the tractor beam looking forward along the grinder's top. Two radiators,
+/// two photon thrusters, a Fabricator and an Electrolysis came with milestone 7. About 4 m/s² every way on 1,600 Mass.
 /// </summary>
 public static class StarterShip
 {
@@ -50,6 +50,15 @@ public static class StarterShip
         // Back: one on top and one underneath, forward of the centre of mass, so their pitch cancels.
         Add(PartKind.Thruster, face(0, 0, -1), 2, 5, 3);
         Add(PartKind.Thruster, face(0, 0, -1), 2, -1, 3);
+
+        // Milestone 7 kit: a radiator on the outside of each hull block, facing out, and two photon thrusters beside the main ones
+        // (forward, on electricity, for when the propellant runs out), and a Fabricator and an Electrolysis either side of the Builder bay.
+        Add(PartKind.Radiator, face(-1, 0, 0), 0, 2, -2);
+        Add(PartKind.Radiator, face(1, 0, 0), 4, 2, -2);
+        Add(PartKind.PhotonThruster, face(0, 0, 1), 0, 2, -3);
+        Add(PartKind.PhotonThruster, face(0, 0, 1), 4, 2, -3);
+        Add(PartKind.Fabricator, id, 1, 1, -2);
+        Add(PartKind.Electrolysis, id, 3, 1, -2);
         return d;
     }
 

@@ -289,6 +289,10 @@ GameObject:
   - component: {fileID: 1854987791083217732}
   - component: {fileID: 8358784295474875378}
   - component: {fileID: 4998495766117128966}
+  - component: {fileID: 3205418900303936910}
+  - component: {fileID: 6447714072932169807}
+  - component: {fileID: 4727739902362343380}
+  - component: {fileID: 8126047765183128052}
   m_Layer: 0
   m_Name: PlayerShip
   m_TagString: Untagged
@@ -455,6 +459,17 @@ MonoBehaviour:
   - {fileID: 3586617110432306463, guid: a356b59effbf7af47b2a725b10350d73, type: 3}
   - {fileID: 4032060279805937652, guid: d5dc291518b209f4daab502205f41144, type: 3}
   - {fileID: 4050876130948279768, guid: 1f17703532bff2d438a43058e6f649d4, type: 3}
+  - {fileID: 5738956793008648932, guid: 80b8842008bfd174d8b169035a17d27a, type: 3}
+  - {fileID: 7855829108518838647, guid: b4ce6be0eb9199e44867d86378a4311f, type: 3}
+  - {fileID: 3603227578217519055, guid: 9874f9faf6299894fbae7c8376519a9a, type: 3}
+  - {fileID: 4546022862630412005, guid: e94505e7a7d9e8e4499618bceafeb0df, type: 3}
+  - {fileID: 3529193857627152249, guid: b66126ee666117c4f967f0bd61e81614, type: 3}
+  - {fileID: 3110504413028968297, guid: 831395ef4a9e5134094e1e2ffdd6b586, type: 3}
+  - {fileID: 5897227082103823928, guid: d961a68db015f9e4fb901d813a45117d, type: 3}
+  - {fileID: 6395835832226557468, guid: c3713003ed235d747be0559f58ae36b1, type: 3}
+  - {fileID: 5298848655842677953, guid: de0a7c54ed3f14a4db5e2b76caf05ba3, type: 3}
+  - {fileID: 7987742790146336180, guid: 4b5701e5ec013b1429c321c095eb4995, type: 3}
+  - {fileID: 6364379940215193240, guid: 029510d980af2d24a9677dce69d1107a, type: 3}
   scaffoldMaterial: {fileID: 2100000, guid: 3988ff3f3d6f97848842aac1d3f143aa, type: 2}
   ghostValidMaterial: {fileID: 2100000, guid: d6e775759ec5e9e42ba0b04f7d88445c, type: 2}
   ghostInvalidMaterial: {fileID: 2100000, guid: 48807791b1eb95149b659b5db1a3eff1, type: 2}
@@ -623,6 +638,67 @@ MonoBehaviour:
   looseGraceSeconds: 1
   ignoreTowedBody: 1
   burstPrefab: {fileID: 5413901942553927801, guid: 6e9bee661f24ec8449ab161b8cb8d0e8, type: 3}
+--- !u!114 &3205418900303936910
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4031264241305810853}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e8499a8b21ab98468dd40fde445b68a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ShipCrafting
+  controls: {fileID: -944628639613478452, guid: 975c1b83893a69b4fa0e0f37873b3b49, type: 3}
+--- !u!114 &6447714072932169807
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4031264241305810853}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dfd502fb009c65947bf0ee2fca0e91d8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ShipHeat
+  controls: {fileID: -944628639613478452, guid: 975c1b83893a69b4fa0e0f37873b3b49, type: 3}
+  actionMap: Ship
+  tickSeconds: 0.1
+  lookRate: 10
+  batteryFullKW: 500
+--- !u!114 &4727739902362343380
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4031264241305810853}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f7a150be64664cd47b894fb250d6f188, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CargoBays
+  controls: {fileID: -944628639613478452, guid: 975c1b83893a69b4fa0e0f37873b3b49, type: 3}
+  actionMap: Ship
+  blockedShownSeconds: 2.5
+--- !u!114 &8126047765183128052
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4031264241305810853}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a008ef68aa152b0448b5f6be1c9d9854, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MooringClamps
+  controls: {fileID: -944628639613478452, guid: 975c1b83893a69b4fa0e0f37873b3b49, type: 3}
+  actionMap: Ship
+  probeInterval: 0.2
+  lostPowerShownSeconds: 4
 --- !u!1 &5025710831164546344
 GameObject:
   m_ObjectHideFlags: 0

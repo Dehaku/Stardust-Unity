@@ -18,8 +18,15 @@ public enum PowerUser
 {
     Gyroscopes,
     TractorBeam,
+    /// <summary>Mooring clamps holding a body.</summary>
+    Clamps,
+    /// <summary>Cargo bays: their doors and the weld on a body inside.</summary>
+    CargoBays,
+    PhotonThrusters,
     Grinder,
     BuilderBays,
+    /// <summary>Refinery, Electrolysis, Fabricator and Assembler while they work.</summary>
+    Machines,
 }
 
 /// <summary>
@@ -30,4 +37,19 @@ public enum PowerUser
 public interface IPowerSource
 {
     bool Draw(PowerUser user, float kW);
+}
+
+/// <summary>
+/// The ship's heat (IDEAS.md Heat): parts that work make heat, which spreads to their neighbours and leaves through radiators.
+/// A part that makes heat calls Produce every physics step it works, with the heat it makes in kW; IsShutdown says the part is too
+/// hot to work and must stop until it cools. With no heat set (null) nothing heats up.
+/// </summary>
+public interface IShipHeat
+{
+    /// <summary>The part makes this much heat this step, in kW (kJ per second).</summary>
+    void Produce(ShipPart part, float kW);
+    /// <summary>The part is past its safe temperature and has shut down.</summary>
+    bool IsShutdown(ShipPart part);
+    /// <summary>The part's temperature, in °C.</summary>
+    float Temperature(ShipPart part);
 }

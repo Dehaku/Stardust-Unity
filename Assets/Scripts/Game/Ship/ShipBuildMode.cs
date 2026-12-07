@@ -12,8 +12,8 @@ using UnityEngine.InputSystem;
 /// built part is queued for a drone to take off, a scaffold is cancelled and refunded), R turns the ghost about the face normal, T tips
 /// it 90° about a perpendicular axis (together they reach all 24 orientations), 1 to 9 and 0 pick the part, Backspace twice resets to the
 /// starter ship, B or Esc leaves.
-/// Removing many: with a selection, holding X for a second queues every selected part; holding Shift and X for a second queues the part
-/// under the cursor and every part that would be cut off from the ship's anchor without it (ShipRemoval). The parts are queued outermost
+/// Removing many: with a selection, holding X for a second queues every selected part; with no selection, X on a part that others hang
+/// off has to be held for a second too, and queues the part under the cursor and every part that would be cut off from the ship's anchor without it (ShipRemoval). The parts are queued outermost
 /// first so the ship never splits while the drones work, and the selection is cleared. Letting go early cancels it.
 /// Copy and paste: Ctrl+click a part starts a selection box round its whole footprint, and each further Ctrl+click on a part outside
 /// the box grows it to take that part in (a Ctrl+click on a part already inside does nothing); every part lying entirely inside the box
@@ -55,7 +55,7 @@ public class ShipBuildMode : MonoBehaviour
     [SerializeField, Range(2f, 30f)] float nudgeRate = 8f;
 
     [Header("Removing")]
-    [Tooltip("Seconds X (or Shift+X) is held to remove a selection, or a part and what hangs off it.")]
+    [Tooltip("Seconds X is held to remove a selection, or a part and what hangs off it.")]
     [SerializeField, Range(0.3f, 3f)] float removeHoldSeconds = 1f;
 
     [Header("Pointing")]
@@ -70,7 +70,8 @@ public class ShipBuildMode : MonoBehaviour
     TractorBeam tractor;
     OrbitCamera orbit;
     ShipControls shipActions, buildActions;
-    InputAction aToggle, aPoint, aPlace, aRemove, aRotate, aTip, aExit, aReset, aCopy, aPaste, aModifier, aRemoveModifier, aMirror, aConfirm;
+    InputAction aPagePrev, aPageNext;
+    InputAction aToggle, aPoint, aPlace, aRemove, aRotate, aTip, aExit, aReset, aCopy, aPaste, aModifier, aMirror, aConfirm;
     readonly InputAction[] aSelect = new InputAction[PartDef.All.Count];
     // Nudge keys and what each does, as cells along the camera's (right, forward, up): right, left, forward, back, up, down.
     readonly InputAction[] aNudge = new InputAction[6];
@@ -116,6 +117,8 @@ public class ShipBuildMode : MonoBehaviour
     /// <summary>True while building.</summary>
     public bool Active => active;
     public PartKind Selected { get; private set; } = PartKind.Hull;
+    /// <summary>The palette page shown (keys 1 to 0 pick from it); picking a part moves it to that part's page.</summary>
+    public int Page { get; private set; }
     /// <summary>How the selected part is turned (what the ghost shows).</summary>
     public Rot24 Rotation { get; private set; } = Rot24.Identity;
     /// <summary>The ghost is on a face (when false, nothing is pointed at).</summary>
@@ -126,7 +129,7 @@ public class ShipBuildMode : MonoBehaviour
     public bool GhostWarning { get; private set; }
     /// <summary>Why the ghost is as it is: what is wrong, or "Click to place".</summary>
     public string Reason { get; private set; } = "";
-    /// <summary>X (or Shift+X) is being held to remove a selection or a part with what hangs off it.</summary>
+    /// <summary>X is being held to remove a selection or a part with what hangs off it.</summary>
     public bool RemoveHolding => removeHolding;
     /// <summary>How far through the hold, 0 to 1 (the HUD's spinner); 0 when not holding.</summary>
     public float RemoveProgress => removeHolding ? Mathf.Clamp01((Time.unscaledTime - removeStart) / removeHoldSeconds) : 0f;
@@ -160,11 +163,12 @@ public class ShipBuildMode : MonoBehaviour
         buildActions = new ShipControls(controls, buildMap);
         aPoint = buildActions["Point"]; aPlace = buildActions["Place"]; aRemove = buildActions["Remove"];
         aRotate = buildActions["Rotate"]; aTip = buildActions["Tip"]; aExit = buildActions["Exit"]; aReset = buildActions["Reset"];
-        aCopy = buildActions["Copy"]; aPaste = buildActions["Paste"]; aModifier = buildActions["SelectModifier"]; aRemoveModifier = buildActions["RemoveModifier"];
+        aCopy = buildActions["Copy"]; aPaste = buildActions["Paste"]; aModifier = buildActions["SelectModifier"];
         aMirror = buildActions["Mirror"]; aConfirm = buildActions["Confirm"];
+        aPagePrev = buildActions.FindAction("PalettePrev"); aPageNext = buildActions.FindAction("PaletteNext");
         string[] nudgeNames = { "NudgeRight", "NudgeLeft", "NudgeForward", "NudgeBack", "NudgeUp", "NudgeDown" };
         for (int i = 0; i < aNudge.Length; i++) aNudge[i] = buildActions[nudgeNames[i]];
-        for (int i = 0; i < aSelect.Length; i++) aSelect[i] = buildActions["Select" + (i + 1)];
+        for (int i = 0; i < aSelect.Length; i++) aSelect[i] = buildActions.FindAction("Select" + (i + 1)); // keys 1 to 0 pick from the current page
         if (active) buildActions.Enable();
         assembly.Notice += Say;
     }
@@ -209,7 +213,16 @@ public class ShipBuildMode : MonoBehaviour
         ModeChanged?.Invoke(false);
     }
 
-    public void Select(PartKind kind) => Selected = kind;
+    /// <summary>Picks a part and shows its palette page. Stops a paste in progress, as the keys do.</summary>
+    public void Select(PartKind kind)
+    {
+        Selected = kind;
+        Page = PalettePages.PageOf(kind);
+        StopPaste();
+    }
+
+    /// <summary>Shows another palette page (wraps round) without changing the selected part.</summary>
+    public void TurnPage(int step) => Page = PalettePages.Wrap(Page + step);
 
     static readonly Unity.Profiling.ProfilerMarker ProfileUpdate = new Unity.Profiling.ProfilerMarker("Stardust.BuildMode.Update");
     void Update()
@@ -227,8 +240,10 @@ public class ShipBuildMode : MonoBehaviour
             return;
         }
 
+        if (aPagePrev != null && aPagePrev.WasPressedThisFrame()) TurnPage(-1);
+        if (aPageNext != null && aPageNext.WasPressedThisFrame()) TurnPage(1);
         for (int i = 0; i < aSelect.Length; i++)
-            if (aSelect[i].WasPressedThisFrame()) { Selected = (PartKind)i; StopPaste(); }
+            if (aSelect[i] != null && aSelect[i].WasPressedThisFrame() && PalettePages.TryKindAt(Page, i, out PartKind picked)) Select(picked);
         if (aReset.WasPressedThisFrame()) HandleReset();
         if (aCopy.WasPressedThisFrame()) Copy();
         if (aPaste.WasPressedThisFrame()) StartPaste();
@@ -263,15 +278,18 @@ public class ShipBuildMode : MonoBehaviour
     // ------------------------------------------------------------------ removing
 
     /// <summary>
-    /// X: with nothing selected, a tap removes the part under the cursor (a scaffold is cancelled). With a selection, or with Shift held,
-    /// X has to be held for the hold time (the spinner); letting go early cancels it.
+    /// X: with a selection, it has to be held for the hold time (the spinner) and removes the selection. With none, it removes the part
+    /// under the cursor at once (a scaffold is cancelled), unless other parts hang off it: then it too has to be held, and takes them all.
+    /// Letting go early cancels a hold.
     /// </summary>
     void UpdateRemove()
     {
         if (removeHolding) { ContinueRemoveHold(); return; }
         if (!aRemove.WasPressedThisFrame() || pasting) return;
-        bool dependents = aRemoveModifier.IsPressed();
-        if (dependents || selection.Count > 0) StartRemoveHold(dependents);
+        if (selection.Count > 0) { StartRemoveHold(false); return; }
+        if (hoverPart == null) { Say("Point at a part to remove it"); return; }
+        RemovalPlan chain = assembly.PlanRemovalWithDependents(hoverPart);
+        if (chain.Allowed && chain.Count > 1) StartRemoveHold(true);
         else RemoveHovered();
     }
 
@@ -310,7 +328,7 @@ public class ShipBuildMode : MonoBehaviour
         if (!aRemove.IsPressed())
         {
             StopRemoveHold();
-            Say(removeDependents ? "Hold Shift+X to remove the part and what hangs off it" : "Hold X to remove the selection");
+            Say(removeDependents ? "Hold X to remove the part and what hangs off it" : "Hold X to remove the selection");
             return;
         }
         RemovalPlan plan = CurrentRemovePlan(); // the ship changes while a drone works: keep the preview true
@@ -676,12 +694,12 @@ public class ShipBuildMode : MonoBehaviour
         ShipDesign design = assembly.Design;
         var before = new List<KeyValuePair<ShipPart, float>>();
         foreach (ShipPart p in design.Parts)
-            if (p.Kind == PartKind.Thruster) before.Add(new KeyValuePair<ShipPart, float>(p, ShipExposure.Thruster(design, p)));
+            if (p.Def.Thrust > 0f) before.Add(new KeyValuePair<ShipPart, float>(p, ShipExposure.Thruster(design, p)));
 
         ShipPart probe = design.Place(Selected, Rotation, ghostOrigin, out _);
         if (probe == null) return null;
         string warning = null;
-        if (Selected == PartKind.Thruster)
+        if (PartDef.Of(Selected).Thrust > 0f) // thrusters and photon thrusters
         {
             float exposure = ShipExposure.Thruster(design, probe);
             if (exposure <= 0f) warning = "Placed here its exhaust is blocked: it won't fire";

@@ -102,7 +102,7 @@ public class OrbitCamera : MonoBehaviour
             yaw += delta.x;
             pitch = Mathf.Clamp(pitch + delta.y, -85f, 85f); // mouse up lifts the camera
         }
-        float scroll = aZoom.ReadValue<Vector2>().y;
+        float scroll = GameHud.PointerOverPalette ? 0f : aZoom.ReadValue<Vector2>().y; // the wheel turns palette pages there
         if (Mathf.Abs(scroll) > 0.01f) zoomDistance = Mathf.Clamp(zoomDistance * (scroll > 0f ? 1f / 1.12f : 1.12f), minDistance, maxDistance);
     }
 

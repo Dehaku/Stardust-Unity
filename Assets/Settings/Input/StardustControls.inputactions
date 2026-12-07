@@ -157,6 +157,33 @@
                     "processors": "",
                     "interactions": "",
                     "initialStateCheck": false
+                },
+                {
+                    "name": "Radiators",
+                    "type": "Button",
+                    "id": "cba7b059-8cb3-44df-b2f4-09159b3cc8b5",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                },
+                {
+                    "name": "CargoDoors",
+                    "type": "Button",
+                    "id": "ae561d7f-f3cf-47bb-ae10-6dd6b005d387",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                },
+                {
+                    "name": "Clamp",
+                    "type": "Button",
+                    "id": "4e0b2366-1d9e-4cf0-9194-d4e9720e4eff",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
                 }
             ],
             "bindings": [
@@ -544,6 +571,39 @@
                     "action": "BuildMode",
                     "isComposite": false,
                     "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "3441475f-8f1f-45fb-bd39-516230fbbd8d",
+                    "path": "<Keyboard>/n",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "Radiators",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "13af217a-15b0-457e-b104-9df493a4e5dd",
+                    "path": "<Keyboard>/k",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "CargoDoors",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "fe123816-4c85-4bdf-a1c9-fae03432f19b",
+                    "path": "<Keyboard>/l",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "Clamp",
+                    "isComposite": false,
+                    "isPartOfComposite": false
                 }
             ]
         },
@@ -750,15 +810,6 @@
                     "initialStateCheck": false
                 },
                 {
-                    "name": "RemoveModifier",
-                    "type": "Button",
-                    "id": "e81840c7-1648-4b92-a0df-13fe52ad0a2e",
-                    "expectedControlType": "Button",
-                    "processors": "",
-                    "interactions": "",
-                    "initialStateCheck": false
-                },
-                {
                     "name": "Undo",
                     "type": "Button",
                     "id": "4259e433-410f-452b-b8f3-09b36cc64776",
@@ -852,6 +903,24 @@
                     "name": "Creative",
                     "type": "Button",
                     "id": "2b7b2b28-c468-4f35-b632-b5d3c7a42d37",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                },
+                {
+                    "name": "PalettePrev",
+                    "type": "Button",
+                    "id": "db7e41af-f2f9-42a0-975f-ddc5e53667e5",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                },
+                {
+                    "name": "PaletteNext",
+                    "type": "Button",
+                    "id": "8a0bcf06-f7d7-40f8-9bf9-4445b998101c",
                     "expectedControlType": "Button",
                     "processors": "",
                     "interactions": "",
@@ -1168,17 +1237,6 @@
                     "isPartOfComposite": false
                 },
                 {
-                    "name": "Shift",
-                    "id": "8511ffb4-2705-4636-ac27-136339b36588",
-                    "path": "<Keyboard>/shift",
-                    "interactions": "",
-                    "processors": "",
-                    "groups": "",
-                    "action": "RemoveModifier",
-                    "isComposite": false,
-                    "isPartOfComposite": false
-                },
-                {
                     "name": "Ctrl",
                     "id": "9c7e832d-cd06-410c-807b-58c1d6b1b001",
                     "path": "OneModifier",
@@ -1353,6 +1411,28 @@
                     "action": "Creative",
                     "isComposite": false,
                     "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "a1ceae66-479d-481f-9a45-ae120190050f",
+                    "path": "<Keyboard>/leftBracket",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "PalettePrev",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "7294ff8e-8435-4258-b89b-c402ddc548f4",
+                    "path": "<Keyboard>/rightBracket",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "PaletteNext",
+                    "isComposite": false,
+                    "isPartOfComposite": false
                 }
             ]
         },
@@ -1395,6 +1475,15 @@
                     "processors": "",
                     "interactions": "",
                     "initialStateCheck": true
+                },
+                {
+                    "name": "Crafting",
+                    "type": "Button",
+                    "id": "111bd78d-d54c-454c-8560-ea2dcce36152",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
                 }
             ],
             "bindings": [
@@ -1439,6 +1528,17 @@
                     "processors": "",
                     "groups": "",
                     "action": "Scale",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "6309bc9b-8e04-4466-9112-cb3011cd1d98",
+                    "path": "<Keyboard>/j",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "Crafting",
                     "isComposite": false,
                     "isPartOfComposite": false
                 }

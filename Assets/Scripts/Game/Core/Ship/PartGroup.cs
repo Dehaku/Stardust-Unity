@@ -17,12 +17,18 @@ public readonly struct GroupPart
     public PartDef Def => PartDef.Of(Kind);
     public Int3 End => Origin + Footprint;
 
+    /// <summary>The cells it fills: its box, or only the shell of a hollow part.</summary>
     public IEnumerable<Int3> Cells()
     {
+        bool hollow = Def.Hollow;
         for (int x = Origin.X; x < End.X; x++)
         for (int y = Origin.Y; y < End.Y; y++)
         for (int z = Origin.Z; z < End.Z; z++)
-            yield return new Int3(x, y, z);
+        {
+            var c = new Int3(x, y, z);
+            if (hollow && PartDef.InHollow(c, Origin, Footprint)) continue;
+            yield return c;
+        }
     }
 }
 

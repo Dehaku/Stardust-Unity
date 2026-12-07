@@ -48,6 +48,9 @@ public static class ShipExposure
         return OfFace(design, part, nozzle, new Vec3(nozzle));
     }
 
+    /// <summary>A radiator's exposure: its facing face (the part's +Z, turned), looking straight out along the facing.</summary>
+    public static float Radiator(ShipDesign design, ShipPart part) => OfFace(design, part, part.Facing, new Vec3(part.Facing));
+
     /// <summary>A solar generator's exposure to the star: rays from its face (the part's +Z, turned) toward the star (a direction in the ship's frame).</summary>
     public static float Star(ShipDesign design, ShipPart part, Vec3 towardStar) => OfFace(design, part, part.Facing, towardStar);
 

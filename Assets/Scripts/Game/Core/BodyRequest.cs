@@ -42,12 +42,6 @@ public sealed class BodyRequest
     public bool SameAs(BodyRequest other) => other != null && other.MinMass == MinMass && other.Wanted == Wanted;
 }
 
-/// <summary>Display names for matter (the enum's names, with the one that needs a space).</summary>
-public static class MatterInfo
-{
-    public static string DisplayName(Matter matter) => matter == Matter.WaterIce ? "Water Ice" : matter.ToString();
-}
-
 /// <summary>Makes Body delivery requests that the bodies in the world can actually satisfy.</summary>
 public static class QuestGenerator
 {

@@ -6,14 +6,16 @@ using UnityEngine;
 /// Destroy Speed destroys the part that contact is on (found through the part's collider, else the grid cell under the contact point).
 /// The part is lost with no refund and bursts into sparks. If the ship is in pieces afterwards the heaviest piece (the one with the cockpit on a tie) stays the ship and the others
 /// break off as loose bodies (ShipAssembly.DestroyPart). The last part is never destroyed. Hits by your own loose pieces in the first
-/// second after they broke off, and by the body you are towing, don't count. Put it on the ship root.
+/// second after they broke off, and by the body you are towing, don't count; nor do those of a body a cargo bay or clamp has just let go
+/// of, which is still settling. Reinforced hull is never destroyed (ShipDamageRules): a hit on it does nothing, so it can ram and be rammed.
+/// Put it on the ship root.
 /// </summary>
 [RequireComponent(typeof(ShipAssembly))]
 public class ShipDamage : MonoBehaviour
 {
     [Tooltip("A contact destroys a part when the two bodies close on each other faster than this along the contact normal, in m/s.")]
     [SerializeField, Min(0.5f)] float destroySpeed = 6f;
-    [Tooltip("Seconds after a piece breaks off in which its contacts with the ship are ignored.")]
+    [Tooltip("Seconds after a piece breaks off, or a body is let go by a cargo bay or clamp, in which its contacts with the ship are ignored.")]
     [SerializeField, Min(0f)] float looseGraceSeconds = 1f;
     [Tooltip("Ignore the body the tractor beam is towing (it is reeled into the grinder on purpose).")]
     [SerializeField] bool ignoreTowedBody = true;
@@ -42,7 +44,9 @@ public class ShipDamage : MonoBehaviour
             LooseBody piece = other.GetComponent<LooseBody>();
             if (piece != null && piece.Age < looseGraceSeconds) return;
         }
-        if (ignoreTowedBody && tractor != null && tractor.Latched && collision.collider.GetComponentInParent<AsteroidBody>() == tractor.LatchedBody) return;
+        AsteroidBody hitBody = collision.collider.GetComponentInParent<AsteroidBody>();
+        if (ignoreTowedBody && tractor != null && tractor.Latched && hitBody == tractor.LatchedBody) return;
+        if (BodyWeld.ReleasedWithin(hitBody, looseGraceSeconds)) return;
 
         hit.Clear();
         for (int i = 0; i < collision.contactCount; i++)
@@ -50,7 +54,7 @@ public class ShipDamage : MonoBehaviour
             ContactPoint contact = collision.GetContact(i);
             if (Mathf.Abs(Vector3.Dot(collision.relativeVelocity, contact.normal)) < destroySpeed) continue;
             ShipPart part = PartAt(contact);
-            if (part != null && !hit.Contains(part)) hit.Add(part);
+            if (part != null && ShipDamageRules.CanBeDestroyed(part.Kind) && !hit.Contains(part)) hit.Add(part);
         }
         if (hit.Count == 0) return;
 

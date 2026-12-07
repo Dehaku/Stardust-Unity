@@ -539,7 +539,7 @@ public class ShipBuilderTests
         Assert.IsTrue(q.HasBay);
         Assert.AreEqual(3, q.DroneCount, "the bay's two and the cockpit's one");
         ShipStats s = ShipStats.Compute(d);
-        Assert.AreEqual(1540f, s.Mass, 1e-2f);
+        Assert.AreEqual(1600f, s.Mass, 1e-2f);
         Assert.AreEqual(0, s.BlockedThrusters);
     }
 }

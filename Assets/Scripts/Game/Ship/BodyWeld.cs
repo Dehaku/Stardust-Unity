@@ -1,0 +1,109 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+/// <summary>
+/// A body frozen to the ship, for a cargo bay or a mooring clamp. Welding makes the body kinematic and parents it to the ship where it
+/// is, so it moves with the ship exactly (the ship's own transform carries it: no joint to stretch or jitter), and turns off its
+/// contacts with everything on the ship's layer so the walls, the clamp jaws and the rest of the ship never push against it. Releasing
+/// undoes all of that and gives the body the speed the ship has at that point. The load (Mass, centre, size) is what the ship's Mass,
+/// centre of mass and inertia count through ShipAssembly.SetCarried. A body is held by at most one weld at a time.
+/// </summary>
+public sealed class BodyWeld
+{
+    static readonly HashSet<AsteroidBody> held = new HashSet<AsteroidBody>();
+    static readonly Dictionary<AsteroidBody, float> releasedAt = new Dictionary<AsteroidBody, float>();
+
+    readonly Rigidbody ship;
+    readonly Rigidbody rb;
+    readonly Transform oldParent;
+    readonly RigidbodyInterpolation oldInterpolation;
+    readonly LayerMask oldExclude;
+
+    public AsteroidBody Body { get; }
+    /// <summary>The body's Mass, in Mass units.</summary>
+    public float Mass { get; }
+    /// <summary>Where the body's centre of mass is, in the ship's frame, in metres.</summary>
+    public Vector3 LocalCentre { get; }
+    /// <summary>About how big the body is, as a ball's radius in metres (for its share of the ship's inertia).</summary>
+    public float Radius { get; }
+    /// <summary>The body is still there (it hasn't been destroyed).</summary>
+    public bool Alive => Body != null;
+
+    BodyWeld(Rigidbody ship, AsteroidBody body, Rigidbody rb)
+    {
+        this.ship = ship;
+        this.rb = rb;
+        Body = body;
+        Mass = body.HasComposition ? body.VisibleMass : rb.mass;
+        LocalCentre = ship.transform.InverseTransformPoint(rb.worldCenterOfMass);
+        Radius = RadiusOf(body);
+        oldParent = body.transform.parent;
+        oldInterpolation = rb.interpolation;
+        oldExclude = rb.excludeLayers;
+    }
+
+    /// <summary>Whether a weld holds this body now.</summary>
+    public static bool IsHeld(AsteroidBody body) => body != null && held.Contains(body);
+
+    /// <summary>Whether a weld let this body go less than this many seconds ago (it is still settling, so its knocks don't count as damage).</summary>
+    public static bool ReleasedWithin(AsteroidBody body, float seconds) =>
+        body != null && releasedAt.TryGetValue(body, out float time) && Time.time - time < seconds;
+
+    /// <summary>Freezes a body to the ship. Null when it can't be held: it is held already, isn't a free body, or the ship has no Rigidbody. Lets go of the tractor if that has it.</summary>
+    public static BodyWeld Create(Rigidbody ship, AsteroidBody body)
+    {
+        if (ship == null || body == null || held.Contains(body)) return null;
+        Rigidbody rb = body.GetComponent<Rigidbody>();
+        if (rb == null || rb.isKinematic) return null;
+
+        TractorBeam tractor = ship.GetComponent<TractorBeam>();
+        if (tractor != null && tractor.Latched && tractor.LatchedBody == body) tractor.Release("held");
+
+        var weld = new BodyWeld(ship, body, rb);
+        rb.linearVelocity = Vector3.zero;
+        rb.angularVelocity = Vector3.zero;
+        rb.interpolation = RigidbodyInterpolation.None; // the ship's own interpolation moves it, so it stays exactly where it is on the ship
+        rb.excludeLayers = weld.oldExclude | (1 << ship.gameObject.layer);
+        rb.isKinematic = true;
+        body.transform.SetParent(ship.transform, true);
+        held.Add(body);
+        releasedAt.Remove(body);
+        return weld;
+    }
+
+    /// <summary>Lets the body go with the speed the ship has where the body is. If the body was destroyed there is nothing to let go.</summary>
+    public void Release()
+    {
+        held.Remove(Body);
+        if (Body == null) return;
+        Vector3 velocity = ship != null ? ship.GetPointVelocity(rb.worldCenterOfMass) : Vector3.zero;
+        Vector3 spin = ship != null ? ship.angularVelocity : Vector3.zero;
+        Body.transform.SetParent(oldParent, true);
+        rb.isKinematic = false;
+        rb.interpolation = oldInterpolation;
+        rb.excludeLayers = oldExclude;
+        rb.linearVelocity = velocity;
+        rb.angularVelocity = spin;
+        rb.WakeUp();
+        releasedAt[Body] = Time.time;
+    }
+
+    /// <summary>A ball's radius that is as big as the body on average, from the size of its drawn meshes (colliders when there are none).</summary>
+    static float RadiusOf(AsteroidBody body)
+    {
+        Bounds bounds = default;
+        bool any = false;
+        foreach (Renderer r in body.GetComponentsInChildren<Renderer>())
+        {
+            if (any) bounds.Encapsulate(r.bounds); else { bounds = r.bounds; any = true; }
+        }
+        if (!any)
+            foreach (Collider c in body.GetComponentsInChildren<Collider>())
+            {
+                if (any) bounds.Encapsulate(c.bounds); else { bounds = c.bounds; any = true; }
+            }
+        if (!any) return 1f;
+        Vector3 e = bounds.extents;
+        return Mathf.Max(0.5f, (e.x + e.y + e.z) / 3f);
+    }
+}

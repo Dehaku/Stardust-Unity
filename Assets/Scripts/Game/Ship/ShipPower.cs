@@ -12,7 +12,9 @@ using UnityEngine;
 /// turned, so the panels are measured again a few times a second (10 Hz) and whenever the parts change.
 ///
 /// It also decides the grinder's electricity: while a body is in the grinder's zone the grinder draws 100 kW, and without power it
-/// harvests nothing (Grinder.Powered). Put it on the ship root; ShipFlight and TractorBeam find it there.
+/// harvests nothing (Grinder.Powered). The grinder makes heat while it grinds (the ship's IShipHeat), and stops, like a solar generator
+/// or a battery, while its part is shut down for being too hot: a shut-down solar generator makes nothing, and a shut-down battery's
+/// capacity drops out of the grid until it starts again. Put it on the ship root; ShipFlight and TractorBeam find it there.
 /// </summary>
 [RequireComponent(typeof(Rigidbody))]
 public class ShipPower : MonoBehaviour, IPowerSource
@@ -27,7 +29,9 @@ public class ShipPower : MonoBehaviour, IPowerSource
 
     readonly PowerGrid grid = new PowerGrid();
     readonly List<ShipPart> panels = new List<ShipPart>();
+    readonly List<ShipPart> batteries = new List<ShipPart>();
     ShipAssembly assembly;
+    ShipPart grinderPart;
     Grinder grinder;
     float exposureTimer;
     bool dirty = true;
@@ -86,13 +90,29 @@ public class ShipPower : MonoBehaviour, IPowerSource
     void OnPartsChanged()
     {
         panels.Clear();
+        batteries.Clear();
         ShipStats stats = assembly.Stats;
         if (stats == null) return;
+        grinderPart = assembly.Design.Find(PartKind.Grinder);
         foreach (ShipPart p in assembly.Design.Parts)
-            if (p.Kind == PartKind.SolarGenerator && p.Built) panels.Add(p);
+        {
+            if (!p.Built) continue;
+            if (p.Kind == PartKind.SolarGenerator) panels.Add(p);
+            else if (p.Kind == PartKind.Battery) batteries.Add(p);
+        }
         solarMax = stats.SolarOutput;
-        grid.SetSources(stats.EnergyCapacity, grid.Generation);
+        SetCapacity();
         dirty = true;
+    }
+
+    bool IsShutdown(ShipPart part) => assembly.Heat != null && assembly.Heat.IsShutdown(part);
+
+    /// <summary>The batteries' capacity: every battery that isn't shut down for heat.</summary>
+    void SetCapacity()
+    {
+        float capacity = 0f;
+        foreach (ShipPart p in batteries) if (!IsShutdown(p)) capacity += p.Def.EnergyCapacity;
+        grid.SetSources(capacity, grid.Generation);
     }
 
     /// <summary>The direction toward the star in the world: from the ship toward the sun light.</summary>
@@ -115,7 +135,7 @@ public class ShipPower : MonoBehaviour, IPowerSource
         exposureSum = 0f;
         foreach (ShipPart p in panels)
         {
-            output += ShipExposure.SolarOutput(assembly.Design, p, star);
+            if (!IsShutdown(p)) output += ShipExposure.SolarOutput(assembly.Design, p, star);
             exposureSum += ShipExposure.Star(assembly.Design, p, star);
         }
         grid.Generation = output;
@@ -134,13 +154,16 @@ public class ShipPower : MonoBehaviour, IPowerSource
             dirty = false;
             exposureTimer = 1f / exposureRate;
             MeasureSolar();
+            SetCapacity(); // a battery may have shut down or come back
         }
 
-        // The grinder draws while a body is in its zone, and works only when the power says so.
+        // The grinder draws while a body is in its zone, and works only when the power says so and its part isn't too hot. It makes heat while it works.
         if (grinder != null)
         {
             bool wants = grinder.enabled && grinder.BodyInZone;
-            grinder.Powered = !wants || grid.Draw(PowerUser.Grinder, PartDef.Of(PartKind.Grinder).PowerUse);
+            bool hot = wants && grinderPart != null && IsShutdown(grinderPart);
+            grinder.Powered = !wants || (!hot && grid.Draw(PowerUser.Grinder, PartDef.Of(PartKind.Grinder).PowerUse));
+            if (wants && grinder.Powered && grinderPart != null) assembly.Heat?.Produce(grinderPart, PartHeat.WorkKW(PartKind.Grinder));
         }
 
         grid.Step(dt);

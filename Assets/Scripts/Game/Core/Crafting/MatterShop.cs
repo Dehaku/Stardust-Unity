@@ -1,0 +1,46 @@
+using System;
+using System.Collections.Generic;
+
+/// <summary>
+/// What the Trade station sells besides parts: Propellant and the elements, at their base price times a markup (Economy.MatterMarkup).
+/// Made materials aren't sold. Prices are whole credits per purchase. Pure maths over PlayerState.
+/// </summary>
+public static class MatterShop
+{
+    /// <summary>The kinds for sale: Propellant first, then the elements in enum order.</summary>
+    public static readonly IReadOnlyList<Matter> ForSale = MakeList();
+
+    static List<Matter> MakeList()
+    {
+        var list = new List<Matter> { Matter.Propellant };
+        foreach (Matter m in Enum.GetValues(typeof(Matter)))
+            if (MatterInfo.Group(m) == MatterGroup.Element) list.Add(m);
+        return list;
+    }
+
+    public static bool IsForSale(Matter matter) => matter == Matter.Propellant || MatterInfo.Group(matter) == MatterGroup.Element;
+
+    /// <summary>What 1 Mass costs, before rounding.</summary>
+    public static float UnitPrice(Matter matter, float markup = Economy.MatterMarkup) => Economy.BasePrice(matter) * markup;
+
+    /// <summary>What the station charges for Mass of the matter: whole credits, at least 1.</summary>
+    public static int Cost(Matter matter, float mass, float markup = Economy.MatterMarkup) => Math.Max(1, Economy.Credits(UnitPrice(matter, markup) * mass));
+
+    /// <summary>
+    /// Buys up to Mass of the matter: no more than the cargo has room for. Takes the credits and stores it; Bought is how much came in.
+    /// Changes nothing unless Ok.
+    /// </summary>
+    public static ShopResult Buy(PlayerState state, Matter matter, float mass, out float bought, float markup = Economy.MatterMarkup)
+    {
+        bought = 0f;
+        if (!IsForSale(matter)) return ShopResult.NotForSale;
+        float room = (float)Math.Floor(state.Storage.Free);
+        mass = Math.Min(mass, room);
+        if (!(mass >= 1f)) return ShopResult.NoRoom;
+        int cost = Cost(matter, mass, markup);
+        if (state.Credits < cost) return ShopResult.CannotAfford;
+        bought = state.Storage.Add(matter, mass);
+        state.AddCredits(-cost);
+        return ShopResult.Ok;
+    }
+}

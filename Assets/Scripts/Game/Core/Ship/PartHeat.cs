@@ -1,0 +1,85 @@
+/// <summary>How hot a kind of part may get before it shuts down (PARTS.md Shutdown temperatures).</summary>
+public enum HeatGroup
+{
+    /// <summary>Shuts down at 150°C.</summary>
+    Electronics,
+    /// <summary>Shuts down at 400°C.</summary>
+    Machinery,
+    /// <summary>Shuts down at 500°C.</summary>
+    Structure,
+    /// <summary>Shuts down at 1,000°C.</summary>
+    HotParts,
+}
+
+/// <summary>
+/// Heat facts per kind of part (PARTS.md): its shutdown group and the heat it makes while working. A part that works calls
+/// IShipHeat.Produce(part, PartHeat.WorkKW(kind) * share) each physics step, with share the fraction of full output it ran at.
+/// </summary>
+public static class PartHeat
+{
+    /// <summary>Ambient temperature: where parts start and what a shut-down part must cool back to, in °C.</summary>
+    public const float AmbientC = 21f;
+
+    /// <summary>Heat made at full work by a part with Low, Medium or High heat in PARTS.md, in kW (tuned so the starter ship is safe with radiators on and overheats in a minute or two without them).</summary>
+    public const float LowKW = 5f, MediumKW = 20f, HighKW = 40f;
+    /// <summary>The grinder makes all of its 100 kW of electricity as heat, more than a High part.</summary>
+    public const float GrinderKW = 100f;
+
+    public static HeatGroup Group(PartKind kind)
+    {
+        switch (kind)
+        {
+            case PartKind.Gyroscope: case PartKind.Battery: case PartKind.TractorBeam: case PartKind.BuilderBay: case PartKind.Cockpit:
+            case PartKind.PhotonThruster: case PartKind.Fabricator: case PartKind.Assembler: case PartKind.Electrolysis:
+                return HeatGroup.Electronics;
+            case PartKind.SolarGenerator: case PartKind.Grinder: case PartKind.Refinery: case PartKind.CargoBay: case PartKind.MooringClamp:
+                return HeatGroup.Machinery;
+            case PartKind.Thruster: case PartKind.ReinforcedHull:
+                return HeatGroup.HotParts;
+            default:
+                return HeatGroup.Structure;
+        }
+    }
+
+    /// <summary>The temperature the part shuts down at, in °C.</summary>
+    public static float ShutdownC(PartKind kind)
+    {
+        switch (Group(kind))
+        {
+            case HeatGroup.Electronics: return 150f;
+            case HeatGroup.Machinery: return 400f;
+            case HeatGroup.HotParts: return 1000f;
+            default: return 500f;
+        }
+    }
+
+    /// <summary>Heat a block of an ordinary part holds per Mass, per °C (kJ). A 10 Mass block holds 2 kJ per degree.</summary>
+    public const float SpecificHeat = 0.2f;
+    /// <summary>A heat sink holds this many times as much as an ordinary part of the same Mass.</summary>
+    public const float HeatSinkFactor = 10f;
+    /// <summary>The Grinder and Refinery are 5 x 5 x 5 housings round a small working core, so they hold only this share of what their Mass would suggest.</summary>
+    public const float BigMachineFactor = 0.15f;
+
+    /// <summary>The heat a part holds per degree, in kJ per °C: its Mass times the specific heat (a heat sink: ten times that, a big machine: far less).</summary>
+    public static float Capacity(PartDef def)
+    {
+        if (def.Kind == PartKind.HeatSink) return def.Mass * SpecificHeat * HeatSinkFactor;
+        bool bigMachine = def.Kind == PartKind.Grinder || def.Kind == PartKind.Refinery;
+        return def.Mass * SpecificHeat * (bigMachine ? BigMachineFactor : 1f);
+    }
+
+    /// <summary>Heat the part makes while working at full output (tier 1), in kW. 0 for parts that make none.</summary>
+    public static float WorkKW(PartKind kind)
+    {
+        switch (kind)
+        {
+            case PartKind.Thruster: return HighKW;
+            case PartKind.Grinder: return GrinderKW;
+            case PartKind.PhotonThruster: case PartKind.Fabricator: case PartKind.Assembler: case PartKind.Refinery: return MediumKW;
+            case PartKind.TractorBeam: case PartKind.BuilderBay: case PartKind.Cockpit: case PartKind.Electrolysis: case PartKind.Battery:
+            case PartKind.SolarGenerator: case PartKind.Gyroscope:
+                return LowKW;
+            default: return 0f;
+        }
+    }
+}

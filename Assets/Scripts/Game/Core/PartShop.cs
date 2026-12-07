@@ -1,5 +1,14 @@
 /// <summary>What happened to a buy or sell at a Trade station.</summary>
-public enum ShopResult { Ok, CannotAfford, NoneOwned }
+public enum ShopResult
+{
+    Ok,
+    CannotAfford,
+    NoneOwned,
+    /// <summary>Matter that the station doesn't sell (made materials).</summary>
+    NotForSale,
+    /// <summary>The cargo has no room for a whole Mass of it.</summary>
+    NoRoom,
+}
 
 /// <summary>
 /// The Trade station's part shop: parts are sold at their full price and bought back at the station's buy rate (0.8x). Prices are whole

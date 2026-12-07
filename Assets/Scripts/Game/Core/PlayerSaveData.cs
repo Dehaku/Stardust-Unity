@@ -1,6 +1,6 @@
 using System;
 
-/// <summary>The saved game, as JSON (JsonUtility): credits, the amount of each kind of matter in storage, the part inventory and creative mode.</summary>
+/// <summary>The saved game, as JSON (JsonUtility): credits, the amount of each kind of matter in storage, the part inventory, creative mode and the crafting settings.</summary>
 [Serializable]
 public sealed class PlayerSaveData
 {
@@ -11,4 +11,6 @@ public sealed class PlayerSaveData
     public int[] parts;
     /// <summary>Creative mode is on. Saves from before it was added don't have it, so they load as off.</summary>
     public bool creative;
+    /// <summary>The crafting machines' switches and stock targets. Saves from before crafting leave it unset (saved false), which loads the defaults.</summary>
+    public CraftingSaveData crafting;
 }

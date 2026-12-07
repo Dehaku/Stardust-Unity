@@ -46,6 +46,16 @@ public sealed class ShipStorage : IHarvestSink
 
     public float Deposit(Matter matter, float amount) => Add(matter, amount);
 
+    /// <summary>Takes up to Amount of the matter out and returns how much was taken (no more than is held).</summary>
+    public float Take(Matter matter, float amount)
+    {
+        if (!(amount > 0f)) return 0f;
+        float taken = Math.Min(amount, amounts[(int)matter]);
+        amounts[(int)matter] -= taken;
+        if (amounts[(int)matter] < 1e-5f) amounts[(int)matter] = 0f;
+        return taken;
+    }
+
     /// <summary>Empties the bay.</summary>
     public void Clear() => Array.Clear(amounts, 0, amounts.Length);
 

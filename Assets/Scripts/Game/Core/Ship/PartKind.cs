@@ -13,6 +13,17 @@ public enum PartKind
     TractorBeam,
     BuilderBay,
     Cockpit,
+    PhotonThruster,
+    Radiator,
+    HeatSink,
+    Insulation,
+    Fabricator,
+    Assembler,
+    Refinery,
+    Electrolysis,
+    CargoBay,
+    MooringClamp,
+    ReinforcedHull,
 }
 
 /// <summary>
@@ -43,6 +54,14 @@ public sealed class PartDef
     public const float CockpitPowerUse = 50f;
     /// <summary>The default build time, in seconds.</summary>
     public const float DefaultBuildSeconds = 10f;
+    /// <summary>A photon thruster's push: a twentieth of a Thruster's (PARTS.md), in newtons. Needs no propellant.</summary>
+    public const float PhotonThrust = ThrusterForce / 20f;
+    /// <summary>What a photon thruster draws while pushing, in kW (100 kW here; PARTS.md says 1 MW).</summary>
+    public const float PhotonPowerUse = 100f;
+    /// <summary>A tier 1 cargo bay's width in cells.</summary>
+    public const int CargoBayWidth = 9;
+    /// <summary>Mass of one block of the cargo bay's shell: half a normal block (PARTS.md).</summary>
+    public const float CargoBayMassPerBlock = MassPerCell / 2f;
 
     public PartKind Kind { get; }
     public string Name { get; }
@@ -70,18 +89,33 @@ public sealed class PartDef
     public float EnergyCapacity { get; }
     /// <summary>Builder drones it holds. Builder bay and cockpit.</summary>
     public int Drones { get; }
+    /// <summary>Only the outer shell of its box is solid (the Cargo bay): the cells inside are empty, and other parts and bodies can be there.</summary>
+    public bool Hollow { get; }
+    /// <summary>Mass of each of its blocks (MassPerCell for everything but the cargo bay).</summary>
+    public float MassPerBlock { get; }
 
     /// <summary>It holds Builder drones (a Builder bay or the cockpit), so it counts as a drone dock everywhere.</summary>
     public bool HoldsDrones => Drones > 0;
 
-    public int Cells => Size.Volume;
-    public float Mass => Cells * MassPerCell;
+    /// <summary>The blocks it fills: its whole box, or only the shell when Hollow.</summary>
+    public int Cells => Hollow ? Size.Volume - Inner(Size).Volume : Size.Volume;
+    public float Mass => Cells * MassPerBlock;
+
+    /// <summary>The cell is inside the shell of a box at Origin of this Footprint (one cell in from each face): empty when the part is hollow.</summary>
+    public static bool InHollow(Int3 cell, Int3 origin, Int3 footprint) =>
+        cell.X > origin.X && cell.Y > origin.Y && cell.Z > origin.Z &&
+        cell.X < origin.X + footprint.X - 1 && cell.Y < origin.Y + footprint.Y - 1 && cell.Z < origin.Z + footprint.Z - 1;
+
+    /// <summary>The empty inside of a hollow box of this size (one cell in from each face).</summary>
+    public static Int3 Inner(Int3 size) => new Int3(System.Math.Max(0, size.X - 2), System.Math.Max(0, size.Y - 2), System.Math.Max(0, size.Z - 2));
 
     PartDef(PartKind kind, string name, string summary, Int3 size, float price, float thrust = 0f, float torque = 0f, float storage = 0f,
-        bool unique = false, float buildSeconds = DefaultBuildSeconds, float powerUse = 0f, float powerOutput = 0f, float energyCapacity = 0f, int drones = 0)
+        bool unique = false, float buildSeconds = DefaultBuildSeconds, float powerUse = 0f, float powerOutput = 0f, float energyCapacity = 0f, int drones = 0,
+        bool hollow = false, float massPerBlock = MassPerCell)
     {
         Kind = kind; Name = name; Summary = summary; Size = size; Price = price; Thrust = thrust; Torque = torque; Storage = storage; Unique = unique;
         BuildSeconds = buildSeconds; PowerUse = powerUse; PowerOutput = powerOutput; EnergyCapacity = energyCapacity; Drones = drones;
+        Hollow = hollow; MassPerBlock = massPerBlock;
     }
 
     static readonly PartDef[] defs =
@@ -96,6 +130,17 @@ public sealed class PartDef
         new PartDef(PartKind.TractorBeam, "Tractor beam", "Latches bodies and tows them. One per ship. Uses 100 kW while latched.", new Int3(1, 1, 1), 336f, unique: true, powerUse: 100f),
         new PartDef(PartKind.BuilderBay, "Builder bay", "Holds 2 Builder drones that build and remove parts. Uses 100 kW while its drones are out.", new Int3(1, 1, 1), 35.6f, powerUse: 100f, drones: BuilderBayDrones),
         new PartDef(PartKind.Cockpit, "Cockpit", "The starter block. Holds 1 Builder drone. One per ship. Uses 50 kW while its drone is out.", new Int3(1, 1, 1), 120f, unique: true, powerUse: CockpitPowerUse, drones: CockpitDrones),
+        new PartDef(PartKind.PhotonThruster, "Photon thruster", "Pushes with light: no propellant, a twentieth of a Thruster's push. Uses 100 kW while pushing.", new Int3(1, 1, 1), 36.1f, thrust: PhotonThrust, powerUse: PhotonPowerUse),
+        new PartDef(PartKind.Radiator, "Radiator", "Sheds heat into space through its face. Needs a clear view of space.", new Int3(1, 1, 1), 15.1f),
+        new PartDef(PartKind.HeatSink, "Heat sink", "Holds a lot of heat before it gets dangerous.", new Int3(1, 1, 1), 14.4f),
+        new PartDef(PartKind.Insulation, "Insulation", "Blocks 95% of the heat passing between its neighbours.", new Int3(1, 1, 1), 25.2f),
+        new PartDef(PartKind.Fabricator, "Fabricator", "Makes step 1 materials from elements. Uses 100 kW while working.", new Int3(1, 1, 1), 30.7f, powerUse: 100f),
+        new PartDef(PartKind.Assembler, "Assembler", "Makes step 2 materials and Builder drones. Uses 100 kW while working.", new Int3(1, 1, 1), 35.6f, powerUse: 100f),
+        new PartDef(PartKind.Refinery, "Refinery", "Breaks regolith and basalt into elements. Uses 100 kW while working.", new Int3(5, 5, 5), 2640f, buildSeconds: 30f, powerUse: 100f),
+        new PartDef(PartKind.Electrolysis, "Electrolysis", "Splits water ice into hydrogen and oxygen, ammonia into nitrogen and hydrogen. Uses 100 kW while working.", new Int3(1, 1, 1), 41.8f, powerUse: 100f),
+        new PartDef(PartKind.CargoBay, "Cargo bay", "A hollow box that carries a body inside, welded in place. Doors open and close. Uses 10 kW.", new Int3(CargoBayWidth, CargoBayWidth, CargoBayWidth), 2779.2f, buildSeconds: 30f, powerUse: 10f, hollow: true, massPerBlock: CargoBayMassPerBlock),
+        new PartDef(PartKind.MooringClamp, "Mooring clamp", "Holds a touching body steady against the ship. Uses 10 kW while clamped.", new Int3(1, 1, 1), 24.5f, powerUse: 10f),
+        new PartDef(PartKind.ReinforcedHull, "Reinforced hull", "Hull that collisions can't damage. For ramming and pushing bodies.", new Int3(1, 1, 1), 17.3f),
     };
 
     /// <summary>Every part, in palette order.</summary>

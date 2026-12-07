@@ -126,6 +126,11 @@ public sealed class BuilderQueue
         }
     }
 
+    /// <summary>The ship's heat: a dock that is shut down by heat launches no drone, draws nothing, and its drones out hold still. Null: never.</summary>
+    public IShipHeat Heat { get; set; }
+
+    bool TooHot(ShipPart dock) => Heat != null && dock != null && Heat.IsShutdown(dock);
+
     /// <summary>What the docks with a drone out draw together, in kW: a bay 100, the cockpit 50 (each part's own PowerUse, once however many of its drones are out).</summary>
     public float PowerDraw
     {
@@ -137,7 +142,7 @@ public sealed class BuilderQueue
             {
                 if (!j.HasDrone || !seen.Add(j.BayId)) continue;
                 ShipPart dock = DockById(j.BayId);
-                if (dock != null) kW += dock.Def.PowerUse;
+                if (dock != null && !TooHot(dock)) kW += dock.Def.PowerUse;
             }
             return kW;
         }
@@ -250,7 +255,8 @@ public sealed class BuilderQueue
 
         if (powered && dt > 0f)
         {
-            for (int i = 0; i < jobs.Count; i++) Advance(jobs[i], dt);
+            for (int i = 0; i < jobs.Count; i++)
+                if (!TooHot(DockById(jobs[i].BayId))) Advance(jobs[i], dt);
             jobs.RemoveAll(j => j.Phase == BuildJobPhase.Done);
         }
     }
@@ -347,7 +353,7 @@ public sealed class BuilderQueue
         float bestDistance = float.MaxValue;
         foreach (ShipPart bay in design.Parts)
         {
-            if (!bay.Def.HoldsDrones || !bay.Built) continue;
+            if (!bay.Def.HoldsDrones || !bay.Built || TooHot(bay)) continue;
             int out0 = 0;
             foreach (BuildJob j in jobs) if (j.HasDrone && j.BayId == bay.Id) out0++;
             if (out0 >= bay.Def.Drones) continue;

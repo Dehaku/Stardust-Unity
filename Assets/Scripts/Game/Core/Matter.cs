@@ -1,7 +1,8 @@
 /// <summary>
 /// Every kind of matter a body's voxels can hold. The index is also the texture's slice in the
 /// matter texture array, so append new kinds at the end. Regolith, Basalt, Water ice and Ammonia
-/// are natural materials (MATERIALS.md); the rest are elements.
+/// are natural materials (MATERIALS.md); the rest are elements. The first MatterInfo.OreCount kinds are the ones bodies are made of;
+/// after them come the elements and made materials that only machines and stations deal in (MATERIALS.md). See MatterInfo.
 ///
 /// Lives in Stardust.Core (no Unity references) so the game's economy and storage logic can use it and be
 /// unit tested. Moved here from AsteroidOres.cs; nothing else about it changed.
@@ -10,4 +11,10 @@ public enum Matter
 {
     Regolith = 0, Iron, Gold, Nickel, Copper, Titanium, Platinum, Silicon, Carbon, Magnesium, Aluminum, Uranium,
     Basalt, WaterIce, Ammonia,
+    // Elements that bodies don't hold (yet): made by refining and electrolysis, or bought.
+    Hydrogen, Helium, Lithium, Beryllium, Boron, Nitrogen, Oxygen, Fluorine, Neon, Phosphorus, Sulfur, Chlorine, Argon, Potassium,
+    Calcium, Chromium, Manganese, Zinc, Tungsten, Lead, Neodymium,
+    // Made materials (MATERIALS.md), step 1, 2 and 3.
+    TitaniumAlloy, CarbonFiber, CeramicTile, Polymer, Glass, CopperWire, CircuitBoard, SuperconductorCoil, Propellant, Graphite,
+    ExplosiveCharge, KineticAmmo, RegolithSlug, Steel, ArmorPlating, Bearing, Actuator, Aerogel, RadiatorPanel, BuilderDrone,
 }

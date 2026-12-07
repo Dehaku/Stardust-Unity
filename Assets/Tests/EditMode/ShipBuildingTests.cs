@@ -461,19 +461,25 @@ public class ThrustAllocatorTests
     [Test]
     public void ThrottleIsTheWantedForceOverWhatThrustersFacingThatWayCanGive()
     {
+        // The two main thrusters give 6,000 N forward. The two photon thrusters beside them take the first 300 N of any forward push,
+        // so the chemical thrusters share only what is left: the throttle is (wanted - photon share) over their 6,000 N.
         ShipStats s = ShipStats.Compute(StarterShip.Create());
         var throttles = new float[s.Thrusters.Count];
-        float capacity = s.ThrustCapacity[ShipDirs.Index(Int3.Forward)]; // two main thrusters
-        Assert.AreEqual(6000f, capacity);
+        int forward = ShipDirs.Index(Int3.Forward);
+        float photon = s.PhotonCapacity[forward];
+        float chemical = s.ThrustCapacity[forward] - photon;
+        Assert.AreEqual(300f, photon);
+        Assert.AreEqual(6000f, chemical);
 
-        ThrustAllocator.Allocate(s, new Vec3(0, 0, capacity * 0.5f), throttles);
+        ThrustAllocator.Allocate(s, new Vec3(0, 0, photon + chemical * 0.5f), throttles);
         for (int i = 0; i < throttles.Length; i++)
         {
-            float expected = s.Thrusters[i].Direction == Int3.Forward ? 0.5f : 0f;
+            ThrusterSpec t = s.Thrusters[i];
+            float expected = t.Direction != Int3.Forward ? 0f : t.Photon ? 1f : 0.5f;
             Assert.AreEqual(expected, throttles[i], 1e-5f, "thruster " + i);
         }
 
-        ThrustAllocator.Allocate(s, new Vec3(0, 0, capacity * 5f), throttles); // asked for more than there is: full, no more
+        ThrustAllocator.Allocate(s, new Vec3(0, 0, (photon + chemical) * 5f), throttles); // asked for more than there is: full, no more
         for (int i = 0; i < throttles.Length; i++)
             if (s.Thrusters[i].Direction == Int3.Forward) Assert.AreEqual(1f, throttles[i], 1e-5f);
     }
@@ -531,14 +537,17 @@ public class ThrustAllocatorTests
         Assert.IsNotNull(d.Place(PartKind.Hull, Id, new Int3(1, 2, -4)));
         ShipStats s = ShipStats.Compute(d);
         Assert.AreEqual(1, s.BlockedThrusters);
-        Assert.AreEqual(3000f, s.ThrustCapacity[ShipDirs.Index(Int3.Forward)]);
+        int forward = ShipDirs.Index(Int3.Forward);
+        float photon = s.PhotonCapacity[forward];
+        Assert.AreEqual(3000f, s.ThrustCapacity[forward] - photon); // one chemical thruster left
         var throttles = new float[s.Thrusters.Count];
-        ThrustAllocator.Allocate(s, new Vec3(0, 0, 1500f), throttles);
+        ThrustAllocator.Allocate(s, new Vec3(0, 0, photon + 1500f), throttles); // the photon thrusters take their 300 N, the chemical one the rest
         int firing = 0;
         for (int i = 0; i < throttles.Length; i++)
         {
             if (!s.Thrusters[i].Active) Assert.AreEqual(0f, throttles[i]);
-            if (s.Thrusters[i].Direction == Int3.Forward && s.Thrusters[i].Active) { Assert.AreEqual(0.5f, throttles[i], 1e-5f); firing++; }
+            ThrusterSpec t = s.Thrusters[i];
+            if (t.Direction == Int3.Forward && t.Active && !t.Photon) { Assert.AreEqual(0.5f, throttles[i], 1e-5f); firing++; }
         }
         Assert.AreEqual(1, firing);
     }
@@ -578,10 +587,14 @@ public class StarterShipTests
         Assert.AreEqual(1, d.CountOf(PartKind.BuilderBay));
         Assert.AreEqual(1, d.CountOf(PartKind.Cockpit));
         Assert.AreEqual(12, d.CountOf(PartKind.Thruster));
+        Assert.AreEqual(2, d.CountOf(PartKind.Radiator));
+        Assert.AreEqual(2, d.CountOf(PartKind.PhotonThruster));
+        Assert.AreEqual(1, d.CountOf(PartKind.Fabricator));
+        Assert.AreEqual(1, d.CountOf(PartKind.Electrolysis));
         // Every cell belongs to exactly one part (no overlap): the cell count is the sum of the sizes.
         int cells = 0;
         foreach (ShipPart p in d.Parts) cells += p.Def.Cells;
-        Assert.AreEqual(125 + 1 + 1 + 2 + 1 + 9 + 1 + 1 + 1 + 12, cells); // grinder, storage bay, gyro, 2 hull, battery, solar, tractor, builder bay, cockpit, 12 thrusters
+        Assert.AreEqual(125 + 1 + 1 + 2 + 1 + 9 + 1 + 1 + 1 + 12 + 6, cells); // grinder, storage bay, gyro, 2 hull, battery, solar, tractor, builder bay, cockpit, 12 thrusters, the milestone 7 kit
     }
 
     [Test]
@@ -600,7 +613,7 @@ public class StarterShipTests
     public void TheStarterShipFliesLikeTheOldRig()
     {
         ShipStats s = ShipStats.Compute(StarterShip.Create());
-        Assert.AreEqual(1540f, s.Mass, 1e-2f);
+        Assert.AreEqual(1600f, s.Mass, 1e-2f);
         Assert.IsTrue(s.HasGrinder);
         Assert.IsTrue(s.HasTractor);
         Assert.AreEqual(0, s.BlockedThrusters);

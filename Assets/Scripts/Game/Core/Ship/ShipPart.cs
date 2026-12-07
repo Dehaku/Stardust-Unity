@@ -29,16 +29,28 @@ public sealed class ShipPart
         Footprint = rotation.Footprint(PartDef.Of(kind).Size);
     }
 
-    public bool Contains(Int3 cell) =>
+    /// <summary>The cell is one the part fills (for a hollow part, one of its shell).</summary>
+    public bool Contains(Int3 cell) => InBox(cell) && !InHollow(cell);
+
+    /// <summary>The cell is inside the part's box, shell or not.</summary>
+    public bool InBox(Int3 cell) =>
         cell.X >= Origin.X && cell.Y >= Origin.Y && cell.Z >= Origin.Z && cell.X < End.X && cell.Y < End.Y && cell.Z < End.Z;
 
-    /// <summary>The cells the part fills.</summary>
+    /// <summary>The cell is in the empty inside of a hollow part (false for parts that aren't hollow).</summary>
+    public bool InHollow(Int3 cell) => Def.Hollow && PartDef.InHollow(cell, Origin, Footprint);
+
+    /// <summary>The cells the part fills: its box, or only the shell of a hollow part.</summary>
     public IEnumerable<Int3> Cells()
     {
+        bool hollow = Def.Hollow;
         for (int x = Origin.X; x < Origin.X + Footprint.X; x++)
         for (int y = Origin.Y; y < Origin.Y + Footprint.Y; y++)
         for (int z = Origin.Z; z < Origin.Z + Footprint.Z; z++)
-            yield return new Int3(x, y, z);
+        {
+            var c = new Int3(x, y, z);
+            if (hollow && InHollow(c)) continue;
+            yield return c;
+        }
     }
 
     public override string ToString() => $"{Def.Name} at {Origin} facing {Facing}";

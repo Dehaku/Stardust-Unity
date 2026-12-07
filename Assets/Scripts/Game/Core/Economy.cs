@@ -30,27 +30,49 @@ public static class Economy
     /// <summary>What a Body delivery quest pays: 2 x the whole body's value (the caller checks the request is met).</summary>
     public static int QuestPayout(BodyContents contents) => Credits(BodyValue(contents) * QuestPayMultiplier);
 
-    /// <summary>Price of 1 Mass of a kind of matter.</summary>
-    public static float BasePrice(Matter matter)
+    /// <summary>Each step of making a material adds this much to its price (ECONOMY.md: the effort and electricity).</summary>
+    public const float MadeMarkup = 1.2f;
+    /// <summary>The Trade station sells Propellant and elements at this many times their price (it buys back at 0.8x).</summary>
+    public const float MatterMarkup = 1.25f;
+
+    static readonly float[] prices = BuildPrices();
+
+    /// <summary>Price of 1 Mass of a kind of matter: elements and natural materials by ECONOMY.md's tiers, a made material by its recipe.</summary>
+    public static float BasePrice(Matter matter) => (uint)matter < (uint)prices.Length ? prices[(int)matter] : 1f;
+
+    static float[] BuildPrices()
+    {
+        var table = new float[MatterInfo.Count];
+        for (int i = 0; i < table.Length; i++) table[i] = MatterInfo.Group((Matter)i) == MatterGroup.Material ? 0f : ElementPrice((Matter)i);
+        for (int i = 0; i < table.Length; i++) MadePrice((Matter)i, table);
+        return table;
+    }
+
+    /// <summary>A made material is the weighted average of its inputs, times the markup. Inputs that are made too are worked out first.</summary>
+    static float MadePrice(Matter matter, float[] table)
+    {
+        if (table[(int)matter] > 0f) return table[(int)matter];
+        Recipe recipe = Recipes.For(matter);
+        float price = 0f;
+        if (recipe != null)
+            foreach (RecipePart part in recipe.Parts) price += part.Share * MadePrice(part.Matter, table);
+        table[(int)matter] = price > 0f ? price * MadeMarkup : 1f;
+        return table[(int)matter];
+    }
+
+    /// <summary>ECONOMY.md: elements by rarity tier (1, 3, 10 and 30 credits per Mass), and the natural materials by what they break down into.</summary>
+    static float ElementPrice(Matter matter)
     {
         switch (matter)
         {
             case Matter.Regolith: return 1.1f;
-            case Matter.Iron: return 1f;
             case Matter.Gold: return 30f;
-            case Matter.Nickel: return 3f;
-            case Matter.Copper: return 3f;
-            case Matter.Titanium: return 3f;
-            case Matter.Platinum: return 10f;
-            case Matter.Silicon: return 1f;
-            case Matter.Carbon: return 1f;
-            case Matter.Magnesium: return 1f;
-            case Matter.Aluminum: return 1f;
-            case Matter.Uranium: return 10f;
-            case Matter.Basalt: return 1f;
-            case Matter.WaterIce: return 1f;
-            case Matter.Ammonia: return 1f;
-            default: return 1f;
+            case Matter.Platinum: case Matter.Uranium: case Matter.Fluorine: case Matter.Neodymium: return 10f;
+            case Matter.Nickel: case Matter.Copper: case Matter.Titanium: case Matter.Lithium: case Matter.Beryllium: case Matter.Boron:
+            case Matter.Neon: case Matter.Phosphorus: case Matter.Chlorine: case Matter.Argon: case Matter.Potassium: case Matter.Chromium:
+            case Matter.Manganese: case Matter.Zinc: case Matter.Tungsten: case Matter.Lead:
+                return 3f;
+            default: return 1f; // common elements, Basalt, Water ice and Ammonia
         }
     }
 
