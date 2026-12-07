@@ -2,7 +2,7 @@ using UnityEngine;
 
 /// <summary>
 /// The Cargo station: buys any whole body at 0.8x its value (every kind of matter in it at its base price, natural
-/// materials included). Tow a body in with the tractor and deliver it with Interact.
+/// materials included). Bring a body inside the dock radius (towed, clamped, in a cargo bay or just floating there) and deliver it with Interact.
 /// </summary>
 public class CargoStation : Station
 {

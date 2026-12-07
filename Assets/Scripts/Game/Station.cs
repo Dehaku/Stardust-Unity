@@ -7,14 +7,14 @@ public enum DockStatus { NoStation, Far, TooFast, Ready }
 /// <summary>What a station does for the player.</summary>
 public enum StationKind { Trade, Cargo, Quest }
 
-/// <summary>Whether a latched body can be delivered at the nearest station right now, and for how much.</summary>
+/// <summary>Whether a body inside the dock radius can be delivered at the nearest station right now, and for how much.</summary>
 public enum DeliveryState
 {
     /// <summary>Not at a station that takes bodies, or not docked yet.</summary>
     None,
-    /// <summary>At a body station but nothing is latched.</summary>
+    /// <summary>At a body station but no body is inside the dock radius.</summary>
     NoBody,
-    /// <summary>The latched body is outside the dock radius.</summary>
+    /// <summary>No body is inside the dock radius, but the ship holds one (latched, clamped or in a bay) that is outside it.</summary>
     BodyFar,
     /// <summary>The body's composition isn't counted yet (or is being counted again).</summary>
     Scanning,
@@ -23,10 +23,12 @@ public enum DeliveryState
     Ready,
 }
 
-/// <summary>What delivering the latched body at a station would do.</summary>
+/// <summary>What delivering a body at a station would do.</summary>
 public struct DeliveryQuote
 {
     public DeliveryState State;
+    /// <summary>The body this quote is for: the one that would be handed in (Ready), or the one that was refused or is being scanned. Null for NoBody and BodyFar.</summary>
+    public AsteroidBody Body;
     public string BodyName;
     public float Mass;
     public float Value;
@@ -79,7 +81,7 @@ public abstract class Station : MonoBehaviour
         return shipSpeed > maxDockSpeed ? DockStatus.TooFast : DockStatus.Ready;
     }
 
-    /// <summary>Whether a point (a towed body's centre) is inside the dock radius.</summary>
+    /// <summary>Whether a point (a body's centre of mass) is inside the dock radius. That is all it takes for a body to count as delivered-able here, held or not.</summary>
     public bool Contains(Vector3 point) => (point - MarkerPosition).sqrMagnitude <= dockRadius * dockRadius;
 
     /// <summary>What this station would pay for a body (stations that don't take bodies return State None). Fills Contents.</summary>
@@ -112,6 +114,7 @@ public abstract class Station : MonoBehaviour
     {
         var quote = new DeliveryQuote { State = DeliveryState.Ready };
         if (body == null) { quote.State = DeliveryState.NoBody; return quote; }
+        quote.Body = body;
         quote.BodyName = body.name;
         bool ready = BodyLedger.Read(body, contents);
         quote.Mass = contents.TotalMass;

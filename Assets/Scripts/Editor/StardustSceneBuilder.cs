@@ -738,10 +738,31 @@ public static partial class StardustSceneBuilder
                     break;
                 }
             }
+            if (def.Thrust > 0f) ThrustArrow(t, view, m);
             GameObject saved = SavePrefab(root, $"Parts/Part_{def.Kind}");
             views[(int)def.Kind] = saved.GetComponent<PartView>();
         }
         return views;
+    }
+
+    /// <summary>
+    /// The arrow build ghosts of thrusters show: along +Z, the way the part pushes the ship, from behind its exhaust side to just past its
+    /// front, in the glowing lens colour so it reads against the ghost. Hidden on the built part (PartView.ShowThrustArrow).
+    /// </summary>
+    static void ThrustArrow(Transform root, PartView view, PartMaterials m)
+    {
+        var arrow = new GameObject("Thrust arrow").transform;
+        arrow.SetParent(root, false);
+        void Piece(string name, Vector3 pos, Quaternion rot, Vector3 scale)
+        {
+            GameObject g = Prim(PrimitiveType.Cube, arrow, name, pos, rot, scale, m.Lens);
+            g.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+        Piece("Shaft", new Vector3(0f, 0f, -0.15f), Quaternion.identity, new Vector3(0.12f, 0.12f, 2.3f));
+        Piece("Head left", new Vector3(-0.17f, 0f, 0.85f), Quaternion.Euler(0f, 45f, 0f), new Vector3(0.12f, 0.12f, 0.55f));
+        Piece("Head right", new Vector3(0.17f, 0f, 0.85f), Quaternion.Euler(0f, -45f, 0f), new Vector3(0.12f, 0.12f, 0.55f));
+        arrow.gameObject.SetActive(false);
+        Set(view, "thrustArrow", p => p.objectReferenceValue = arrow.gameObject);
     }
 
     // ------------------------------------------------------------------ station
@@ -967,7 +988,7 @@ public static partial class StardustSceneBuilder
         TMP_Text toast = Text("Toast", t, "", 40, QuestColor, TextAlignmentOptions.Top, new Vector2(0.5f, 1f), new Vector2(-40f, -100f), new Vector2(640f, 60f), FontStyles.Bold);
 
         // Bottom centre: a faint controls reminder.
-        TMP_Text controlsHint = Text("Controls hint", t, "W S A D move   Space / Ctrl up, down   Q E roll   Hold right mouse and move to steer   Shift boost   X brake   Z assist   F latch / release tractor   R G reel in / out   Tab camera   T sell or deliver   B build   J crafting   N radiators   K cargo doors   L clamps",
+        TMP_Text controlsHint = Text("Controls hint", t, "W S A D move   Space / Ctrl up, down   Q E roll   Hold right mouse and move to steer   Shift boost   X brake   Z assist   F latch / release tractor   R G reel in / out   Tab camera   T sell or deliver   B build   J crafting   N radiators   M heat view   K cargo doors   L clamps",
             18, new Color(0.6f, 0.7f, 0.78f, 0.55f), TextAlignmentOptions.Bottom, new Vector2(0.5f, 0f), new Vector2(0f, 10f), new Vector2(1700f, 28f));
 
         // Build mode (B): the part palette on the left, the ship's stats on the right, and under them what the ghost's colour means and the keys.
@@ -980,7 +1001,7 @@ public static partial class StardustSceneBuilder
         TMP_Text statsText = Text("Stats", statsPanel, "", 24, Color.white, TextAlignmentOptions.TopLeft, new Vector2(0f, 1f), new Vector2(24f, -16f), new Vector2(512f, 556f));
         statsText.textWrappingMode = TextWrappingModes.Normal;
         TMP_Text buildReason = Text("Build reason", t, "", 30, Color.white, TextAlignmentOptions.Bottom, new Vector2(0.5f, 0f), new Vector2(0f, 76f), new Vector2(1500f, 44f), FontStyles.Bold);
-        TMP_Text buildHelp = Text("Build help", t, "1-0 part   [ ] page   Click place   X remove   Hold X: selection, or part + attached   R / T turn   Ctrl+Z undo   Ctrl+Y redo   I creative   P buy  O sell (docked)   B / Esc leave\n" +
+        TMP_Text buildHelp = Text("Build help", t, "1-0 part   [ ] page   Click place   X remove   Hold X: selection, or part + attached   R / T turn   Ctrl+Z undo   Ctrl+Y redo   I creative   M heat view   P buy  O sell (docked)   B / Esc leave\n" +
             "Ctrl+click parts: grow selection   Ctrl+C copy (aim at the grab part)   Ctrl+V paste   Arrows, PgUp / PgDn nudge   H mirror   Click a face: move there   Enter place   Backspace x2 new game",
             18, new Color(0.6f, 0.7f, 0.78f, 0.8f), TextAlignmentOptions.Bottom, new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(1800f, 50f));
 

@@ -730,6 +730,7 @@ public class ShipBuildMode : MonoBehaviour
             view.name = "Ghost: " + PartDef.Of(Selected).Name;
             view.Part = null;
             view.SetCollidersEnabled(false);
+            view.ShowThrustArrow(true);
             ghosts[(int)Selected] = view;
         }
         if (ghost != view) { HideGhost(); ghost = view; ghostMaterial = null; }
@@ -793,6 +794,7 @@ public class ShipBuildMode : MonoBehaviour
                 view.name = label + ": " + PartDef.Of(kind).Name;
                 view.Part = null;
                 view.SetCollidersEnabled(false);
+                view.ShowThrustArrow(true);
                 pool[k].Add(view);
                 shown[k].Add(null);
             }

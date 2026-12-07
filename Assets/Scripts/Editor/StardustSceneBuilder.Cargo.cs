@@ -6,13 +6,14 @@ using UnityEngine.InputSystem;
 
 public static partial class StardustSceneBuilder
 {
-    /// <summary>The cargo bays' doors (K) and the mooring clamps (L), one component each for every bay and clamp on the ship.</summary>
+    /// <summary>The cargo bays' doors (K) and the mooring clamps (L, with their guide beams), one component each for every bay and clamp on the ship.</summary>
     static partial void ShipCargo(GameObject ship, InputActionAsset controls)
     {
         CargoBays bays = ship.AddComponent<CargoBays>();
         Set(bays, "controls", p => p.objectReferenceValue = controls);
         MooringClamps clamps = ship.AddComponent<MooringClamps>();
         Set(clamps, "controls", p => p.objectReferenceValue = controls);
+        Set(clamps, "beamMaterial", p => p.objectReferenceValue = MakeBeamMaterial()); // the guide beams: the tractor beam's unlit additive look, tinted by the line
     }
 
     /// <summary>The cargo panel: bay doors and what is welded inside, clamps and what they hold. Bottom right, above the Builders panel; shown only with a bay or clamp.</summary>

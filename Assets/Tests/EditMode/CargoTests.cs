@@ -354,13 +354,109 @@ public class CargoTests
         Assert.AreEqual(1, PartDef.Of(PartKind.MooringClamp).Size.Volume);
     }
 
+    // ------------------------------------------------------------------ the clamp's guide beam
+
+    [Test]
+    public void TheGuideBeamStartsAtTheFacingFaceAndPointsOutOfItForEveryTurn()
+    {
+        for (int i = 0; i < Rot24.Count; i++)
+        {
+            var d = new ShipDesign();
+            ShipPart clamp = d.Place(PartKind.MooringClamp, Rot24.FromIndex(i), new Int3(5, 6, 7));
+            Vec3 facing = new Vec3(clamp.Facing);
+            Assert.AreEqual(facing, ClampBeam.Direction(clamp), $"turn {i}");
+            Assert.AreEqual(1f, ClampBeam.Direction(clamp).Magnitude, 1e-5f);
+            Assert.AreEqual(ClampBeam.FaceOffset, (ClampBeam.Origin(clamp) - clamp.Center).Dot(facing), 1e-5f, $"turn {i}: starts on the face");
+            CargoGeometry.ClampProbe(clamp, out Vec3 centre, out Vec3 half);
+            float probeNear = (centre - clamp.Center).Dot(facing) - (half.X * System.Math.Abs(facing.X) + half.Y * System.Math.Abs(facing.Y) + half.Z * System.Math.Abs(facing.Z));
+            Assert.AreEqual(probeNear, ClampBeam.FaceOffset, 1e-4f, $"turn {i}: where the grab reach starts");
+        }
+    }
+
+    [Test]
+    public void TheGuideBeamIsAboutEightMetresAndStopsAtWhatItHits()
+    {
+        Assert.AreEqual(8f, ClampBeam.MaxLength);
+        Assert.AreEqual(8f, ClampBeam.Length(false, 0f), "nothing hit: full length");
+        Assert.AreEqual(3.2f, ClampBeam.Length(true, 3.2f), 1e-6f, "stops at the hit");
+        Assert.AreEqual(0f, ClampBeam.Length(true, -1f), "never behind the face");
+        Assert.AreEqual(8f, ClampBeam.Length(true, 50f), "never past the end");
+        Assert.AreEqual(8f, ClampBeam.Length(true, float.NaN), "a bad number gives the full length, not a broken line");
+    }
+
+    [Test]
+    public void TheGuideBeamIsGreenInGrabReachYellowGreenBeyondAndAmberOrNeutralOtherwise()
+    {
+        Assert.AreEqual(ClampBeamTint.Clear, ClampBeam.Tint(false, false, 8f));
+        Assert.AreEqual(ClampBeamTint.Clear, ClampBeam.Tint(false, true, 1f), "a stale body flag with no hit still reads as nothing");
+        Assert.AreEqual(ClampBeamTint.Other, ClampBeam.Tint(true, false, 0.3f), "a station or part is not something to grab, near or far");
+        Assert.AreEqual(ClampBeamTint.Other, ClampBeam.Tint(true, false, 6f));
+        Assert.AreEqual(ClampBeamTint.BodyNear, ClampBeam.Tint(true, true, 0f));
+        Assert.AreEqual(ClampBeamTint.BodyNear, ClampBeam.Tint(true, true, CargoGeometry.ClampReach), "right at the edge of the reach still grabs");
+        Assert.AreEqual(ClampBeamTint.BodyFar, ClampBeam.Tint(true, true, CargoGeometry.ClampReach + 0.01f));
+        Assert.AreEqual(ClampBeamTint.BodyFar, ClampBeam.Tint(true, true, 7.9f));
+        Assert.IsTrue(ClampBeam.InGrabReach(0.5f));
+        Assert.IsFalse(ClampBeam.InGrabReach(2f));
+    }
+
+    // ------------------------------------------------------------------ which body to deliver
+
+    static DeliveryCandidate Cand(int id, bool held, float distance) => new DeliveryCandidate { Id = id, Held = held, Distance = distance };
+
+    static List<int> Order(params DeliveryCandidate[] candidates)
+    {
+        var list = new List<DeliveryCandidate>(candidates);
+        DeliveryPick.Order(list);
+        var ids = new List<int>();
+        foreach (DeliveryCandidate c in list) ids.Add(c.Id);
+        return ids;
+    }
+
+    [Test]
+    public void AHeldBodyIsPreferredToANearerLooseOne()
+    {
+        CollectionAssert.AreEqual(new[] { 2, 0, 1 }, Order(Cand(0, false, 3f), Cand(1, false, 9f), Cand(2, true, 40f)));
+    }
+
+    [Test]
+    public void AmongBodiesOfTheSameKindTheNearestToTheShipComesFirst()
+    {
+        CollectionAssert.AreEqual(new[] { 1, 2, 0 }, Order(Cand(0, false, 30f), Cand(1, false, 5f), Cand(2, false, 12f)));
+        CollectionAssert.AreEqual(new[] { 2, 0, 1 }, Order(Cand(0, true, 20f), Cand(1, true, 25f), Cand(2, true, 1f)));
+    }
+
+    [Test]
+    public void EqualCandidatesKeepAStableOrderByIdWhateverTheListOrder()
+    {
+        CollectionAssert.AreEqual(new[] { 0, 1, 2 }, Order(Cand(2, false, 5f), Cand(0, false, 5f), Cand(1, false, 5f)));
+        CollectionAssert.AreEqual(new[] { 0, 1 }, Order(Cand(1, true, 5f), Cand(0, true, 5f)));
+    }
+
+    [Test]
+    public void OrderingNoCandidatesOrOneIsHarmless()
+    {
+        CollectionAssert.IsEmpty(Order());
+        CollectionAssert.AreEqual(new[] { 7 }, Order(Cand(7, false, 100f)));
+    }
+
+    [Test]
+    public void ThePreferenceIsATotalOrder()
+    {
+        DeliveryCandidate a = Cand(0, true, 4f), b = Cand(1, false, 1f), c = Cand(2, false, 1f);
+        Assert.Less(DeliveryPick.Compare(a, b), 0);
+        Assert.Greater(DeliveryPick.Compare(b, a), 0);
+        Assert.Less(DeliveryPick.Compare(b, c), 0);
+        Assert.Greater(DeliveryPick.Compare(c, b), 0);
+        Assert.AreEqual(0, DeliveryPick.Compare(a, a));
+    }
+
     // ------------------------------------------------------------------ the reinforced hull
 
     [Test]
-    public void OnlyTheReinforcedHullIsImmuneToCollisionDamage()
+    public void OnlyTheReinforcedHullAndCargoBayAreImmuneToCollisionDamage()
     {
         foreach (PartDef def in PartDef.All)
-            Assert.AreEqual(def.Kind != PartKind.ReinforcedHull, ShipDamageRules.CanBeDestroyed(def.Kind), def.Name);
+            Assert.AreEqual(def.Kind != PartKind.ReinforcedHull && def.Kind != PartKind.CargoBay, ShipDamageRules.CanBeDestroyed(def.Kind), def.Name);
     }
 
     [Test]

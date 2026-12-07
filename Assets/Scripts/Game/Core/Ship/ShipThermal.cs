@@ -28,6 +28,9 @@ public sealed class ShipThermal
     /// <summary>A part starts to glow at this temperature, in °C, and is at full glow at its shutdown temperature.</summary>
     public const float GlowStartC = 100f;
 
+    /// <summary>The time, in seconds, over which <see cref="MadeKW"/> follows what a part makes, so a flickering thruster reads steadily.</summary>
+    public const float ReadoutSeconds = 0.5f;
+
     const int MaxSubsteps = 64;
 
     static readonly Int3[] Neighbours =
@@ -37,7 +40,7 @@ public sealed class ShipThermal
 
     ShipPart[] parts = new ShipPart[0];
     Dictionary<int, int> index = new Dictionary<int, int>();
-    float[] capacity = new float[0], temp = new float[0], pending = new float[0], spaceG = new float[0], radiatorG = new float[0], flow = new float[0];
+    float[] capacity = new float[0], temp = new float[0], pending = new float[0], spaceG = new float[0], radiatorG = new float[0], flow = new float[0], made = new float[0];
     bool[] down = new bool[0];
     int[] edgeA = new int[0], edgeB = new int[0];
     float[] edgeG = new float[0];
@@ -74,6 +77,25 @@ public sealed class ShipThermal
     /// <summary>The part's heat capacity, in kJ per °C (0 for a part that isn't tracked).</summary>
     public float Capacity(ShipPart part) => part != null && index.TryGetValue(part.Id, out int i) ? capacity[i] : 0f;
 
+    /// <summary>The temperature a shut-down part starts again at, in °C: ambient plus <see cref="HysteresisC"/> (51°C).</summary>
+    public static float RestartC => PartHeat.AmbientC + HysteresisC;
+
+    /// <summary>The heat above ambient the part holds, in kJ (its capacity times its rise; 0 for a part that isn't tracked).</summary>
+    public float StoredKJ(ShipPart part) => part != null && index.TryGetValue(part.Id, out int i) ? capacity[i] * (temp[i] - PartHeat.AmbientC) : 0f;
+
+    /// <summary>The heat the part is making, in kW: what it added over the last few steps, smoothed over <see cref="ReadoutSeconds"/> (0 for a part that isn't tracked).</summary>
+    public float MadeKW(ShipPart part) => part != null && index.TryGetValue(part.Id, out int i) ? made[i] : 0f;
+
+    /// <summary>The heat the part's faces onto empty space lose now, in kW (0 for a part that isn't tracked).</summary>
+    public float SpaceKW(ShipPart part) => part != null && index.TryGetValue(part.Id, out int i) ? spaceG[i] * (temp[i] - PartHeat.AmbientC) : 0f;
+
+    /// <summary>The heat a radiator sheds now, in kW: 0 for any other part, and 0 while the radiators are off.</summary>
+    public float RadiatorKW(ShipPart part) =>
+        radiatorsOn && part != null && index.TryGetValue(part.Id, out int i) ? radiatorG[i] * (temp[i] - PartHeat.AmbientC) : 0f;
+
+    /// <summary>How clear a radiator's facing face is, 0 to 1 (ShipExposure); 0 for any other part.</summary>
+    public float Exposure(ShipPart part) => part != null && index.TryGetValue(part.Id, out int i) ? radiatorG[i] / RadiatorFullKWPerC : 0f;
+
     /// <summary>How far toward shutdown the part is: 0 at ambient, 1 at its shutdown temperature.</summary>
     public float Fraction(ShipPart part) => FractionOf(part, Temperature(part));
 
@@ -105,7 +127,7 @@ public sealed class ShipThermal
     {
         parts = new ShipPart[0];
         index = new Dictionary<int, int>();
-        capacity = temp = pending = spaceG = radiatorG = flow = new float[0];
+        capacity = temp = pending = spaceG = radiatorG = flow = made = new float[0];
         down = new bool[0];
         edgeA = edgeB = new int[0];
         edgeG = new float[0];
@@ -121,21 +143,21 @@ public sealed class ShipThermal
     /// </summary>
     public void Rebuild(ShipDesign design)
     {
-        var kept = new Dictionary<int, (float temp, bool down, float pending)>(parts.Length);
-        for (int i = 0; i < parts.Length; i++) kept[parts[i].Id] = (temp[i], down[i], pending[i]);
+        var kept = new Dictionary<int, (float temp, bool down, float pending, float made)>(parts.Length);
+        for (int i = 0; i < parts.Length; i++) kept[parts[i].Id] = (temp[i], down[i], pending[i], made[i]);
 
         var list = new List<ShipPart>(design.Count);
         foreach (ShipPart p in design.Parts) if (p.Built) list.Add(p);
         int n = list.Count;
         parts = list.ToArray();
         index = new Dictionary<int, int>(n);
-        capacity = new float[n]; temp = new float[n]; pending = new float[n]; spaceG = new float[n]; radiatorG = new float[n]; flow = new float[n]; down = new bool[n];
+        capacity = new float[n]; temp = new float[n]; pending = new float[n]; spaceG = new float[n]; radiatorG = new float[n]; flow = new float[n]; made = new float[n]; down = new bool[n];
         for (int i = 0; i < n; i++)
         {
             ShipPart p = parts[i];
             index[p.Id] = i;
             capacity[i] = PartHeat.Capacity(p.Def);
-            if (kept.TryGetValue(p.Id, out var old)) { temp[i] = old.temp; down[i] = old.down; pending[i] = old.pending; }
+            if (kept.TryGetValue(p.Id, out var old)) { temp[i] = old.temp; down[i] = old.down; pending[i] = old.pending; made[i] = old.made; }
             else temp[i] = PartHeat.AmbientC;
         }
 
@@ -225,6 +247,8 @@ public sealed class ShipThermal
             }
         }
         radiatedKW = shed / substeps;
+        float follow = 1f - (float)Math.Exp(-dt / ReadoutSeconds);
+        for (int i = 0; i < n; i++) made[i] += (pending[i] / dt - made[i]) * follow;
         Array.Clear(pending, 0, n);
         for (int i = 0; i < n; i++) UpdateShutdown(i);
         Summarise();

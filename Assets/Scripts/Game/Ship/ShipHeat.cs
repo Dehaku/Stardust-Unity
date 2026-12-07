@@ -11,13 +11,15 @@ using UnityEngine.InputSystem;
 /// cockpit (by how much their drones draw). Heat spreads to neighbouring parts, leaks into space through exposed faces, and leaves
 /// through radiators while they are on (N). A part that reaches its shutdown temperature (PartHeat) stops working until it has cooled
 /// to near ambient. The thermal graph is rebuilt whenever the design changes, keeping each surviving part's heat by its Id. Every part
-/// shows its heat on its look (PartView.SetHeat) a few times a second. Put it on the ship root.
+/// shows its heat on its look (PartView.SetHeat) a few times a second. The heat overlay (M, the Ship map's HeatOverlay action, in flight and
+/// in build mode) draws every built part in a flat glowing colour by how far it is toward its shutdown temperature (HeatPalette): the
+/// grinder's rig is hidden meanwhile, and its part's own box coloured in its place. Put it on the ship root.
 /// </summary>
 [RequireComponent(typeof(ShipAssembly))]
 public class ShipHeat : MonoBehaviour, IShipHeat
 {
     [Header("Input")]
-    [Tooltip("Input Actions asset (StardustControls): the Ship map's Radiators action (N) switches the radiators on and off. Empty: N by raw polling.")]
+    [Tooltip("Input Actions asset (StardustControls): the Ship map's Radiators action (N) switches the radiators on and off, and its HeatOverlay action (M) the heat overlay. Empty: those keys by raw polling.")]
     [SerializeField] InputActionAsset controls;
     [SerializeField] string actionMap = ShipControls.DefaultMap;
 
@@ -36,14 +38,18 @@ public class ShipHeat : MonoBehaviour, IShipHeat
     ShipAssembly assembly;
     ShipPower power;
     ShipControls actions;
-    InputAction aRadiators;
+    InputAction aRadiators, aOverlay;
+    readonly List<Renderer> hiddenRig = new List<Renderer>();
+    Transform rig;
     float dockPowerUse, stepPending, lookTimer;
-    bool dirty = true;
+    bool dirty = true, overlayOn;
 
     /// <summary>The simulation, for the HUD (hottest part, shut-down count, what the radiators shed).</summary>
     public ShipThermal Thermal => thermal;
     /// <summary>The radiators shed heat only while this is on.</summary>
     public bool RadiatorsOn => thermal.RadiatorsOn;
+    /// <summary>True while the heat overlay colours every part by its temperature.</summary>
+    public bool OverlayOn => overlayOn;
 
     /// <summary>Something about the heat worth telling the player (radiators switched, a part shut down or back on).</summary>
     public event Action<string> Notice;
@@ -64,21 +70,28 @@ public class ShipHeat : MonoBehaviour, IShipHeat
         if (controls == null) return;
         actions = new ShipControls(controls, actionMap);
         aRadiators = actions["Radiators"];
+        aOverlay = actions.FindAction("HeatOverlay");
         actions.Enable();
     }
 
     void OnDisable()
     {
         if (assembly == null) return;
+        if (overlayOn) SetOverlay(false);
         assembly.Changed -= OnPartsChanged;
         assembly.WasReset -= OnShipReset;
         if (assembly.Heat == (IShipHeat)this) assembly.Heat = null;
         actions?.Dispose();
         actions = null;
         aRadiators = null;
+        aOverlay = null;
     }
 
-    void OnPartsChanged() => dirty = true;
+    void OnPartsChanged()
+    {
+        dirty = true;
+        if (overlayOn) ShowHeat(); // a part just built or placed joins the overlay at once
+    }
 
     void OnShipReset()
     {
@@ -105,12 +118,53 @@ public class ShipHeat : MonoBehaviour, IShipHeat
         else Notice?.Invoke("Radiators on");
     }
 
+    // ------------------------------------------------------------------ the overlay
+
+    /// <summary>Switches the heat overlay on or off and says so.</summary>
+    public void SetOverlay(bool on)
+    {
+        if (overlayOn == on) return;
+        overlayOn = on;
+        ShowHeat();
+        ShowRig(!on);
+        Notice?.Invoke(on ? "Heat view on: every part is coloured by its temperature" : "Heat view off");
+    }
+
+    /// <summary>
+    /// The built grinder is drawn by the ship's grinder rig, not its part's look. While the overlay is on the rig's body is hidden (its
+    /// harvest zone stays) and the grinder part's own box, coloured like any other part, is shown in its place (PartView.SetVisible keeps it
+    /// on while the overlay draws it); off, the rig is shown again exactly as it was.
+    /// </summary>
+    void ShowRig(bool shown)
+    {
+        if (!shown)
+        {
+            if (rig == null) rig = transform.Find("Grinder Rig");
+            if (rig == null) return;
+            hiddenRig.Clear();
+            Transform zone = rig.Find("Harvest Zone");
+            foreach (Renderer r in rig.GetComponentsInChildren<Renderer>(true))
+            {
+                if (!r.enabled || (zone != null && r.transform.IsChildOf(zone))) continue;
+                r.enabled = false;
+                hiddenRig.Add(r);
+            }
+            return;
+        }
+        foreach (Renderer r in hiddenRig) if (r != null) r.enabled = true;
+        hiddenRig.Clear();
+    }
+
     void Update()
     {
         bool pressed;
         if (aRadiators != null) pressed = aRadiators.WasPressedThisFrame();
         else { Keyboard k = Keyboard.current; pressed = k != null && k.nKey.wasPressedThisFrame; }
         if (pressed) SetRadiators(!thermal.RadiatorsOn);
+
+        if (aOverlay != null) pressed = aOverlay.WasPressedThisFrame();
+        else { Keyboard k = Keyboard.current; pressed = k != null && k.mKey.wasPressedThisFrame; }
+        if (pressed) SetOverlay(!overlayOn);
     }
 
     // ------------------------------------------------------------------ the simulation
@@ -195,13 +249,19 @@ public class ShipHeat : MonoBehaviour, IShipHeat
         else if (back > 0 && announced.Count == 0) Notice?.Invoke("Everything has cooled and is back on");
     }
 
-    /// <summary>Hands each part's look its heat.</summary>
+    /// <summary>Hands each built part's look its heat: the glow shell, and the overlay colour (or the end of the overlay).</summary>
     void ShowHeat()
     {
-        foreach (ShipPart p in thermal.Parts)
+        if (assembly == null || assembly.Design == null) return;
+        foreach (ShipPart p in assembly.Design.Parts)
         {
+            if (!p.Built) continue;
             PartView view = assembly.ViewOf(p);
-            if (view != null) view.SetHeat(thermal.Glow(p), thermal.IsShutdown(p));
+            if (view == null) continue;
+            bool down = thermal.IsShutdown(p);
+            view.SetHeat(thermal.Glow(p), down);
+            if (overlayOn) view.SetOverlayHeat(thermal.Fraction(p), down);
+            view.SetHeatOverlay(overlayOn);
         }
     }
 }

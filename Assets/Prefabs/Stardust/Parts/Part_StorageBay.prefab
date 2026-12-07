@@ -235,6 +235,8 @@ MonoBehaviour:
   flame: {fileID: 0}
   emitter: {fileID: 0}
   heatGlow: {fileID: 6531990872528523929}
+  thrustArrow: {fileID: 0}
+  overlayMaterial: {fileID: 2100000, guid: bb230755e63b7e644a58222461601813, type: 2}
 --- !u!65 &3667359743640350790
 BoxCollider:
   m_ObjectHideFlags: 0

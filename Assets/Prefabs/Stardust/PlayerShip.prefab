@@ -416,6 +416,7 @@ MonoBehaviour:
   creative: 0
   persist: 1
   saveFile: player_state.json
+  deliveryScanInterval: 0.15
 --- !u!114 &3030587081380464870
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -699,6 +700,10 @@ MonoBehaviour:
   actionMap: Ship
   probeInterval: 0.2
   lostPowerShownSeconds: 4
+  beamMaterial: {fileID: 2100000, guid: 3bd2849bdcec1734db26682b92d279e9, type: 2}
+  beamWidth: 0.05
+  markerRadius: 0.2
+  castsPerFrame: 2
 --- !u!1 &5025710831164546344
 GameObject:
   m_ObjectHideFlags: 0

@@ -10,7 +10,8 @@ using UnityEngine.InputSystem;
 /// gives and jitters, and the weld holds a body perfectly still against the ship. Each clamp that is holding draws 10 kW
 /// (PowerUser.Clamps). The body is let go on L again, when power runs out (the clamps stay off until L is pressed again), when a clamp
 /// is shut down by heat, and for any clamp that is destroyed or removed (the body stays held while another clamp still has it).
-/// Put it on the ship root.
+/// While engaged, every clamp that isn't holding shows a guide beam (ClampBeam) out of its face to help line up: it stops at what it
+/// hits (never the ship's own parts) and is coloured by whether it touches a body the clamp could grab. Put it on the ship root.
 /// </summary>
 [RequireComponent(typeof(ShipAssembly))]
 public class MooringClamps : MonoBehaviour
@@ -26,6 +27,16 @@ public class MooringClamps : MonoBehaviour
     [Tooltip("Seconds the HUD keeps saying the clamps let go because the power ran out.")]
     [SerializeField, Min(0f)] float lostPowerShownSeconds = 4f;
 
+    [Header("Guide beam")]
+    [Tooltip("Unlit additive material for the guide beams and their hit markers (the tractor beam's). Empty: a plain unlit one is made at run time.")]
+    [SerializeField] Material beamMaterial;
+    [Tooltip("Width of a guide beam, in metres.")]
+    [SerializeField, Min(0.005f)] float beamWidth = 0.05f;
+    [Tooltip("Radius of the ring drawn where a beam lands, in metres.")]
+    [SerializeField, Min(0.02f)] float markerRadius = 0.2f;
+    [Tooltip("How many clamps' beams are raycast each frame; with more clamps than this they take turns, so many clamps stay cheap.")]
+    [SerializeField, Range(1, 8)] int castsPerFrame = 2;
+
     ShipAssembly assembly;
     Rigidbody body;
     ShipControls actions;
@@ -37,6 +48,9 @@ public class MooringClamps : MonoBehaviour
     readonly Collider[] overlaps = new Collider[32];
     bool engaged, powered = true, syncing;
     float probeTimer, lostPowerAt = -100f;
+    readonly Dictionary<ShipPart, ClampGuide> beams = new Dictionary<ShipPart, ClampGuide>();
+    int castCursor;
+    bool beamsVisible;
 
     /// <summary>Built mooring clamps on the ship.</summary>
     public int Count => clamps.Count;
@@ -82,6 +96,9 @@ public class MooringClamps : MonoBehaviour
     {
         assembly.Changed -= Sync;
         ReleaseAll();
+        foreach (ClampGuide guide in beams.Values) guide.Destroy();
+        beams.Clear();
+        beamsVisible = false;
         clamps.Clear();
         actions?.Dispose();
         actions = null;
@@ -98,6 +115,7 @@ public class MooringClamps : MonoBehaviour
         {
             if (clamps[i].Built && InDesign(clamps[i])) continue;
             ReleaseGrip(clamps[i]);
+            DropBeam(clamps[i]);
             clamps.RemoveAt(i);
         }
         foreach (ShipPart part in assembly.Design.Parts)
@@ -114,6 +132,91 @@ public class MooringClamps : MonoBehaviour
     void Update()
     {
         if (aClamp != null && aClamp.WasPressedThisFrame()) Toggle();
+    }
+
+    /// <summary>Draws the guide beams of the clamps that are free while the clamps are engaged, and hides them otherwise (clamps off, build mode, a clamp that is holding or too hot).</summary>
+    void LateUpdate()
+    {
+        if (!engaged || clamps.Count == 0 || assembly.Building)
+        {
+            if (beamsVisible) HideBeams();
+            return;
+        }
+        beamsVisible = true;
+        CastBeams();
+        foreach (ShipPart clamp in clamps)
+        {
+            if (!beams.TryGetValue(clamp, out ClampGuide guide)) continue;
+            if (grips.ContainsKey(clamp) || IsShutDown(clamp)) guide.Hide();
+            else if (guide.Valid) guide.Draw(transform);
+        }
+    }
+
+    void HideBeams()
+    {
+        beamsVisible = false;
+        foreach (ClampGuide guide in beams.Values) guide.Hide();
+    }
+
+    /// <summary>Raycasts the beams of the next few free clamps, taking turns so a ship with many clamps pays for only castsPerFrame casts a frame.</summary>
+    void CastBeams()
+    {
+        int count = clamps.Count, casts = 0;
+        for (int i = 0; i < count && casts < castsPerFrame; i++)
+        {
+            castCursor = (castCursor + 1) % count;
+            ShipPart clamp = clamps[castCursor];
+            if (grips.ContainsKey(clamp) || IsShutDown(clamp)) continue;
+            ClampGuide guide = GuideFor(clamp);
+            if (guide == null) return;
+            Cast(guide);
+            casts++;
+        }
+    }
+
+    /// <summary>Casts one beam: stops at the first thing it hits that isn't the ship, and says whether that is a body this clamp could grab.</summary>
+    void Cast(ClampGuide guide)
+    {
+        var ray = new Ray(transform.TransformPoint(guide.LocalOrigin), transform.TransformDirection(guide.LocalDirection));
+        bool hit = BodyRaycast.Raycast(ray, ClampBeam.MaxLength, body, out BodyHit found); // the ship's own colliders are skipped
+        bool grabbable = hit && found.body != null && Free(found.body);
+        guide.Set(hit, found.distance, ClampBeam.Tint(hit, grabbable, found.distance), hit ? transform.InverseTransformDirection(found.normal) : Vector3.zero);
+    }
+
+    ClampGuide GuideFor(ShipPart clamp)
+    {
+        if (beams.TryGetValue(clamp, out ClampGuide guide)) return guide;
+        if (beamMaterial == null)
+        {
+            Shader shader = Shader.Find("Sprites/Default"); // unlit, takes the line's colours
+            if (shader == null) return null;
+            beamMaterial = new Material(shader);
+        }
+        guide = new ClampGuide(transform, clamp, beamMaterial, beamWidth, markerRadius);
+        beams[clamp] = guide;
+        return guide;
+    }
+
+    void DropBeam(ShipPart clamp)
+    {
+        if (!beams.TryGetValue(clamp, out ClampGuide guide)) return;
+        guide.Destroy();
+        beams.Remove(clamp);
+    }
+
+    /// <summary>Whether the clamps hold this body now.</summary>
+    public bool Holds(AsteroidBody held) => held != null && welds.ContainsKey(held);
+
+    /// <summary>Lets go of a held body (every clamp that has it), cleanly: its Mass leaves the ship and it keeps the ship's speed. False when the clamps weren't holding it.</summary>
+    public bool LetGo(AsteroidBody held)
+    {
+        if (held == null || !welds.TryGetValue(held, out BodyWeld weld)) return false;
+        scratch.Clear();
+        foreach (KeyValuePair<ShipPart, AsteroidBody> grip in grips) if (grip.Value == held) scratch.Add(grip.Key);
+        foreach (ShipPart clamp in scratch) grips.Remove(clamp);
+        scratch.Clear();
+        Release(weld, held);
+        return true;
     }
 
     /// <summary>Engages the clamps, or lets go of everything if they are engaged.</summary>

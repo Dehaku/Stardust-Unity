@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -6,7 +7,7 @@ using UnityEngine.InputSystem;
 /// <summary>
 /// The player's ship (the grinder with flight controls and a tractor): owns the session's PlayerState (credits and
 /// storage), plugs the storage into the grinder, finds the nearest station, and does the station's business when Interact
-/// is pressed: sells the cargo at the Trade station, delivers the latched body at the Cargo and Quest stations. HUD, audio
+/// is pressed: sells the cargo at the Trade station, delivers a body inside the dock radius at the Cargo and Quest stations. HUD, audio
 /// and the stations read from here. In build mode at a Trade station, Buy and Sell trade the selected part.
 /// </summary>
 [RequireComponent(typeof(Rigidbody))]
@@ -29,6 +30,10 @@ public class PlayerShip : MonoBehaviour
     [SerializeField] bool persist = true;
     [SerializeField] string saveFile = "player_state.json";
 
+    [Header("Delivery")]
+    [Tooltip("Seconds between looks for bodies inside the dock radius at a Cargo or Quest station (the Interact key always looks afresh).")]
+    [SerializeField, Range(0.05f, 1f)] float deliveryScanInterval = 0.15f;
+
     /// <summary>Creative mode is on: parts are free and unlimited, placing and removing are instant, and the part shop is closed.</summary>
     public bool Creative => State != null ? State.Creative : creative;
     public string SavePath => Path.Combine(Application.persistentDataPath, saveFile);
@@ -47,7 +52,7 @@ public class PlayerShip : MonoBehaviour
     public DockStatus Dock { get; private set; }
     public float Speed => Body != null ? Body.linearVelocity.magnitude : 0f;
 
-    /// <summary>What delivering the latched body at the nearest station would do (State None away from the Cargo and Quest stations).</summary>
+    /// <summary>What delivering a body at the nearest station would do (State None away from the Cargo and Quest stations): the body is the best one inside the dock radius, see RefreshDelivery.</summary>
     public DeliveryQuote Delivery { get; private set; }
 
     public SaleReceipt LastSale { get; private set; }
@@ -77,6 +82,15 @@ public class PlayerShip : MonoBehaviour
     bool wasFull;
     DockStatus lastDock;
     readonly BodyContents contents = new BodyContents();
+    MooringClamps clamps;
+    CargoBays bays;
+    // Bodies whose centre of mass is inside the nearest body station's dock radius, found every deliveryScanInterval (and by Interact).
+    readonly List<AsteroidBody> inRange = new List<AsteroidBody>();
+    readonly List<Rigidbody> inRangeBodies = new List<Rigidbody>();
+    readonly List<DeliveryCandidate> candidates = new List<DeliveryCandidate>();
+    AsteroidBody heldOutside; // the nearest body the ship holds that is outside the radius, to say so
+    Station scanned;
+    float nextScan;
 
     void Awake()
     {
@@ -86,6 +100,8 @@ public class PlayerShip : MonoBehaviour
         Assembly = GetComponent<ShipAssembly>();
         Build = GetComponent<ShipBuildMode>();
         Tractor = GetComponent<TractorBeam>();
+        clamps = GetComponent<MooringClamps>();
+        bays = GetComponent<CargoBays>();
         State = new PlayerState(storageCapacity, startingCredits, Body.mass);
         if (Grinder != null) Grinder.Sink = State.Storage;
         State.Creative = creative;
@@ -292,25 +308,85 @@ public class PlayerShip : MonoBehaviour
         }
     }
 
-    /// <summary>Works out what delivering the latched body here would do (the Cargo and Quest stations only).</summary>
-    void RefreshDelivery()
+    /// <summary>
+    /// Works out what delivering here would do (the Cargo and Quest stations only). Any body whose centre of mass is inside the dock radius
+    /// counts, whether the tractor has it, a clamp holds it, it is welded in a cargo bay or it just floats there. With several, the ship's
+    /// own come first (latched, clamped or in a bay), then the nearest to the ship (DeliveryPick); the first the station would take is the
+    /// one. A body that is refused (a quest wants something else) is passed over for the next; one still being scanned waits its turn
+    /// rather than being skipped. With none in range, BodyFar names a body the ship holds that is too far away.
+    /// </summary>
+    void RefreshDelivery(bool lookAgain = false)
     {
         Delivery = default;
         if (Station == null || !Station.BuysBodies || Dock == DockStatus.NoStation || Dock == DockStatus.Far) return;
-        AsteroidBody body = Tractor != null ? Tractor.LatchedBody : null;
-        if (body == null) { Delivery = new DeliveryQuote { State = DeliveryState.NoBody }; return; }
-        Rigidbody rb = body.GetComponent<Rigidbody>();
-        Vector3 centre = rb != null ? rb.worldCenterOfMass : body.transform.position;
-        if (!Station.Contains(centre))
+        if (lookAgain || scanned != Station || Time.time >= nextScan) FindBodiesInRange();
+
+        candidates.Clear();
+        for (int i = 0; i < inRange.Count; i++)
         {
-            Delivery = new DeliveryQuote { State = DeliveryState.BodyFar, BodyName = body.name, Mass = body.VisibleMass };
+            AsteroidBody body = inRange[i];
+            if (body == null || !body.isActiveAndEnabled) continue;
+            Vector3 centre = inRangeBodies[i].worldCenterOfMass;
+            if (!Station.Contains(centre)) continue;
+            candidates.Add(new DeliveryCandidate { Id = i, Held = Holds(body), Distance = Vector3.Distance(centre, transform.position) });
+        }
+        if (candidates.Count == 0)
+        {
+            Delivery = heldOutside != null
+                ? new DeliveryQuote { State = DeliveryState.BodyFar, Body = heldOutside, BodyName = heldOutside.name, Mass = heldOutside.VisibleMass }
+                : new DeliveryQuote { State = DeliveryState.NoBody };
             return;
         }
-        Delivery = Station.QuoteBody(body, contents);
+
+        DeliveryPick.Order(candidates);
+        DeliveryQuote refused = default;
+        bool anyRefused = false;
+        foreach (DeliveryCandidate candidate in candidates)
+        {
+            DeliveryQuote quote = Station.QuoteBody(inRange[candidate.Id], contents); // fills contents; a Ready body's is what PayForBody uses
+            if (quote.State == DeliveryState.Ready || quote.State == DeliveryState.Scanning) { Delivery = quote; return; }
+            if (!anyRefused) { refused = quote; anyRefused = true; }
+        }
+        Delivery = refused;
+    }
+
+    /// <summary>The ship holds this body: the tractor has it latched, a clamp holds it, or it is welded in a cargo bay.</summary>
+    bool Holds(AsteroidBody body) => (Tractor != null && Tractor.LatchedBody == body) || BodyWeld.IsHeld(body);
+
+    /// <summary>Lists the bodies whose centre of mass is inside the station's dock radius, and the nearest held body that isn't.</summary>
+    void FindBodiesInRange()
+    {
+        nextScan = Time.time + deliveryScanInterval;
+        scanned = Station;
+        inRange.Clear();
+        inRangeBodies.Clear();
+        heldOutside = null;
+        float nearest = float.PositiveInfinity;
+        foreach (AsteroidBody body in AsteroidBody.All)
+        {
+            if (body == null || !body.isActiveAndEnabled || !body.TryGetComponent(out Rigidbody rb)) continue;
+            Vector3 centre = rb.worldCenterOfMass;
+            if (Station.Contains(centre))
+            {
+                inRange.Add(body);
+                inRangeBodies.Add(rb);
+                continue;
+            }
+            float distance = Vector3.Distance(centre, transform.position);
+            if (distance < nearest && Holds(body)) { nearest = distance; heldOutside = body; }
+        }
+    }
+
+    /// <summary>Lets a body go cleanly before it is handed in: the tractor, the clamps or the bay let go of it and its Mass leaves the ship.</summary>
+    void LetGo(AsteroidBody body)
+    {
+        if (Tractor != null && Tractor.LatchedBody == body) Tractor.Release("delivered");
+        if (clamps != null) clamps.LetGo(body);
+        if (bays != null) bays.LetGo(body);
     }
 
     /// <summary>
-    /// What the Interact key does: sells the cargo at the Trade station, delivers the latched body at the Cargo and Quest
+    /// What the Interact key does: sells the cargo at the Trade station, delivers a body inside the dock radius at the Cargo and Quest
     /// stations. Says why (through Notice and Refused) when it can't. Returns whether business was done.
     /// </summary>
     public bool TryInteract()
@@ -354,26 +430,26 @@ public class PlayerShip : MonoBehaviour
         return true;
     }
 
-    /// <summary>Hands the latched body in at the Cargo or Quest station, if it's docked, the body is inside the radius and it's accepted.</summary>
+    /// <summary>Hands in the best body inside the dock radius (see RefreshDelivery) at the Cargo or Quest station, if the ship is docked and the station accepts it.</summary>
     public bool TryDeliver()
     {
         if (Station == null || !Station.BuysBodies) return Refuse("This station doesn't take bodies");
-        RefreshDelivery();
+        RefreshDelivery(true);
         switch (Delivery.State)
         {
-            case DeliveryState.NoBody: return Refuse("Latch a body with the tractor (F) and tow it into the dock radius");
-            case DeliveryState.BodyFar: return Refuse($"Tow {Delivery.BodyName} inside the dock radius first");
+            case DeliveryState.NoBody: return Refuse("Bring a body inside the dock radius");
+            case DeliveryState.BodyFar: return Refuse($"Bring {Delivery.BodyName} inside the dock radius first");
             case DeliveryState.Scanning: return Refuse("Scanning composition: wait a moment");
             case DeliveryState.Refused: return Refuse(Delivery.Message);
             case DeliveryState.Ready: break;
             default: return Refuse("No station in dock range");
         }
 
-        AsteroidBody body = Tractor.LatchedBody;
+        AsteroidBody body = Delivery.Body;
         BodyReceipt receipt = Station.PayForBody(State, body, contents);
         if (receipt == null) return Refuse("The station won't take it");
 
-        Tractor.Release("delivered");
+        LetGo(body);
         body.Remove($"delivered to {Station.StationName}");
         LastDelivery = receipt;
         LastDeliveryTime = Time.time;

@@ -30,8 +30,8 @@ public sealed class CraftingSettings
 {
     /// <summary>The most a stock target can be set to.</summary>
     public const float MaxTarget = 5000f;
-    /// <summary>What a click on + or - moves a target by, and what a Shift click moves it by.</summary>
-    public const float Step = 10f, BigStep = 100f;
+    /// <summary>What a click on + or - moves a target by: a right click moves it by FineStep, a Shift click by BigStep.</summary>
+    public const float Step = 10f, FineStep = 1f, BigStep = 100f;
     /// <summary>The targets every recipe starts with, except the ones set in Reset.</summary>
     const float DefaultMin = 10f, DefaultMax = 100f;
 

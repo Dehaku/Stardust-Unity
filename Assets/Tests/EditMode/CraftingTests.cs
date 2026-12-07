@@ -472,4 +472,211 @@ public class CraftingTests
         Assert.AreEqual(25f, bought);
         Assert.AreEqual(1000 - MatterShop.Cost(Matter.Hydrogen, 25f), state.Credits);
     }
+
+    // ------------------------------------------------------------------ a recipe short of inputs never blocks a machine
+
+    [Test]
+    public void AnOnRecipeShortOfInputsDoesNotBlockAnotherOnRecipeThatCanRun()
+    {
+        CraftingBay bay = BayWith(PartKind.Fabricator);
+        var settings = new CraftingSettings(); // Propellant is on and wanted, with no Hydrogen or Oxygen in the cargo
+        settings.SetOn(Matter.Steel, true);
+        ShipStorage cargo = Cargo((Matter.Iron, 100f), (Matter.Carbon, 100f));
+
+        bay.Step(1f, settings, cargo, null, null);
+
+        Assert.AreEqual(MachineStatus.Working, bay.Machines[0].Status);
+        Assert.AreEqual(Matter.Steel, bay.Machines[0].Job.Subject);
+        Assert.AreEqual(1f, cargo.Amount(Matter.Steel), 1e-4f);
+        Assert.AreEqual(RecipeState.NoIngredients, bay.StateOf(Recipes.For(Matter.Propellant), settings, cargo));
+        Assert.AreEqual(RecipeState.Crafting, bay.StateOf(Recipes.For(Matter.Steel), settings, cargo));
+    }
+
+    [Test]
+    public void AJobThatRunsOutOfInputsMidwayLetsGoOfTheMachineAtOnce()
+    {
+        CraftingBay bay = BayWith(PartKind.Fabricator);
+        var settings = new CraftingSettings();
+        settings.SetOn(Matter.Steel, true);
+        ShipStorage cargo = Cargo((Matter.Hydrogen, 0.2f), (Matter.Oxygen, 0.2f), (Matter.Iron, 100f), (Matter.Carbon, 100f));
+
+        bay.Step(1f, settings, cargo, null, null); // 1 Mass a second: 0.4 goes into Propellant, the rest into Steel
+
+        Assert.AreEqual(0.4f, cargo.Amount(Matter.Propellant), 1e-4f);
+        Assert.AreEqual(0.6f, cargo.Amount(Matter.Steel), 1e-4f);
+        Assert.AreEqual(0f, cargo.Amount(Matter.Hydrogen), 1e-4f);
+
+        bay.Step(1f, settings, cargo, null, null);
+        Assert.AreEqual(Matter.Steel, bay.Machines[0].Job.Subject, "the empty Propellant job no longer holds it");
+        Assert.AreEqual(1.6f, cargo.Amount(Matter.Steel), 1e-4f);
+    }
+
+    [Test]
+    public void AJobThatReachesItsMaxLetsGoOfTheMachineMidStepToo()
+    {
+        CraftingBay bay = BayWith(PartKind.Fabricator);
+        var settings = new CraftingSettings();
+        settings.SetOn(Matter.Steel, true);
+        settings.SetMax(Matter.Propellant, 50.7f);
+        ShipStorage cargo = Cargo((Matter.Hydrogen, 100f), (Matter.Oxygen, 100f), (Matter.Iron, 100f), (Matter.Carbon, 100f), (Matter.Propellant, 50f)); // at the min: it starts
+
+        bay.Step(1f, settings, cargo, null, null);
+
+        Assert.AreEqual(50.7f, cargo.Amount(Matter.Propellant), 1e-3f);
+        Assert.AreEqual(0.3f, cargo.Amount(Matter.Steel), 1e-3f);
+    }
+
+    [Test]
+    public void ARefineryMovesOnToTheNextMaterialWhenOneRunsOut()
+    {
+        CraftingBay bay = BayWith(PartKind.Refinery);
+        var settings = new CraftingSettings();
+        settings.SetMachineOn(CraftMachine.Refinery, true);
+        ShipStorage cargo = Cargo((Matter.Regolith, 100f), (Matter.Basalt, 100f));
+        bay.Step(1f, settings, cargo, null, null); // 125 Mass a second: all the Regolith, then 25 of the Basalt
+        Assert.AreEqual(0f, cargo.Amount(Matter.Regolith), 1e-3f);
+        Assert.AreEqual(75f, cargo.Amount(Matter.Basalt), 1e-3f);
+        Assert.AreEqual(200f, cargo.Used, 1e-3f);
+    }
+
+    [Test]
+    public void ARecipeStateSaysWhatItIsDoing()
+    {
+        CraftingBay bay = BayWith(PartKind.Fabricator);
+        var settings = new CraftingSettings();
+        Recipe propellant = Recipes.For(Matter.Propellant);
+        Recipe glass = Recipes.For(Matter.Glass);
+        ShipStorage cargo = Cargo((Matter.Hydrogen, 100f), (Matter.Oxygen, 100f));
+
+        Assert.AreEqual(RecipeState.Off, bay.StateOf(glass, settings, cargo));
+        bay.Step(1f, settings, cargo, null, null);
+        Assert.AreEqual(RecipeState.Crafting, bay.StateOf(propellant, settings, cargo));
+
+        cargo.Add(Matter.Propellant, 300f);
+        bay.Step(1f, settings, cargo, null, null);
+        Assert.AreEqual(RecipeState.AtMax, bay.StateOf(propellant, settings, cargo));
+
+        cargo.Take(Matter.Propellant, 250f); // 51: between the min and the max, so it rests
+        bay.Step(1f, settings, cargo, null, null);
+        Assert.AreEqual(RecipeState.Idle, bay.StateOf(propellant, settings, cargo));
+
+        Assert.AreEqual(RecipeState.NoMachine, BayWith(PartKind.Electrolysis).StateOf(propellant, settings, cargo));
+    }
+
+    [Test]
+    public void ABreakingMachineSaysNothingToBreakDownWhenTheCargoHoldsNone()
+    {
+        CraftingBay bay = BayWith(PartKind.Electrolysis);
+        var settings = new CraftingSettings();
+        var empty = Cargo();
+        bay.Step(1f, settings, empty, null, null);
+        Assert.AreEqual(RecipeState.NoIngredients, bay.StateOfBreaking(CraftMachine.Electrolysis, settings, empty));
+        Assert.AreEqual(RecipeState.Off, bay.StateOfBreaking(CraftMachine.Refinery, settings, empty));
+
+        var ice = Cargo((Matter.WaterIce, 50f));
+        bay.Step(1f, settings, ice, null, null);
+        Assert.AreEqual(RecipeState.Crafting, bay.StateOfBreaking(CraftMachine.Electrolysis, settings, ice));
+    }
+
+    // ------------------------------------------------------------------ fine tuning the targets
+
+    [Test]
+    public void TheTargetStepsAre1_10And100()
+    {
+        Assert.AreEqual(1f, CraftingSettings.FineStep);
+        Assert.AreEqual(10f, CraftingSettings.Step);
+        Assert.AreEqual(100f, CraftingSettings.BigStep);
+        var settings = new CraftingSettings();
+        settings.SetMax(Matter.Steel, settings.Max(Matter.Steel) + CraftingSettings.FineStep);
+        Assert.AreEqual(101f, settings.Max(Matter.Steel));
+        settings.SetMin(Matter.Steel, settings.Min(Matter.Steel) - CraftingSettings.FineStep);
+        Assert.AreEqual(9f, settings.Min(Matter.Steel));
+        settings.SetMin(Matter.Steel, 500f);
+        Assert.AreEqual(101f, settings.Min(Matter.Steel), "the min stops at the max");
+    }
+
+    // ------------------------------------------------------------------ the shop caps a purchase by credits and room
+
+    [Test]
+    public void BuyingIsCappedByTheCredits()
+    {
+        var state = new PlayerState(credits: 60);
+        Assert.AreEqual(ShopResult.Ok, MatterShop.Buy(state, Matter.Gold, 100f, out float bought)); // 37.5 cr each
+        Assert.AreEqual(1f, bought);
+        Assert.AreEqual(60 - 38, state.Credits);
+
+        var hydrogen = new PlayerState(credits: 10);
+        Assert.AreEqual(ShopResult.Ok, MatterShop.Buy(hydrogen, Matter.Hydrogen, 100f, out bought)); // 1.25 cr each
+        Assert.AreEqual(8f, bought);
+        Assert.GreaterOrEqual(hydrogen.Credits, 0);
+        Assert.AreEqual(MatterShop.Affordable(Matter.Hydrogen, 10), bought);
+    }
+
+    [Test]
+    public void AffordableIsTheMostWholeMassTheCreditsPayFor()
+    {
+        foreach (Matter m in MatterShop.ForSale)
+            for (int credits = 1; credits < 400; credits += 37)
+            {
+                float n = MatterShop.Affordable(m, credits);
+                if (n >= 1f) Assert.LessOrEqual(MatterShop.Cost(m, n), credits, m + " " + credits);
+                Assert.Greater(MatterShop.Cost(m, n + 1f), credits, m + " " + credits);
+            }
+        Assert.AreEqual(0f, MatterShop.Affordable(Matter.Gold, 0));
+    }
+
+    // ------------------------------------------------------------------ the scrolling lists
+
+    [Test]
+    public void AListScrollsWithinItsContent()
+    {
+        var scroll = new ListScroll();
+        scroll.Resize(1500f, 650f);
+        Assert.IsTrue(scroll.CanScroll);
+        Assert.AreEqual(850f, scroll.Max);
+        Assert.IsFalse(scroll.By(-50f), "already at the top");
+        Assert.IsTrue(scroll.By(100f));
+        Assert.AreEqual(100f, scroll.Offset);
+        scroll.By(5000f);
+        Assert.AreEqual(850f, scroll.Offset, "stops at the bottom");
+        scroll.Resize(500f, 650f);
+        Assert.AreEqual(0f, scroll.Offset, "a list that fits doesn't scroll");
+        Assert.IsFalse(scroll.CanScroll);
+    }
+
+    [Test]
+    public void TheScrollbarHandleFollowsTheOffsetAndDragsIt()
+    {
+        var scroll = new ListScroll();
+        scroll.Resize(1500f, 600f);
+        const float track = 600f;
+        Assert.AreEqual(240f, scroll.HandleLength(track), 1e-3f);
+        Assert.AreEqual(0f, scroll.HandleStart(track));
+        scroll.To(scroll.Max);
+        Assert.AreEqual(track - 240f, scroll.HandleStart(track), 1e-3f);
+
+        Assert.IsTrue(scroll.SetHandleStart(0f, track));
+        Assert.AreEqual(0f, scroll.Offset);
+        scroll.SetHandleStart(180f, track); // half of the 360 travel
+        Assert.AreEqual(scroll.Max / 2f, scroll.Offset, 1e-3f);
+        scroll.SetHandleStart(9999f, track);
+        Assert.AreEqual(scroll.Max, scroll.Offset, 1e-3f);
+
+        scroll.Resize(100000f, 600f);
+        Assert.AreEqual(ListScroll.MinHandle, scroll.HandleLength(track), "a long list keeps a handle you can grab");
+    }
+
+    [Test]
+    public void OnlyRowsInTheViewportAreVisible()
+    {
+        var scroll = new ListScroll();
+        scroll.Resize(1500f, 600f);
+        Assert.IsTrue(scroll.IsVisible(0f, 58f));
+        Assert.IsTrue(scroll.IsVisible(570f, 58f), "half in view");
+        Assert.IsFalse(scroll.IsVisible(600f, 58f));
+        scroll.To(700f);
+        Assert.IsFalse(scroll.IsVisible(600f, 58f));
+        Assert.IsTrue(scroll.IsVisible(680f, 58f));
+        Assert.IsFalse(scroll.IsVisible(1300f, 58f));
+    }
 }

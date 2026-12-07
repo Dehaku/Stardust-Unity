@@ -456,4 +456,144 @@ public class HeatTests
         Assert.GreaterOrEqual(back, 0f, "everything restarts");
         Assert.Less(back, 6f * 60f);
     }
+
+    // ------------------------------------------------------------------ the overlay: colours and readouts
+
+    static float Dist(Vec3 a, Vec3 b) => (a - b).Magnitude;
+
+    [Test]
+    public void TheOverlayRampRunsBlueGreenYellowRed()
+    {
+        Vec3 cold = HeatPalette.Rgb(0f), mid = HeatPalette.Rgb(0.4f), warm = HeatPalette.Rgb(0.6f), hot = HeatPalette.Rgb(1f);
+        Assert.Greater(cold.Z, cold.X + 0.5f, "ambient is blue");
+        Assert.Greater(mid.Y, mid.X + 0.4f, "a third of the way is green");
+        Assert.Greater(mid.Y, mid.Z + 0.4f);
+        Assert.Greater(warm.X, 0.9f, "yellow: red and green both high");
+        Assert.Greater(warm.Y, 0.8f);
+        Assert.Greater(hot.X, hot.Y + 0.6f, "shutdown is red");
+        Assert.Greater(hot.X, hot.Z + 0.6f);
+    }
+
+    [Test]
+    public void TheOverlayRampIsClampedAndContinuous()
+    {
+        Assert.AreEqual(HeatPalette.Rgb(0f), HeatPalette.Rgb(-3f));
+        Assert.AreEqual(HeatPalette.Rgb(1f), HeatPalette.Rgb(7f));
+        Assert.AreEqual(HeatPalette.Rgb(0f), HeatPalette.Rgb(float.NaN));
+        Vec3 last = HeatPalette.Rgb(0f);
+        for (int i = 1; i <= 100; i++)
+        {
+            Vec3 now = HeatPalette.Rgb(i / 100f);
+            Assert.Less(Dist(last, now), 0.12f, $"no jump at {i}%");
+            last = now;
+        }
+    }
+
+    [Test]
+    public void AShutDownPartIsMagentaAndNothingOnTheRampIs()
+    {
+        foreach (float pulse in new[] { 0f, 0.5f, 1f })
+        {
+            Vec3 dead = HeatPalette.ShutdownRgb(pulse);
+            Assert.Greater(dead.X, dead.Y + 0.3f, "magenta: red and blue over green");
+            Assert.Greater(dead.Z, dead.Y + 0.3f);
+            for (int i = 0; i <= 100; i++) Assert.Greater(Dist(dead, HeatPalette.Rgb(i / 100f)), 0.3f, $"pulse {pulse} apart from ramp {i}%");
+        }
+        Assert.Greater(HeatPalette.ShutdownRgb(1f).Magnitude, HeatPalette.ShutdownRgb(0f).Magnitude, "it pulses");
+    }
+
+    [Test]
+    public void StoredHeatIsCapacityTimesRiseAboveAmbient()
+    {
+        ShipDesign d = Row(PartKind.Hull);
+        ShipThermal t = Thermal(d);
+        ShipPart p = d.Parts[0];
+        Assert.AreEqual(0f, t.StoredKJ(p), 1e-4f);
+        t.SetTemperature(p, PartHeat.AmbientC + 50f);
+        Assert.AreEqual(t.Capacity(p) * 50f, t.StoredKJ(p), 1e-3f);
+        Assert.AreEqual(0f, t.StoredKJ(null));
+    }
+
+    [Test]
+    public void TheRestartTemperatureIsAmbientPlusTheHysteresis()
+    {
+        Assert.AreEqual(51f, ShipThermal.RestartC, 1e-4f);
+        ShipDesign d = Row(PartKind.Battery);
+        ShipThermal t = Thermal(d);
+        ShipPart p = d.Parts[0];
+        t.SetTemperature(p, 200f);
+        Assert.IsTrue(t.IsShutdown(p));
+        t.SetTemperature(p, ShipThermal.RestartC + 1f);
+        Assert.IsTrue(t.IsShutdown(p), "still down just above the restart temperature");
+        t.RadiatorsOn = false;
+        t.Step(0.1f);
+        t.SetTemperature(p, ShipThermal.RestartC);
+        t.Step(0.1f);
+        Assert.IsFalse(t.IsShutdown(p));
+    }
+
+    [Test]
+    public void MadeKWFollowsWhatAPartAddsAndFadesWhenItStops()
+    {
+        ShipDesign d = Row(PartKind.Hull, PartKind.Hull);
+        ShipThermal t = Thermal(d);
+        ShipPart p = d.Parts[0];
+        Assert.AreEqual(0f, t.MadeKW(p));
+        t.AddHeat(p, 0.5f); // 5 kW over a tenth of a second
+        t.Step(0.1f);
+        Assert.Greater(t.MadeKW(p), 0f);
+        Assert.Less(t.MadeKW(p), 5f, "smoothed, not the raw rate");
+        Run(t, 10f, dt => t.AddHeat(p, 5f * dt), 0.1f);
+        Assert.AreEqual(5f, t.MadeKW(p), 0.05f);
+        Assert.AreEqual(0f, t.MadeKW(d.Parts[1]), 1e-4f, "its neighbour makes none");
+        Run(t, 10f, null, 0.1f);
+        Assert.Less(t.MadeKW(p), 0.01f);
+        Assert.AreEqual(0f, t.MadeKW(null));
+    }
+
+    [Test]
+    public void SpaceAndRadiatorSheddingAreReadOffTheTemperature()
+    {
+        ShipDesign d = Row(PartKind.Radiator, PartKind.Hull);
+        ShipThermal t = Thermal(d);
+        ShipPart radiator = d.Parts[0], hull = d.Parts[1];
+        Assert.AreEqual(0f, t.SpaceKW(radiator), 1e-6f, "nothing at ambient");
+        t.SetTemperature(radiator, PartHeat.AmbientC + 100f);
+        t.SetTemperature(hull, PartHeat.AmbientC + 100f);
+        Assert.Greater(t.SpaceKW(hull), 0f);
+        Assert.Less(t.SpaceKW(hull), 1f, "space alone sheds little");
+        Assert.AreEqual(0f, t.RadiatorKW(hull), "a hull block is no radiator");
+        Assert.AreEqual(0f, t.Exposure(hull));
+        float exposure = t.Exposure(radiator);
+        Assert.Greater(exposure, 0f);
+        Assert.LessOrEqual(exposure, 1f);
+        Assert.AreEqual(ShipThermal.RadiatorFullKWPerC * exposure * 100f, t.RadiatorKW(radiator), 1e-2f);
+        t.RadiatorsOn = false;
+        Assert.AreEqual(0f, t.RadiatorKW(radiator), "off it sheds nothing");
+        Assert.AreEqual(exposure, t.Exposure(radiator), 1e-6f, "its view of space doesn't change");
+    }
+
+    [Test]
+    public void TheReadoutsAreZeroForAPartThatIsNotTracked()
+    {
+        var t = new ShipThermal();
+        ShipDesign d = Row(PartKind.Hull);
+        Assert.AreEqual(0f, t.StoredKJ(d.Parts[0]));
+        Assert.AreEqual(0f, t.MadeKW(d.Parts[0]));
+        Assert.AreEqual(0f, t.SpaceKW(d.Parts[0]));
+        Assert.AreEqual(0f, t.RadiatorKW(d.Parts[0]));
+        Assert.AreEqual(0f, t.Exposure(d.Parts[0]));
+    }
+
+    [Test]
+    public void RebuildKeepsTheMadeReadout()
+    {
+        ShipDesign d = Row(PartKind.Hull);
+        ShipThermal t = Thermal(d);
+        t.AddHeat(d.Parts[0], 1f);
+        t.Step(0.1f);
+        float before = t.MadeKW(d.Parts[0]);
+        t.Rebuild(d);
+        Assert.AreEqual(before, t.MadeKW(d.Parts[0]), 1e-5f);
+    }
 }

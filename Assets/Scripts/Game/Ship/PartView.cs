@@ -6,6 +6,7 @@ using UnityEngine;
 /// tractor's emitter on +Z); the assembly turns and places it. This switches the look between built, scaffold and the build ghost,
 /// shows a thruster's flame and whether its exhaust is blocked, and how hot the part is: a glow shell just outside its box turns from dull
 /// red at 100°C to bright orange-white at its shutdown temperature, and a part that has shut down shows a dark red pulse (see SetHeat).
+/// The heat overlay (SetHeatOverlay) draws a built part in one flat glowing colour by temperature instead of its own look (see SetOverlayHeat).
 /// </summary>
 public class PartView : MonoBehaviour
 {
@@ -19,6 +20,10 @@ public class PartView : MonoBehaviour
     [SerializeField] Transform emitter;
     [Tooltip("A see-through shell just outside the part's box, lit by its heat (made by Stardust/Build Game Scene). Hidden while the part is cool.")]
     [SerializeField] Renderer heatGlow;
+    [Tooltip("An arrow along the way a thruster pushes, hidden on the ship and shown on build ghosts (made by Stardust/Build Game Scene).")]
+    [SerializeField] GameObject thrustArrow;
+    [Tooltip("The one glowing material every built part is drawn with while the heat overlay is on; its colour comes from a property block (made by Stardust/Build Game Scene).")]
+    [SerializeField] Material overlayMaterial;
 
     Renderer[] renderers;
     Material[][] original;
@@ -32,6 +37,15 @@ public class PartView : MonoBehaviour
     float glow;
     bool shutdown;
 
+    /// <summary>How a renderer takes part in the heat overlay.</summary>
+    enum OverlayRole : byte { Paint, Keep, Hide }
+    OverlayRole[] roles;
+    Material[][] overlaySets;
+    MaterialPropertyBlock overlayBlock;
+    bool overlayOn, overlayApplied, tinted, paintValid, overlayDown;
+    float overlayFraction;
+    Color lastPaint, tintColor;
+
     /// <summary>The glow of a part just starting to heat, dull red.</summary>
     static readonly Color Dull = new Color(0.6f, 0.08f, 0.02f);
     /// <summary>The glow of a part at about two thirds of the way to shutdown, orange.</summary>
@@ -41,12 +55,16 @@ public class PartView : MonoBehaviour
     /// <summary>The look of a shut-down part: dark red, pulsing.</summary>
     static readonly Color Dead = new Color(0.45f, 0.02f, 0.02f);
     const float PulseHz = 1.5f;
+    /// <summary>How much of the heat colour the overlay's lit base takes (the rest is its glow), so the ship keeps some shading.</summary>
+    const float OverlayBase = 0.3f;
 
     public PartKind Kind => kind;
     /// <summary>The part this shows; null for a ghost.</summary>
     public ShipPart Part { get; set; }
     public Transform Emitter => emitter != null ? emitter : transform;
     public bool Blocked => blocked;
+    /// <summary>True while the heat overlay is drawing this part (it is built and the overlay is on).</summary>
+    public bool OverlayShown => overlayApplied;
 
     void Awake()
     {
@@ -59,7 +77,8 @@ public class PartView : MonoBehaviour
         if (renderers != null) return;
         var all = GetComponentsInChildren<Renderer>(true);
         var list = new System.Collections.Generic.List<Renderer>(all.Length);
-        foreach (Renderer r in all) if (r != heatGlow) list.Add(r); // the heat shell has its own block and isn't tinted, hidden or re-materialled with the body
+        foreach (Renderer r in all)
+            if (r != heatGlow && (thrustArrow == null || !r.transform.IsChildOf(thrustArrow.transform))) list.Add(r); // the heat shell and the thrust arrow keep their own look
         renderers = list.ToArray();
         if (heatGlow != null) { glowBlock = new MaterialPropertyBlock(); heatGlow.enabled = false; }
         original = new Material[renderers.Length][];
@@ -68,12 +87,29 @@ public class PartView : MonoBehaviour
         if (nozzle != null) nozzleOriginal = nozzle.sharedMaterial;
         if (flame != null) { flameScale = flame.localScale; flame.gameObject.SetActive(false); }
         block = new MaterialPropertyBlock();
+        overlayBlock = new MaterialPropertyBlock();
+        roles = new OverlayRole[renderers.Length];
+        overlaySets = new Material[renderers.Length][];
+        Vector3 half = new Vector3(PartDef.Of(kind).Size.X, PartDef.Of(kind).Size.Y, PartDef.Of(kind).Size.Z) * 0.5f;
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            if (flame != null && renderers[i].transform.IsChildOf(flame)) roles[i] = OverlayRole.Keep; // the flame keeps its own look
+            else if (kind == PartKind.Grinder)
+            {
+                // The grinder's prefab has a harvest zone block out in front of its box: the overlay colours the box only.
+                Vector3 centre = transform.InverseTransformPoint(renderers[i].bounds.center);
+                if (Mathf.Abs(centre.x) > half.x || Mathf.Abs(centre.y) > half.y || Mathf.Abs(centre.z) > half.z) roles[i] = OverlayRole.Hide;
+            }
+        }
     }
 
     /// <summary>Draws every renderer with one material (the scaffold's or the ghost's), whatever it normally has.</summary>
     public void ShowMaterial(Material material)
     {
         Capture();
+        overlayApplied = false;
+        paintValid = false;
+        UpdatePulse();
         for (int i = 0; i < renderers.Length; i++)
         {
             Material[] set = new Material[renderers[i].sharedMaterials.Length];
@@ -86,23 +122,41 @@ public class PartView : MonoBehaviour
     public void ShowBuilt()
     {
         Capture();
+        overlayApplied = false; // the originals come back whole; the overlay is put on again below if it is on
+        paintValid = false;
         for (int i = 0; i < renderers.Length; i++) renderers[i].sharedMaterials = original[i];
+        ApplyVisibility();
         ClearTint();
         SetBlocked(blocked, true);
+        RefreshOverlay();
+    }
+
+    /// <summary>Shows the thrust arrow (build ghosts of thrusters). Does nothing on parts without one.</summary>
+    public void ShowThrustArrow(bool show)
+    {
+        if (thrustArrow != null && thrustArrow.activeSelf != show) thrustArrow.SetActive(show);
     }
 
     /// <summary>Tints the renderers' colour (alpha too): the scaffold fills in as it builds.</summary>
     public void SetTint(Color color)
     {
         Capture();
+        tinted = true;
+        tintColor = color;
+        paintValid = false;
+        block.Clear();
         block.SetColor("_BaseColor", color);
+        if (overlayApplied) block.SetColor("_EmissionColor", new Color(color.r, color.g, color.b, 1f) * 0.6f); // a part being taken off still reddens in the heat view
         foreach (Renderer r in renderers) r.SetPropertyBlock(block);
     }
 
     public void ClearTint()
     {
         Capture();
+        tinted = false;
+        paintValid = false;
         foreach (Renderer r in renderers) r.SetPropertyBlock(null);
+        if (overlayApplied) PaintOverlay(0.5f);
     }
 
     public void SetBlocked(bool isBlocked, bool force = false)
@@ -110,7 +164,7 @@ public class PartView : MonoBehaviour
         Capture();
         if (blocked == isBlocked && !force) return;
         blocked = isBlocked;
-        if (nozzle != null && blockedMaterial != null) nozzle.sharedMaterial = isBlocked ? blockedMaterial : nozzleOriginal;
+        if (nozzle != null && blockedMaterial != null && !overlayApplied) nozzle.sharedMaterial = isBlocked ? blockedMaterial : nozzleOriginal;
         if (isBlocked) SetFlame(0f);
     }
 
@@ -119,7 +173,13 @@ public class PartView : MonoBehaviour
     {
         Capture();
         visible = show;
-        foreach (Renderer r in renderers) r.enabled = show;
+        ApplyVisibility();
+    }
+
+    /// <summary>Shows each renderer as it should be: all follow SetVisible, except that while the overlay draws the part its Hide renderers are off and the rest are on.</summary>
+    void ApplyVisibility()
+    {
+        for (int i = 0; i < renderers.Length; i++) renderers[i].enabled = overlayApplied ? roles[i] != OverlayRole.Hide : visible;
     }
 
     public void SetCollidersEnabled(bool on)
@@ -140,16 +200,99 @@ public class PartView : MonoBehaviour
         if (level == glow && isShutdown == shutdown) return;
         glow = level;
         shutdown = isShutdown;
-        enabled = shutdown;
+        UpdatePulse();
         ShowHeat(0.5f);
     }
 
-    void Update() => ShowHeat(0.5f + 0.5f * Mathf.Sin(Time.time * PulseHz * 2f * Mathf.PI));
+    /// <summary>Update only runs while something pulses: a shut-down part's glow shell, or its overlay colour.</summary>
+    void UpdatePulse() => enabled = (heatGlow != null && shutdown) || (overlayApplied && overlayDown);
+
+    void Update()
+    {
+        float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * PulseHz * 2f * Mathf.PI);
+        if (overlayApplied) PaintOverlay(pulse);
+        else ShowHeat(pulse);
+    }
+
+    // ------------------------------------------------------------------ the heat overlay
+
+    /// <summary>
+    /// Switches the heat overlay on or off for this part. While on, a built part (not a scaffold or a ghost) is drawn with the shared
+    /// overlay material in a colour by its temperature (SetOverlayHeat) instead of its own look, and its heat shell is hidden; off, everything
+    /// comes back as it was. Cheap to call every time: nothing happens unless the state changed.
+    /// </summary>
+    public void SetHeatOverlay(bool on)
+    {
+        if (overlayOn == on) return;
+        Capture();
+        overlayOn = on;
+        RefreshOverlay();
+    }
+
+    /// <summary>
+    /// The part's heat for the overlay: Fraction is 0 at ambient up to 1 at its shutdown temperature (ShipThermal.Fraction), and a part that
+    /// has shut down pulses magenta. Cheap to call often: the colour is only redrawn when it changes.
+    /// </summary>
+    public void SetOverlayHeat(float fraction, bool isShutdown)
+    {
+        fraction = Mathf.Round(Mathf.Clamp01(fraction) * 64f) / 64f;
+        if (fraction == overlayFraction && isShutdown == overlayDown) return;
+        overlayFraction = fraction;
+        overlayDown = isShutdown;
+        if (!overlayApplied) return;
+        UpdatePulse();
+        PaintOverlay(0.5f);
+    }
+
+    /// <summary>Puts the overlay on or takes it off to match what is wanted (it is on, and the part is built).</summary>
+    void RefreshOverlay()
+    {
+        Capture();
+        bool want = overlayOn && overlayMaterial != null && Part != null && Part.Built;
+        if (want == overlayApplied) return;
+        overlayApplied = want;
+        paintValid = false;
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            if (roles[i] != OverlayRole.Paint) continue;
+            if (!want) { renderers[i].sharedMaterials = original[i]; continue; }
+            Material[] set = overlaySets[i];
+            if (set == null)
+            {
+                set = new Material[original[i].Length];
+                for (int m = 0; m < set.Length; m++) set[m] = overlayMaterial;
+                overlaySets[i] = set;
+            }
+            renderers[i].sharedMaterials = set;
+        }
+        ApplyVisibility();
+        if (!want) SetBlocked(blocked, true); // the nozzle's blocked look goes back on
+        UpdatePulse();
+        if (heatGlow != null) ShowHeat(0.5f);
+        if (tinted) SetTint(tintColor); // a part being taken off keeps its removal tint
+        else if (want) PaintOverlay(0.5f);
+        else foreach (Renderer r in renderers) r.SetPropertyBlock(null);
+    }
+
+    /// <summary>Colours the overlay: the heat colour by fraction (or the shut-down pulse, Pulse 0 to 1) as a dim lit base plus a glow. A removal tint is left alone.</summary>
+    void PaintOverlay(float pulse)
+    {
+        if (tinted) return;
+        Vec3 rgb = overlayDown ? HeatPalette.ShutdownRgb(pulse) : HeatPalette.Rgb(overlayFraction);
+        var colour = new Color(rgb.X, rgb.Y, rgb.Z, 1f);
+        if (paintValid && colour == lastPaint) return;
+        paintValid = true;
+        lastPaint = colour;
+        overlayBlock.SetColor("_BaseColor", new Color(rgb.X * OverlayBase, rgb.Y * OverlayBase, rgb.Z * OverlayBase, 1f));
+        overlayBlock.SetColor("_EmissionColor", colour);
+        for (int i = 0; i < renderers.Length; i++)
+            if (roles[i] == OverlayRole.Paint) renderers[i].SetPropertyBlock(overlayBlock);
+    }
 
     /// <summary>Draws the shell: hot colour by Glow, or the shut-down pulse (Pulse 0 to 1).</summary>
     void ShowHeat(float pulse)
     {
-        bool on = shutdown || glow > 0f;
+        bool on = !overlayApplied && (shutdown || glow > 0f); // the overlay colours the part itself: no shell on top
         if (heatGlow.enabled != on) heatGlow.enabled = on;
         if (!on) return;
         Color colour, emission;

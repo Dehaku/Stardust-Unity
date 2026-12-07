@@ -170,6 +170,31 @@ public class CargoBays : MonoBehaviour
         }
     }
 
+    /// <summary>Whether a bay has this body welded inside.</summary>
+    public bool Holds(AsteroidBody held)
+    {
+        foreach (CargoBay bay in bays)
+            foreach (BodyWeld weld in bay.Welds) if (weld.Body == held) return true;
+        return false;
+    }
+
+    /// <summary>Lets go of a body welded in a bay, cleanly: its Mass leaves the ship and it keeps the ship's speed (the doors stay as they are). False when no bay had it.</summary>
+    public bool LetGo(AsteroidBody held)
+    {
+        if (held == null) return false;
+        foreach (CargoBay bay in bays)
+            for (int i = 0; i < bay.Welds.Count; i++)
+            {
+                BodyWeld weld = bay.Welds[i];
+                if (weld.Body != held) continue;
+                assembly.ClearCarried(weld);
+                weld.Release();
+                bay.Welds.RemoveAt(i);
+                return true;
+            }
+        return false;
+    }
+
     /// <summary>Opens every bay's doors, or closes them all if any is open or opening.</summary>
     public void Toggle()
     {

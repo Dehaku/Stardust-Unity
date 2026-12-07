@@ -342,7 +342,7 @@ public partial class GameHud : MonoBehaviour
         }
     }
 
-    /// <summary>The prompt at a Cargo or Quest station, from what delivering the latched body would do.</summary>
+    /// <summary>The prompt at a Cargo or Quest station, from what delivering the best body inside the dock radius would do.</summary>
     void BodyPrompt(Station station, out string main, out string sub, out Color color)
     {
         DeliveryQuote quote = ship.Delivery;
@@ -367,13 +367,13 @@ public partial class GameHud : MonoBehaviour
                 color = alert;
                 break;
             case DeliveryState.BodyFar:
-                main = "TOW THE BODY INSIDE THE DOCK RADIUS";
-                sub = $"{quote.BodyName} is still outside {station.StationName.ToLowerInvariant()}'s range";
+                main = "BRING THE BODY INSIDE THE DOCK RADIUS";
+                sub = $"{quote.BodyName} is still outside {station.StationName.ToLowerInvariant()}'s range     tractor [F] or clamp [L] it in";
                 break;
             default:
                 BodyRequest request = quest ? (station as QuestStation)?.Request : null;
-                main = quest ? "BRING A BODY FOR THE REQUEST" : "TOW A BODY IN TO SELL IT WHOLE";
-                sub = request != null ? $"Wanted: {request.Describe()}     aim and press [F] to latch" : "Aim at an asteroid and press [F] to latch";
+                main = quest ? "BRING A BODY FOR THE REQUEST" : "BRING A BODY INSIDE THE DOCK RADIUS";
+                sub = request != null ? $"Wanted: {request.Describe()}     bring a body inside the dock radius" : "Bring a body inside the dock radius to sell it whole";
                 break;
         }
     }
