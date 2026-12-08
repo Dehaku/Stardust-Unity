@@ -65,7 +65,7 @@ public readonly struct GeneratedAsteroid
             radiusFraction = (float)layout.RadiusFraction,
             lumpiness = (float)layout.AmplitudeFraction,
             lumpFrequency = LumpFrequency,
-            detailLayers = BodyResolution.DetailLayers,
+            detailLayers = GalaxyRules.DetailLayersFor(LumpFraction),
             palette = matter,
             richness = makeup.PaletteRichness(),
             worldSeed = "gen-" + ShapeSeed.ToString("x16"),

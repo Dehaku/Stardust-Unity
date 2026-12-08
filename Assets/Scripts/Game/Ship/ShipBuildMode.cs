@@ -26,6 +26,7 @@ using UnityEngine.InputSystem;
 /// Uses the "Build" action map of the controls asset.
 /// </summary>
 [RequireComponent(typeof(ShipAssembly))]
+[DefaultExecutionOrder(100)] // LateUpdate after OrbitCamera's (0), which moves the camera, and before CameraShake's (9000)
 public class ShipBuildMode : MonoBehaviour
 {
     [Header("Input")]
@@ -67,6 +68,7 @@ public class ShipBuildMode : MonoBehaviour
 
     ShipAssembly assembly;
     ShipFlight flight;
+    Rigidbody body;
     TractorBeam tractor;
     OrbitCamera orbit;
     ShipControls shipActions, buildActions;
@@ -150,6 +152,7 @@ public class ShipBuildMode : MonoBehaviour
     {
         assembly = GetComponent<ShipAssembly>();
         flight = GetComponent<ShipFlight>();
+        body = GetComponent<Rigidbody>();
         tractor = GetComponent<TractorBeam>();
         orbit = GetComponent<OrbitCamera>();
     }
@@ -256,8 +259,7 @@ public class ShipBuildMode : MonoBehaviour
 
         PruneSelection();
         ShowEdges(!pasting && !box.IsEmpty);
-        UpdateTarget();
-        UpdateAnchorPreview();
+        // The ghost, the part pointed at and the anchor are worked out in LateUpdate: a click here acts on what was drawn last frame.
         if (PointerOverUi) { StopRemoveHold(); return; }
         if (aPlace.WasPressedThisFrame())
         {
@@ -270,6 +272,17 @@ public class ShipBuildMode : MonoBehaviour
             }
         }
         UpdateRemove();
+    }
+
+    /// <summary>
+    /// The cursor's ray is cast here, after the camera has moved for this frame (OrbitCamera.LateUpdate), so the ghost matches the picture
+    /// being drawn. Cast in Update, it used last frame's camera against this frame's ship, and the ghost jumped about while the ship moved.
+    /// </summary>
+    void LateUpdate()
+    {
+        if (shipActions == null || !active) return;
+        UpdateTarget();
+        UpdateAnchorPreview();
     }
 
     /// <summary>Turns the ghost a quarter turn about a ship axis.</summary>
@@ -643,8 +656,8 @@ public class ShipBuildMode : MonoBehaviour
             reason = warn ?? "Click to place";
         }
         Reason = reason;
-        GhostShown = true;
         ShowGhost(footprint);
+        GhostShown = true; // after: ShowGhost hides the old ghost (and clears this) when the part changes
     }
 
     /// <summary>The paste ghost where the keys have put it: green when the group can be pasted there, red (with the reason) when not.</summary>
@@ -660,7 +673,15 @@ public class ShipBuildMode : MonoBehaviour
     /// <summary>Casts the cursor's ray at the ship's parts: sets the part under it, the face's normal, the cell hit and the point hit.</summary>
     void Probe(Camera cam)
     {
-        Ray ray = cam.ScreenPointToRay(aPoint.ReadValue<Vector2>());
+        // The ship is drawn at its interpolated pose, but its colliders are where the last physics step left it: while it moves the two
+        // are up to a step's travel apart. So the ray is taken into the ship's frame as drawn and cast from the same place in the ship's
+        // frame as physics has it, and the hit is brought back the same way.
+        Ray seen = cam.ScreenPointToRay(aPoint.ReadValue<Vector2>());
+        Matrix4x4 drawnToShip = transform.worldToLocalMatrix;
+        Matrix4x4 shipToPhysics = body != null ? Matrix4x4.TRS(body.position, body.rotation, transform.lossyScale) : transform.localToWorldMatrix;
+        Matrix4x4 physicsToShip = shipToPhysics.inverse;
+        var ray = new Ray(shipToPhysics.MultiplyPoint3x4(drawnToShip.MultiplyPoint3x4(seen.origin)),
+                          shipToPhysics.MultiplyVector(drawnToShip.MultiplyVector(seen.direction)));
         int count = Physics.RaycastNonAlloc(ray, hits, reach, ~0, QueryTriggerInteraction.Ignore);
         float best = float.MaxValue;
         RaycastHit hit = default;
@@ -678,8 +699,8 @@ public class ShipBuildMode : MonoBehaviour
 
         hoverPart = hitView.Part;
         hasHit = true;
-        normal = ShipConvert.SnapToAxis(transform.InverseTransformDirection(hit.normal));
-        hitPoint = transform.InverseTransformPoint(hit.point);
+        normal = ShipConvert.SnapToAxis(physicsToShip.MultiplyVector(hit.normal));
+        hitPoint = physicsToShip.MultiplyPoint3x4(hit.point);
         Vector3 local = hitPoint - normal.ToVector3() * 0.01f;
         hitCell = new Int3(Mathf.FloorToInt(local.x), Mathf.FloorToInt(local.y), Mathf.FloorToInt(local.z));
         if (!hoverPart.Contains(hitCell)) hitCell = hoverPart.Origin; // numerically on an edge

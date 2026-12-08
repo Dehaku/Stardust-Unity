@@ -385,18 +385,8 @@ public partial class GameHud : MonoBehaviour
     MarkerView ViewFor(Station station)
     {
         if (markers.TryGetValue(station, out MarkerView view)) return view;
-        if (marker == null) return null;
-        RectTransform root = Instantiate(marker, marker.parent);
-        root.name = "Marker: " + station.StationName;
-        root.gameObject.SetActive(true);
-        root.SetAsFirstSibling(); // markers are drawn under every panel
-        view = new MarkerView
-        {
-            root = root,
-            pointer = root.Find("Pointer") as RectTransform,
-            label = root.GetComponentInChildren<TMP_Text>(true),
-            graphics = root.GetComponentsInChildren<Graphic>(true),
-        };
+        view = NewMarkerView(station.StationName);
+        if (view == null) return null;
         markers[station] = view;
         return view;
     }
@@ -414,32 +404,8 @@ public partial class GameHud : MonoBehaviour
             view.root.gameObject.SetActive(true);
 
             Vector3 world = station.MarkerPosition;
-            Vector3 viewPoint = cam.WorldToScreenPoint(world);
-            bool behind = viewPoint.z < 0f;
-            Vector2 centre = new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
-            Vector2 offset = new Vector2(viewPoint.x, viewPoint.y) - centre;
-            if (behind) offset = -offset; // WorldToScreenPoint mirrors points behind the camera
-            if (offset.sqrMagnitude < 1f) offset = Vector2.up;
-
-            float halfW = Mathf.Max(1f, centre.x - markerMargin), halfH = Mathf.Max(1f, centre.y - markerMargin);
-            float scale = Mathf.Min(halfW / Mathf.Max(1e-3f, Mathf.Abs(offset.x)), halfH / Mathf.Max(1e-3f, Mathf.Abs(offset.y)));
-            bool offScreen = behind || scale < 1f;
-            Vector2 screen = offScreen ? centre + offset * Mathf.Min(scale, 1e6f) : centre + offset;
-            screen = KeepOutOfPanels(screen);
-
-            view.root.anchoredPosition = screen / Mathf.Max(0.01f, canvas.scaleFactor);
-            if (view.pointer != null)
-            {
-                view.pointer.gameObject.SetActive(offScreen);
-                if (offScreen) view.pointer.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(offset.y, offset.x) * Mathf.Rad2Deg);
-            }
-
-            Color tint = station.MarkerColor;
-            if (view.shownColor != tint)
-            {
-                view.shownColor = tint;
-                foreach (Graphic g in view.graphics) if (g != null) g.color = tint;
-            }
+            PlaceMarker(view, world, cam, out _);
+            TintMarker(view, station.MarkerColor);
 
             int metres = Mathf.RoundToInt(Vector3.Distance(ship.transform.position, world));
             if (view.label != null && metres != view.shownDistance)
@@ -450,6 +416,61 @@ public partial class GameHud : MonoBehaviour
                 Put(view.label, sb);
             }
         }
+        UpdateFieldMarker(cam);
+    }
+
+    partial void UpdateFieldMarker(Camera cam);
+
+    /// <summary>A marker view copied from the station marker template.</summary>
+    MarkerView NewMarkerView(string name)
+    {
+        if (marker == null) return null;
+        RectTransform root = Instantiate(marker, marker.parent);
+        root.name = "Marker: " + name;
+        root.gameObject.SetActive(true);
+        root.SetAsFirstSibling(); // markers are drawn under every panel
+        return new MarkerView
+        {
+            root = root,
+            pointer = root.Find("Pointer") as RectTransform,
+            label = root.GetComponentInChildren<TMP_Text>(true),
+            graphics = root.GetComponentsInChildren<Graphic>(true),
+        };
+    }
+
+    void TintMarker(MarkerView view, Color tint)
+    {
+        if (view.shownColor == tint) return;
+        view.shownColor = tint;
+        foreach (Graphic g in view.graphics) if (g != null) g.color = tint;
+    }
+
+    /// <summary>
+    /// Puts a marker over a world point, or on the screen's edge with its pointer showing the way when the point is off screen. Returns where
+    /// it went, in screen pixels.
+    /// </summary>
+    Vector2 PlaceMarker(MarkerView view, Vector3 world, Camera cam, out bool offScreen)
+    {
+        Vector3 viewPoint = cam.WorldToScreenPoint(world);
+        bool behind = viewPoint.z < 0f;
+        Vector2 centre = new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
+        Vector2 offset = new Vector2(viewPoint.x, viewPoint.y) - centre;
+        if (behind) offset = -offset; // WorldToScreenPoint mirrors points behind the camera
+        if (offset.sqrMagnitude < 1f) offset = Vector2.up;
+
+        float halfW = Mathf.Max(1f, centre.x - markerMargin), halfH = Mathf.Max(1f, centre.y - markerMargin);
+        float scale = Mathf.Min(halfW / Mathf.Max(1e-3f, Mathf.Abs(offset.x)), halfH / Mathf.Max(1e-3f, Mathf.Abs(offset.y)));
+        offScreen = behind || scale < 1f;
+        Vector2 screen = offScreen ? centre + offset * Mathf.Min(scale, 1e6f) : centre + offset;
+        screen = KeepOutOfPanels(screen);
+
+        view.root.anchoredPosition = screen / Mathf.Max(0.01f, canvas.scaleFactor);
+        if (view.pointer != null)
+        {
+            view.pointer.gameObject.SetActive(offScreen);
+            if (offScreen) view.pointer.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(offset.y, offset.x) * Mathf.Rad2Deg);
+        }
+        return screen;
     }
 
     readonly Vector3[] corners = new Vector3[4];

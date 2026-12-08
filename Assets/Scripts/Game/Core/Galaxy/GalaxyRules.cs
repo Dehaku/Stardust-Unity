@@ -16,8 +16,12 @@ public static class GalaxyRules
     public const int CellsPerSector = 20; // GalacticPosition.SectorSize / CellSize
     /// <summary>How far, as a fraction of a cell, an asteroid may sit from its cell's centre along each axis (0.8 keeps it in the middle 80%).</summary>
     public const double Jitter = 0.8;
-    /// <summary>The widest bounding radius an asteroid can have, in metres. Two asteroids further apart than MinGap plus twice this never conflict.</summary>
-    public const double MaxBoundingRadius = 20.0;
+    /// <summary>
+    /// The widest bounding radius an asteroid can have, in metres. Two asteroids further apart than MinGap plus twice this never conflict,
+    /// and the generator only compares neighbouring cells, so it must stay under (2 - Jitter) * CellSize / 2 - MinGap / 2 (47.5 m).
+    /// The biggest, lumpiest asteroid reaches about 32 m.
+    /// </summary>
+    public const double MaxBoundingRadius = 40.0;
 
     // ---- spin
     /// <summary>The chance an asteroid spins at all.</summary>
@@ -25,10 +29,37 @@ public static class GalaxyRules
     /// <summary>A spinning asteroid turns this slowly, in degrees a second.</summary>
     public const double MinSpin = 0.3, MaxSpin = 3.0;
 
-    // ---- shape: how far the noise pushes the surface in and out, as a fraction of the radius
+    // ---- shape
+    // Small bodies haven't the gravity to pull themselves round, so an asteroid's roughness runs from smooth (MinLump to MaxLump, with
+    // MinLumpsPerRadius to MaxLumpsPerRadius lumps) to as rough as the home asteroids (HomeLump, HomeLumpsPerRadius), and the smaller it
+    // is the rougher it tends to be: see Roughness.
+    /// <summary>How far the noise pushes a smooth asteroid's surface in and out, as a fraction of its radius.</summary>
     public const double MinLump = 0.05, MaxLump = 0.14;
-    /// <summary>How many lumps fit around a body: Body Shape's Lump Frequency.</summary>
-    public const double MinLumpFrequency = 2.5, MaxLumpFrequency = 5.0;
+    /// <summary>How many lumps a smooth asteroid has from its centre to its surface (the noise's cycles per radius).</summary>
+    public const double MinLumpsPerRadius = 0.6, MaxLumpsPerRadius = 1.2;
+    /// <summary>The home asteroids' shape (Body Shape: Radius 0.236, Lumpiness 0.186, Lump Frequency 7.9): lumps of 0.79 of the radius, 1.86 per radius.</summary>
+    public const double HomeLump = 0.186 / 0.236, HomeLumpsPerRadius = 7.9 * 0.236;
+    /// <summary>Noise layers: a smooth asteroid's, and the roughest's (as the home asteroids').</summary>
+    public const int SmoothDetailLayers = 3, RoughDetailLayers = 5;
+
+    /// <summary>
+    /// How rough an asteroid is, 0 (smooth) to 1 (as rough as the home asteroids), from a random roll (0 to 1) and its Mass: the smallest
+    /// come out 0.25 to 1, the biggest 0 to 0.7.
+    /// </summary>
+    public static double Roughness(double roll, double mass)
+    {
+        double smallness = 1.0 - (System.Math.Log10(System.Math.Max(MinMass, mass)) - System.Math.Log10(MinMass)) / (System.Math.Log10(MaxMass) - System.Math.Log10(MinMass));
+        smallness = System.Math.Max(0.0, System.Math.Min(1.0, smallness));
+        return System.Math.Max(0.0, System.Math.Min(1.0, roll * 0.85 + smallness * 0.4 - 0.15));
+    }
+
+    /// <summary>Noise layers for a lump fraction: more for rougher asteroids.</summary>
+    public static int DetailLayersFor(double lumpFraction)
+    {
+        double t = (lumpFraction - MaxLump) / (HomeLump - MaxLump);
+        t = System.Math.Max(0.0, System.Math.Min(1.0, t));
+        return SmoothDetailLayers + (int)System.Math.Round(t * (RoughDetailLayers - SmoothDetailLayers));
+    }
 
     // ---- the home area
     /// <summary>

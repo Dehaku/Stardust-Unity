@@ -117,15 +117,23 @@ public sealed class AsteroidGenerator
             double jy = rng.Range(-0.5, 0.5) * GalaxyRules.Jitter * GalaxyRules.CellSize;
             double jz = rng.Range(-0.5, 0.5) * GalaxyRules.Jitter * GalaxyRules.CellSize;
             ulong priority = rng.NextULong();
+            double roughRoll = rng.NextDouble(); // drawn last, so it changes none of the values above
 
             AsteroidFamily family = field.Family;
             if (roll >= density * family.Tightness) return none;
 
             double mass = Math.Min(GalaxyRules.MaxMass, Math.Max(GalaxyRules.MinMass, family.MassAt(massRoll)));
-            double lump = Math.Min(GalaxyRules.MaxLump * 1.25, (GalaxyRules.MinLump + (GalaxyRules.MaxLump - GalaxyRules.MinLump) * lumpRoll) * family.LumpBias);
-            double frequency = GalaxyRules.MinLumpFrequency + (GalaxyRules.MaxLumpFrequency - GalaxyRules.MinLumpFrequency) * frequencyRoll;
+            // Smooth shape first, then pulled toward the home asteroids' roughness by how rough this one is.
+            double smoothLump = Math.Min(GalaxyRules.MaxLump * 1.25, (GalaxyRules.MinLump + (GalaxyRules.MaxLump - GalaxyRules.MinLump) * lumpRoll) * family.LumpBias);
+            double smoothLumps = GalaxyRules.MinLumpsPerRadius + (GalaxyRules.MaxLumpsPerRadius - GalaxyRules.MinLumpsPerRadius) * frequencyRoll;
+            double rough = GalaxyRules.Roughness(roughRoll, mass);
+            double lump = smoothLump + (GalaxyRules.HomeLump - smoothLump) * rough;
+            double lumpsPerRadius = smoothLumps + (GalaxyRules.HomeLumpsPerRadius - smoothLumps) * rough;
             float lumpValue = (float)lump;
-            double bound = BodyResolution.LayoutFor(mass, lumpValue, BodyResolution.SpacingFor(mass)).BoundingRadius;
+            BodyLayout layout = BodyResolution.LayoutFor(mass, lumpValue, BodyResolution.SpacingFor(mass));
+            double bound = layout.BoundingRadius;
+            // Body Shape's Lump Frequency counts cycles across the whole body volume, which is snapped to a power of two voxels.
+            double frequency = lumpsPerRadius / layout.RadiusFraction;
 
             // The home area: nothing within the clearance of galactic zero. (Only cells near zero can be that close.)
             if (Math.Abs(cell.X) < 400 && Math.Abs(cell.Y) < 400 && Math.Abs(cell.Z) < 400)
