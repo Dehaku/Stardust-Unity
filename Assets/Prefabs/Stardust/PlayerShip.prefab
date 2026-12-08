@@ -294,6 +294,11 @@ GameObject:
   - component: {fileID: 4727739902362343380}
   - component: {fileID: 8126047765183128052}
   - component: {fileID: 8924751596459127754}
+  - component: {fileID: 226393953585020572}
+  - component: {fileID: 2764065775101131683}
+  - component: {fileID: 2716400324922966592}
+  - component: {fileID: 7751158623287534017}
+  - component: {fileID: 7168696080717485367}
   m_Layer: 0
   m_Name: PlayerShip
   m_TagString: Untagged
@@ -722,6 +727,193 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ShipTools
   controls: {fileID: -944628639613478452, guid: 975c1b83893a69b4fa0e0f37873b3b49, type: 3}
   actionMap: Ship
+--- !u!114 &226393953585020572
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4031264241305810853}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 34f6352288e2cf24182f7049bff749ee, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MassCannon
+  shotSeconds: 1
+  chargeShare: 0.75
+  commit: 0.5
+  ventAt: 0.82
+  muzzleSpeed: 300
+  slugPrefab: {fileID: 3787648466986991123, guid: b14c7ef3280445f42acc042be3280f3a, type: 3}
+  chipPrefab: {fileID: 2737921538777049844, guid: bcbca027ccbc10f419c5928d1f264307, type: 3}
+  recoilScale: 1
+  pushScale: 1
+  craterMassScale: 1
+  craterRadiusScale: 1.3
+  chipSpeed: 5
+  shotShake: 0.12
+  shotShakeSeconds: 0.35
+  impactShake: 0.1
+  softMaterial: {fileID: 2100000, guid: 111c18413939f1040af33e9cdd7c9037, type: 2}
+  additiveMaterial: {fileID: 2100000, guid: 3bd2849bdcec1734db26682b92d279e9, type: 2}
+  sphereMesh: {fileID: 10200, guid: 0000000000000000e000000000000000, type: 0}
+  chargeWhine: {fileID: 8300000, guid: 1d3a0f24a065b33498beeae7873e2133, type: 3}
+  ventHiss: {fileID: 8300000, guid: ecfcfbd1ccb0099478604f71b085b5f2, type: 3}
+  boom: {fileID: 8300000, guid: 5c0bc45853f19bd449457546162dd290, type: 3}
+  clack: {fileID: 8300000, guid: e04f62efc326cbc4db5ed6adb2843484, type: 3}
+  dryClick: {fileID: 8300000, guid: e04f62efc326cbc4db5ed6adb2843484, type: 3}
+  impact: {fileID: 8300000, guid: fdc616161abe92e4f911164effc34bfb, type: 3}
+  whineVolume: 0.35
+  whinePitch: {x: 0.6, y: 1.9}
+  boomVolume: 0.9
+  boomPitch: 0.75
+  clackVolume: 0.7
+  ventVolume: 0.5
+  impactVolume: 0.8
+--- !u!114 &2764065775101131683
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4031264241305810853}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 05b2faa1b4c6c054c8bb0a58cfc7f773, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ChipCollector
+  pickupMargin: 0.7
+  suctionReach: 6
+  suctionSideMargin: 1.5
+  suctionSpeed: 3
+  suctionAcceleration: 12
+  pickupClip: {fileID: 8300000, guid: e04f62efc326cbc4db5ed6adb2843484, type: 3}
+  pickupVolume: 0.25
+  pickupGap: 0.07
+--- !u!114 &2716400324922966592
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4031264241305810853}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 52cf4cb3996530b4d99f0b1604c5adac, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ChipTow
+  controls: {fileID: -944628639613478452, guid: 975c1b83893a69b4fa0e0f37873b3b49, type: 3}
+  actionMap: Ship
+  aimRadius: 0.9
+  stiffness: 30
+  dampingRatio: 0.9
+  maxAcceleration: 40
+  reelSpeed: 10
+  breakDistance: 100
+  unpoweredReleaseSeconds: 1
+  beamMaterial: {fileID: 2100000, guid: 3bd2849bdcec1734db26682b92d279e9, type: 2}
+  calmColor: {r: 0.45, g: 1, b: 0.7, a: 0.9}
+  strainedColor: {r: 1, g: 0.75, b: 0.2, a: 0.95}
+  beamWidth: 0.08
+--- !u!114 &7751158623287534017
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4031264241305810853}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a129fa4908866214ebe6d8679c47a9d0, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::LaserCutter
+  range: 80
+  areaPerBlockSecond: 5
+  glowMaterial: {fileID: 2100000, guid: 3bd2849bdcec1734db26682b92d279e9, type: 2}
+  kerf: 0.5
+  separationSpeed: 0.6
+  matchAngle: 25
+  matchOffsetFraction: 0.25
+  matchOffsetMin: 2
+  matchOffsetMax: 8
+  showRange: 160
+  maxCells: 160
+  beamWidth: 0.22
+  aimWidth: 0.025
+  aimColor: {r: 1, g: 0.45, b: 0.5, a: 0.3}
+  badAimColor: {r: 0.55, g: 0.55, b: 0.6, a: 0.3}
+  coreColor: {r: 1, g: 0.96, b: 0.9, a: 1}
+  glowColor: {r: 1, g: 0.22, b: 0.28, a: 0.55}
+  lightColor: {r: 1, g: 0.4, b: 0.3, a: 1}
+  lightIntensity: 4
+  lightRange: 9
+  flicker: 0.28
+  flickerSpeed: 28
+  rampUpSeconds: 0.18
+  rampDownSeconds: 0.12
+  sparkRate: 90
+  previewColor: {r: 0.3, g: 0.85, b: 1, a: 0.07}
+  oldPlaneColor: {r: 1, g: 0.65, b: 0.2, a: 0.07}
+  linedPlaneColor: {r: 0.4, g: 1, b: 0.55, a: 0.11}
+  outlineColor: {r: 0.5, g: 0.8, b: 0.9, a: 0.22}
+  scarColor: {r: 1, g: 0.55, b: 0.18, a: 0.95}
+  pinRadius: 0.45
+  pinColor: {r: 0.45, g: 1, b: 0.85, a: 0.22}
+  cutShake: 0.012
+  shakeInterval: 0.08
+  splitShake: 0.3
+  splitShakeSeconds: 0.7
+  splitSparks: 160
+  humLoop: {fileID: 8300000, guid: 008e8ed75c5054c43b28f0f0c9b3eccc, type: 3}
+  whineLoop: {fileID: 8300000, guid: 1d3a0f24a065b33498beeae7873e2133, type: 3}
+  crackleLoop: {fileID: 8300000, guid: 9355356f9b2817148ae5212dca019f97, type: 3}
+  splitClip: {fileID: 8300000, guid: e04f62efc326cbc4db5ed6adb2843484, type: 3}
+  splitHiss: {fileID: 8300000, guid: ecfcfbd1ccb0099478604f71b085b5f2, type: 3}
+  stopClip: {fileID: 8300000, guid: 42b1c472d9ef50f4981c3dab73fc243b, type: 3}
+  lineUpClip: {fileID: 8300000, guid: 7bd532dc220653348bf665b5a4da260b, type: 3}
+  humVolume: 0.35
+  whineVolume: 0.08
+  crackleVolume: 0.3
+  oneShotVolume: 0.7
+--- !u!114 &7168696080717485367
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4031264241305810853}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d019758ce4e37384989ac0beb7ae97c1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ChargeLauncher
+  cooldownSeconds: 1.5
+  launchSpeed: 40
+  recoilScale: 1
+  chargePrefab: {fileID: 8112865857792775234, guid: b2194756bf6c93f4884386317c39ecc3, type: 3}
+  holdToRepeat: 0
+  previewMaterial: {fileID: 2100000, guid: 8387802f386b85946bf50dae866f04c6, type: 2}
+  sphereMesh: {fileID: 10200, guid: 0000000000000000e000000000000000, type: 0}
+  previewColour: {r: 1, g: 0.55, b: 0.15, a: 0.28}
+  previewTooCoarse: {r: 1, g: 0.2, b: 0.15, a: 0.28}
+  softMaterial: {fileID: 2100000, guid: dcb13dc9275697344be239d357f91a9b, type: 2}
+  additiveMaterial: {fileID: 2100000, guid: 3bd2849bdcec1734db26682b92d279e9, type: 2}
+  tuning:
+    chipSpeed: 5
+    knockScale: 1
+    shakeScale: 1
+    effectScale: 1
+    partReach: 1.5
+    beepVolume: 0.7
+    beepRange: 120
+    boom: {fileID: 8300000, guid: 8e9fd8d802b2ef144a125970278e3b9d, type: 3}
+    boomVolume: 1
+    boomPitch: 0.55
+    launch: {fileID: 8300000, guid: ecfcfbd1ccb0099478604f71b085b5f2, type: 3}
+    launchVolume: 0.8
+    stick: {fileID: 8300000, guid: e04f62efc326cbc4db5ed6adb2843484, type: 3}
+    stickVolume: 0.7
+    dryClick: {fileID: 8300000, guid: e04f62efc326cbc4db5ed6adb2843484, type: 3}
 --- !u!1 &5025710831164546344
 GameObject:
   m_ObjectHideFlags: 0

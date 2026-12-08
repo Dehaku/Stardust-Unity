@@ -38,6 +38,8 @@ public class ShipTools : MonoBehaviour
     /// sets it every frame while it is selected; it is cleared when the selection changes.
     /// </summary>
     public string Status { get; set; } = "";
+    /// <summary>Debug, for tests driven from a script in Play: holds fire as if the button were down (still blocked in build mode and the like).</summary>
+    [System.NonSerialized] public bool FireOverride;
 
     /// <summary>Raised when the selection changes, with the old and new tool.</summary>
     public event System.Action<ToolKind, ToolKind> SelectionChanged;
@@ -115,7 +117,7 @@ public class ShipTools : MonoBehaviour
 
         bool blocked = building || HudArranger.Arranging || (crafting != null && crafting.PanelOpen) || GameHud.PointerOverPalette ||
                        GameHud.PointerOverCrafting || Selected == ToolKind.None;
-        bool held = !blocked && aFire != null && aFire.IsPressed();
+        bool held = !blocked && (FireOverride || (aFire != null && aFire.IsPressed()));
         FirePressed = held && !wasHeld;
         FireReleased = !held && wasHeld;
         FireHeld = held;

@@ -132,6 +132,11 @@ public sealed class BodyRecord
     /// <summary>The body was ground or cut, so its voxels are in a file (named by VoxelFile) instead of being generated.</summary>
     public bool HasVoxels;
     public BodySpec Spec;
+    /// <summary>
+    /// Laser cuts the body holds part-way (LaserCut, in the body's own space), so a cut resumes when the body comes back. Null or empty for
+    /// none: a world file from before the Laser cutter has no such list, and reads as none.
+    /// </summary>
+    public LaserCut[] Cuts;
 
     /// <summary>The name of the file that holds the voxels, without a folder.</summary>
     public string VoxelFile => Id.Key + ".bytes";
@@ -142,7 +147,7 @@ public sealed class BodyRecord
         rx = Rotation.X, ry = Rotation.Y, rz = Rotation.Z, rw = Rotation.W,
         vx = (float)Velocity.X, vy = (float)Velocity.Y, vz = (float)Velocity.Z,
         ax = (float)AngularVelocity.X, ay = (float)AngularVelocity.Y, az = (float)AngularVelocity.Z,
-        hasVoxels = HasVoxels, spec = Spec,
+        hasVoxels = HasVoxels, spec = Spec, cuts = CopyCuts(Cuts),
     };
 
     public static BodyRecord FromData(BodyRecordData d)
@@ -153,8 +158,17 @@ public sealed class BodyRecord
             Id = id, Position = d.position.ToPosition(),
             Rotation = new Quat4(d.rx, d.ry, d.rz, d.rw),
             Velocity = new Double3(d.vx, d.vy, d.vz), AngularVelocity = new Double3(d.ax, d.ay, d.az),
-            HasVoxels = d.hasVoxels, Spec = d.spec,
+            HasVoxels = d.hasVoxels, Spec = d.spec, Cuts = CopyCuts(d.cuts),
         };
+    }
+
+    /// <summary>A copy of the cuts, or null when there are none (so a record never shares its list with a live body).</summary>
+    static LaserCut[] CopyCuts(LaserCut[] cuts)
+    {
+        if (cuts == null || cuts.Length == 0) return null;
+        var copy = new LaserCut[cuts.Length];
+        for (int i = 0; i < cuts.Length; i++) copy[i] = cuts[i].Clone();
+        return copy;
     }
 }
 
@@ -168,6 +182,8 @@ public sealed class BodyRecordData
     public float vx, vy, vz, ax, ay, az;
     public bool hasVoxels;
     public BodySpec spec;
+    /// <summary>Laser cuts held part-way (absent in older files).</summary>
+    public LaserCut[] cuts;
 }
 
 /// <summary>The world file: the galaxy seed it belongs to, the bodies used up and the bodies changed.</summary>

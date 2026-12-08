@@ -64,6 +64,12 @@ public static partial class StardustSceneBuilder
     static readonly Vector3 CargoPosition = new Vector3(-250f, -20f, 60f); // left of it
     static readonly Vector3 QuestPosition = new Vector3(20f, 140f, 340f);  // beyond it and above
 
+    // GrinderPrototype's big bodies, to try the tools on: the Moon (about 108 m across, 2 m voxels, one chunk) and the Planet (about
+    // 1,075 m across, 10 m voxels, 2x2x2 chunks). Both clear of the cluster and the stations; the Planet's surface is about 330 m
+    // ahead-left of the ship's start, and its far side stays inside the floating-origin bubble.
+    static readonly Vector3 MoonPosition = new Vector3(110f, -30f, 10f);     // right of the start, below the cluster's edge
+    static readonly Vector3 PlanetPosition = new Vector3(-700f, -100f, 500f); // ahead and to the left, beyond the Cargo Station
+
     [MenuItem("Stardust/Build Game Scene")]
     public static void Build()
     {
@@ -170,6 +176,10 @@ public static partial class StardustSceneBuilder
         }
         if (placed == 0) Debug.LogWarning("[Stardust] No asteroids were copied: the source scene's Asteroid Field has no children.");
 
+        // --- the moon and the planet (after the cluster, so the streamed asteroid prefab is still copied from a cluster rock)
+        PlaceBigBody(source, "Moon", MoonPosition, holder.transform);
+        PlaceBigBody(source, "Planet", PlanetPosition, holder.transform);
+
         // --- ship, stations, HUD (prefabs, then instances)
         EditorUtility.DisplayProgressBar("Stardust", "Making prefabs", 0.6f);
         GameObject shipPrefab = MakeShipPrefab(srcGrinder, holder.transform, controls);
@@ -246,6 +256,20 @@ public static partial class StardustSceneBuilder
         foreach (VoxelGenerator generator in copy.GetComponentsInChildren<VoxelGenerator>(true))
             generator.instanceID = generator.gameObject.GetEntityId();
         return copy;
+    }
+
+    /// <summary>Copies one of the source scene's root bodies (the Moon, the Planet) to the new scene, still and at the given place.</summary>
+    static void PlaceBigBody(Scene source, string name, Vector3 position, Transform holder)
+    {
+        GameObject copy = Clone(FindRoot(source, name), holder);
+        if (copy == null) return;
+        copy.transform.SetPositionAndRotation(position, Quaternion.identity);
+        if (copy.TryGetComponent(out AsteroidBody body))
+        {
+            Set(body, "startVelocity", p => p.vector3Value = Vector3.zero);
+            Set(body, "startSpin", p => p.vector3Value = Vector3.zero);
+        }
+        MoveOut(copy);
     }
 
     /// <summary>Takes a copy out of the holder, to the scene's root; it wakes up here.</summary>

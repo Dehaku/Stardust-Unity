@@ -1,0 +1,413 @@
+using System.Collections.Generic;
+using System.Text;
+using UnityEngine;
+
+/// <summary>
+/// The Charge launcher tool (key 3). Every built Charge launcher on the ship works at once, each firing along its own +Z facing, so the ship
+/// aims. Click and each launcher throws a charge (Charge): a canister that flies straight until it meets a body, sticks to it, beeps and blinks
+/// for ten seconds (faster and faster), then blasts a rough crater out of the body and throws the blasted rock out as a chunk of its own
+/// (BodyRefill, ChargeBlast). While the tool is in hand a translucent cluster shows where each launcher's charge would blast: the shape is the
+/// charge's own (its seed is chosen when the launcher is made ready, so what you see is what you get), widened to what the body's voxels can
+/// show, and red when the body is too coarse for the charge to do anything.
+///
+/// A charge costs ChargeRules.CostFor(blocks) of Explosive charge from the cargo (5 at one block, 45 at 27, 125 at 125; creative mode uses
+/// none); with none, or a launcher too hot (it makes the Low heat of a Machinery part for a moment after each launch), it clicks and does not
+/// fire. The ship is kicked back by the charge's momentum. The pure numbers are ChargeRules.
+///
+/// Floating origin: the aim is cast in FixedUpdate from the ship's physics pose and drawn in LateUpdate; the one world position it keeps between
+/// the two is shifted by WorldOrigin.Shifted. Nothing else keeps a world position.
+/// </summary>
+[DefaultExecutionOrder(10)] // after ShipTools, which reads the fire button
+public class ChargeLauncher : MonoBehaviour
+{
+    [Header("Launch")]
+    [Tooltip("Seconds before a launcher can throw again.")]
+    [SerializeField, Range(0.2f, 10f)] float cooldownSeconds = 1.5f;
+    [Tooltip("How fast a charge leaves the launcher, relative to the ship, in m/s. Keep it well under 1 km/s (CLAUDE.md, rule 8).")]
+    [SerializeField, Range(5f, 200f)] float launchSpeed = ChargeRules.LaunchSpeed;
+    [Tooltip("A multiplier on the kick the ship takes. 1 is a charge of a fifth of its cost in Mass thrown at the launch speed.")]
+    [SerializeField, Min(0f)] float recoilScale = 1f;
+    [Tooltip("The charge: a canister with a blinking lamp (made by Stardust/Build Game Scene). Empty: a plain ball.")]
+    [SerializeField] Charge chargePrefab;
+    [Tooltip("Hold the fire button to keep launching (one charge each cooldown). Off: one charge per click.")]
+    [SerializeField] bool holdToRepeat;
+
+    [Header("Preview")]
+    [Tooltip("The see-through material the aim preview is drawn with (made by Stardust/Build Game Scene).")]
+    [SerializeField] Material previewMaterial;
+    [Tooltip("The sphere the preview's lobes are drawn as.")]
+    [SerializeField] Mesh sphereMesh;
+    [SerializeField] Color previewColour = new Color(1f, 0.55f, 0.15f, 0.28f);
+    [SerializeField] Color previewTooCoarse = new Color(1f, 0.2f, 0.15f, 0.28f);
+
+    [Header("Effects")]
+    [Tooltip("Alpha-blended unlit particle material for the blast's dust (made by Stardust/Build Game Scene).")]
+    [SerializeField] Material softMaterial;
+    [Tooltip("Additive unlit particle material for the flash, sparks and shockwave (made by Stardust/Build Game Scene).")]
+    [SerializeField] Material additiveMaterial;
+    [Tooltip("The feel numbers of a blast, and its sounds.")]
+    [SerializeField] ChargeTuning tuning = new ChargeTuning();
+
+    /// <summary>One built launcher.</summary>
+    sealed class Unit
+    {
+        public ShipPart Part;
+        public PartView View;
+        public int Blocks;
+        public float Cooldown;
+        public float Hot;
+        public ulong NextSeed;
+        // The aim, from the last physics step.
+        public bool HasHit;
+        public Vector3 HitPoint, HitNormal;
+        public AsteroidBody HitBody;
+        public float HitRadius;
+        public bool TooCoarse;
+        // The preview.
+        public Transform Preview;
+        public readonly List<Transform> Lobes = new List<Transform>();
+        public readonly List<MeshRenderer> LobeRenderers = new List<MeshRenderer>();
+        public BlastShape Shape;
+        public float ShapeRadius;
+        public ulong ShapeSeed;
+    }
+
+    ShipTools tools;
+    ShipAssembly assembly;
+    ShipBuildMode build;
+    PlayerShip ship;
+    Rigidbody body;
+    AudioSource sound;
+    readonly Dictionary<int, Unit> units = new Dictionary<int, Unit>();
+    readonly List<Unit> list = new List<Unit>();
+    readonly List<int> gone = new List<int>();
+    bool dirty = true;
+    int launched;
+    MaterialPropertyBlock block;
+    readonly StringBuilder text = new StringBuilder(160);
+    string notice;
+    float noticeUntil;
+
+    /// <summary>How many launchers are built.</summary>
+    public int LauncherCount => list.Count;
+    /// <summary>Charges launched since play started (for tests and readouts).</summary>
+    public int ChargesLaunched => launched;
+
+    void Awake()
+    {
+        tools = GetComponent<ShipTools>();
+        assembly = GetComponent<ShipAssembly>();
+        build = GetComponent<ShipBuildMode>();
+        ship = GetComponent<PlayerShip>();
+        body = GetComponent<Rigidbody>();
+        block = new MaterialPropertyBlock();
+        var go = new GameObject("Charge launcher sound");
+        go.transform.SetParent(transform, false);
+        sound = go.AddComponent<AudioSource>();
+        sound.playOnAwake = false;
+        sound.spatialBlend = 0f; // the ship's own sounds: heard in the cockpit
+    }
+
+    void OnEnable()
+    {
+        ChargeBlast.Tuning = tuning;
+        if (softMaterial != null) ChargeFx.SoftMaterial = softMaterial;
+        if (additiveMaterial != null) ChargeFx.AdditiveMaterial = additiveMaterial;
+        if (sphereMesh != null) ChargeFx.SphereMesh = sphereMesh;
+        WorldOrigin.Shifted += OnShifted;
+        if (assembly != null)
+        {
+            assembly.Changed += MarkDirty;
+            assembly.WasReset += MarkDirty;
+        }
+        dirty = true;
+    }
+
+    void OnDisable()
+    {
+        WorldOrigin.Shifted -= OnShifted;
+        if (assembly != null)
+        {
+            assembly.Changed -= MarkDirty;
+            assembly.WasReset -= MarkDirty;
+        }
+        foreach (Unit u in list) HidePreview(u);
+    }
+
+    void OnDestroy()
+    {
+        foreach (Unit u in units.Values) if (u.Preview != null) Destroy(u.Preview.gameObject);
+    }
+
+    void OnValidate() { if (Application.isPlaying) ChargeBlast.Tuning = tuning; }
+
+    void MarkDirty() => dirty = true;
+
+    /// <summary>The aim's one kept world position follows a floating-origin shift.</summary>
+    void OnShifted(Vector3 delta)
+    {
+        foreach (Unit u in list) if (u.HasHit) u.HitPoint += delta;
+    }
+
+    void Refresh()
+    {
+        dirty = false;
+        gone.Clear();
+        foreach (int id in units.Keys) gone.Add(id);
+        list.Clear();
+        if (assembly != null && assembly.Design != null)
+        {
+            foreach (ShipPart part in assembly.Design.Parts)
+            {
+                if (!part.Built || part.Kind != PartKind.ChargeLauncher) continue;
+                gone.Remove(part.Id);
+                if (!units.TryGetValue(part.Id, out Unit unit))
+                {
+                    unit = new Unit { Part = part, NextSeed = NewSeed(part.Id) };
+                    units[part.Id] = unit;
+                }
+                unit.Part = part;
+                unit.Blocks = Mathf.Max(1, part.Footprint.Volume);
+                unit.View = assembly.ViewOf(part);
+                list.Add(unit);
+            }
+        }
+        foreach (int id in gone)
+        {
+            if (units[id].Preview != null) Destroy(units[id].Preview.gameObject);
+            units.Remove(id);
+        }
+    }
+
+    /// <summary>A seed for the next charge's shape: from the clock and a counter, never from a position (CLAUDE.md, rule 4).</summary>
+    ulong NewSeed(int partId) => SeedHash.Mix(unchecked((ulong)System.DateTime.UtcNow.Ticks) ^ ((ulong)partId * 0x9E3779B97F4A7C15UL) ^ ((ulong)(++seedCounter) << 17));
+    int seedCounter;
+
+    void Update()
+    {
+        if (dirty) Refresh();
+        float dt = Time.deltaTime;
+        bool selected = tools != null && tools.Selected == ToolKind.ChargeLauncher;
+        ShipStorage storage = ship != null && ship.State != null ? ship.State.Storage : null;
+        bool creative = ship != null && ship.Creative;
+
+        int hot = 0;
+        foreach (Unit u in list)
+        {
+            u.Cooldown = Mathf.Max(0f, u.Cooldown - dt);
+            u.Hot = Mathf.Max(0f, u.Hot - dt);
+            if (IsHot(u)) hot++;
+        }
+
+        bool want = selected && tools != null && (holdToRepeat ? tools.FireHeld : tools.FirePressed);
+        if (want) Fire(storage, creative);
+
+        if (selected && tools != null) tools.Status = Describe(storage, creative, hot);
+    }
+
+    bool IsHot(Unit u) => assembly != null && assembly.Heat != null && assembly.Heat.IsShutdown(u.Part);
+
+    void FixedUpdate()
+    {
+        // A launcher makes heat for a moment after each launch (PartHeat: Low for a Machinery part), more for a bigger one.
+        if (assembly != null && assembly.Heat != null)
+        {
+            float kw = PartHeat.WorkKW(PartKind.ChargeLauncher);
+            foreach (Unit u in list)
+                if (u.Hot > 0f && !assembly.Heat.IsShutdown(u.Part)) assembly.Heat.Produce(u.Part, kw * u.Blocks);
+        }
+        Aim();
+    }
+
+    // ------------------------------------------------------------------ firing
+
+    void Fire(ShipStorage storage, bool creative)
+    {
+        if (assembly == null || body == null) return;
+        bool any = false, dry = false;
+        foreach (Unit u in list)
+        {
+            if (u.Cooldown > 0f || u.View == null) continue;
+            float cost = ChargeRules.CostFor(u.Blocks);
+            if (IsHot(u)) { dry = true; Say("<color=#FF6B5B>Too hot</color>"); continue; }
+            if (!creative && (storage == null || storage.Amount(Matter.ExplosiveCharge) < cost - 1e-4f))
+            {
+                dry = true;
+                Say("<color=#FF6B5B>Not enough Explosive charge</color>");
+                continue;
+            }
+            if (!creative) storage.Take(Matter.ExplosiveCharge, cost);
+            Launch(u, cost);
+            any = true;
+        }
+        if (any) Play(tuning.launch, tuning.launchVolume, Random.Range(0.85f, 1f));
+        else if (dry) Play(tuning.dryClick, 0.6f, 0.8f);
+    }
+
+    void Launch(Unit u, float cost)
+    {
+        Transform part = u.View.transform;
+        Transform emitter = u.View.Emitter;
+        Vector3 muzzle = emitter != null ? emitter.position : part.TransformPoint(0f, 0f, 0.7f);
+        Vector3 forward = part.forward;
+        Vector3 velocity = body.GetPointVelocity(muzzle) + forward * launchSpeed;
+        Charge.Launch(chargePrefab, muzzle, velocity, body, u.Blocks, u.NextSeed);
+        u.NextSeed = NewSeed(u.Part.Id);
+        u.Cooldown = cooldownSeconds;
+        u.Hot = 0.6f;
+        launched++;
+
+        // The kick: a charge's worth of momentum against the launcher's facing, at the launcher (off the centre of mass it also spins the ship).
+        Vector3 localDirection = part.localRotation * Vector3.forward;
+        Vector3 pushPoint = body.position + body.rotation * part.localPosition;
+        body.AddForceAtPosition(-(body.rotation * localDirection) * (cost * 0.2f * launchSpeed * recoilScale), pushPoint, ForceMode.Impulse);
+        CameraShake.Kick(0.04f * Mathf.Pow(u.Blocks, 1f / 3f), 0.2f);
+    }
+
+    void Play(AudioClip clip, float volume, float pitch)
+    {
+        if (sound == null || clip == null) return;
+        sound.pitch = pitch;
+        sound.PlayOneShot(clip, volume);
+    }
+
+    void Say(string line)
+    {
+        notice = line;
+        noticeUntil = Time.time + 1.5f;
+    }
+
+    // ------------------------------------------------------------------ aim and preview
+
+    /// <summary>Casts each launcher's line from the ship's physics pose (not its interpolated transform, which is a step behind).</summary>
+    void Aim()
+    {
+        bool selected = tools != null && tools.Selected == ToolKind.ChargeLauncher && (build == null || !build.Active);
+        foreach (Unit u in list)
+        {
+            u.HasHit = false;
+            if (!selected || u.View == null || body == null) continue;
+            Transform part = u.View.transform;
+            Transform emitter = u.View.Emitter;
+            Vector3 emitterLocal = emitter != null && emitter != part ? emitter.localPosition : Vector3.zero;
+            Vector3 origin = body.position + body.rotation * (part.localPosition + part.localRotation * emitterLocal);
+            Vector3 direction = body.rotation * (part.localRotation * Vector3.forward);
+            if (!BodyRaycast.Raycast(new Ray(origin, direction), ChargeRules.FlightRange, body, out BodyHit hit)) continue;
+            u.HasHit = true;
+            u.HitPoint = hit.point;
+            u.HitNormal = hit.normal.sqrMagnitude > 1e-6f ? hit.normal.normalized : -direction;
+            if (Vector3.Dot(u.HitNormal, direction) > 0f) u.HitNormal = -u.HitNormal;
+            u.HitBody = hit.body;
+            float nominal = ChargeRules.RadiusFor(u.Blocks);
+            u.TooCoarse = false;
+            u.HitRadius = nominal;
+            if (hit.body != null)
+            {
+                float spacing = BodyRefill.SpacingOf(hit.body);
+                if (spacing > 0f) u.HitRadius = ChargeRules.EffectiveRadius(nominal, spacing, out u.TooCoarse);
+            }
+        }
+    }
+
+    void LateUpdate()
+    {
+        foreach (Unit u in list)
+        {
+            bool show = u.HasHit && tools != null && tools.Selected == ToolKind.ChargeLauncher && previewMaterial != null && sphereMesh != null;
+            if (!show) { HidePreview(u); continue; }
+            ShowPreview(u);
+        }
+    }
+
+    void ShowPreview(Unit u)
+    {
+        if (u.Shape == null || u.ShapeSeed != u.NextSeed || !Mathf.Approximately(u.ShapeRadius, u.HitRadius))
+        {
+            u.Shape = new BlastShape(u.NextSeed, u.HitRadius);
+            u.ShapeRadius = u.HitRadius;
+            u.ShapeSeed = u.NextSeed;
+        }
+        if (u.Preview == null)
+        {
+            u.Preview = new GameObject("Charge preview").transform;
+        }
+        while (u.Lobes.Count < u.Shape.Lobes.Count)
+        {
+            var go = new GameObject("Lobe");
+            go.transform.SetParent(u.Preview, false);
+            go.AddComponent<MeshFilter>().sharedMesh = sphereMesh;
+            var renderer = go.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = previewMaterial;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            u.Lobes.Add(go.transform);
+            u.LobeRenderers.Add(renderer);
+        }
+        u.Preview.gameObject.SetActive(true);
+
+        Pose3 pose = Pose3.Facing(u.HitPoint.ToVec3(), u.HitNormal.ToVec3());
+        float pulse = 0.85f + 0.15f * Mathf.Sin(Time.time * 6f);
+        Color colour = u.TooCoarse ? previewTooCoarse : previewColour;
+        colour.a *= pulse;
+        for (int i = 0; i < u.Lobes.Count; i++)
+        {
+            bool used = i < u.Shape.Lobes.Count;
+            u.Lobes[i].gameObject.SetActive(used);
+            if (!used) continue;
+            BlastLobe lobe = u.Shape.Lobes[i];
+            u.Lobes[i].position = pose.ToOuter(lobe.Centre).ToVector3();
+            u.Lobes[i].localScale = Vector3.one * (2f * lobe.Radius);
+            block.SetColor("_BaseColor", colour);
+            block.SetColor("_Color", colour);
+            u.LobeRenderers[i].SetPropertyBlock(block);
+        }
+    }
+
+    static void HidePreview(Unit u)
+    {
+        if (u.Preview != null && u.Preview.gameObject.activeSelf) u.Preview.gameObject.SetActive(false);
+    }
+
+    // ------------------------------------------------------------------ the tool panel
+
+    /// <summary>The tool panel's lines: the charges left, then what the launchers are doing or what is wrong.</summary>
+    string Describe(ShipStorage storage, bool creative, int hot)
+    {
+        text.Clear();
+        if (list.Count == 0)
+        {
+            text.Append("<color=#FF6B5B>No Charge launcher built</color>");
+            return text.ToString();
+        }
+        float cost = 0f;
+        foreach (Unit u in list) cost += ChargeRules.CostFor(u.Blocks);
+        float have = storage != null ? storage.Amount(Matter.ExplosiveCharge) : 0f;
+
+        if (creative) text.Append("<color=#80E3FF>Creative:</color> no explosive used");
+        else if (have >= cost - 1e-4f)
+            text.Append("<color=#80E3FF>Explosive charge</color>  ").Append(Mathf.FloorToInt(have / Mathf.Max(1f, cost))).Append(" volleys")
+                .Append("  <size=75%><color=#7B8794>").Append(cost.ToString("0")).Append(" each</color></size>");
+        else text.Append("<color=#FF6B5B>Not enough Explosive charge</color>  <size=75%><color=#7B8794>need ").Append(cost.ToString("0")).Append(", craft more</color></size>");
+
+        text.Append('\n');
+        if (Time.time < noticeUntil && !string.IsNullOrEmpty(notice)) text.Append(notice);
+        else if (hot > 0 && hot == list.Count) text.Append("<color=#FF6B5B>Too hot: the launcher has shut down</color>");
+        else if (Charge.Armed.Count > 0)
+        {
+            float next = float.MaxValue;
+            foreach (Charge c in Charge.Armed) next = Mathf.Min(next, c.FuseLeft);
+            text.Append("<color=#FFB340>").Append(Charge.Armed.Count).Append(" armed</color>  <size=75%><color=#7B8794>next in ")
+                .Append(next.ToString("0.0")).Append(" s</color></size>");
+        }
+        else
+        {
+            bool cooling = false, aimed = false, coarse = false;
+            foreach (Unit u in list) { if (u.Cooldown > 0f) cooling = true; if (u.HasHit) aimed = true; if (u.HasHit && u.TooCoarse) coarse = true; }
+            if (coarse) text.Append("<color=#FF6B5B>Too coarse: the charge can't carve this body</color>");
+            else if (cooling) text.Append("<size=80%><color=#7B8794>Reloading</color></size>");
+            else if (aimed) text.Append("<size=80%><color=#7B8794>Click to launch</color></size>");
+            else text.Append("<size=80%><color=#7B8794>Aim at a body and click to launch</color></size>");
+        }
+        return text.ToString();
+    }
+}

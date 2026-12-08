@@ -48,6 +48,17 @@ public sealed partial class AsteroidStreamer
         }
     }
 
+    /// <summary>
+    /// The Laser cuts a body was saved holding part-way, or null for none. The Laser cutter asks for them once a streamed body is in the
+    /// world (LaserCutter.RestoreSavedCuts), because the body is made from its record by code that knows nothing about cuts.
+    /// </summary>
+    public static LaserCut[] SavedCuts(BodyId id)
+    {
+        AsteroidStreamer streamer = Active;
+        BodyRecord record = streamer != null && streamer.initialised && streamer.records != null ? streamer.records.Get(id) : null;
+        return record?.Cuts;
+    }
+
     /// <summary>A streamed body was destroyed for good: it is used up, and so is its record and its saved voxels.</summary>
     void OnBodyGone(StreamedBody gone)
     {
@@ -109,7 +120,8 @@ public sealed partial class AsteroidStreamer
         Vector3 velocity = rb != null && !rb.isKinematic ? rb.linearVelocity : Vector3.zero;
         Vector3 spin = rb != null && !rb.isKinematic ? rb.angularVelocity : Vector3.zero;
         bool moved = (at - streamed.GeneratedAt).Length > MovedMetres || velocity.sqrMagnitude > MovingSpeed * MovingSpeed;
-        bool changed = streamed.FromRecord || body.Edited || moved;
+        LaserCut[] cuts = LaserCutMemory.Snapshot(body); // Laser cuts held part-way: kept with the body, so a cut resumes when it comes back
+        bool changed = streamed.FromRecord || body.Edited || moved || cuts != null;
 
         if (changed)
         {
@@ -147,7 +159,7 @@ public sealed partial class AsteroidStreamer
                 {
                     Id = rock.Id, Position = at, Rotation = new Quat4(t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w),
                     Velocity = WorldOrigin.ToDouble3(velocity), AngularVelocity = WorldOrigin.ToDouble3(spin),
-                    HasVoxels = voxels, Spec = streamed.Spec,
+                    HasVoxels = voxels, Spec = streamed.Spec, Cuts = cuts,
                 };
                 records.Put(record);
                 rock.Record = record;
