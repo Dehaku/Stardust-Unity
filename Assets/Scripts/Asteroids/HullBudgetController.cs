@@ -46,6 +46,8 @@ public class HullBudgetController : MonoBehaviour
     [SerializeField, Range(0f, 1f)] float minHullShare = 0.2f;
     [Tooltip("Most budget a small body (a single-chunk asteroid) gets. Their cells are small and rebuild fast, so spreading gains little and the seams show most. Bodies of several chunks (the planet) get the full budget.")]
     [SerializeField, Range(0, 100)] int movingBodyMax = 0;
+    [Tooltip("Frames a batch of cells may spread over on a body that is still behind its stand-in (generating and meshing for the first time). Nothing of it shows yet, so seams don't matter and a slow rebuild costs nothing; but with a small budget the main thread stands waiting for the work on other threads, which for a moon or a planet is 50 to 100 ms in one frame.")]
+    [SerializeField, Range(0, 100)] int loadingBudget = 24;
 
     [Header("Readout")]
     [SerializeField] bool showOnScreen = true;
@@ -57,15 +59,33 @@ public class HullBudgetController : MonoBehaviour
 
     Unity.Profiling.ProfilerRecorder hullRecorder;
 
-    struct Entry { public ModularUniformVisualHull hull; public VoxelGenerator generator; public bool moving; }
+    struct Entry { public ModularUniformVisualHull hull; public VoxelGenerator generator; public bool moving; public BodyStandIn standIn; }
     readonly List<Entry> entries = new List<Entry>();
     float smoothedFrameTime, refreshTimer;
     GUIStyle style;
 
     public float Budget => budget;
+    static HullBudgetController active;
 
-    void OnEnable() => hullRecorder = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Scripts, "Voxelica.TreesAndHulls");
-    void OnDisable() => hullRecorder.Dispose();
+    void OnEnable()
+    {
+        active = this;
+        hullRecorder = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Scripts, "Voxelica.TreesAndHulls");
+    }
+
+    void OnDisable()
+    {
+        if (active == this) active = null;
+        hullRecorder.Dispose();
+    }
+
+    /// <summary>A body has just been made (AsteroidBody.Start): its hulls get the loading budget at once, not at the next refresh, so even their first cells are spread over frames.</summary>
+    public static void Adopt(AsteroidBody body)
+    {
+        if (active == null || body == null) return;
+        active.Refresh();
+        active.Apply();
+    }
 
     void Start()
     {
@@ -88,7 +108,7 @@ public class HullBudgetController : MonoBehaviour
         {
             VoxelGenerator generator = hull.GetComponentInParent<VoxelGenerator>();
             AsteroidBody body = hull.GetComponentInParent<AsteroidBody>();
-            entries.Add(new Entry { hull = hull, generator = generator, moving = body == null || body.ChunksPerAxis <= 1 });
+            entries.Add(new Entry { hull = hull, generator = generator, moving = body == null || body.ChunksPerAxis <= 1, standIn = body != null ? body.GetComponent<BodyStandIn>() : null });
         }
     }
 
@@ -135,7 +155,7 @@ public class HullBudgetController : MonoBehaviour
         foreach (Entry e in entries)
         {
             if (e.hull == null) continue;
-            int wanted = e.moving ? moving : full;
+            int wanted = e.standIn != null ? loadingBudget : e.moving ? moving : full; // a destroyed stand-in reads as null: the body is showing
             if (e.hull.frameBudgetPerCell != wanted) e.hull.frameBudgetPerCell = wanted;
         }
     }

@@ -73,7 +73,7 @@ public class CannonTests
     public void TheCraterIsNeverSmallerThanTheVoxelsCanShow()
     {
         Assert.AreEqual(CannonRules.MinCraterSpacings * 5f, CannonRules.CraterRadius(5f, 5f), 1e-4f, "a coarse body: the minimum radius");
-        Assert.Greater(CannonRules.CraterRadius(5f, 0.5f), CannonRules.MinCraterSpacings * 0.5f, "a fine body: the Mass sets it");
+        Assert.Greater(CannonRules.CraterRadius(5f, 0.3f), CannonRules.MinCraterSpacings * 0.3f, "a fine body: the Mass sets it");
         Assert.AreEqual(0f, CannonRules.CraterRadius(0f, 0f), 1e-6f);
     }
 

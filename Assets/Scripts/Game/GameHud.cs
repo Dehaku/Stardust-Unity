@@ -199,6 +199,7 @@ public partial class GameHud : MonoBehaviour
     partial void UpdateCargoBays(PlayerState state);
     partial void UpdatePalettePages(PlayerState state);
     partial void UpdateTools(PlayerState state);
+    partial void UpdateHyper(PlayerState state);
     /// <summary>Extra text after a part's line in the build palette (owned count, price). Implemented by GameHud.Economy.cs.</summary>
     partial void PaletteSuffix(PartKind kind, ref string suffix);
 
@@ -233,6 +234,7 @@ public partial class GameHud : MonoBehaviour
         UpdateCargoBays(state);
         UpdatePalettePages(state);
         UpdateTools(state);
+        UpdateHyper(state);
         if (notice != null) notice.gameObject.SetActive(Time.unscaledTime < noticeUntil);
         if (toast != null) toast.gameObject.SetActive(Time.unscaledTime < toastUntil);
     }
@@ -395,6 +397,7 @@ public partial class GameHud : MonoBehaviour
     {
         Camera cam = Camera.main;
         if (marker == null) return;
+        BeginMarkerPass();
         foreach (Station station in Station.All)
         {
             if (station == null) continue;
@@ -417,9 +420,12 @@ public partial class GameHud : MonoBehaviour
             }
         }
         UpdateFieldMarker(cam);
+        UpdateBodyMarkers(cam);
+        SpreadMarkers();
     }
 
     partial void UpdateFieldMarker(Camera cam);
+    partial void UpdateBodyMarkers(Camera cam);
 
     /// <summary>A marker view copied from the station marker template.</summary>
     MarkerView NewMarkerView(string name)
@@ -459,10 +465,12 @@ public partial class GameHud : MonoBehaviour
         if (offset.sqrMagnitude < 1f) offset = Vector2.up;
 
         float halfW = Mathf.Max(1f, centre.x - markerMargin), halfH = Mathf.Max(1f, centre.y - markerMargin);
-        float scale = Mathf.Min(halfW / Mathf.Max(1e-3f, Mathf.Abs(offset.x)), halfH / Mathf.Max(1e-3f, Mathf.Abs(offset.y)));
+        float scaleX = halfW / Mathf.Max(1e-3f, Mathf.Abs(offset.x)), scaleY = halfH / Mathf.Max(1e-3f, Mathf.Abs(offset.y));
+        float scale = Mathf.Min(scaleX, scaleY);
         offScreen = behind || scale < 1f;
         Vector2 screen = offScreen ? centre + offset * Mathf.Min(scale, 1e6f) : centre + offset;
         screen = KeepOutOfPanels(screen);
+        NoteMarker(view, screen, offScreen, scaleY <= scaleX);
 
         view.root.anchoredPosition = screen / Mathf.Max(0.01f, canvas.scaleFactor);
         if (view.pointer != null)
@@ -639,7 +647,7 @@ public partial class GameHud : MonoBehaviour
     {
         if (flightText == null) return;
         sb.Clear();
-        sb.Append("<size=70%>SPEED</size>  <b>").Append(ship.Speed.ToString("0.0", Culture)).Append("</b> m/s");
+        AppendSpeed(sb);
         if (build != null && build.Active) sb.Append("\n<size=70%><color=#").Append(Hex(accent)).Append(">BUILD MODE</color></size>");
         else if (ship.Pilot != null)
             sb.Append("\n<size=70%>ASSIST ").Append(ship.Pilot.FlightAssist ? "ON" : "OFF").Append("</size>");

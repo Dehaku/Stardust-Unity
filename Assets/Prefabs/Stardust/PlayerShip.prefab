@@ -299,6 +299,8 @@ GameObject:
   - component: {fileID: 2716400324922966592}
   - component: {fileID: 7751158623287534017}
   - component: {fileID: 7168696080717485367}
+  - component: {fileID: 871639324625171291}
+  - component: {fileID: 8468923635947678113}
   m_Layer: 0
   m_Name: PlayerShip
   m_TagString: Untagged
@@ -480,6 +482,7 @@ MonoBehaviour:
   - {fileID: 4169709250742127060, guid: 8c47cca700d8c0344962d39dbbca3bda, type: 3}
   - {fileID: 5953352525914009932, guid: bec71760639562d448cbc7680129bae7, type: 3}
   - {fileID: 5852826767667801756, guid: 96e7526e9e2d52a45a407e5b880149a6, type: 3}
+  - {fileID: 7718433526875324339, guid: e2d51f2301a0a7441bb1bc0fe1706cba, type: 3}
   scaffoldMaterial: {fileID: 2100000, guid: 3988ff3f3d6f97848842aac1d3f143aa, type: 2}
   ghostValidMaterial: {fileID: 2100000, guid: d6e775759ec5e9e42ba0b04f7d88445c, type: 2}
   ghostInvalidMaterial: {fileID: 2100000, guid: 48807791b1eb95149b659b5db1a3eff1, type: 2}
@@ -894,8 +897,10 @@ MonoBehaviour:
   holdToRepeat: 0
   previewMaterial: {fileID: 2100000, guid: 8387802f386b85946bf50dae866f04c6, type: 2}
   sphereMesh: {fileID: 10200, guid: 0000000000000000e000000000000000, type: 0}
-  previewColour: {r: 1, g: 0.55, b: 0.15, a: 0.28}
-  previewTooCoarse: {r: 1, g: 0.2, b: 0.15, a: 0.28}
+  previewColour: {r: 1, g: 0.55, b: 0.15, a: 0.05}
+  previewTooCoarse: {r: 1, g: 0.2, b: 0.15, a: 0.06}
+  ringColour: {r: 1, g: 0.62, b: 0.2, a: 0.9}
+  ringWidth: 0.045
   softMaterial: {fileID: 2100000, guid: dcb13dc9275697344be239d357f91a9b, type: 2}
   additiveMaterial: {fileID: 2100000, guid: 3bd2849bdcec1734db26682b92d279e9, type: 2}
   tuning:
@@ -914,6 +919,54 @@ MonoBehaviour:
     stick: {fileID: 8300000, guid: e04f62efc326cbc4db5ed6adb2843484, type: 3}
     stickVolume: 0.7
     dryClick: {fileID: 8300000, guid: e04f62efc326cbc4db5ed6adb2843484, type: 3}
+--- !u!114 &871639324625171291
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4031264241305810853}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1ea17b1869695ae48bfb58de6441058f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Hyperdrive
+  controls: {fileID: -944628639613478452, guid: 975c1b83893a69b4fa0e0f37873b3b49, type: 3}
+  actionMap: Ship
+  steerSharpness: 2.5
+  maxTurnRate: 70
+  engageClearance: 300
+  idleLookSeconds: 0.25
+  messageSeconds: 5
+--- !u!114 &8468923635947678113
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4031264241305810853}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 93ea2491578b41e4295c463ab8b7954a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HyperdriveFx
+  streakMaterial: {fileID: 2100000, guid: 3bd2849bdcec1734db26682b92d279e9, type: 2}
+  streakColor: {r: 0.55, g: 0.85, b: 1, a: 0.8}
+  streakRate: 600
+  streakSpeed: 1800
+  streakRadius: {x: 6, y: 70}
+  streakAhead: 500
+  streakLength: 0.05
+  fovKick: 16
+  fovSharpness: 3
+  rumble: 0.05
+  fieldLoop: {fileID: 8300000, guid: 751389324ca1945389dbd7a0409d945a, type: 3}
+  humLoop: {fileID: 8300000, guid: 008e8ed75c5054c43b28f0f0c9b3eccc, type: 3}
+  spoolClip: {fileID: 8300000, guid: 7f875dfffede342b68cf7cf0d06d58a5, type: 3}
+  engageClip: {fileID: 8300000, guid: 14fba1df39b9e4ca28123afc4f2d4870, type: 3}
+  dropClip: {fileID: 8300000, guid: 4a27755857795457e8771b91c99c12cb, type: 3}
+  refuseClip: {fileID: 8300000, guid: 56975d0aee0874915b1ade54cbeb9a94, type: 3}
+  volume: 0.6
 --- !u!1 &5025710831164546344
 GameObject:
   m_ObjectHideFlags: 0

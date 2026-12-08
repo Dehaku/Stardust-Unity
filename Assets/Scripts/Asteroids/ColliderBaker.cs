@@ -84,8 +84,10 @@ public class ColliderBaker : MonoBehaviour
     {
         public int version;
         public double bakedChange = -1;
+        public double pendingChange = -1;                           // the mesh being cut or baked for it (see Handle)
         public readonly List<Mesh> meshes = new List<Mesh>();
-        public readonly List<MeshCollider> colliders = new List<MeshCollider>();
+        public readonly List<MeshCollider> colliders = new List<MeshCollider>(); // one slot per mesh; a slot stays empty until its piece is first switched on
+        public Transform holder;                                    // the child the colliders sit on
 
         // Proximity (see FixedUpdate).
         public VoxelPiece piece;
@@ -107,30 +109,45 @@ public class ColliderBaker : MonoBehaviour
         public readonly List<Bounds> localRegions = new List<Bounds>(); // what's near, last step, generator-local
     }
 
-    struct Request
+    /// <summary>
+    /// A hull piece's mesh on its way to colliders: its triangles are sorted into cubes and each cube is cut out as a small mesh, a little
+    /// every frame (a big planet piece is thousands of them); the new meshes go to bake jobs as they are made; once all are baked, the
+    /// request waits to be assigned.
+    /// </summary>
+    sealed class Request
     {
         public VoxelPiece piece;
         public int version;
         public double change;
-        public List<Mesh> meshes;
+        public readonly List<Mesh> meshes = new List<Mesh>(); // cut so far
+        public int scheduled;      // meshes 0..scheduled-1 went to bake jobs
+        public int baked;          // of those, how many have finished
+        public bool cutDone, cancelled, queued;
+        public float cell, voxel;  // the cube width, and the body's voxel (no cube is smaller)
+        public List<Vector3> vertices;   // the hull mesh as it was when asked
+        public List<int> triangles;
+        public Dictionary<Vector3Int, List<int>> buckets;
+        public List<List<int>> groups;   // the cubes' triangles, once sorted
+        public int nextTriangle, nextGroup;
     }
 
     sealed class Batch
     {
         public JobHandle handle;
         public NativeArray<EntityId> ids;
-        public readonly List<Request> requests = new List<Request>();
+        public readonly List<(Request request, int first, int count)> parts = new List<(Request, int, int)>();
     }
 
     readonly Dictionary<VoxelPiece, PieceState> states = new Dictionary<VoxelPiece, PieceState>();
-    readonly List<Request> queued = new List<Request>();
+    readonly List<Request> cutting = new List<Request>();  // being cut, or cut and waiting for their meshes to go to a bake job
     readonly List<Batch> inFlight = new List<Batch>();
     readonly List<Request> ready = new List<Request>(); // baked, waiting to be assigned
+    readonly List<Mesh> graveyard = new List<Mesh>();   // meshes nobody needs any more, destroyed a few at a time (a planet's are thousands)
 
     // Scratch, reused.
-    readonly List<Vector3> vertices = new List<Vector3>();
-    readonly List<int> triangles = new List<int>();
-    readonly Dictionary<Vector3Int, List<int>> buckets = new Dictionary<Vector3Int, List<int>>();
+    readonly Stack<List<Vector3>> freeVertexLists = new Stack<List<Vector3>>();
+    readonly Stack<List<int>> freeTriangleLists = new Stack<List<int>>();
+    readonly Stack<Dictionary<Vector3Int, List<int>>> freeBuckets = new Stack<Dictionary<Vector3Int, List<int>>>();
     readonly Stack<List<int>> freeLists = new Stack<List<int>>();
     readonly Dictionary<int, int> remap = new Dictionary<int, int>();
     readonly List<Vector3> subVertices = new List<Vector3>();
@@ -139,7 +156,11 @@ public class ColliderBaker : MonoBehaviour
     [Tooltip("Main-thread milliseconds per frame for putting baked pieces on colliders.")]
     [SerializeField, Range(0.5f, 20f)] float assignBudgetMs = 3f;
 
+    [Tooltip("Main-thread milliseconds per frame for cutting hull meshes into collider pieces. A big planet piece is thousands of pieces, cut over several frames.")]
+    [SerializeField, Range(0.5f, 20f)] float cutBudgetMs = 2f;
+
     [Header("Readout")]
+    [SerializeField] int waitingToCut;
     [SerializeField] int waitingToAssign;
     [SerializeField] int piecesBaked;
     [SerializeField] int collidersLive;
@@ -188,10 +209,19 @@ public class ColliderBaker : MonoBehaviour
     void OnDestroy()
     {
         if (instance != this) return;
-        foreach (Batch batch in inFlight) { batch.handle.Complete(); batch.ids.Dispose(); foreach (Request r in batch.requests) DestroyAll(r.meshes); }
+        foreach (Batch batch in inFlight)
+        {
+            batch.handle.Complete();
+            batch.ids.Dispose();
+            foreach ((Request request, int first, int count) part in batch.parts) DestroyAll(part.request.meshes);
+        }
         inFlight.Clear();
+        foreach (Request r in cutting) DestroyAll(r.meshes);
+        cutting.Clear();
         foreach (Request r in ready) DestroyAll(r.meshes);
         ready.Clear();
+        foreach (Mesh m in graveyard) if (m != null) Destroy(m);
+        graveyard.Clear();
         instance = null; // the hooks stay; with no baker they fall back to edit-mode behaviour
     }
 
@@ -202,40 +232,117 @@ public class ColliderBaker : MonoBehaviour
 
         Mesh mesh = piece.voxelMesh;
         bool wanted = enable && mesh != null && mesh.vertexCount > 0;
-        if (wanted && state.bakedChange == piece.timeOfLastChange && state.meshes.Count > 0) return true; // same mesh as last time (e.g. an LOD switch re-asking)
-        state.version++; // anything still baking for this piece is now out of date
+        double change = piece.timeOfLastChange;
+        // The same mesh as last time: an LOD switch re-asking, or Voxelica asking twice for one rebuild (the second would cut it all again).
+        if (wanted && ((state.bakedChange == change && state.meshes.Count > 0) || state.pendingChange == change)) return true;
+        state.version++; // anything still being cut or baked for this piece is now out of date
+        state.pendingChange = wanted ? change : -1;
         if (!wanted) { Assign(piece, state, null); state.bakedChange = -1; return true; }
 
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        List<Mesh> meshes;
-        float voxel = AsteroidPoly.VoxelSize(piece.GetComponentInParent<Fraktalia.VoxelGen.VoxelGenerator>());
-        using (CutMarker.Auto()) meshes = Cut(mesh, voxel);
+        var request = new Request { piece = piece, version = state.version, change = change };
+        request.voxel = AsteroidPoly.VoxelSize(piece.GetComponentInParent<Fraktalia.VoxelGen.VoxelGenerator>());
+        request.cell = Mathf.Max(0.01f, AsteroidPoly.ColliderCellSize, request.voxel); // no smaller than a voxel
+        request.vertices = freeVertexLists.Count > 0 ? freeVertexLists.Pop() : new List<Vector3>();
+        request.triangles = freeTriangleLists.Count > 0 ? freeTriangleLists.Pop() : new List<int>();
+        mesh.GetVertices(request.vertices); // a copy: the hull may build the next mesh before the cutting is done
+        mesh.GetTriangles(request.triangles, 0);
+        cutting.Add(request);
         lastQueueMs = (float)clock.Elapsed.TotalMilliseconds;
-        if (meshes.Count == 0) { Assign(piece, state, null); state.bakedChange = piece.timeOfLastChange; return true; }
-        queued.Add(new Request { piece = piece, version = state.version, change = piece.timeOfLastChange, meshes = meshes });
         return true;
     }
 
-    /// <summary>The mesh's triangles, sorted into cubes Collider Cell Size wide by their centre, one small mesh per cube.</summary>
-    List<Mesh> Cut(Mesh mesh, float voxel)
-    {
-        var result = new List<Mesh>();
-        mesh.GetVertices(vertices);
-        mesh.GetTriangles(triangles, 0);
-        float cell = Mathf.Max(0.01f, AsteroidPoly.ColliderCellSize, voxel); // no smaller than a voxel
+    /// <summary>True when a request's piece has been given a newer mesh, dropped or destroyed since: nothing more should be done for it.</summary>
+    bool Stale(Request r) => r.cancelled || r.piece == null || !states.TryGetValue(r.piece, out PieceState s) || s.version != r.version;
 
-        foreach (List<int> list in buckets.Values) { list.Clear(); freeLists.Push(list); }
-        buckets.Clear();
-        for (int t = 0; t + 2 < triangles.Count; t += 3)
+    /// <summary>Drops a request that is no longer wanted. Meshes already in a bake job go when the job finishes; the others now.</summary>
+    void Cancel(Request r)
+    {
+        r.cancelled = true;
+        for (int i = r.scheduled; i < r.meshes.Count; i++) if (r.meshes[i] != null) Destroy(r.meshes[i]);
+        r.meshes.RemoveRange(r.scheduled, r.meshes.Count - r.scheduled);
+        Recycle(r);
+    }
+
+    /// <summary>Gives a request's cutting scratch back (once it is cut or dropped).</summary>
+    void Recycle(Request r)
+    {
+        if (r.vertices != null) { r.vertices.Clear(); freeVertexLists.Push(r.vertices); r.vertices = null; }
+        if (r.triangles != null) { r.triangles.Clear(); freeTriangleLists.Push(r.triangles); r.triangles = null; }
+        if (r.buckets != null)
         {
-            Vector3 c = (vertices[triangles[t]] + vertices[triangles[t + 1]] + vertices[triangles[t + 2]]) / 3f;
-            var key = new Vector3Int(Mathf.FloorToInt(c.x / cell), Mathf.FloorToInt(c.y / cell), Mathf.FloorToInt(c.z / cell));
-            if (!buckets.TryGetValue(key, out List<int> list)) buckets[key] = list = freeLists.Count > 0 ? freeLists.Pop() : new List<int>();
-            list.Add(t);
+            foreach (List<int> list in r.buckets.Values) { list.Clear(); freeLists.Push(list); }
+            r.buckets.Clear();
+            freeBuckets.Push(r.buckets);
+            r.buckets = null;
+        }
+        r.groups = null;
+    }
+
+    /// <summary>
+    /// Cuts for about Cut Budget Ms (always one step). The smallest request goes first, so a small edit isn't held up behind a planet.
+    /// </summary>
+    void CutSome()
+    {
+        waitingToCut = 0;
+        if (cutting.Count == 0) return;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        using (CutMarker.Auto())
+        {
+            bool first = true;
+            while (first || clock.Elapsed.TotalMilliseconds < cutBudgetMs)
+            {
+                first = false;
+                Request best = null;
+                for (int i = cutting.Count - 1; i >= 0; i--)
+                {
+                    Request r = cutting[i];
+                    if (Stale(r)) { Cancel(r); cutting.RemoveAt(i); continue; }
+                    if (!r.cutDone && (best == null || r.triangles.Count < best.triangles.Count)) best = r;
+                }
+                if (best == null) break;
+                if (!StepCut(best, clock)) continue;
+                best.cutDone = true;
+                Recycle(best);
+                if (PerfTrace.On) PerfTrace.Note($"cut {PieceName(best.piece)} -> {best.meshes.Count} pieces");
+                TryFinish(best);
+            }
+        }
+        foreach (Request r in cutting) if (!r.cutDone) waitingToCut++;
+    }
+
+    const int TrianglesPerClockCheck = 1024;
+
+    /// <summary>Does some of a request's cutting. Returns true when all of it is done.</summary>
+    bool StepCut(Request r, System.Diagnostics.Stopwatch clock)
+    {
+        List<Vector3> vertices = r.vertices;
+        List<int> triangles = r.triangles;
+        float cell = r.cell;
+        if (r.groups == null)
+        {
+            // The triangles, sorted into cubes by their centre.
+            r.buckets ??= freeBuckets.Count > 0 ? freeBuckets.Pop() : new Dictionary<Vector3Int, List<int>>();
+            while (r.nextTriangle + 2 < triangles.Count)
+            {
+                int stop = Mathf.Min(triangles.Count - 2, r.nextTriangle + TrianglesPerClockCheck * 3);
+                for (int t = r.nextTriangle; t < stop; t += 3)
+                {
+                    Vector3 c = (vertices[triangles[t]] + vertices[triangles[t + 1]] + vertices[triangles[t + 2]]) / 3f;
+                    var key = new Vector3Int(Mathf.FloorToInt(c.x / cell), Mathf.FloorToInt(c.y / cell), Mathf.FloorToInt(c.z / cell));
+                    if (!r.buckets.TryGetValue(key, out List<int> list)) r.buckets[key] = list = freeLists.Count > 0 ? freeLists.Pop() : new List<int>();
+                    list.Add(t);
+                }
+                r.nextTriangle = stop;
+                if (clock.Elapsed.TotalMilliseconds >= cutBudgetMs && r.nextTriangle + 2 < triangles.Count) return false;
+            }
+            r.groups = new List<List<int>>(r.buckets.Values);
         }
 
-        foreach (List<int> list in buckets.Values)
+        // One small mesh per cube.
+        while (r.nextGroup < r.groups.Count)
         {
+            List<int> list = r.groups[r.nextGroup++];
             remap.Clear();
             subVertices.Clear();
             subTriangles.Clear();
@@ -246,13 +353,25 @@ public class ColliderBaker : MonoBehaviour
                     if (!remap.TryGetValue(index, out int to)) { to = subVertices.Count; remap[index] = to; subVertices.Add(vertices[index]); }
                     subTriangles.Add(to);
                 }
-            if (!MakeCookable(subVertices, subTriangles, cell, voxel)) continue;
-            var sub = new Mesh { name = "Baked collider piece" };
-            sub.SetVertices(subVertices);
-            sub.SetTriangles(subTriangles, 0, false);
-            result.Add(sub);
+            if (MakeCookable(subVertices, subTriangles, cell, r.voxel))
+            {
+                var sub = new Mesh { name = "Baked collider piece" };
+                sub.SetVertices(subVertices);
+                sub.SetTriangles(subTriangles, 0, false);
+                r.meshes.Add(sub);
+            }
+            if (clock.Elapsed.TotalMilliseconds >= cutBudgetMs) break;
         }
-        return result;
+        return r.nextGroup >= r.groups.Count;
+    }
+
+    /// <summary>A request that is cut and has had all its meshes baked goes on to be assigned.</summary>
+    void TryFinish(Request r)
+    {
+        if (!r.cutDone || r.queued || r.baked < r.meshes.Count || r.scheduled < r.meshes.Count) return;
+        DropFailed(r.meshes);
+        r.queued = true;
+        ready.Add(r);
     }
 
     // Scratch for MakeCookable (main thread only).
@@ -356,21 +475,29 @@ public class ColliderBaker : MonoBehaviour
     void LateUpdate()
     {
         using var profileLateUpdate = ProfileLateUpdate.Auto();
-        if (queued.Count == 0) return;
-        var batch = new Batch();
+        // The meshes cut this frame go to one bake job (a request's pieces may go in several, a frame apart).
         int count = 0;
-        foreach (Request r in queued) count += r.meshes.Count;
-        batch.ids = new NativeArray<EntityId>(count, Allocator.Persistent);
-        int i = 0;
-        foreach (Request r in queued)
-            foreach (Mesh m in r.meshes) batch.ids[i++] = m.GetEntityId();
-        batch.requests.AddRange(queued);
-        queued.Clear();
-        // Must match the colliders' options, or assigning re-cooks on the main thread. All pieces share Voxelica's default.
-        MeshColliderCookingOptions options = batch.requests[0].piece != null ? batch.requests[0].piece.meshcollider.cookingOptions : MeshColliderCookingOptions.None;
-        batch.handle = new BakeJob { ids = batch.ids, options = options }.Schedule(count, 1);
-        JobHandle.ScheduleBatchedJobs();
-        inFlight.Add(batch);
+        foreach (Request r in cutting) if (!r.cancelled) count += r.meshes.Count - r.scheduled;
+        if (count > 0)
+        {
+            var batch = new Batch { ids = new NativeArray<EntityId>(count, Allocator.Persistent) };
+            int i = 0;
+            // Must match the colliders' options, or assigning re-cooks on the main thread. All pieces share Voxelica's default.
+            MeshColliderCookingOptions options = MeshColliderCookingOptions.None;
+            foreach (Request r in cutting)
+            {
+                int n = r.meshes.Count - r.scheduled;
+                if (r.cancelled || n == 0) continue;
+                for (int k = r.scheduled; k < r.meshes.Count; k++) batch.ids[i++] = r.meshes[k].GetEntityId();
+                batch.parts.Add((r, r.scheduled, n));
+                r.scheduled = r.meshes.Count;
+                if (r.piece != null) options = r.piece.meshcollider.cookingOptions;
+            }
+            batch.handle = new BakeJob { ids = batch.ids, options = options }.Schedule(count, 1);
+            JobHandle.ScheduleBatchedJobs();
+            inFlight.Add(batch);
+        }
+        for (int k = cutting.Count - 1; k >= 0; k--) if (cutting[k].cutDone && cutting[k].scheduled == cutting[k].meshes.Count) cutting.RemoveAt(k);
     }
 
     static readonly Unity.Profiling.ProfilerMarker ProfileUpdate = new Unity.Profiling.ProfilerMarker("Stardust.ColliderBaker.Update");
@@ -383,11 +510,23 @@ public class ColliderBaker : MonoBehaviour
             if (!batch.handle.IsCompleted) continue;
             batch.handle.Complete();
             batch.ids.Dispose();
-            foreach (Request r in batch.requests) DropFailed(r.meshes);
-            ready.AddRange(batch.requests);
+            foreach ((Request request, int first, int count) part in batch.parts)
+            {
+                Request r = part.request;
+                if (Stale(r))
+                {
+                    r.cancelled = true;
+                    for (int k = part.first; k < part.first + part.count; k++) if (r.meshes[k] != null) Destroy(r.meshes[k]);
+                    continue;
+                }
+                r.baked += part.count;
+                TryFinish(r);
+            }
             inFlight.RemoveAt(b--);
         }
         batchesInFlight = inFlight.Count;
+
+        CutSome();
 
         // Creating many colliders at once is slow even with the cooking done (PhysX shape creation), so baked
         // pieces are handed over within a time budget; the rest wait for the next frame.
@@ -399,13 +538,16 @@ public class ColliderBaker : MonoBehaviour
             Request r = ready[done++];
             if (r.piece != null && states.TryGetValue(r.piece, out PieceState state) && state.version == r.version)
             {
+                var assignClock = PerfTrace.On ? System.Diagnostics.Stopwatch.StartNew() : null;
                 Rigidbody body = r.piece.GetComponentInParent<Rigidbody>();
                 if (body != null && !body.isKinematic && !sleepers.Contains(body) && (body.IsSleeping() || BelowSleepEnergy(body))) sleepers.Add(body);
+                int assigning = r.meshes.Count;
                 using (AssignMarker.Auto()) Assign(r.piece, state, r.meshes);
+                if (assignClock != null) PerfTrace.Note($"assign {PieceName(r.piece)} {assigning} pieces, {state.onCount} on, {assignClock.Elapsed.TotalMilliseconds:0.0} ms");
                 state.bakedChange = r.change;
                 piecesBaked++;
             }
-            else DestroyAll(r.meshes); // superseded, or the piece is gone
+            else Bury(r.meshes); // superseded, or the piece is gone
         }
         ready.RemoveRange(0, done);
         // Changing a body's colliders wakes it and restarts PhysX's countdown to sleep. A body rebuilding after a cut
@@ -414,12 +556,27 @@ public class ColliderBaker : MonoBehaviour
         // would put it to sleep anyway, is put (back) to sleep. Anything awake that touches it still wakes it.
         foreach (Rigidbody body in sleepers) if (body != null) body.Sleep();
         waitingToAssign = ready.Count;
+
+        // Meshes nobody needs: destroyed within a millisecond a frame.
+        if (graveyard.Count > 0)
+        {
+            var bury = System.Diagnostics.Stopwatch.StartNew();
+            for (int n = 0; graveyard.Count > 0; n++)
+            {
+                Mesh m = graveyard[graveyard.Count - 1];
+                graveyard.RemoveAt(graveyard.Count - 1);
+                if (m != null) Destroy(m);
+                if ((n & 31) == 31 && bury.Elapsed.TotalMilliseconds >= 1.0) break;
+            }
+        }
     }
 
     /// <summary>
-    /// Puts the meshes on MeshColliders on a child of the piece (added as needed; a MeshCollider added next to the
-    /// piece's MeshFilter would pick up and cook the render mesh), and frees the meshes they replace. The piece's own
-    /// collider is switched off.
+    /// Takes over a piece's new collider meshes (and frees the ones they replace). MeshColliders (on a child of the piece, added as needed;
+    /// one added next to the piece's MeshFilter would pick up and cook the render mesh) are only made, and switched on, for the pieces that
+    /// have something near them. The rest stay meshes in a list: a planet is thousands of pieces, and making a collider for each took
+    /// a tenth of a second and left PhysX with as many shapes to add and remove. Proximity (Apply) makes the others when something comes
+    /// near. The piece's own collider is switched off.
     /// </summary>
     void Assign(VoxelPiece piece, PieceState state, List<Mesh> meshes)
     {
@@ -427,40 +584,24 @@ public class ColliderBaker : MonoBehaviour
         MeshCollider own = piece.meshcollider;
         if (own.sharedMesh != null || own.enabled) { own.sharedMesh = null; own.enabled = false; }
         collidersLive -= CountLive(state);
-        if (state.colliders.Count < count)
-        {
-            Transform holder = piece.transform.Find("Collider pieces");
-            if (holder == null)
-            {
-                holder = new GameObject("Collider pieces").transform;
-                holder.gameObject.layer = piece.gameObject.layer;
-                holder.gameObject.hideFlags = piece.gameObject.hideFlags;
-                holder.SetParent(piece.transform, false);
-            }
-            while (state.colliders.Count < count)
-            {
-                MeshCollider extra = holder.gameObject.AddComponent<MeshCollider>();
-                extra.convex = true;
-                extra.cookingOptions = own.cookingOptions;
-                extra.sharedMaterial = own.sharedMaterial;
-                state.colliders.Add(extra);
-            }
-        }
         // Where each collider is, in the generator's space, for proximity; a new collider is only switched on if
         // something is near it (from the last physics step's regions), or if the piece isn't on a body.
         Resolve(state, piece);
         onTotal -= state.onCount;
         state.bounds.Clear();
+        state.keepUntil.Clear();
+        state.isOn.Clear();
         state.hasBounds = false;
+        // The colliders sit on a child at the piece's own place.
         Matrix4x4 toGenerator = state.generator != null && count > 0
-            ? state.generator.transform.worldToLocalMatrix * state.colliders[0].transform.localToWorldMatrix
+            ? state.generator.transform.worldToLocalMatrix * piece.transform.localToWorldMatrix
             : Matrix4x4.identity;
         float now = Time.time;
-        while (state.keepUntil.Count < state.colliders.Count) state.keepUntil.Add(0f);
-        while (state.isOn.Count < state.colliders.Count) state.isOn.Add(false);
         state.baked = count;
         state.onCount = 0;
         state.nextExpiry = float.MaxValue;
+        bool all = !proximity || state.body == null;
+        while (state.colliders.Count < count) state.colliders.Add(null);
         for (int i = 0; i < state.colliders.Count; i++)
         {
             MeshCollider collider = state.colliders[i];
@@ -470,24 +611,21 @@ public class ColliderBaker : MonoBehaviour
                 Bounds b = TransformBounds(toGenerator, meshes[i].bounds);
                 state.bounds.Add(b);
                 if (state.hasBounds) state.union.Encapsulate(b); else { state.union = b; state.hasBounds = true; }
-                if (collider != null)
+                on = all || Near(state, i);
+                if (on)
                 {
-                    on = !proximity || state.body == null || Near(state, i) || now < state.keepUntil[i];
-                    if (on && proximity && state.body != null) state.keepUntil[i] = Mathf.Max(state.keepUntil[i], now + proximityLinger);
+                    collider = state.colliders[i] = collider != null ? collider : NewCollider(state, piece);
                     collider.sharedMesh = meshes[i];
-                    collider.enabled = on;
+                    collider.enabled = true;
                 }
             }
-            else
-            {
-                state.bounds.Add(default);
-                if (collider != null && (collider.enabled || collider.sharedMesh != null)) { collider.sharedMesh = null; collider.enabled = false; }
-            }
-            state.isOn[i] = on;
+            if (!on && collider != null && (collider.enabled || collider.sharedMesh != null)) { collider.enabled = false; collider.sharedMesh = null; }
+            if (i >= count) continue;
+            state.isOn.Add(on);
+            state.keepUntil.Add(on ? now + proximityLinger : 0f);
             if (on) { state.onCount++; state.nextExpiry = Mathf.Min(state.nextExpiry, state.keepUntil[i]); }
         }
-        DestroyAll(state.meshes);
-        state.meshes.Clear();
+        Bury(state.meshes);
         if (meshes != null) state.meshes.AddRange(meshes);
         collidersLive += CountLive(state);
         onTotal += state.onCount;
@@ -507,6 +645,29 @@ public class ColliderBaker : MonoBehaviour
         }
     }
 
+    /// <summary>A collider for a piece's next small mesh, on its child "Collider pieces" (made as needed), switched off with no mesh yet.</summary>
+    MeshCollider NewCollider(PieceState state, VoxelPiece piece)
+    {
+        if (state.holder == null)
+        {
+            state.holder = piece.transform.Find("Collider pieces");
+            if (state.holder == null)
+            {
+                state.holder = new GameObject("Collider pieces").transform;
+                state.holder.gameObject.layer = piece.gameObject.layer;
+                state.holder.gameObject.hideFlags = piece.gameObject.hideFlags;
+                state.holder.SetParent(piece.transform, false);
+            }
+        }
+        MeshCollider own = piece.meshcollider;
+        MeshCollider extra = state.holder.gameObject.AddComponent<MeshCollider>();
+        extra.enabled = false; // before it has a mesh: set the other way round, PhysX builds a shape and drops it again
+        extra.convex = true;
+        extra.cookingOptions = own.cookingOptions;
+        extra.sharedMaterial = own.sharedMaterial;
+        return extra;
+    }
+
     /// <summary>
     /// A piece got new collider meshes, or proximity switched some of its colliders back on: those colliders are passed, valid only during the call. For
     /// SplitCollisionGuard, which only has to look at colliders that changed.
@@ -524,12 +685,8 @@ public class ColliderBaker : MonoBehaviour
         return energy < body.sleepThreshold;
     }
 
-    static int CountLive(PieceState state)
-    {
-        int n = 0;
-        foreach (MeshCollider c in state.colliders) if (c != null && c.sharedMesh != null) n++; // baked, whether proximity has it on or not
-        return n;
-    }
+    /// <summary>Collider pieces a piece has baked, whether proximity has made colliders for them or not.</summary>
+    static int CountLive(PieceState state) => state.meshes.Count;
 
     /// <summary>
     /// Takes a piece's colliders away until its hull cell is next rebuilt (which bakes new ones as usual). For a
@@ -541,6 +698,7 @@ public class ColliderBaker : MonoBehaviour
         state.version++; // anything still baking for it is out of date too
         instance.Assign(piece, state, null);
         state.bakedChange = -1;
+        state.pendingChange = -1;
     }
 
     void Release(VoxelPiece piece)
@@ -548,7 +706,7 @@ public class ColliderBaker : MonoBehaviour
         if (!states.TryGetValue(piece, out PieceState state)) return;
         collidersLive -= CountLive(state);
         onTotal -= state.onCount;
-        DestroyAll(state.meshes);
+        Bury(state.meshes);
         states.Remove(piece);
         if (state.chunk != null) { state.chunk.pieces.Remove(state); if (state.inLive) state.chunk.live.Remove(state); state.inLive = false; }
         state.piece = null; // the active list drops it
@@ -558,6 +716,14 @@ public class ColliderBaker : MonoBehaviour
     {
         if (meshes == null) return;
         foreach (Mesh m in meshes) if (m != null) Destroy(m);
+        meshes.Clear();
+    }
+
+    /// <summary>Hands meshes over to be destroyed a few at a time (Update), so a big body going doesn't cost a frame.</summary>
+    void Bury(List<Mesh> meshes)
+    {
+        if (meshes == null) return;
+        graveyard.AddRange(meshes);
         meshes.Clear();
     }
 
@@ -711,7 +877,7 @@ public class ColliderBaker : MonoBehaviour
                 chunk.rigidbody = chunk.generator.GetComponentInParent<Rigidbody>();
                 foreach (PieceState p in chunk.pieces) { p.body = chunk.body; p.rigidbody = chunk.rigidbody; p.parentSeen = parent; }
             }
-            if (chunk.body == null) continue;
+            if (chunk.body == null || !chunk.body.isActiveAndEnabled) continue; // a body switched off (parked far away, see HomeParking) takes no part in proximity
             if (!chunk.boxesValid)
             {
                 chunk.boxesValid = true;
@@ -791,7 +957,7 @@ public class ColliderBaker : MonoBehaviour
             collidersLive -= CountLive(p);
             onTotal -= p.onCount;
             p.piece = null;
-            DestroyAll(p.meshes);
+            Bury(p.meshes);
             states.Remove(dead);
         }
         chunkList.Clear();
@@ -940,8 +1106,13 @@ public class ColliderBaker : MonoBehaviour
             if (on != piece.isOn[i])
             {
                 MeshCollider c = piece.colliders[i];
-                if (c == null) continue;
+                if (c == null)
+                {
+                    if (!on || piece.piece == null) continue;
+                    c = piece.colliders[i] = NewCollider(piece, piece.piece); // first time something is near it
+                }
                 if (piece.rigidbody != null && !piece.rigidbody.isKinematic && piece.rigidbody.IsSleeping()) proximitySleepers.Add(piece.rigidbody);
+                if (on && c.sharedMesh == null) c.sharedMesh = piece.meshes[i];
                 c.enabled = on;
                 piece.isOn[i] = on;
                 piece.onCount += on ? 1 : -1;
@@ -951,6 +1122,14 @@ public class ColliderBaker : MonoBehaviour
             if (on) piece.nextExpiry = Mathf.Min(piece.nextExpiry, piece.keepUntil[i]);
         }
         if (switchedOn.Count > 0 && CollidersAssigned != null) CollidersAssigned(piece.piece, switchedOn);
+        if (PerfTrace.On && switchedOn.Count > 0) PerfTrace.Note($"proximity {PieceName(piece.piece)} on now {piece.onCount} of {piece.baked}, {switchedOn.Count} switched on");
+    }
+
+    static string PieceName(VoxelPiece piece)
+    {
+        VoxelGenerator g = piece != null ? piece.GetComponentInParent<VoxelGenerator>() : null;
+        AsteroidBody body = g != null ? g.GetComponentInParent<AsteroidBody>() : null;
+        return g == null ? "?" : $"{(body != null ? body.name : "-")} chunk {g.ChunkHash} lod {g.LODDistance}";
     }
 
     static bool Near(PieceState piece, int index)

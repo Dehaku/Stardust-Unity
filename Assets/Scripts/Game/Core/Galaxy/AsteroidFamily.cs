@@ -115,6 +115,49 @@ public sealed class AsteroidFamily
         return new AsteroidFamily(id, natural, elements, richness, bias, alpha, minMass, maxMass, tightness, lump);
     }
 
+    /// <summary>
+    /// The family of a planet: a much wider mix than an asteroid's. One natural material for the bulk, 4 to 6 elements, and one or two more
+    /// natural materials that turn up in veins and pockets (so a planet can have regolith and basalt and ice). Up to 8 in all. It differs
+    /// from planet to planet. The size spread, tightness and lumpiness are the typical ones: only the makeup is used.
+    /// </summary>
+    public static AsteroidFamily MakeWide(ulong id)
+    {
+        var rng = new Rng(SeedHash.Combine(id, 0x57494445));
+        double naturalRoll = rng.NextDouble();
+        Matter natural = naturalRoll < 0.4 ? Matter.Regolith : naturalRoll < 0.75 ? Matter.Basalt : Matter.WaterIce;
+
+        double countRoll = rng.NextDouble();
+        int elementCount = countRoll < 0.3 ? 4 : countRoll < 0.7 ? 5 : 6;
+        int extraNaturals = rng.Chance(0.5) ? 1 : 2;
+
+        var pool = new List<Matter>(ElementKinds);
+        Matter signature = TakeWeighted(pool, ref rng);
+        var others = new List<Matter>();
+        for (int i = 1; i < elementCount; i++) others.Add(TakeWeighted(pool, ref rng));
+
+        var naturals = new List<Matter> { Matter.Regolith, Matter.Basalt, Matter.WaterIce, Matter.Ammonia };
+        naturals.Remove(natural);
+        for (int i = 0; i < extraNaturals; i++)
+        {
+            int pick = rng.Range(0, naturals.Count);
+            others.Add(naturals[pick]);
+            naturals.RemoveAt(pick);
+        }
+        others.Sort((a, b) => Rarity(a).CompareTo(Rarity(b))); // the natural materials (rarity 10) last: they fill what the elements leave
+
+        int count = 1 + others.Count;
+        var elements = new Matter[count];
+        var richness = new float[count];
+        elements[0] = signature;
+        richness[0] = (float)rng.Range(1.8, 2.4);
+        for (int i = 1; i < count; i++)
+        {
+            elements[i] = others[i - 1];
+            richness[i] = (float)rng.Range(0.7, 1.3);
+        }
+        return new AsteroidFamily(id, natural, elements, richness, 0.0, 0.45, GalaxyRules.MinMass, GalaxyRules.MaxMass, 0.8, 1.0);
+    }
+
     static Matter TakeWeighted(List<Matter> pool, ref Rng rng)
     {
         double total = 0.0;

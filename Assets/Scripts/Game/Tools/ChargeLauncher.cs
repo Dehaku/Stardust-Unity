@@ -37,8 +37,13 @@ public class ChargeLauncher : MonoBehaviour
     [SerializeField] Material previewMaterial;
     [Tooltip("The sphere the preview's lobes are drawn as.")]
     [SerializeField] Mesh sphereMesh;
-    [SerializeField] Color previewColour = new Color(1f, 0.55f, 0.15f, 0.28f);
-    [SerializeField] Color previewTooCoarse = new Color(1f, 0.2f, 0.15f, 0.28f);
+    [Tooltip("The lobes' tint. Keep the alpha low: the lobes overlap, and at 0.28 eight of them (two launchers aimed together: sixteen) stacked into a near-solid glow that hid the rock.")]
+    [SerializeField] Color previewColour = new Color(1f, 0.55f, 0.15f, 0.05f);
+    [SerializeField] Color previewTooCoarse = new Color(1f, 0.2f, 0.15f, 0.06f);
+    [Tooltip("The ring drawn on the surface around the blast's reach: it shows where and how wide without covering the rock.")]
+    [SerializeField] Color ringColour = new Color(1f, 0.62f, 0.2f, 0.9f);
+    [Tooltip("The ring's line width, as a fraction of the blast's radius (never under 8 cm).")]
+    [SerializeField, Range(0.005f, 0.1f)] float ringWidth = 0.045f;
 
     [Header("Effects")]
     [Tooltip("Alpha-blended unlit particle material for the blast's dust (made by Stardust/Build Game Scene).")]
@@ -67,6 +72,8 @@ public class ChargeLauncher : MonoBehaviour
         public Transform Preview;
         public readonly List<Transform> Lobes = new List<Transform>();
         public readonly List<MeshRenderer> LobeRenderers = new List<MeshRenderer>();
+        public LineRenderer Ring;
+        public float RingRadius = -1f;
         public BlastShape Shape;
         public float ShapeRadius;
         public ulong ShapeSeed;
@@ -311,9 +318,13 @@ public class ChargeLauncher : MonoBehaviour
 
     void LateUpdate()
     {
-        foreach (Unit u in list)
+        for (int k = 0; k < list.Count; k++)
         {
+            Unit u = list[k];
             bool show = u.HasHit && tools != null && tools.Selected == ToolKind.ChargeLauncher && previewMaterial != null && sphereMesh != null;
+            // Launchers side by side aim at nearly the same spot: one preview for them (stacked, their see-through lobes add up to a glow).
+            for (int j = 0; j < k && show; j++)
+                if (list[j].HasHit && (list[j].HitPoint - u.HitPoint).sqrMagnitude < 0.0625f * u.HitRadius * u.HitRadius) show = false;
             if (!show) { HidePreview(u); continue; }
             ShowPreview(u);
         }
@@ -330,6 +341,7 @@ public class ChargeLauncher : MonoBehaviour
         if (u.Preview == null)
         {
             u.Preview = new GameObject("Charge preview").transform;
+            u.Ring = MakeRing(u.Preview);
         }
         while (u.Lobes.Count < u.Shape.Lobes.Count)
         {
@@ -344,6 +356,9 @@ public class ChargeLauncher : MonoBehaviour
             u.LobeRenderers.Add(renderer);
         }
         u.Preview.gameObject.SetActive(true);
+        // The preview sits on the surface facing out of it (placed from the aim every frame, so a floating-origin shift needs nothing). Set
+        // before the lobes, which are its children but placed in world space.
+        u.Preview.SetPositionAndRotation(u.HitPoint + u.HitNormal * 0.05f, Quaternion.LookRotation(u.HitNormal));
 
         Pose3 pose = Pose3.Facing(u.HitPoint.ToVec3(), u.HitNormal.ToVec3());
         float pulse = 0.85f + 0.15f * Mathf.Sin(Time.time * 6f);
@@ -361,6 +376,48 @@ public class ChargeLauncher : MonoBehaviour
             block.SetColor("_Color", colour);
             u.LobeRenderers[i].SetPropertyBlock(block);
         }
+
+        if (u.Ring != null)
+        {
+            Color ring = u.TooCoarse ? new Color(previewTooCoarse.r, previewTooCoarse.g, previewTooCoarse.b, ringColour.a) : ringColour;
+            ring.a *= pulse;
+            u.Ring.startColor = ring;
+            u.Ring.endColor = ring;
+            u.Ring.widthMultiplier = Mathf.Max(0.08f, u.HitRadius * ringWidth);
+            if (!Mathf.Approximately(u.RingRadius, u.HitRadius))
+            {
+                u.RingRadius = u.HitRadius;
+                for (int i = 0; i < RingPoints; i++)
+                {
+                    float a = i * Mathf.PI * 2f / RingPoints;
+                    u.Ring.SetPosition(i, new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f) * u.HitRadius);
+                }
+            }
+        }
+    }
+
+    const int RingPoints = 64;
+    static Material ringMaterial;
+
+    /// <summary>A circle in the preview's XY plane (the surface), drawn as an unlit loop; ShowPreview sets its radius.</summary>
+    static LineRenderer MakeRing(Transform preview)
+    {
+        var go = new GameObject("Reach ring");
+        go.transform.SetParent(preview, false);
+        var line = go.AddComponent<LineRenderer>();
+        line.useWorldSpace = false;
+        line.loop = true;
+        line.positionCount = RingPoints; // ShowPreview places them at the blast's radius
+        line.alignment = LineAlignment.View;
+        line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        line.receiveShadows = false;
+        if (ringMaterial == null)
+        {
+            Shader shader = Shader.Find("Sprites/Default");
+            if (shader != null) ringMaterial = new Material(shader) { name = "Charge reach ring" };
+        }
+        line.sharedMaterial = ringMaterial;
+        return line;
     }
 
     static void HidePreview(Unit u)

@@ -71,7 +71,10 @@ public static partial class StardustSceneBuilder
 
         ChargeLauncher launcher = ship.AddComponent<ChargeLauncher>();
         Set(launcher, "chargePrefab", p => p.objectReferenceValue = chargePrefab.GetComponent<Charge>());
-        Set(launcher, "previewMaterial", p => p.objectReferenceValue = GlassMaterial("ChargePreview", new Color(1f, 0.55f, 0.15f, 0.28f), new Color(1f, 0.4f, 0.1f) * 0.6f));
+        Set(launcher, "previewMaterial", p => p.objectReferenceValue = MakeChargePreviewMaterial());
+        // Faint lobes (they overlap; at 0.28 they stacked into a glow that hid the rock) and a ring on the surface for where and how wide.
+        Set(launcher, "previewColour", p => p.colorValue = new Color(1f, 0.55f, 0.15f, 0.05f));
+        Set(launcher, "previewTooCoarse", p => p.colorValue = new Color(1f, 0.2f, 0.15f, 0.06f));
         Set(launcher, "sphereMesh", p => p.objectReferenceValue = Resources.GetBuiltinResource<Mesh>("Sphere.fbx"));
         Set(launcher, "softMaterial", p => p.objectReferenceValue = MakeChargeSoftMaterial());
         Set(launcher, "additiveMaterial", p => p.objectReferenceValue = beam);
@@ -79,6 +82,45 @@ public static partial class StardustSceneBuilder
         Set(launcher, "tuning.launch", p => p.objectReferenceValue = LoadClip("Mechanisms&Machinery/Hydraulic_Hiss_v1.wav"));
         Set(launcher, "tuning.stick", p => p.objectReferenceValue = LoadClip("Mechanisms&Machinery/Gear_Click_Heavy_v1.wav"));
         Set(launcher, "tuning.dryClick", p => p.objectReferenceValue = LoadClip("Mechanisms&Machinery/Gear_Click_Heavy_v1.wav"));
+    }
+
+    /// <summary>
+    /// The aim preview's lobes: unlit and alpha-blended (URP Unlit, blend set by hand as its inspector would), front faces only. It was a lit
+    /// glass material, whose specular highlight and emission made a bright spot in the middle of the preview however faint its tint.
+    /// ChargeLauncher sets the tint per lobe.
+    /// </summary>
+    static Material MakeChargePreviewMaterial()
+    {
+        string path = $"{PrefabFolder}/Materials/ChargePreview.mat";
+        Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
+        bool urp = shader != null;
+        if (!urp) shader = Shader.Find("Sprites/Default");
+        var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (material == null)
+        {
+            material = new Material(shader);
+            AssetDatabase.CreateAsset(material, path);
+        }
+        else material.shader = shader;
+        if (urp)
+        {
+            material.SetOverrideTag("RenderType", "Transparent");
+            SetFloat(material, "_Surface", 1f);                                  // transparent
+            SetFloat(material, "_Blend", 0f);                                    // alpha
+            SetFloat(material, "_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            SetFloat(material, "_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            SetFloat(material, "_SrcBlendAlpha", (float)UnityEngine.Rendering.BlendMode.One);
+            SetFloat(material, "_DstBlendAlpha", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            SetFloat(material, "_ZWrite", 0f);
+            SetFloat(material, "_Cull", 2f);                                     // back faces off
+            material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            material.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            material.SetShaderPassEnabled("ShadowCaster", false);
+            if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", new Color(1f, 0.55f, 0.15f, 0.05f));
+            material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+        }
+        EditorUtility.SetDirty(material);
+        return material;
     }
 
     /// <summary>An alpha-blended unlit particle material (URP's particle shader, blend set by hand as its inspector would): the blast's dust.</summary>

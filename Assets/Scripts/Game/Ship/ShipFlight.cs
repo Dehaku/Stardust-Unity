@@ -18,7 +18,8 @@ using UnityEngine.InputSystem;
 /// - Thrusters and gyroscopes at work make heat (PartHeat.WorkKW x their share of full output) in the ship's heat, when it has one.
 /// - Flight assist (or the brake, or build mode) uses the thrusters to null drift and the gyroscopes to null spin, including the spin
 ///   the thrusters themselves cause.
-/// Mass and centre of mass come from ShipAssembly. Also drives the chase camera (OrbitCamera takes over while it is on).
+/// Mass and centre of mass come from ShipAssembly. Also drives the chase camera (OrbitCamera takes over while it is on), carrying it
+/// along while the hyperdrive moves the ship.
 /// </summary>
 [RequireComponent(typeof(Rigidbody))]
 public class ShipFlight : MonoBehaviour
@@ -51,6 +52,7 @@ public class ShipFlight : MonoBehaviour
     ShipAssembly assembly;
     Grinder grinder;
     PlayerShip player;
+    Hyperdrive hyper;
     Camera cam;
     ShipControls actions;
     InputAction aMove, aVertical, aRoll, aTurn, aLook, aLookHold, aLookAround, aZoom, aBoost, aBrake, aAssist, aReset;
@@ -92,6 +94,7 @@ public class ShipFlight : MonoBehaviour
         assembly = GetComponent<ShipAssembly>();
         grinder = GetComponent<Grinder>();
         player = GetComponent<PlayerShip>();
+        hyper = GetComponent<Hyperdrive>();
         body.useGravity = false;
         body.interpolation = RigidbodyInterpolation.Interpolate;
         body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
@@ -321,6 +324,9 @@ public class ShipFlight : MonoBehaviour
         Vector3 wantedPosition = focus + offset;
         Quaternion wantedRotation = Quaternion.LookRotation(focus + transform.forward * w - wantedPosition, transform.up);
 
+        // The hyperdrive carries the ship along at kilometres a second, which the camera's smoothing would trail far behind: the camera is
+        // carried with it, so it lags the ship by no more than it does at any other speed.
+        if (hyper != null && hyper.Speed > 0f) cam.transform.position += hyper.Velocity * Time.deltaTime;
         float t = 1f - Mathf.Exp(-followSharpness * Time.deltaTime);
         cam.transform.SetPositionAndRotation(
             Vector3.Lerp(cam.transform.position, wantedPosition, t),

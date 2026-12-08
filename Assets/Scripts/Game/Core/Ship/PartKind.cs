@@ -27,6 +27,7 @@ public enum PartKind
     MassCannon,
     LaserCutter,
     ChargeLauncher,
+    Hyperdrive,
 }
 
 /// <summary>
@@ -43,6 +44,8 @@ public sealed class PartDef
     public const float GyroTorque = 15000f;
     /// <summary>A tier 1 Laser cutter's draw while cutting, in kW (PARTS.md: 1 MW; kept expensive).</summary>
     public const float LaserCutterPowerUse = 1000f;
+    /// <summary>A tier 1 Hyperdrive's draw while it runs, in kW (PARTS.md: 1 MW). More blocks draw more.</summary>
+    public const float HyperdrivePowerUse = 1000f;
     /// <summary>The cargo capacity a storage bay adds, in Mass.</summary>
     public const float StorageBayCapacity = 500f;
     /// <summary>The Mass of the grinder (5 x 5 x 5 cells at tier 1).</summary>
@@ -149,6 +152,7 @@ public sealed class PartDef
         new PartDef(PartKind.MassCannon, "Mass cannon", "Mining tool. Fires slugs that chip pieces off a body, and kicks the ship back. Uses Kinetic ammo, or Regolith slugs at a quarter of the effect.", new Int3(1, 1, 1), 28.8f),
         new PartDef(PartKind.LaserCutter, "Laser cutter", "Mining tool. Cuts a body in two along a flat plane. A cut keeps its progress if you stop. Uses 1 MW while cutting.", new Int3(1, 1, 1), 38.4f, powerUse: LaserCutterPowerUse),
         new PartDef(PartKind.ChargeLauncher, "Charge launcher", "Mining tool. Launches explosive charges that stick to a body and blast a chunk loose 10 seconds later. Uses Explosive charges.", new Int3(1, 1, 1), 24.5f),
+        new PartDef(PartKind.Hyperdrive, "Hyperdrive", "Press H to spool it up, then the ship flies at kilometres a second along its facing. Mass lock stops it near stations, asteroids, moons and planets. Uses 1 MW while on.", new Int3(1, 1, 1), 196.9f, powerUse: HyperdrivePowerUse),
     };
 
     /// <summary>Every part, in palette order.</summary>

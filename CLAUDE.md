@@ -2,6 +2,9 @@
 
 Space sandbox built on Voxelica. Design docs live in the Dehaku/Stardust repo; this repo is Dehaku/Stardust-Unity.
 
+## Source of Truth
+- This project's own CLAUDE.md (in the Unity project root) is authoritative. Ignore any CLAUDE.md from the GitHub design branch or other repos unless explicitly told otherwise.
+
 ## Floating origin: read before writing anything that has a position
 
 Unity's positions are 32-bit floats. They are only precise within a few kilometres of Unity's (0,0,0): at 10 km slow movement is

@@ -49,8 +49,11 @@ public static class CannonImpact
         Color dust = new Color(0.62f, 0.6f, 0.58f);
         if (hit.body != null)
         {
-            float spacing = (float)BodyResolution.SpacingFor(hit.body.VisibleMass > 0f ? hit.body.VisibleMass : (target != null ? target.mass : 1f));
-            float radius = CannonRules.CraterRadius(shot.CraterMass, spacing) * (shot.CraterRadiusScale > 0f ? shot.CraterRadiusScale : 1f);
+            // The body's own voxel size (a guess from its Mass was 19.5 m on the 10 m-voxel Planet). The Mass sets the radius (widened by the
+            // scale), but never under the smallest crater that takes out rock at this voxel size.
+            float spacing = hit.chunk != null ? AsteroidPoly.VoxelSize(hit.chunk) : AsteroidPoly.SpacingFor(hit.body);
+            float radius = Mathf.Max(CannonRules.CraterRadius(shot.CraterMass, 0f) * (shot.CraterRadiusScale > 0f ? shot.CraterRadiusScale : 1f),
+                CannonRules.CraterRadius(0f, spacing));
             Vector3 centre = point - normal * (radius * CannonRules.CraterDepth);
 
             CannonMakeup makeup = CannonSampling.Makeup(hit.body, centre, radius); // before the cut: it is this rock that comes out

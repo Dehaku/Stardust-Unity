@@ -68,6 +68,7 @@ public class VoxelLod : MonoBehaviour
                 wanted = Mathf.Min(wanted, MaxLodFor(chunk));
                 chunksPerLod[Mathf.Clamp(wanted, 0, chunksPerLod.Length - 1)]++;
                 if (wanted == current) continue;
+                PerfTrace.Note($"lod {body.name} chunk {chunk.ChunkHash} {current} -> {wanted}");
                 chunk.SetLOD(wanted); // Voxelica rebuilds the chunk at its next hull update
                 RebuildNeighbourBorders(chunk);
                 changesLastCheck++;

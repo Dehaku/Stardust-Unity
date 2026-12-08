@@ -29,8 +29,12 @@ public static class CannonRules
     public const float MuzzleSpeed = 300f;
     /// <summary>How deep the crater's centre sits below the surface, as a fraction of its radius, so about 84 percent of the sphere is in rock.</summary>
     public const float CraterDepth = 0.5f;
-    /// <summary>The smallest crater radius, in voxel spacings: under this a cut would not show in the voxels at all.</summary>
-    public const float MinCraterSpacings = 0.75f;
+    /// <summary>
+    /// The smallest crater radius, in voxel spacings. A sphere much under a voxel wide may not take out a single voxel (on the Moon's 2 m voxels
+    /// a 1.9 m crater removed nothing, a 2 m one 226 Mass), so on coarse bodies (moons, planets) every shot cuts at least this, whatever its Mass:
+    /// a hit always shows. The chip ledger keeps the chips near the shot's own Mass; the rest of the rock is lost.
+    /// </summary>
+    public const float MinCraterSpacings = 1.25f;
 
     /// <summary>How much of the full effect this ammo has (0 for None).</summary>
     public static float Effect(CannonAmmo ammo) => ammo == CannonAmmo.Kinetic ? 1f : ammo == CannonAmmo.Slug ? SlugEffect : 0f;

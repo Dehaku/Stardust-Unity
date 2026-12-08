@@ -35,6 +35,14 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
     [Tooltip("Stand-ins are drawn, and sectors generated, out to this distance.")]
     [SerializeField, Range(1000f, 8000f)] float viewRadius = 4000f;
 
+    [Header("Moons and planets")]
+    [Tooltip("A moon or planet becomes a real body when the focus is this close to its surface. Nothing physical should be live much beyond about 3 km (the physics bubble), so keep this and Big Unload Radius under that.")]
+    [SerializeField, Range(500f, 3000f)] float bigLoadRadius = 2000f;
+    [Tooltip("A real moon or planet is removed when the focus is further than this from its surface.")]
+    [SerializeField, Range(600f, 4000f)] float bigUnloadRadius = 3000f;
+    [Tooltip("Moons and planets are known (for markers and distant stand-ins) in this many field cells each way around the focus's cell: 2 is a 5x5x5 block, 70 km across.")]
+    [SerializeField, Range(1, 3)] int bigSearchCells = 2;
+
     [Header("Budgets")]
     [Tooltip("Most real bodies made in one frame.")]
     [SerializeField, Range(1, 8)] int maxLoadsPerFrame = 1;
@@ -76,6 +84,10 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
         /// <summary>The saved state it comes back from, or null.</summary>
         public BodyRecord Record;
         public float Radius;
+        /// <summary>A moon or planet (not in any sector's list: the streamer's big-body half keeps these, see AsteroidStreamer.Bodies.cs).</summary>
+        public bool Big;
+        /// <summary>The radius of a sphere of its Mass, in metres: what its stand-in is drawn at.</summary>
+        public float MeanRadius;
         public AsteroidFamily Family;
         public int Variant;
         public Sector Sector;
@@ -262,7 +274,9 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
         }
         seed = state.GalaxySeed;
         generator = new AsteroidGenerator(seed);
+        bigLayout = new BigBodyLayout(seed);
         records = store.Load(seed);
+        HomeParking.Ensure(gameObject); // the hand-placed bodies parked while the ship is far from them
         initialised = true;
         return true;
     }
@@ -284,6 +298,7 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
         rocks.Clear();
         sectors.Clear();
         waiting.Clear();
+        ClearBigBodies();
         initialised = false;
         if (state.GalaxySeed == 0 && store != null) store.DeleteAll();
     }
@@ -304,6 +319,8 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
     {
         using var marker = ScanMarker.Auto();
         var clock = Stopwatch.StartNew();
+
+        ScanBigBodies();
 
         // Sectors in view: new ones are queued (nearest first), ones well past it are dropped unless a body is alive in them.
         int reach = (int)Math.Ceiling(viewRadius / GalacticPosition.SectorSize) + 1;
@@ -344,6 +361,7 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
                 if (gap < loadRadius) due.Add((rock, gap));
             }
         }
+        CollectBigDue();
         due.Sort((a, b) => a.gap.CompareTo(b.gap));
         loadQueue.Clear();
         foreach ((Rock rock, double gap) in due) loadQueue.Add(rock);
@@ -355,7 +373,7 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
             if (rock.Body == null) continue;
             Transform t = rock.Body.transform;
             double gap = (WorldOrigin.ToGalactic(t.position) - focusAt).Length - rock.Radius;
-            if (gap > unloadRadius && !Pinned(rock)) unloadQueue.Add(rock);
+            if (gap > (rock.Big ? bigUnloadRadius : unloadRadius) && !Pinned(rock)) unloadQueue.Add(rock);
         }
 
         scanMs = (float)clock.Elapsed.TotalMilliseconds;
@@ -420,6 +438,7 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
         {
             BodyId id = recorded[i];
             if (rocks.ContainsKey(id)) continue;
+            if (BigBodyLayout.IsBigId(id)) continue; // a moon or planet: the big-body half of the streamer has it
             BodyRecord record = records.Get(id);
             if (record?.Spec == null) continue;
             AddRock(sector, MakeRock(record));
@@ -453,6 +472,7 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
         if (rock.IsLive) { live.Remove(rock); rock.IsLive = false; }
         loadQueue.Remove(rock);
         unloadQueue.Remove(rock);
+        if (rock.Big) bigRocks.Remove(rock);
         rock.Sector = null;
     }
 
@@ -473,6 +493,7 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
     /// <summary>The rock moved to another sector (a record was kept for it where it ended up).</summary>
     void Rehome(Rock rock)
     {
+        if (rock.Big) return; // moons and planets are not kept in sectors
         Sector old = rock.Sector;
         if (old != null && old.Key == rock.Position.Sector) return;
         if (old != null)
@@ -502,10 +523,10 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
         return body.Chunks.Count > 0;
     }
 
-    /// <summary>Makes the due bodies, nearest first, within the frame's budget.</summary>
+    /// <summary>Makes the due bodies, nearest first, within the frame's budget. Not while the hyperdrive runs (LoadsHeld).</summary>
     void Spawn()
     {
-        if (loadQueue.Count == 0) return;
+        if (loadQueue.Count == 0 || LoadsHeld) return;
         using var marker = SpawnMarker.Auto();
         var clock = Stopwatch.StartNew();
         int made = 0;
@@ -534,7 +555,7 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
         GalacticPosition at = rock.Position;
 
         GameObject go = Instantiate(bodyPrefab, holder);
-        go.name = "Asteroid " + rock.Id.Key;
+        go.name = (rock.Big ? BigBodyLayout.KindOf(spec.mass).ToString() : "Asteroid") + " " + rock.Id.Key;
         var shape = go.GetComponent<BodyShape>();
         var palette = go.GetComponent<AsteroidPalette>();
         var body = go.GetComponent<AsteroidBody>();
@@ -586,6 +607,7 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
         rock.Ready = false;
         live.Add(rock);
         if (rock.Sector != null) { rock.Sector.LiveCount++; rock.Sector.Dirty = true; }
+        PerfTrace.Note($"spawn {go.name}");
         return true;
     }
 
@@ -613,6 +635,7 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
             if (rock.ReadyCount >= ReadyFrames)
             {
                 rock.Ready = true;
+                PerfTrace.Note($"ready {rock.Body.name}");
                 if (rock.Sector != null) rock.Sector.Dirty = true;
             }
         }

@@ -1,0 +1,78 @@
+using System.Text;
+using TMPro;
+using UnityEngine;
+
+/// <summary>
+/// The hyperdrive's HUD (see Hyperdrive): the speed readout in km/s while the drive carries the ship, and a status line under the middle
+/// of the screen: spooling, engaged with its speed, dropping out, and why it won't start or has dropped out (mass lock with what and how far,
+/// no power, too hot). Nothing shows while the drive is off, clear and quiet.
+/// </summary>
+public partial class GameHud
+{
+    [Header("Hyperdrive")]
+    [Tooltip("The hyperdrive's status, under the middle of the screen.")]
+    [SerializeField] TMP_Text hyperText;
+
+    Hyperdrive hyper;
+    readonly StringBuilder hyperSb = new StringBuilder(160);
+
+    /// <summary>The flight panel's speed: the real speed (sub-light and hyper together) in m/s, or in km/s from a kilometre a second.</summary>
+    void AppendSpeed(StringBuilder text)
+    {
+        if (hyper == null && ship != null) hyper = ship.GetComponent<Hyperdrive>();
+        float speed = hyper != null && hyper.Speed > 0f ? hyper.TotalSpeed : ship.Speed;
+        text.Append("<size=70%>SPEED</size>  <b>");
+        if (speed >= 1000f) text.Append((speed / 1000f).ToString("0.00", Culture)).Append("</b> km/s");
+        else text.Append(speed.ToString("0.0", Culture)).Append("</b> m/s");
+    }
+
+    partial void UpdateHyper(PlayerState state)
+    {
+        if (hyperText == null) return;
+        if (hyper == null && ship != null) hyper = ship.GetComponent<Hyperdrive>();
+        bool building = build != null && build.Active;
+        bool show = hyper != null && hyper.Installed && !building;
+        string text = show ? HyperLines() : null;
+        hyperText.gameObject.SetActive(!string.IsNullOrEmpty(text));
+        if (!string.IsNullOrEmpty(text) && hyperText.text != text) hyperText.text = text;
+    }
+
+    string HyperLines()
+    {
+        hyperSb.Clear();
+        string dim = Hex(new Color(0.48f, 0.53f, 0.58f));
+        switch (hyper.State)
+        {
+            case HyperState.Spooling:
+                hyperSb.Append("<color=#").Append(Hex(accent)).Append(">HYPERDRIVE  SPOOLING  ").Append(Mathf.RoundToInt(hyper.Spool * 100f)).Append("%</color>");
+                break;
+            case HyperState.Engaged:
+                hyperSb.Append("<color=#").Append(Hex(accent)).Append(">HYPERDRIVE  ENGAGED  ").Append((hyper.Speed / 1000f).ToString("0.00", Culture)).Append(" km/s</color>");
+                hyperSb.Append("\n<size=55%><color=#").Append(dim).Append(">top ").Append((hyper.TopSpeed / 1000f).ToString("0.0", Culture)).Append(" km/s   ")
+                       .Append(hyper.PowerKW.ToString("N0", Culture)).Append(" kW   H drops out</color></size>");
+                break;
+            case HyperState.Dropping:
+                hyperSb.Append("<color=#").Append(Hex(new Color(1f, 0.82f, 0.35f))).Append(">HYPERDRIVE  DROPPING  ").Append((hyper.Speed / 1000f).ToString("0.00", Culture)).Append(" km/s</color>");
+                break;
+        }
+        if (hyper.State == HyperState.Off && !hyper.MessageShown && hyper.Lock.Locked && hyper.Lock.Inside)
+            hyperSb.Append("<size=55%><color=#").Append(dim).Append(">HYPERDRIVE  H  mass lock: ").Append(LockText(hyper.Lock)).Append("</color></size>");
+        if (hyper.MessageShown)
+        {
+            if (hyperSb.Length > 0) hyperSb.Append('\n');
+            hyperSb.Append("<size=70%><color=#").Append(Hex(alert)).Append(">").Append(hyper.Message).Append("</color></size>");
+        }
+        else if (hyper.State != HyperState.Off && hyper.PowerRefused)
+            hyperSb.Append("\n<size=70%><color=#").Append(Hex(alert)).Append(">No power for the hyperdrive</color></size>");
+        else if (hyper.State != HyperState.Off && hyper.HeatFraction > 0.75f)
+            hyperSb.Append("\n<size=70%><color=#").Append(Hex(alert)).Append(">Hyperdrive hot: ").Append(Mathf.RoundToInt(hyper.HeatFraction * 100f)).Append("% of its limit</color></size>");
+        return hyperSb.ToString();
+    }
+
+    static string LockText(LockVerdict v)
+    {
+        string name = v.Kind == LockKind.Field ? "asteroid field" : v.Kind.ToString().ToLowerInvariant();
+        double m = System.Math.Max(0.0, v.Surface);
+        return name + " " + (m < 1000.0 ? System.Math.Round(m).ToString("0") + " m" : (m / 1000.0).ToString("0.0") + " km");
+    }
+}

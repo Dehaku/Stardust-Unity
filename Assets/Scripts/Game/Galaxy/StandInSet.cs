@@ -53,7 +53,60 @@ public sealed class StandInSet
         foreach (Mesh mesh in meshes) if (mesh != null) Object.Destroy(mesh);
         foreach (Material material in materials.Values) if (material != null) Object.Destroy(material);
         if (neutral != null) Object.Destroy(neutral);
+        if (sphere != null) Object.Destroy(sphere);
         materials.Clear();
+    }
+
+
+    // ------------------------------------------------------------------ the planet
+
+    Mesh sphere;
+
+    /// <summary>A smooth unit sphere (an icosphere split three times: 1,280 triangles), for planets.</summary>
+    public Mesh Sphere => sphere != null ? sphere : sphere = MakeSphere();
+
+    static Mesh MakeSphere()
+    {
+        float t = (1f + Mathf.Sqrt(5f)) / 2f;
+        var vertices = new List<Vector3>
+        {
+            new Vector3(-1, t, 0), new Vector3(1, t, 0), new Vector3(-1, -t, 0), new Vector3(1, -t, 0),
+            new Vector3(0, -1, t), new Vector3(0, 1, t), new Vector3(0, -1, -t), new Vector3(0, 1, -t),
+            new Vector3(t, 0, -1), new Vector3(t, 0, 1), new Vector3(-t, 0, -1), new Vector3(-t, 0, 1),
+        };
+        for (int i = 0; i < vertices.Count; i++) vertices[i] = vertices[i].normalized;
+        var faces = new List<int>
+        {
+            0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8,
+            3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1,
+        };
+        for (int pass = 0; pass < 3; pass++)
+        {
+            var middles = new Dictionary<long, int>();
+            int Middle(int a, int b)
+            {
+                long key = a < b ? ((long)a << 32) | (uint)b : ((long)b << 32) | (uint)a;
+                if (middles.TryGetValue(key, out int index)) return index;
+                index = vertices.Count;
+                vertices.Add(((vertices[a] + vertices[b]) * 0.5f).normalized);
+                middles[key] = index;
+                return index;
+            }
+            var split = new List<int>(faces.Count * 4);
+            for (int f = 0; f < faces.Count; f += 3)
+            {
+                int a = faces[f], b = faces[f + 1], c = faces[f + 2];
+                int ab = Middle(a, b), bc = Middle(b, c), ca = Middle(c, a);
+                split.AddRange(new[] { a, ab, ca, b, bc, ab, c, ca, bc, ab, bc, ca });
+            }
+            faces = split;
+        }
+        var mesh = new Mesh { name = "Stand-in planet" };
+        mesh.SetVertices(vertices);
+        mesh.SetNormals(vertices); // a unit sphere: the vertex is its own normal
+        mesh.SetTriangles(faces, 0);
+        mesh.RecalculateBounds();
+        return mesh;
     }
 
     // ------------------------------------------------------------------ the rock

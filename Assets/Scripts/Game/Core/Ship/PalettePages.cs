@@ -22,7 +22,7 @@ public static class PalettePages
         new Page("Structure", PartKind.Hull, PartKind.ReinforcedHull, PartKind.Cockpit, PartKind.StorageBay, PartKind.CargoBay,
             PartKind.MooringClamp, PartKind.BuilderBay),
         new Page("Flight and power", PartKind.Thruster, PartKind.PhotonThruster, PartKind.Gyroscope, PartKind.Battery,
-            PartKind.SolarGenerator, PartKind.Radiator, PartKind.HeatSink, PartKind.Insulation),
+            PartKind.SolarGenerator, PartKind.Radiator, PartKind.HeatSink, PartKind.Insulation, PartKind.Hyperdrive),
         new Page("Industry", PartKind.Grinder, PartKind.TractorBeam, PartKind.MassCannon, PartKind.LaserCutter, PartKind.ChargeLauncher,
             PartKind.Fabricator, PartKind.Assembler, PartKind.Refinery, PartKind.Electrolysis),
     };

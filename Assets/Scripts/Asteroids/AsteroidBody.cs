@@ -160,6 +160,7 @@ public class AsteroidBody : MonoBehaviour
 
         // A low-detail copy stands in until every chunk is generated, so the body doesn't appear chunk by chunk.
         if (!NoStandIn && !TryGetComponent(out BodyStandIn _)) gameObject.AddComponent<BodyStandIn>().ShowPlaceholder = !QuietStandIn;
+        HullBudgetController.Adopt(this);
 
         if (!body.isKinematic)
         {

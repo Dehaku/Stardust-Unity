@@ -29,6 +29,8 @@ public enum PowerUser
     Machines,
     /// <summary>Laser cutters while cutting: last, so the ship's other systems never go dark for a cut.</summary>
     LaserCutter,
+    /// <summary>The hyperdrive while it is on: after everything else, so the ship's other systems never go dark for a jump.</summary>
+    Hyperdrive,
 }
 
 /// <summary>

@@ -103,6 +103,7 @@ public sealed partial class AsteroidStreamer
                 standInsDrawn += batch.Matrices.Length;
             }
         }
+        DrawBigStandIns(cam);
         drawMs = (float)clock.Elapsed.TotalMilliseconds;
         workThisFrame += drawMs;
         drawMsMax = Mathf.Max(drawMsMax, drawMs);
@@ -161,6 +162,8 @@ public sealed partial class AsteroidStreamer
         sb.AppendLine(field != null ? $"In: {field.Family.Name}{(field.IsHome ? " (home field)" : "")}" : "In: empty space");
         sb.AppendLine($"Bodies: {live.Count} live ({ReadyBodies} showing), cap {maxLiveBodies}");
         sb.AppendLine($"Stand-ins: {StandInsDrawn} drawn of {StandInsKnown} in {sectors.Count} sectors ({sectorsDrawn} in view)");
+        sb.AppendLine($"Moons and planets: {bigRocks.Count} known in {bigCells.Count} cells, {LiveBigBodies} live, {bigDrawn} drawn far; cells {bigMs:0.00} ms ({bigMsMax:0.0})");
+        if (HomeParking.Active != null) sb.AppendLine($"Hand-placed: {HomeParking.Active.ParkedCount} parked of {HomeParking.Active.Tracked}, {HomeParking.Active.StandIns.Count} drawn far");
         sb.AppendLine($"Backlog: {PendingSectors} sectors, {loadQueue.Count} to load, {live.Count - ReadyBodies} generating");
         sb.AppendLine($"World: {records.RecordCount} changed, {records.ConsumedCount} used up{(records.Dirty ? " (unsaved)" : "")}");
         sb.AppendLine($"Made {spawnedTotal}, removed {unloadedTotal}, saved {savedTotal}, used up {consumedTotal}");
@@ -174,7 +177,7 @@ public sealed partial class AsteroidStreamer
         if (!showReadout) return;
         style ??= new GUIStyle(GUI.skin.label) { fontSize = 12, richText = false, alignment = TextAnchor.UpperLeft };
         if (Time.unscaledTime >= reportAt) { cachedReport = Report(); reportAt = Time.unscaledTime + 0.2f; }
-        var rect = new Rect(10f, 10f, 520f, 188f);
+        var rect = new Rect(10f, 10f, 520f, 220f);
         GUI.Box(rect, GUIContent.none);
         GUI.Label(new Rect(rect.x + 8f, rect.y + 4f, rect.width - 16f, rect.height - 8f), cachedReport, style);
     }

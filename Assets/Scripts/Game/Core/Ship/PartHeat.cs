@@ -29,6 +29,8 @@ public static class PartHeat
     /// needs radiators (High heat in PARTS.md). A starting value for the LASER work to tune.
     /// </summary>
     public const float LaserKW = 150f;
+    /// <summary>A Hyperdrive's heat while it runs, per block, in kW (High in PARTS.md, but running for a whole jump: tuned so a ship with its radiators blocked can make about a 40 km trip).</summary>
+    public const float HyperKW = 40f;
 
     public static HeatGroup Group(PartKind kind)
     {
@@ -36,7 +38,7 @@ public static class PartHeat
         {
             case PartKind.Gyroscope: case PartKind.Battery: case PartKind.TractorBeam: case PartKind.BuilderBay: case PartKind.Cockpit:
             case PartKind.PhotonThruster: case PartKind.Fabricator: case PartKind.Assembler: case PartKind.Electrolysis:
-            case PartKind.LaserCutter:
+            case PartKind.LaserCutter: case PartKind.Hyperdrive:
                 return HeatGroup.Electronics;
             case PartKind.SolarGenerator: case PartKind.Grinder: case PartKind.Refinery: case PartKind.CargoBay: case PartKind.MooringClamp:
             case PartKind.MassCannon: case PartKind.ChargeLauncher:
@@ -83,6 +85,7 @@ public static class PartHeat
             case PartKind.Thruster: return HighKW;
             case PartKind.Grinder: return GrinderKW;
             case PartKind.LaserCutter: return LaserKW;
+            case PartKind.Hyperdrive: return HyperKW;
             case PartKind.MassCannon: case PartKind.ChargeLauncher: return LowKW;
             case PartKind.PhotonThruster: case PartKind.Fabricator: case PartKind.Assembler: case PartKind.Refinery: return MediumKW;
             case PartKind.TractorBeam: case PartKind.BuilderBay: case PartKind.Cockpit: case PartKind.Electrolysis: case PartKind.Battery:
