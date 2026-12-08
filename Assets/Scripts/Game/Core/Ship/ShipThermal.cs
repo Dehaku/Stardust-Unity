@@ -5,7 +5,8 @@ using System.Collections.Generic;
 /// The ship's heat (IDEAS.md Heat, PARTS.md): every built part holds heat, and its temperature is that heat over its heat capacity
 /// (PartHeat.Capacity, from its Mass; a heat sink holds far more). Parts that work add heat (AddHeat). Each step the heat does three things:
 /// - it spreads between parts that share a face, in proportion to the temperature difference and the number of shared faces
-///   (FaceKWPerC); an Insulation part on either side of a contact lets only 5% through (InsulationFactor);
+///   (FaceKWPerC); an Insulation part on either side of a contact lets only 5% through (InsulationFactor), and a Heat sink on either side
+///   (and no Insulation) passes HeatSinkConductFactor times as much, so a sink draws heat out of the parts round it;
 /// - every face that looks onto empty space loses a little to it (SpaceKWPerFaceC), so a part on the outside of the ship cools slowly;
 /// - each Radiator sheds heat to space (RadiatorFullKWPerC) in proportion to how clear its facing face is (ShipExposure, 5 rays), while
 ///   the radiators are on (RadiatorsOn); switched off they shed nothing.
@@ -19,6 +20,8 @@ public sealed class ShipThermal
     public const float HysteresisC = 30f;
     /// <summary>Share of the heat that crosses a contact with an Insulation part on either side (PARTS.md: it resists 95%).</summary>
     public const float InsulationFactor = 0.05f;
+    /// <summary>A contact with a Heat sink on either side (and no Insulation) passes this many times as much heat as a plain one.</summary>
+    public const float HeatSinkConductFactor = 4f;
     /// <summary>Heat that flows between two parts per shared face and per degree of difference, in kW.</summary>
     public const float FaceKWPerC = 1f;
     /// <summary>Heat a face that looks onto empty space loses, per degree above ambient, in kW. Small, so radiators matter.</summary>
@@ -43,7 +46,7 @@ public sealed class ShipThermal
     float[] capacity = new float[0], temp = new float[0], pending = new float[0], spaceG = new float[0], radiatorG = new float[0], flow = new float[0], made = new float[0];
     bool[] down = new bool[0];
     int[] edgeA = new int[0], edgeB = new int[0];
-    float[] edgeG = new float[0];
+    float[] edgeG = new float[0], edgePlainG = new float[0];
     float maxStep = 0.1f;
     float radiatedKW;
     bool radiatorsOn = true;
@@ -93,6 +96,26 @@ public sealed class ShipThermal
     public float RadiatorKW(ShipPart part) =>
         radiatorsOn && part != null && index.TryGetValue(part.Id, out int i) ? radiatorG[i] * (temp[i] - PartHeat.AmbientC) : 0f;
 
+    /// <summary>
+    /// What the part's contacts with the parts it touches let through: its conductance to them in kW per °C, the same with every contact plain
+    /// (a hull block's), the heat crossing them now in kW (either way), and the heat Insulation keeps from crossing them now in kW. Zeros for a
+    /// part that isn't tracked.
+    /// </summary>
+    public void Contacts(ShipPart part, out float conductance, out float plainConductance, out float passingKW, out float blockedKW)
+    {
+        conductance = plainConductance = passingKW = blockedKW = 0f;
+        if (part == null || !index.TryGetValue(part.Id, out int i)) return;
+        for (int k = 0; k < edgeA.Length; k++)
+        {
+            if (edgeA[k] != i && edgeB[k] != i) continue;
+            float difference = Math.Abs(temp[edgeA[k]] - temp[edgeB[k]]);
+            conductance += edgeG[k];
+            plainConductance += edgePlainG[k];
+            passingKW += edgeG[k] * difference;
+            blockedKW += Math.Max(0f, edgePlainG[k] - edgeG[k]) * difference;
+        }
+    }
+
     /// <summary>How clear a radiator's facing face is, 0 to 1 (ShipExposure); 0 for any other part.</summary>
     public float Exposure(ShipPart part) => part != null && index.TryGetValue(part.Id, out int i) ? radiatorG[i] / RadiatorFullKWPerC : 0f;
 
@@ -130,7 +153,7 @@ public sealed class ShipThermal
         capacity = temp = pending = spaceG = radiatorG = flow = made = new float[0];
         down = new bool[0];
         edgeA = edgeB = new int[0];
-        edgeG = new float[0];
+        edgeG = edgePlainG = new float[0];
         RadiatorCount = 0;
         RadiatorKWPerC = 0f;
         radiatedKW = 0f;
@@ -183,14 +206,16 @@ public sealed class ShipThermal
                     contacts[((long)i << 32) | (uint)j] = faces + 1;
                 }
         }
-        edgeA = new int[contacts.Count]; edgeB = new int[contacts.Count]; edgeG = new float[contacts.Count];
+        edgeA = new int[contacts.Count]; edgeB = new int[contacts.Count]; edgeG = new float[contacts.Count]; edgePlainG = new float[contacts.Count];
         int e = 0;
         foreach (KeyValuePair<long, int> c in contacts)
         {
             int a = (int)(c.Key >> 32), b = (int)(c.Key & 0xffffffffL);
             bool insulated = parts[a].Kind == PartKind.Insulation || parts[b].Kind == PartKind.Insulation;
+            bool sink = parts[a].Kind == PartKind.HeatSink || parts[b].Kind == PartKind.HeatSink;
             edgeA[e] = a; edgeB[e] = b;
-            edgeG[e] = c.Value * FaceKWPerC * (insulated ? InsulationFactor : 1f);
+            edgePlainG[e] = c.Value * FaceKWPerC;
+            edgeG[e] = edgePlainG[e] * (insulated ? InsulationFactor : sink ? HeatSinkConductFactor : 1f);
             e++;
         }
 

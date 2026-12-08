@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 
-/// <summary>The hyperdrive part and its rules: speeds and ramps, trip times, the mass lock's geometry, the lock zones of fields and bodies, and heat and power.</summary>
+/// <summary>The hyperdrive part and its rules: speeds and ramps, trip times, the mass lock's geometry, the lock zones of moons, planets and stations, and heat and power.</summary>
 public class HyperdriveTests
 {
     static readonly Rot24 Id = Rot24.Identity;
@@ -265,38 +265,6 @@ public class HyperdriveTests
     // ------------------------------------------------------------------ zones from the generator's data
 
     [Test]
-    public void AFieldBecomesOneZonePerLobe_ReachingTheLargestAsteroidBeyondTheLobe()
-    {
-        GalaxyField field = null;
-        for (long x = 0; x < 20 && field == null; x++) field = GalaxyLayout.FieldOfCell(12345L, new Long3(x, 1, 1));
-        Assert.IsNotNull(field);
-        var zones = new List<LockZone>();
-        MassLock.AddField(field, zones);
-        Assert.AreEqual(field.Lobes.Length, zones.Count);
-        for (int i = 0; i < zones.Count; i++)
-        {
-            Assert.AreEqual(field.Lobes[i].Radius + GalaxyRules.MaxBoundingRadius, zones[i].Reach, 1e-9);
-            Assert.AreEqual(MassLock.AsteroidSafe, zones[i].Safe);
-            Assert.AreEqual(LockKind.Field, zones[i].Kind);
-        }
-        // Every asteroid the generator makes in the field's own cell is inside a zone's reach.
-        var generator = new AsteroidGenerator(12345L);
-        int checkedAny = 0;
-        Long3 middle = field.Centre.Sector;
-        for (long dx = -1; dx <= 1; dx++)
-            for (long dy = -1; dy <= 1; dy++)
-                for (long dz = -1; dz <= 1; dz++)
-                    foreach (GeneratedAsteroid a in generator.Generate(middle + new Long3(dx, dy, dz)))
-                    {
-                        bool inside = false;
-                        foreach (LockZone z in zones) if ((z.Centre - a.Position).Length <= z.Reach) { inside = true; break; }
-                        Assert.IsTrue(inside, "asteroid " + a.Id + " is outside every lobe's zone");
-                        checkedAny++;
-                    }
-        Assert.Greater(checkedAny, 0);
-    }
-
-    [Test]
     public void AMoonOrPlanetIsAZoneAKilometrePastItsReach()
     {
         var layout = new BigBodyLayout(777L);
@@ -319,9 +287,8 @@ public class HyperdriveTests
     [Test]
     public void TheSafeDistancesAreTheLeadsNumbers()
     {
-        Assert.AreEqual(300.0, MassLock.SafeFor(LockKind.Station));
+        Assert.AreEqual(100.0, MassLock.SafeFor(LockKind.Station));
         Assert.AreEqual(300.0, MassLock.SafeFor(LockKind.Asteroid));
-        Assert.AreEqual(300.0, MassLock.SafeFor(LockKind.Field));
         Assert.AreEqual(1000.0, MassLock.SafeFor(LockKind.Moon));
         Assert.AreEqual(1000.0, MassLock.SafeFor(LockKind.Planet));
     }

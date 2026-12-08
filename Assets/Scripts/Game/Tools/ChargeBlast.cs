@@ -23,6 +23,7 @@ public static class ChargeBlast
     static readonly List<ChainNode> nodes = new List<ChainNode>();
     static readonly List<Charge> group = new List<Charge>();
     static readonly List<PlacedBlast> placed = new List<PlacedBlast>();
+    static readonly List<PlacedBlast> ownBlasts = new List<PlacedBlast>();
     static readonly List<ShipPart> doomed = new List<ShipPart>();
     static readonly List<LooseBody> loose = new List<LooseBody>();
 
@@ -38,27 +39,28 @@ public static class ChargeBlast
 
         AsteroidBody host = start.HostBody;
         RefillResult result = null;
-        var fizzled = new HashSet<Charge>();
         if (host != null)
         {
             float spacing = BodyRefill.SpacingOf(host);
             if (spacing <= 0f) return false; // not generated yet
             placed.Clear();
+            ownBlasts.Clear();
+            bool coarse = false;
             ulong seed = 0x517CC1B727220A95UL;
             foreach (Charge c in group)
             {
-                float radius = ChargeRules.EffectiveRadius(c.NominalRadius, spacing, out bool fizzles);
-                if (fizzles) { fizzled.Add(c); continue; }
+                // The crater is at least a voxel and a half wide; on a body coarse enough for that to be bigger than the charge's own blast, the
+                // chunk is made from the charge's own blast and the rest of the crater is dust.
+                float radius = ChargeRules.EffectiveRadius(c.NominalRadius, spacing);
+                coarse |= ChargeRules.IsCoarse(c.NominalRadius, spacing);
                 Pose3 pose = Pose3.Facing(host.transform.InverseTransformPoint(c.transform.position).ToVec3(),
                                           host.transform.InverseTransformDirection(c.Normal).normalized.ToVec3());
                 placed.Add(new PlacedBlast(new BlastShape(c.Seed, radius), pose));
+                ownBlasts.Add(new PlacedBlast(new BlastShape(c.Seed, c.NominalRadius), pose));
                 seed = SeedHash.Combine(seed, unchecked((long)c.Seed));
             }
-            if (placed.Count > 0)
-            {
-                result = BodyRefill.Detonate(host, placed, start.transform.position, start.Normal, seed, Tuning.chipSpeed);
-                if (result.Outcome == RefillOutcome.Busy) return false;
-            }
+            result = BodyRefill.Detonate(host, placed, start.transform.position, start.Normal, seed, Tuning.chipSpeed, coarse ? ownBlasts : null);
+            if (result.Outcome == RefillOutcome.Busy) return false;
         }
 
         Color dust = DustColour(result);
@@ -66,10 +68,7 @@ public static class ChargeBlast
         foreach (Charge c in charges)
         {
             if (c == null) continue;
-            float radius = RadiusOf(c, host, fizzled.Contains(c), out bool fizzle);
-            Vector3 point = c.transform.position, normal = c.Normal;
-            if (fizzle) Fizzles(point, normal, dust);
-            else Explode(point, normal, radius, dust);
+            Explode(c.transform.position, c.Normal, RadiusOf(c, host), dust);
         }
         Hurt(charges, host);
         foreach (Charge c in charges) if (c != null) c.Spend();
@@ -103,12 +102,10 @@ public static class ChargeBlast
         foreach (int i in ChargeChains.Group(nodes, index)) group.Add(armed[i]);
     }
 
-    static float RadiusOf(Charge c, AsteroidBody host, bool alreadyFizzled, out bool fizzle)
+    static float RadiusOf(Charge c, AsteroidBody host)
     {
-        fizzle = alreadyFizzled;
         if (host == null) return c.NominalRadius;
-        float spacing = BodyRefill.SpacingOf(host);
-        return ChargeRules.EffectiveRadius(c.NominalRadius, spacing, out _);
+        return ChargeRules.EffectiveRadius(c.NominalRadius, BodyRefill.SpacingOf(host));
     }
 
     // ------------------------------------------------------------------ effects
@@ -178,7 +175,7 @@ public static class ChargeBlast
             foreach (Charge c in charges)
             {
                 if (c == null) continue;
-                float radius = RadiusOf(c, host, false, out _);
+                float radius = RadiusOf(c, host);
                 if (DistanceToBlast(c, radius, centre) - half > reach) continue;
                 doomed.Add(part);
                 break;
@@ -196,7 +193,7 @@ public static class ChargeBlast
         foreach (Charge c in charges)
         {
             if (c == null) continue;
-            float radius = RadiusOf(c, host, false, out _);
+            float radius = RadiusOf(c, host);
             Vector3 centre = c.transform.position - c.Normal * (radius * BlastShape.Sink);
             float distance = Mathf.Max(0f, (com - centre).magnitude - radius);
             float speed = ChargeRules.KnockSpeed(distance, radius) * Tuning.knockScale;

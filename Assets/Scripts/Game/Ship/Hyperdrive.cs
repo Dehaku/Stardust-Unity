@@ -31,9 +31,11 @@ public enum HyperState
 /// The ship's Rigidbody is interpolated, so the drawn ship slides along smoothly at the hyper speed between physics steps.
 ///
 /// It drops out by itself when: the power can't be had; every drive is too hot; the player starts building; or the mass lock sees something
-/// ahead. Mass lock: it won't engage within a safe distance of anything solid, and the look-ahead is the braking distance plus a margin, so
-/// the ship has stopped before it gets there. What is solid: stations, live bodies and the home area's things (physics queries); asteroid
-/// fields and moons and planets, where they are not loaded (the generator's data, in galactic doubles: AsteroidStreamer.LockZones). While
+/// ahead. Mass lock: it only stops for what is really in its path. It won't engage with something solid ahead within a safe distance, and
+/// the look-ahead is the braking distance plus a margin, so the ship has stopped before it gets there. What is solid: stations, live bodies
+/// and the home area's things (physics queries); the generator's asteroids along the way, each with its own clearance, loaded or not
+/// (AsteroidStreamer.RockLook, AsteroidScan: the drive flies through the gaps of a field); and moons and planets (the generator's data, in
+/// galactic doubles: AsteroidStreamer.LockZones). While
 /// it is engaged the streamer makes no new live asteroid bodies (AsteroidStreamer.LoadsHeld).
 ///
 /// Power: 1 MW per block while on (PowerUser.Hyperdrive, the last to be served). Heat: PartHeat.HyperKW per block in each working drive.
@@ -57,6 +59,8 @@ public class Hyperdrive : MonoBehaviour
     [Header("Mass lock")]
     [Tooltip("Metres: the drive won't engage if a lock zone's edge is closer than this along the ship's facing (and never inside a zone).")]
     [SerializeField, Range(0f, 2000f)] float engageClearance = 300f;
+    [Tooltip("Metres ahead the drive scans the generator's asteroids along its way, at least, so they are known before the drive needs them.")]
+    [SerializeField, Range(1000f, 12000f)] float minScanAhead = 5000f;
     [Tooltip("Seconds between looks at the surroundings while the drive is off (for the HUD's lock readout).")]
     [SerializeField, Range(0.05f, 1f)] float idleLookSeconds = 0.25f;
     [Tooltip("Seconds a message (why it dropped out, why it won't engage) stays on the HUD.")]
@@ -386,7 +390,8 @@ public class Hyperdrive : MonoBehaviour
 
     static string Describe(LockVerdict v)
     {
-        string name = v.Kind == LockKind.Field ? "Asteroid field" : v.Kind.ToString();
+        if (v.Kind == LockKind.Scanning) return "Scanning ahead";
+        string name = v.Kind.ToString();
         double m = Math.Max(0.0, v.Surface);
         return name + " " + (m < 1000.0 ? Math.Round(m).ToString("0") + " m" : (m / 1000.0).ToString("0.0") + " km");
     }
@@ -403,8 +408,15 @@ public class Hyperdrive : MonoBehaviour
         if (streamer != null && streamer.Initialised)
         {
             IReadOnlyList<LockZone> data = streamer.LockZones(at);
-            best = Nearer(best, MassLock.Look(at, WorldOrigin.ToDouble3(along), lookahead, data));
-            if (Vector3.Angle(along, facing) > 3f) best = Nearer(best, MassLock.Look(at, WorldOrigin.ToDouble3(facing), lookahead, data));
+            double scanAhead = Math.Max(minScanAhead, lookahead * 1.5);
+            Double3 alongD = WorldOrigin.ToDouble3(along), facingD = WorldOrigin.ToDouble3(facing);
+            best = Nearer(best, MassLock.Look(at, alongD, lookahead, data));
+            best = Nearer(best, streamer.RockLook(at, alongD, lookahead, scanAhead));
+            if (Vector3.Angle(along, facing) > 3f)
+            {
+                best = Nearer(best, MassLock.Look(at, facingD, lookahead, data));
+                best = Nearer(best, streamer.RockLook(at, facingD, lookahead, scanAhead));
+            }
         }
         best = Nearer(best, HyperPhysicsLook.Look(body, assembly, tractor, along, lookahead));
         return best;

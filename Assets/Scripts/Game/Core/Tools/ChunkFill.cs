@@ -14,6 +14,8 @@ public sealed class ChunkFill
 {
     /// <summary>The soft edge of the field, in voxels either side of the surface (the same sharpness the asteroid generator uses).</summary>
     public const float SoftVoxels = 0.75f;
+    /// <summary>A parent whose voxels are more than this many times the chunk's has its density slope sharpened to the chunk's spacing.</summary>
+    public const float CoarseRatio = 8f;
 
     public Vec3 Origin { get; private set; }
     public float Spacing { get; private set; }
@@ -44,10 +46,12 @@ public sealed class ChunkFill
         var fill = new ChunkFill { Spacing = spacing, TargetMass = targetMass };
         float fs = spacing, p = parent.Spacing;
         float soft = SoftVoxels * fs;
-        float deltaMax = Math.Max(p, 3f * fs);
+        field.Bounds(out Vec3 lo, out Vec3 hi);
+        // The edge may move by a parent voxel, but on a coarse parent (a planet's 50 m voxels) no more than a quarter of the blast's box.
+        float boxSize = Math.Max(hi.X - lo.X, Math.Max(hi.Y - lo.Y, hi.Z - lo.Z));
+        float deltaMax = Math.Min(Math.Max(p, 3f * fs), Math.Max(3f * fs, 0.25f * boxSize));
 
         // The cube: the blast's box, plus room for the edge to move out by Delta and the soft edge, up to a power of two.
-        field.Bounds(out Vec3 lo, out Vec3 hi);
         float margin = deltaMax + soft + 2f * fs;
         lo = new Vec3(lo.X - margin, lo.Y - margin, lo.Z - margin);
         hi = new Vec3(hi.X + margin, hi.Y + margin, hi.Z + margin);
@@ -67,6 +71,7 @@ public sealed class ChunkFill
         int x0 = Clamp((int)Math.Floor((lo.X - fill.Origin.X) / fs), across), x1 = Clamp((int)Math.Ceiling((hi.X - fill.Origin.X) / fs), across);
         int y0 = Clamp((int)Math.Floor((lo.Y - fill.Origin.Y) / fs), across), y1 = Clamp((int)Math.Ceiling((hi.Y - fill.Origin.Y) / fs), across);
         int z0 = Clamp((int)Math.Floor((lo.Z - fill.Origin.Z) / fs), across), z1 = Clamp((int)Math.Ceiling((hi.Z - fill.Origin.Z) / fs), across);
+        float sharpen = p > CoarseRatio * fs ? p / fs : 1f;
         var index = new List<int>();
         var parentDensity = new List<float>();
         var distance = new List<float>();
@@ -77,6 +82,9 @@ public sealed class ChunkFill
             Vec3 q = fill.Position(x, y, z);
             float pd = parent.SampleDensity(q);
             if (pd <= 0f) continue;
+            // A very coarse parent (a planet's 50 m voxels) spreads its surface over a whole voxel: a few metres below it the density is
+            // barely over the surface level. At the chunk's fine spacing the same slope is steeper (127 per voxel), so rock is solid rock.
+            if (sharpen > 1f) pd = Math.Min(255f, Math.Max(0f, VoxelBlock.SurfaceLevel + (pd - VoxelBlock.SurfaceLevel) * sharpen));
             float sd = field.Field(q, fs);
             if (sd > deltaMax + soft) continue;
             if (detail > 0f)

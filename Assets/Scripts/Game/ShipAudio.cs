@@ -127,7 +127,7 @@ public class ShipAudio : MonoBehaviour
         using var profileUpdate = ProfileUpdate.Auto();
         float t = 1f - Mathf.Exp(-followSharpness * Time.deltaTime);
 
-        float rate = ship.Grinder != null ? ship.Grinder.Rate : 0f;
+        float rate = ship.Grinder != null && ship.Grinder.Working ? ship.Grinder.Rate : 0f;
         float grindTarget = Mathf.Clamp01(rate / grinderFullRate);
         grinderLevel = Mathf.Lerp(grinderLevel, grindTarget, t);
         Drive(grinderSource, grinderLoop, grinderLevel, grinderVolume, grinderPitch);

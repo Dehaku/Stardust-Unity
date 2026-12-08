@@ -898,7 +898,7 @@ MonoBehaviour:
   previewMaterial: {fileID: 2100000, guid: 8387802f386b85946bf50dae866f04c6, type: 2}
   sphereMesh: {fileID: 10200, guid: 0000000000000000e000000000000000, type: 0}
   previewColour: {r: 1, g: 0.55, b: 0.15, a: 0.05}
-  previewTooCoarse: {r: 1, g: 0.2, b: 0.15, a: 0.06}
+  previewTooCoarse: {r: 1, g: 0.55, b: 0.15, a: 0.02}
   ringColour: {r: 1, g: 0.62, b: 0.2, a: 0.9}
   ringWidth: 0.045
   softMaterial: {fileID: 2100000, guid: dcb13dc9275697344be239d357f91a9b, type: 2}
@@ -936,6 +936,7 @@ MonoBehaviour:
   steerSharpness: 2.5
   maxTurnRate: 70
   engageClearance: 300
+  minScanAhead: 5000
   idleLookSeconds: 0.25
   messageSeconds: 5
 --- !u!114 &8468923635947678113

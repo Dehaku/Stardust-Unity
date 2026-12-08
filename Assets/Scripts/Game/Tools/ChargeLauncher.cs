@@ -39,7 +39,8 @@ public class ChargeLauncher : MonoBehaviour
     [SerializeField] Mesh sphereMesh;
     [Tooltip("The lobes' tint. Keep the alpha low: the lobes overlap, and at 0.28 eight of them (two launchers aimed together: sixteen) stacked into a near-solid glow that hid the rock.")]
     [SerializeField] Color previewColour = new Color(1f, 0.55f, 0.15f, 0.05f);
-    [SerializeField] Color previewTooCoarse = new Color(1f, 0.2f, 0.15f, 0.06f);
+    [Tooltip("The lobes' tint on a coarse body, where the crater is far bigger than the charge: fainter still, so it doesn't fill the view.")]
+    [SerializeField] Color previewTooCoarse = new Color(1f, 0.55f, 0.15f, 0.02f);
     [Tooltip("The ring drawn on the surface around the blast's reach: it shows where and how wide without covering the rock.")]
     [SerializeField] Color ringColour = new Color(1f, 0.62f, 0.2f, 0.9f);
     [Tooltip("The ring's line width, as a fraction of the blast's radius (never under 8 cm).")]
@@ -67,7 +68,10 @@ public class ChargeLauncher : MonoBehaviour
         public Vector3 HitPoint, HitNormal;
         public AsteroidBody HitBody;
         public float HitRadius;
-        public bool TooCoarse;
+        public bool Coarse;
+        /// <summary>On a coarse body: the Mass of the chunk that breaks off (the charge's own blast), worked out for the seed MassSeed.</summary>
+        public float ChunkMass;
+        public ulong MassSeed;
         // The preview.
         public Transform Preview;
         public readonly List<Transform> Lobes = new List<Transform>();
@@ -306,12 +310,21 @@ public class ChargeLauncher : MonoBehaviour
             if (Vector3.Dot(u.HitNormal, direction) > 0f) u.HitNormal = -u.HitNormal;
             u.HitBody = hit.body;
             float nominal = ChargeRules.RadiusFor(u.Blocks);
-            u.TooCoarse = false;
+            u.Coarse = false;
             u.HitRadius = nominal;
             if (hit.body != null)
             {
                 float spacing = BodyRefill.SpacingOf(hit.body);
-                if (spacing > 0f) u.HitRadius = ChargeRules.EffectiveRadius(nominal, spacing, out u.TooCoarse);
+                if (spacing > 0f)
+                {
+                    u.HitRadius = ChargeRules.EffectiveRadius(nominal, spacing);
+                    u.Coarse = ChargeRules.IsCoarse(nominal, spacing);
+                }
+            }
+            if (u.Coarse && (u.MassSeed != u.NextSeed || u.ChunkMass <= 0f))
+            {
+                u.MassSeed = u.NextSeed;
+                u.ChunkMass = ChargeRules.NominalMass(new BlastShape(u.NextSeed, nominal)) * (1f - ChargeRules.ChipShare);
             }
         }
     }
@@ -362,7 +375,7 @@ public class ChargeLauncher : MonoBehaviour
 
         Pose3 pose = Pose3.Facing(u.HitPoint.ToVec3(), u.HitNormal.ToVec3());
         float pulse = 0.85f + 0.15f * Mathf.Sin(Time.time * 6f);
-        Color colour = u.TooCoarse ? previewTooCoarse : previewColour;
+        Color colour = u.Coarse ? previewTooCoarse : previewColour;
         colour.a *= pulse;
         for (int i = 0; i < u.Lobes.Count; i++)
         {
@@ -379,7 +392,7 @@ public class ChargeLauncher : MonoBehaviour
 
         if (u.Ring != null)
         {
-            Color ring = u.TooCoarse ? new Color(previewTooCoarse.r, previewTooCoarse.g, previewTooCoarse.b, ringColour.a) : ringColour;
+            Color ring = ringColour;
             ring.a *= pulse;
             u.Ring.startColor = ring;
             u.Ring.endColor = ring;
@@ -458,9 +471,12 @@ public class ChargeLauncher : MonoBehaviour
         }
         else
         {
-            bool cooling = false, aimed = false, coarse = false;
-            foreach (Unit u in list) { if (u.Cooldown > 0f) cooling = true; if (u.HasHit) aimed = true; if (u.HasHit && u.TooCoarse) coarse = true; }
-            if (coarse) text.Append("<color=#FF6B5B>Too coarse: the charge can't carve this body</color>");
+            bool cooling = false, aimed = false;
+            Unit coarse = null;
+            foreach (Unit u in list) { if (u.Cooldown > 0f) cooling = true; if (u.HasHit) aimed = true; if (u.HasHit && u.Coarse && coarse == null) coarse = u; }
+            if (coarse != null)
+                text.Append("<color=#C9D1D9>Coarse body: ").Append(coarse.HitRadius.ToString("0")).Append(" m crater, a ~").Append(Mathf.RoundToInt(coarse.ChunkMass / 10f) * 10)
+                    .Append(" Mass chunk breaks off</color>");
             else if (cooling) text.Append("<size=80%><color=#7B8794>Reloading</color></size>");
             else if (aimed) text.Append("<size=80%><color=#7B8794>Click to launch</color></size>");
             else text.Append("<size=80%><color=#7B8794>Aim at a body and click to launch</color></size>");

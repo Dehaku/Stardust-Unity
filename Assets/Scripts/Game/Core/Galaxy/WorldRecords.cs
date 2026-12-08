@@ -17,6 +17,8 @@ public sealed class WorldRecords
     public int CreatedCount { get; private set; }
     /// <summary>Something changed since the last time the records were saved.</summary>
     public bool Dirty { get; set; }
+    /// <summary>Counts every change to the records (a body put, used up or forgotten), so a cache built from them knows when it is out of date.</summary>
+    public int Version { get; private set; }
 
     public int ConsumedCount => consumed.Count;
     public int RecordCount => records.Count;
@@ -43,6 +45,7 @@ public sealed class WorldRecords
         records[id] = record;
         Index(id, record.Position.Sector);
         Dirty = true;
+        Version++;
     }
 
     /// <summary>The body is used up for good: its record goes, and a generated one is never made again.</summary>
@@ -52,6 +55,7 @@ public sealed class WorldRecords
         records.Remove(id);
         if (id.IsGenerated) consumed.Add(id);
         Dirty = true;
+        Version++;
     }
 
     /// <summary>Drops a body's record without consuming it (it is loaded again as it is: its changes live in the body now).</summary>
@@ -61,6 +65,7 @@ public sealed class WorldRecords
         Unindex(id);
         records.Remove(id);
         Dirty = true;
+        Version++;
     }
 
     /// <summary>A new id for a body made while playing, in the sector it was made in.</summary>

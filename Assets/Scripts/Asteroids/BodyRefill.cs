@@ -205,9 +205,13 @@ public static class BodyRefill
     /// Blasts the body: cuts the crater the blasts (in the body's space) make, makes a chunk body of the rock that came out and throws it along
     /// Normal, sprays chips, and gives the body the push back. The point and normal are in the world, this frame. Returns Busy when the body
     /// can't be edited yet; nothing has been changed then.
+    ///
+    /// Nominal is null when the blasts are the charges' own. On a body so coarse that the crater is bigger than the charges' own blasts, it is
+    /// those own blasts (same poses, own radii): the chunk is made from them, with the Mass they would take from solid rock (never more than
+    /// the crater removed), and the rest of the crater's Mass is simply gone.
     /// </summary>
     public static RefillResult Detonate(AsteroidBody parent, IReadOnlyList<PlacedBlast> blasts, Vector3 worldPoint, Vector3 worldNormal,
-                                        ulong seed, float chipSpeed)
+                                        ulong seed, float chipSpeed, IReadOnlyList<PlacedBlast> nominal = null)
     {
         var result = new RefillResult { Outcome = RefillOutcome.Unsupported };
         if (parent == null || blasts == null || blasts.Count == 0 || AsteroidPoly.Active == null) return result;
@@ -225,9 +229,11 @@ public static class BodyRefill
 
         Vector3 normal = worldNormal.sqrMagnitude > 1e-6f ? worldNormal.normalized : Vector3.up;
         float removed = (float)carve.Mass;
-        bool chunky = removed >= ChargeRules.MinChunkMass;
-        float chunkMass = chunky ? removed * (1f - ChargeRules.ChipShare) : 0f;
-        float chipMass = removed - chunkMass;
+        float nominalMass = 0f;
+        if (nominal != null) foreach (PlacedBlast blast in nominal) nominalMass += ChargeRules.NominalMass(blast.Shape);
+        ChargeRules.Split(removed, nominalMass, nominal != null, out float chunkMass, out float chipMass);
+        bool chunky = chunkMass > 0f;
+        BlastField chunkField = nominal != null ? new BlastField(nominal) : field;
         CannonMakeup makeup = MakeupOf(parent, read.Block, carve.Indices); // before the cut: it is this rock that comes out
 
         // The chunk is built from the voxels as they are now, so it is made before they are cut.
@@ -235,7 +241,7 @@ public static class BodyRefill
         if (chunky)
         {
             float spacing = Mathf.Min(grid.Voxel, (float)BodyResolution.SpacingFor(chunkMass));
-            fill = ChunkFill.Build(read.Block, field, chunkMass, spacing, seed);
+            fill = ChunkFill.Build(read.Block, chunkField, chunkMass, spacing, seed);
             if (fill.Mass <= 0.0) fill = null;
         }
 
@@ -246,13 +252,13 @@ public static class BodyRefill
         result.Makeup = makeup;
         if (fill != null)
         {
+            chipMass += chunkMass - (float)fill.Mass;
             chunkMass = (float)fill.Mass;
-            chipMass = removed - chunkMass;
             Vector3 comWorld = parent.transform.TransformPoint(fill.CentreOfMass.ToVector3());
             float speed = ChargeRules.EjectSpeed(chunkMass);
             Vector3 velocity = (parentBody != null ? parentBody.GetPointVelocity(comWorld) : Vector3.zero) + normal * speed;
             Vector3 spin = parentBody != null ? parentBody.angularVelocity * Mathf.Rad2Deg : Vector3.zero;
-            result.Chunk = MakeChunkBody(parent, fill, chunkMass, velocity, spin, seed, normal, worldPoint, field);
+            result.Chunk = MakeChunkBody(parent, fill, chunkMass, velocity, spin, seed, normal, worldPoint, chunkField);
             result.ChunkMass = chunkMass;
             result.ChunkSpeed = speed;
             // The push back: the chunk's momentum, at the chunk, against the way it went.

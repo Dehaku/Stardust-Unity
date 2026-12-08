@@ -55,3 +55,5 @@ and `Assets/Scripts/Debug/PrecisionProbe.cs`). So Unity coordinates are never th
   `Assets/Tests/EditMode`.
 - Files mix CRLF and LF line endings: keep each file's own.
 - Never save or commit `Assets/Scenes/GrinderPrototype.unity` without asking; its diff is editor noise.
+- Never make player builds (WebGL or any other platform): a web build takes over an hour. When something can only be checked in a
+  build, give the user a list of what to test in it instead.

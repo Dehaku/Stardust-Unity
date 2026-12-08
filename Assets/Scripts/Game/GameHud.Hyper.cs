@@ -71,7 +71,8 @@ public partial class GameHud
 
     static string LockText(LockVerdict v)
     {
-        string name = v.Kind == LockKind.Field ? "asteroid field" : v.Kind.ToString().ToLowerInvariant();
+        if (v.Kind == LockKind.Scanning) return "scanning ahead";
+        string name = v.Kind.ToString().ToLowerInvariant();
         double m = System.Math.Max(0.0, v.Surface);
         return name + " " + (m < 1000.0 ? System.Math.Round(m).ToString("0") + " m" : (m / 1000.0).ToString("0.0") + " km");
     }

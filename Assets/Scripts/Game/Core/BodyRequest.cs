@@ -54,17 +54,22 @@ public static class QuestGenerator
         return false;
     }
 
+    /// <summary>The heaviest body a request is made from: the heaviest asteroid the galaxy makes. A moon or planet nearby is never
+    /// asked for (a request for millions of Mass can't be delivered).</summary>
+    public const double MaxBodyMass = GalaxyRules.MaxMass;
+
     /// <summary>
-    /// A request one of the bodies meets: a body is picked, then a matter it holds, then a Mass between about 55% and 90% of its
-    /// own (rounded down to a tidy number), so grinding a little off it doesn't break the request. Returns null when no body has
-    /// anything to ask for (an empty list). Avoid is a request to not repeat exactly, if there's a choice.
+    /// A request one of the bodies meets: a body (an asteroid, at most MaxBodyMass) is picked, then a matter it holds, then a Mass
+    /// between about 55% and 90% of its own (rounded down to a tidy number), so grinding a little off it doesn't break the request.
+    /// Returns null when no body has anything to ask for (an empty list, or only moons and planets). Avoid is a request to not
+    /// repeat exactly, if there's a choice.
     /// </summary>
     public static BodyRequest Generate(IReadOnlyList<BodyContents> bodies, Random random, BodyRequest avoid = null)
     {
         if (bodies == null || random == null) return null;
         var candidates = new List<int>();
         for (int i = 0; i < bodies.Count; i++)
-            if (bodies[i] != null && bodies[i].TotalMass >= 1f && HasAnyMatter(bodies[i])) candidates.Add(i);
+            if (bodies[i] != null && bodies[i].TotalMass >= 1f && bodies[i].TotalMass <= MaxBodyMass && HasAnyMatter(bodies[i])) candidates.Add(i);
         if (candidates.Count == 0) return null;
 
         BodyRequest result = null;

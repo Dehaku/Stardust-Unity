@@ -98,12 +98,12 @@ public enum LockKind
 {
     Station,
     Asteroid,
-    /// <summary>An asteroid field: the lobes of it, wherever its asteroids are not loaded yet.</summary>
-    Field,
     Moon,
     Planet,
     /// <summary>Anything else solid.</summary>
     Object,
+    /// <summary>Not solid: the sectors ahead are still being scanned for asteroids, so the way isn't known to be clear.</summary>
+    Scanning,
 }
 
 /// <summary>
@@ -176,10 +176,13 @@ public readonly struct LockVerdict
 /// </summary>
 public static class MassLock
 {
-    /// <summary>The station's reach is its own size; this much more is kept clear.</summary>
-    public const double StationSafe = 300.0;
-    /// <summary>Clear distance kept from a loose asteroid.</summary>
+    /// <summary>The station's reach is its own size; this much more is kept clear (stations are small: a ship drops out a couple of
+    /// hundred metres off, with the look-ahead's margin).</summary>
+    public const double StationSafe = 100.0;
+    /// <summary>Clear distance kept from a hand-placed home body that is parked away from the scene's physics.</summary>
     public const double AsteroidSafe = 300.0;
+    /// <summary>Clear distance kept from a live asteroid the physics sees (the generator's asteroids have their own: AsteroidScan.Clearance).</summary>
+    public const double LiveRockSafe = AsteroidScan.ClearanceBase;
     /// <summary>Clear distance kept from a moon or planet's surface.</summary>
     public const double BigSafe = 1000.0;
 
@@ -209,16 +212,6 @@ public static class MassLock
             kind = zones[i].Kind;
         }
         return found ? new LockVerdict(best, surface, kind) : LockVerdict.Clear;
-    }
-
-    /// <summary>
-    /// Adds the field's lobes to a list as zones: a field is solid enough where the generator may put an asteroid, so each lobe's sphere,
-    /// plus the largest asteroid's reach, is a zone (the safe distance is on top).
-    /// </summary>
-    public static void AddField(GalaxyField field, List<LockZone> zones)
-    {
-        foreach (FieldLobe lobe in field.Lobes)
-            zones.Add(new LockZone(field.Centre + lobe.Offset, lobe.Radius + GalaxyRules.MaxBoundingRadius, AsteroidSafe, LockKind.Field));
     }
 
     /// <summary>A moon or planet as a zone: its bounding radius, and a kilometre past it.</summary>

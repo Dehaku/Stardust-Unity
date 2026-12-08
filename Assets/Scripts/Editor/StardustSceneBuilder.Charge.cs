@@ -74,7 +74,7 @@ public static partial class StardustSceneBuilder
         Set(launcher, "previewMaterial", p => p.objectReferenceValue = MakeChargePreviewMaterial());
         // Faint lobes (they overlap; at 0.28 they stacked into a glow that hid the rock) and a ring on the surface for where and how wide.
         Set(launcher, "previewColour", p => p.colorValue = new Color(1f, 0.55f, 0.15f, 0.05f));
-        Set(launcher, "previewTooCoarse", p => p.colorValue = new Color(1f, 0.2f, 0.15f, 0.06f));
+        Set(launcher, "previewTooCoarse", p => p.colorValue = new Color(1f, 0.55f, 0.15f, 0.02f));
         Set(launcher, "sphereMesh", p => p.objectReferenceValue = Resources.GetBuiltinResource<Mesh>("Sphere.fbx"));
         Set(launcher, "softMaterial", p => p.objectReferenceValue = MakeChargeSoftMaterial());
         Set(launcher, "additiveMaterial", p => p.objectReferenceValue = beam);

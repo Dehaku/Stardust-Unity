@@ -50,7 +50,7 @@ public partial class GameHud
     partial void UpdateFieldMarker(Camera cam)
     {
         AsteroidStreamer streamer = AsteroidStreamer.Active;
-        bool show = streamer != null && cam != null && canvas != null && (build == null || !build.Active);
+        bool show = streamer != null && streamer.Initialised && cam != null && canvas != null && (build == null || !build.Active);
         if (show && Time.unscaledTime - fieldSearchStamp >= FieldSearchSeconds)
         {
             fieldSearchStamp = Time.unscaledTime;

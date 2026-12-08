@@ -49,16 +49,46 @@ public class ChargeTests
     }
 
     [Test]
-    public void ABlastIsAtLeastAVoxelAndAHalfWideAndFizzlesOnABodyTooCoarseForIt()
+    public void ABlastIsAtLeastAVoxelAndAHalfWideAndNeverFizzlesOnACoarseBody()
     {
-        Assert.AreEqual(2f, ChargeRules.EffectiveRadius(2f, 0.5f, out bool fizzles));
-        Assert.IsFalse(fizzles);
-        Assert.AreEqual(4.5f, ChargeRules.EffectiveRadius(2f, 3f, out fizzles), 1e-4f);
-        Assert.IsFalse(fizzles);
-        ChargeRules.EffectiveRadius(2f, 50f, out fizzles); // a planet's voxels
-        Assert.IsTrue(fizzles);
-        ChargeRules.EffectiveRadius(ChargeRules.RadiusFor(125), 50f, out fizzles); // tier 3 on a planet: 75 m is under 8 x 10 m
-        Assert.IsFalse(fizzles);
+        Assert.AreEqual(2f, ChargeRules.EffectiveRadius(2f, 0.5f));
+        Assert.AreEqual(4.5f, ChargeRules.EffectiveRadius(2f, 3f), 1e-4f);
+        Assert.AreEqual(75f, ChargeRules.EffectiveRadius(2f, 50f), 1e-3f); // a planet's voxels: a big crater, not a fizzle
+        Assert.AreEqual(75f, ChargeRules.EffectiveRadius(ChargeRules.RadiusFor(125), 50f), 1e-3f);
+        Assert.IsFalse(ChargeRules.IsCoarse(2f, 0.5f));
+        Assert.IsFalse(ChargeRules.IsCoarse(2f, 1.3f)); // 1.95 m: still the charge's own
+        Assert.IsTrue(ChargeRules.IsCoarse(2f, 3f));
+        Assert.IsTrue(ChargeRules.IsCoarse(2f, 50f));
+    }
+
+    [Test]
+    public void TheNominalMassIsWhatTheChargesOwnBlastTakesFromSolidRockAndGrowsWithTheCubeOfTheRadius()
+    {
+        float one = ChargeRules.NominalMass(new BlastShape(7UL, ChargeRules.RadiusFor(1)));
+        Assert.That(one, Is.InRange(150f, 700f)); // about 300 at tier 1
+        float three = ChargeRules.NominalMass(new BlastShape(7UL, ChargeRules.RadiusFor(27)));
+        Assert.AreEqual(27f, three / one, 2f);
+        Assert.AreEqual(one, ChargeRules.NominalMass(new BlastShape(7UL, ChargeRules.RadiusFor(1))), "the same seed and radius give the same Mass");
+    }
+
+    [Test]
+    public void OnACoarseBodyTheChunkIsTheChargesOwnBlastAndTheRestOfTheCraterIsDust()
+    {
+        // A fine body: everything the crater takes is chunk and chips.
+        ChargeRules.Split(300f, 0f, false, out float chunk, out float chips);
+        Assert.AreEqual(300f * (1f - ChargeRules.ChipShare), chunk, 1e-3f);
+        Assert.AreEqual(300f, chunk + chips, 1e-3f);
+        // A planet: the crater took 17 million, the charge's own blast would take 300.
+        ChargeRules.Split(1.7e7f, 300f, true, out chunk, out chips);
+        Assert.AreEqual(300f * (1f - ChargeRules.ChipShare), chunk, 1e-3f);
+        Assert.AreEqual(300f, chunk + chips, 1e-3f);
+        // A crater that took less than the charge's own blast can't give more than it took.
+        ChargeRules.Split(120f, 300f, true, out chunk, out chips);
+        Assert.AreEqual(120f, chunk + chips, 1e-3f);
+        // Too little rock: no chunk, all of it chips.
+        ChargeRules.Split(10f, 300f, true, out chunk, out chips);
+        Assert.AreEqual(0f, chunk);
+        Assert.AreEqual(10f, chips, 1e-4f);
     }
 
     [Test]
@@ -315,14 +345,32 @@ public class ChargeTests
     {
         // A coarse body (a "moon" of 3 m voxels) cut by a blast bigger than its voxels: the chunk is the asteroid-scale 0.5 m.
         VoxelBlock moon = Ball(30f, 3f, out Vec3 centre);
-        BlastField blast = BlastOnTop(centre, 30f, ChargeRules.EffectiveRadius(2f, 3f, out bool fizzles), 8UL);
-        Assert.IsFalse(fizzles);
+        BlastField blast = BlastOnTop(centre, 30f, ChargeRules.EffectiveRadius(2f, 3f), 8UL);
         CarveResult carve = BlastCarve.Removed(moon, blast);
         Assert.Greater(carve.Mass, 0.0);
         double target = carve.Mass * (1.0 - ChargeRules.ChipShare);
         ChunkFill fill = ChunkFill.Build(moon, blast, target, 0.5f, 8UL);
         Assert.AreEqual(target, fill.Mass, target * 0.02);
         Assert.Greater(fill.Across, 8);
+    }
+
+    [Test]
+    public void OnAPlanetTheChunkIsBuiltFromTheChargesOwnBlastAtFineSpacingAndItsMassMatches()
+    {
+        // 50 m voxels: the crater is 75 m wide and takes a huge Mass, but the chunk is the 2 m charge's own, a few hundred Mass.
+        VoxelBlock planet = Ball(400f, 50f, out Vec3 centre);
+        var top = centre + new Vec3(0f, 400f, 0f);
+        Pose3 pose = Pose3.Facing(top, new Vec3(0f, 1f, 0f));
+        var crater = new BlastField(new PlacedBlast(new BlastShape(5UL, ChargeRules.EffectiveRadius(2f, 50f)), pose));
+        var own = new BlastField(new PlacedBlast(new BlastShape(5UL, 2f), pose));
+        CarveResult carve = BlastCarve.Removed(planet, crater);
+        Assert.Greater(carve.Mass, 1e5);
+        float nominal = ChargeRules.NominalMass(new BlastShape(5UL, 2f));
+        ChargeRules.Split((float)carve.Mass, nominal, true, out float chunk, out float chips);
+        Assert.AreEqual(nominal, chunk + chips, 1e-2f);
+        ChunkFill fill = ChunkFill.Build(planet, own, chunk, (float)BodyResolution.SpacingFor(chunk), 5UL);
+        Assert.Less(fill.Across * fill.Spacing, 40f, "the chunk's cube is the size of the charge's blast, not the crater's");
+        Assert.AreEqual(chunk, fill.Mass, chunk * 0.35, "a planet's smooth face gives the chunk its Mass within a third");
     }
 
     [Test]

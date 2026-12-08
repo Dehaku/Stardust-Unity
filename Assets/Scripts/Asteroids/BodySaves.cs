@@ -76,7 +76,7 @@ public class BodySaves : MonoBehaviour
             foreach (VoxelSaveSystem save in body.GetComponentsInChildren<VoxelSaveSystem>(true)) save.LoadOnStart = false;
             body.UseSavedCount(count);
             // Read and unpack the save on a worker thread; the chunks get it once it's ready (Update).
-            pending.Add(new Pending { Body = body, Path = path, Bytes = new FileInfo(path).Length, Decoding = System.Threading.Tasks.Task.Run(() => Decode(path)) });
+            pending.Add(new Pending { Body = body, Path = path, Bytes = new FileInfo(path).Length, Decoding = Background.Run(() => Decode(path)) });
         }
         lastReport = report.ToString();
     }
@@ -389,7 +389,7 @@ public class BodySaves : MonoBehaviour
         foreach (WorldGenerator world in body.GetComponentsInChildren<WorldGenerator>(true)) world.GenerateOnStart = false;
         foreach (VoxelSaveSystem save in body.GetComponentsInChildren<VoxelSaveSystem>(true)) save.LoadOnStart = false;
         body.UseSavedCount(count);
-        return new BodyLoad { Body = body, Decoding = System.Threading.Tasks.Task.Run(() => Decode(path)) };
+        return new BodyLoad { Body = body, Decoding = Background.Run(() => Decode(path)) };
     }
 
     // ------------------------------------------------------------------ saving

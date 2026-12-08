@@ -146,6 +146,8 @@ InitTestScene*.unity*
 /[Aa]ssets/AssetInventory.meta
 /[Aa]ssets/ThirdParty/
 /[Aa]ssets/ThirdParty.meta
+# Asset-pack content moved out of Assets so it is not imported or built (move it back under Assets/ThirdParty to use it).
+/Unused/
 /[Aa]ssets/Plugins/
 /[Aa]ssets/Plugins.meta
 # Voxelica's data files (atmosphere tables, sample images).

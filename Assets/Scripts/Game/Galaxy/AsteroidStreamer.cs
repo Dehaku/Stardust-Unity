@@ -417,9 +417,11 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
             if (sector.Task != null) { waiting.RemoveAt(i); continue; }
             Long3 key = sector.Key;
             AsteroidGenerator g = generator;
-            sector.Task = Task.Run(() => g.Generate(key));
+            sector.Task = Background.Run(() => g.Generate(key));
             waiting.RemoveAt(i);
             running++;
+            // Without threads (a web build) the sector was generated just now, on this frame: one a frame (about 10 ms each).
+            if (!Background.HasThreads) break;
         }
     }
 

@@ -3,8 +3,9 @@ using UnityEngine;
 
 /// <summary>
 /// The mass lock's look at what is solid in the scene right now (the part the generator's data can't tell: stations, the home area's bodies,
-/// anything live). Two sphere casts along the way (one as wide as a loose body's safe distance, one as wide as a moon's) and an overlap for what
-/// is already close. Each collider is read for what it belongs to: a Station keeps StationSafe clear, an asteroid body AsteroidSafe, a body of a
+/// anything live). Three sphere casts along the way (one as wide as a station's safe distance, one as wide as a moon's, a narrow one for
+/// live asteroids) and an overlap for what is already close. Each collider is read for what it belongs to: a Station keeps StationSafe
+/// clear, an asteroid body LiveRockSafe (and only if the path really aims at it: the generator's asteroids are AsteroidScan's), a body of a
 /// moon's Mass or more BigSafe. The ship's own colliders, whatever is welded or parented to it, the body on its tether, and small loose things
 /// (chips, slugs, broken-off pieces) don't count.
 /// Physics lives in the bubble around Unity's origin, which is where everything solid is, so these casts are cheap (CLAUDE.md, rule 7).
@@ -47,19 +48,24 @@ public static class HyperPhysicsLook
         {
             Collider c = near[i];
             if (!Counts(c, ship, towed, out LockKind kind)) continue;
-            double safe = MassLock.SafeFor(kind);
+            bool rock = kind == LockKind.Asteroid;
+            double safe = rock ? MassLock.LiveRockSafe * AsteroidScan.InnerShare : MassLock.SafeFor(kind);
+            Vector3 closest = c.ClosestPoint(origin);
             double gap = DistanceTo(c, origin);
             if (gap >= safe) continue;
+            // A rock beside or behind the ship isn't in the way: only one the path aims at.
+            if (rock && Vector3.Dot(closest - origin, direction) <= 0f) continue;
             best = Nearer(best, new LockVerdict(0.0, gap, kind));
         }
 
         // Along the way: a cast as wide as the loose-body safe distance and one as wide as a moon's.
-        best = Nearer(best, Cast(ship, towed, origin, direction, reach, (float)MassLock.AsteroidSafe, false));
-        best = Nearer(best, Cast(ship, towed, origin, direction, reach, (float)MassLock.BigSafe, true));
+        best = Nearer(best, Cast(ship, towed, origin, direction, reach, (float)MassLock.StationSafe, false, false));
+        best = Nearer(best, Cast(ship, towed, origin, direction, reach, (float)MassLock.LiveRockSafe, false, true));
+        best = Nearer(best, Cast(ship, towed, origin, direction, reach, (float)MassLock.BigSafe, true, false));
         return best;
     }
 
-    static LockVerdict Cast(Rigidbody ship, AsteroidBody towed, Vector3 origin, Vector3 direction, float reach, float radius, bool big)
+    static LockVerdict Cast(Rigidbody ship, AsteroidBody towed, Vector3 origin, Vector3 direction, float reach, float radius, bool big, bool rocks)
     {
         int count = Physics.SphereCastNonAlloc(origin, radius, direction, hits, reach, ~0, QueryTriggerInteraction.Ignore);
         LockVerdict best = LockVerdict.Clear;
@@ -69,7 +75,7 @@ public static class HyperPhysicsLook
             if (h.collider == null || h.distance <= 0f) continue; // a hit at distance 0 started inside: the overlap has it
             if (!Counts(h.collider, ship, towed, out LockKind kind)) continue;
             bool isBig = kind == LockKind.Moon || kind == LockKind.Planet;
-            if (isBig != big) continue;
+            if (isBig != big || (kind == LockKind.Asteroid) != rocks) continue;
             best = Nearer(best, new LockVerdict(h.distance, h.distance + radius, kind));
         }
         return best;

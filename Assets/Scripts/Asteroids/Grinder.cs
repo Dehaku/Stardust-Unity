@@ -114,6 +114,15 @@ public class Grinder : MonoBehaviour
     public bool Powered { get; set; } = true;
     /// <summary>True while a body is within the harvest zone's reach (as of the last step): the grinder is, or would be, working.</summary>
     public bool BodyInZone { get; private set; }
+    /// <summary>
+    /// True while the grinder is really harvesting: it took Mass in a step in the last WorkHold seconds. The ship's power draw, heat, sound and
+    /// glow follow this, not BodyInZone (rock in reach but nothing to take: out of the zone, the cargo full, nothing but air). While unpowered
+    /// with a body in the zone it stays as it was, so a brown-out doesn't flicker the draw on and off.
+    /// </summary>
+    public bool Working => enabled && Time.time < workUntil;
+    /// <summary>How long Working lasts after the last Mass taken, in seconds.</summary>
+    public const float WorkHold = 0.3f;
+    float workUntil = -1f;
 
     /// <summary>Whether the grinder sets the Rigidbody's Mass itself (the default). Off when the ship's parts own it.</summary>
     public bool SetsMass { get => setsMass; set => setsMass = value; }
@@ -237,6 +246,7 @@ public class Grinder : MonoBehaviour
         {
             foreach (VoxelGenerator generator in generators)
                 if (generator != null && NearZone(generator)) { BodyInZone = true; break; }
+            if (BodyInZone && Working) workUntil = Time.time + WorkHold;
             pendingTime.Clear();
             fallbackChunks.Clear();
             voxelsInZone = 0;
@@ -327,7 +337,7 @@ public class Grinder : MonoBehaviour
         Vector3 zoneScale = harvestZone.lossyScale;
         rockFill = Mathf.Clamp01(zoneRockVolume / Mathf.Max(1e-3f, zoneScale.x * zoneScale.y * (zoneScale.z + BehindFace)));
         currentTarget = target;
-        if (stepMass > 0f) recent.Enqueue((Time.time, stepMass));
+        if (stepMass > 0f) { recent.Enqueue((Time.time, stepMass)); workUntil = Time.time + WorkHold; }
         if (sink != null) Deliver();
     }
 
@@ -741,7 +751,7 @@ public class Grinder : MonoBehaviour
         foreach (var entry in recent) windowMass += entry.mass;
         Rate = windowMass / RateWindow;
 
-        glow = Mathf.MoveTowards(glow, voxelsInZone > 0 || rockFill > 0f ? 1f : 0f, Time.deltaTime * 3f);
+        glow = Mathf.MoveTowards(glow, Working ? 1f : 0f, Time.deltaTime * 3f);
         if (zoneRenderer != null)
         {
             zoneBlock ??= new MaterialPropertyBlock();

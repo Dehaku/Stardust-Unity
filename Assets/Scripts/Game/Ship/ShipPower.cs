@@ -157,10 +157,11 @@ public class ShipPower : MonoBehaviour, IPowerSource
             SetCapacity(); // a battery may have shut down or come back
         }
 
-        // The grinder draws while a body is in its zone, and works only when the power says so and its part isn't too hot. It makes heat while it works.
+        // The grinder draws while it is harvesting (Grinder.Working: Mass taken in the last moment), and works only when the power says so and its
+        // part isn't too hot. It makes heat while it works. Unpowered it harvests nothing, so it keeps asking for as long as it did.
         if (grinder != null)
         {
-            bool wants = grinder.enabled && grinder.BodyInZone;
+            bool wants = grinder.Working;
             bool hot = wants && grinderPart != null && IsShutdown(grinderPart);
             grinder.Powered = !wants || (!hot && grid.Draw(PowerUser.Grinder, PartDef.Of(PartKind.Grinder).PowerUse));
             if (wants && grinder.Powered && grinderPart != null) assembly.Heat?.Produce(grinderPart, PartHeat.WorkKW(PartKind.Grinder));

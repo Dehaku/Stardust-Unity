@@ -151,6 +151,24 @@ public class HeatTests
         Assert.AreEqual(hullRise / PartHeat.HeatSinkFactor, sinkRise, hullRise * 0.01f);
     }
 
+    [Test]
+    public void AHeatSinkDrawsHeatOutOfItsNeighbourFasterThanHull()
+    {
+        ShipDesign hullOnly = Row(PartKind.Hull, PartKind.Hull);
+        ShipDesign sink = Row(PartKind.Hull, PartKind.HeatSink);
+        ShipThermal a = Thermal(hullOnly), b = Thermal(sink);
+        a.SetTemperature(hullOnly.Parts[0], 200f);
+        b.SetTemperature(sink.Parts[0], 200f);
+        a.Step(0.02f);
+        b.Step(0.02f);
+        float hullDrop = 200f - a.Temperature(hullOnly.Parts[0]);
+        float sinkDrop = 200f - b.Temperature(sink.Parts[0]);
+        Assert.Greater(sinkDrop, hullDrop * (ShipThermal.HeatSinkConductFactor - 0.5f), "the hot part cools about four times as fast against a sink");
+        b.Contacts(sink.Parts[0], out float g, out float plain, out _, out float blocked);
+        Assert.AreEqual(plain * ShipThermal.HeatSinkConductFactor, g, 1e-4f);
+        Assert.AreEqual(0f, blocked, "a sink blocks nothing");
+    }
+
     // ------------------------------------------------------------------ radiators
 
     [Test]

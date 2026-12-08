@@ -204,6 +204,7 @@ public static partial class StardustSceneBuilder
         ApplyEnvironment(scene, light);
 
         EditorUtility.DisplayProgressBar("Stardust", "Saving", 0.9f);
+        foreach (GameObject root in scene.GetRootGameObjects()) DropStaleVoxelMaps(root);
         EditorSceneManager.MarkSceneDirty(scene);
         if (!EditorSceneManager.SaveScene(scene, ScenePath)) { Debug.LogError($"[Stardust] Couldn't save {ScenePath}."); return; }
 
@@ -558,6 +559,25 @@ public static partial class StardustSceneBuilder
         Set(shape, "voxelSpacing", p => p.floatValue = spacing);
     }
 
+    /// <summary>
+    /// Clears the voxel map Voxelica's save system keeps in its ScriptableObject module. The bodies copied from the prototype scene carry
+    /// Voxelica's 37 MB VoxelMap_Benchmark there, left over from its sample prefab: nothing loads it (LoadOnStart and AutoLoad are off, and
+    /// the game saves and loads bodies itself, BodySaves), but a reference is enough for a build to include the whole map.
+    /// </summary>
+    static void DropStaleVoxelMaps(GameObject root)
+    {
+        foreach (VoxelSaveSystem save in root.GetComponentsInChildren<VoxelSaveSystem>(true))
+        {
+            var so = new SerializedObject(save);
+            SerializedProperty map = so.FindProperty("ModuleScriptableObject._VoxelMap");
+            SerializedProperty top = so.FindProperty("_VoxelMap");
+            bool changed = false;
+            if (map != null && map.objectReferenceValue != null) { map.objectReferenceValue = null; changed = true; }
+            if (top != null && top.objectReferenceValue != null) { top.objectReferenceValue = null; changed = true; }
+            if (changed) so.ApplyModifiedPropertiesWithoutUndo();
+        }
+    }
+
     static void PlaceStation(GameObject prefab, Scene scene, string name, Vector3 position, float yaw)
     {
         var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
@@ -567,6 +587,7 @@ public static partial class StardustSceneBuilder
 
     static GameObject SavePrefab(GameObject root, string name)
     {
+        DropStaleVoxelMaps(root);
         string path = $"{PrefabFolder}/{name}.prefab";
         GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, path);
         Object.DestroyImmediate(root);

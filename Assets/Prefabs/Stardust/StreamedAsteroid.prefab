@@ -542,7 +542,7 @@ MonoBehaviour:
   Initpoint: {x: 0, y: 0, z: 0}
   DebugMode: 0
   instanceID:
-    m_rawData: 163827232788425
+    m_rawData: 258385232888593
   __export_foldout: 0
   __export_savePath: Assets/
   __export_meshName: ExportedMesh
@@ -625,7 +625,7 @@ MonoBehaviour:
       AdditionalData: []
   ModuleScriptableObject:
     saveSystem: {fileID: 767363308841305844}
-    _VoxelMap: {fileID: 11400000, guid: d1f2fc8d1d462e949b5d1edb1d29ba9f, type: 2}
+    _VoxelMap: {fileID: 0}
     DuplicateMapOnClone: 0
     SaveInSceneSubFolder: 1
     RemoveVoxelmapOnDelete: 0

@@ -349,6 +349,20 @@ public class BodyDeliveryTests
     }
 
     [Test]
+    public void RequestsAreNeverMadeFromMoonsOrPlanets()
+    {
+        BodyContents planet = Body((Matter.Iron, 3000000f), (Matter.Basalt, 2000000f));
+        BodyContents rock = Body((Matter.Iron, 300f), (Matter.Basalt, 500f));
+        Assert.IsNull(QuestGenerator.Generate(new System.Collections.Generic.List<BodyContents> { planet }, new System.Random(3)));
+        for (int seed = 0; seed < 40; seed++)
+        {
+            BodyRequest r = QuestGenerator.Generate(new System.Collections.Generic.List<BodyContents> { planet, rock }, new System.Random(seed));
+            Assert.IsNotNull(r);
+            Assert.LessOrEqual(r.MinMass, 800, "seed " + seed + ": " + r);
+        }
+    }
+
+    [Test]
     public void StarterQuestIsAboutTwoHundredMassOfACommonMatter()
     {
         var bodies = new System.Collections.Generic.List<BodyContents>

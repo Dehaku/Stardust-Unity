@@ -15,8 +15,6 @@ public static class ChargeRules
     public const float CostPerSquareMetre = 1.25f;
     /// <summary>A blast cannot carve finer than the body's voxels: its radius is at least this many of them.</summary>
     public const float MinVoxelRadius = 1.5f;
-    /// <summary>A charge that would have to be more than this many times its radius to carve a voxel or two fizzles instead (the body is too coarse for it).</summary>
-    public const float FizzleFactor = 8f;
     /// <summary>The share of the Mass a blast removes that is thrown off as loose chips; the rest is the chunk.</summary>
     public const float ChipShare = 0.06f;
     /// <summary>Under this much Mass removed there is no chunk: the rock is just dust and chips.</summary>
@@ -43,14 +41,42 @@ public static class ChargeRules
     }
 
     /// <summary>
-    /// The radius a blast really has on a body whose voxels are this far apart (metres): the charge's own, or at least MinVoxelRadius voxels.
-    /// Fizzles is true when that is more than FizzleFactor times the charge's radius: no charge of this tier can carve a body that coarse.
+    /// The radius the crater really has on a body whose voxels are this far apart (metres): the charge's own, or at least MinVoxelRadius voxels
+    /// (a body can't lose less than its voxels). A charge is never turned away for a body being coarse (see IsCoarse).
     /// </summary>
-    public static float EffectiveRadius(float radius, float voxelSpacing, out bool fizzles)
+    public static float EffectiveRadius(float radius, float voxelSpacing) => Math.Max(radius, MinVoxelRadius * Math.Max(0f, voxelSpacing));
+
+    /// <summary>True when the body is so coarse that the crater is bigger than the charge's own blast: the chunk is then only what the charge's own blast would have taken.</summary>
+    public static bool IsCoarse(float radius, float voxelSpacing) => MinVoxelRadius * Math.Max(0f, voxelSpacing) > radius;
+
+    /// <summary>
+    /// The Mass the charge's own blast takes from a flat face of solid rock: the part of the shape (without its noise) below the surface plane,
+    /// at the body's density (BodyResolution.MassPerCubicMetre). The shape's local Y is out of the surface. About 300 for a tier 1 charge.
+    /// </summary>
+    public static float NominalMass(BlastShape shape)
     {
-        float wanted = MinVoxelRadius * Math.Max(0f, voxelSpacing);
-        fizzles = wanted > FizzleFactor * radius;
-        return Math.Max(radius, wanted);
+        const int cells = 24;
+        float reach = shape.Reach, step = 2f * reach / cells, cell = step * step * step;
+        int inside = 0;
+        for (int z = 0; z < cells; z++)
+        for (int y = 0; y < cells / 2; y++) // the lower half: below the surface
+        for (int x = 0; x < cells; x++)
+        {
+            var p = new Vec3(-reach + (x + 0.5f) * step, -reach + (y + 0.5f) * step, -reach + (z + 0.5f) * step);
+            if (shape.Distance(p) < 0f) inside++;
+        }
+        return (float)(inside * (double)cell * BodyResolution.MassPerCubicMetre);
+    }
+
+    /// <summary>
+    /// The Mass that leaves a body in a blast and the chunk and chips it makes: the crater takes removed, but when the body is coarse only the
+    /// charge's own blast's rock (nominal) becomes a chunk and chips; the rest is dust. No chunk when under MinChunkMass.
+    /// </summary>
+    public static void Split(float removed, float nominal, bool coarse, out float chunk, out float chips)
+    {
+        float usable = coarse ? Math.Min(removed, Math.Max(0f, nominal)) : removed;
+        chunk = usable >= MinChunkMass ? usable * (1f - ChipShare) : 0f;
+        chips = usable - chunk;
     }
 
     /// <summary>How fast the chunk is thrown out along the surface normal, in m/s: lighter chunks fly faster, within limits.</summary>

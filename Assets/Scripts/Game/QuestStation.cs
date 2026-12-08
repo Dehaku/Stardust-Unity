@@ -4,10 +4,11 @@ using UnityEngine;
 
 /// <summary>
 /// The Quest station: posts a Body delivery request ("a body of at least N Mass containing X") and pays 2x the whole
-/// body's value for a body that meets it. Requests come from a seeded generator and are always ones a body in the
-/// scene can satisfy; a new one is made after each delivery, and whenever no body can satisfy the current one any more
-/// (it was ground down, delivered, split or sold). Nothing is posted until at least one body has been counted. The first
-/// request of a session is the design's starter quest (about 200 Mass, a common matter) when a body allows it.
+/// body's value for a body that meets it. Requests come from a seeded generator and are made from an asteroid that is loaded
+/// when they are posted (never a moon or planet: at most QuestGenerator.MaxBodyMass), so one could satisfy it then. A request
+/// stays until it is delivered: flying away (the bodies unload) or grinding the body down doesn't replace it, as there are
+/// always more asteroids out there. Nothing is posted until at least one asteroid has been counted. The first request of a
+/// session is the design's starter quest (about 200 Mass, a common matter) when a body allows it.
 /// </summary>
 public class QuestStation : Station
 {
@@ -60,11 +61,11 @@ public class QuestStation : Station
         Refresh();
     }
 
-    /// <summary>Makes sure the request is one some body satisfies, posting a new one if not.</summary>
+    /// <summary>Posts a request when there is none yet (a posted one stays until it is delivered).</summary>
     public void Refresh()
     {
+        if (Request != null) return;
         GatherBodies();
-        if (Request != null && QuestGenerator.Satisfiable(Request, bodies)) return;
         BodyRequest next = null;
         if (!posted) next = QuestGenerator.GenerateStarter(bodies); // the design's first quest: a ~200 Mass body with a common matter
         if (next == null) next = QuestGenerator.Generate(bodies, random, Request);

@@ -50,7 +50,7 @@ public partial class GameHud
         }
         ShipThermal thermal = heat != null ? heat.Thermal : null;
         UpdateHeatLegend();
-        UpdateHeatTip(thermal);
+        EnsureHeatTipLate();
         bool show = thermal != null && thermal.Hottest != null && !(build != null && build.Active); // the build stats panel stands here
         heatPanel.gameObject.SetActive(show);
         if (!show || Time.unscaledTime - heatStamp < 0.1f) return;
@@ -104,6 +104,19 @@ public partial class GameHud
         if (on && heatLegendText != null && heatLegendText.text.Length == 0) heatLegendText.text = "<b>[M] overlay ON</b>";
     }
 
+    HeatTipLate heatTipLate;
+
+    /// <summary>The tooltip is placed once the camera has its final pose for the frame (see HeatTipLate), not here, before the camera has moved.</summary>
+    void EnsureHeatTipLate()
+    {
+        if (heatTipLate != null) return;
+        heatTipLate = gameObject.AddComponent<HeatTipLate>();
+        heatTipLate.Hud = this;
+    }
+
+    /// <summary>Called by HeatTipLate after the camera has moved (and CameraShake has shaken it).</summary>
+    internal void LateHeatTip() => UpdateHeatTip(heat != null ? heat.Thermal : null);
+
     /// <summary>
     /// The tooltip: while the overlay is on and the mouse is over a part of the ship (and not over a HUD panel, and the right button isn't
     /// steering), shows that part's heat numbers beside the cursor, kept on the screen. Reads only; it never takes a click.
@@ -129,11 +142,14 @@ public partial class GameHud
         if (!heatTip.gameObject.activeSelf) { heatTip.gameObject.SetActive(true); heatTip.SetAsLastSibling(); } // drawn over the other panels
         if (part != heatTipPart || Time.unscaledTime - heatTipStamp >= 0.1f)
         {
+            bool same = part == heatTipPart;
             heatTipPart = part;
             heatTipStamp = Time.unscaledTime;
             DescribeHeat(thermal, part);
             Put(heatTipText, heatTipSb);
-            heatTip.sizeDelta = new Vector2(heatTipText.preferredWidth + 28f, heatTipText.preferredHeight + 22f);
+            // The box only grows while the same part is hovered, so changing digits don't make its edge flicker.
+            Vector2 wanted = new Vector2(heatTipText.preferredWidth + 28f, heatTipText.preferredHeight + 22f);
+            heatTip.sizeDelta = same ? Vector2.Max(wanted, heatTip.sizeDelta) : wanted;
         }
         PlaceHeatTip(pointer);
     }
@@ -155,7 +171,16 @@ public partial class GameHud
         Camera cam = Camera.main;
         ShipAssembly assembly = ship != null ? ship.Assembly : null;
         if (cam == null || assembly == null) return null;
-        int count = Physics.RaycastNonAlloc(cam.ScreenPointToRay(pointer), heatTipHits, HeatTipReach, ~0, QueryTriggerInteraction.Ignore);
+        // The ship is drawn at its interpolated pose but its colliders are where the last physics step left them (up to a step's travel apart
+        // while it moves): the ray is taken into the ship's frame as drawn and cast from the same place in the frame as physics has it.
+        Ray seen = cam.ScreenPointToRay(pointer);
+        Transform drawn = ship.transform;
+        Rigidbody body = ship.Body;
+        Matrix4x4 drawnToShip = drawn.worldToLocalMatrix;
+        Matrix4x4 shipToPhysics = body != null ? Matrix4x4.TRS(body.position, body.rotation, drawn.lossyScale) : drawn.localToWorldMatrix;
+        var ray = new Ray(shipToPhysics.MultiplyPoint3x4(drawnToShip.MultiplyPoint3x4(seen.origin)),
+                          shipToPhysics.MultiplyVector(drawnToShip.MultiplyVector(seen.direction)));
+        int count = Physics.RaycastNonAlloc(ray, heatTipHits, HeatTipReach, ~0, QueryTriggerInteraction.Ignore);
         float best = float.MaxValue;
         ShipPart found = null;
         for (int i = 0; i < count; i++)
@@ -207,10 +232,43 @@ public partial class GameHud
             if (!thermal.RadiatorsOn) sb.Append("<color=#").Append(Hex(alert)).Append(">nothing: radiators are off</color>");
             else sb.Append(HeatKw(thermal.RadiatorKW(part))).Append(" kW   <size=80%>").Append(Mathf.RoundToInt(thermal.Exposure(part) * 100f)).Append("% clear view of space</size>");
         }
+        DescribeContacts(thermal, part, sb);
         sb.Append("\nHolds ").Append(thermal.Capacity(part).ToString("0.#", Culture)).Append(" kJ/°C   <size=80%>stored ")
           .Append(thermal.StoredKJ(part).ToString("N0", Culture)).Append(" kJ above ambient</size>");
     }
 
+    /// <summary>One or two short lines on what the part does to the heat flowing through the ship: its conductance against a plain hull block's, and what Insulation blocks.</summary>
+    void DescribeContacts(ShipThermal thermal, ShipPart part, StringBuilder sb)
+    {
+        thermal.Contacts(part, out float conductance, out float plain, out float passing, out float blocked);
+        if (plain <= 0f) return;
+        bool insulation = part.Kind == PartKind.Insulation;
+        sb.Append("\nPasses ").Append(HeatKw(passing)).Append(" kW to its neighbours   <size=80%>").Append(conductance.ToString("0.##", Culture)).Append(" kW/°C");
+        if (conductance < plain - 1e-4f) sb.Append(" of ").Append(plain.ToString("0.##", Culture)).Append(" for plain hull");
+        else if (conductance > plain + 1e-4f) sb.Append(", ").Append((conductance / plain).ToString("0.#", Culture)).Append("x plain hull");
+        sb.Append("</size>");
+        if (insulation)
+            sb.Append("\n<color=#").Append(Hex(good)).Append(">Insulation lets ").Append(Mathf.RoundToInt(ShipThermal.InsulationFactor * 100f)).Append("% through: blocking ")
+              .Append(HeatKw(blocked)).Append(" kW now</color>");
+        else if (conductance < plain - 1e-4f)
+            sb.Append("\n<color=#").Append(Hex(good)).Append(">Insulated: ").Append(HeatKw(blocked)).Append(" kW held back</color>");
+    }
+
     /// <summary>A heat rate in kW with a sensible number of decimals.</summary>
     static string HeatKw(float kW) => kW >= 100f ? kW.ToString("0", Culture) : kW >= 1f ? kW.ToString("0.0", Culture) : kW.ToString("0.00", Culture);
+}
+
+/// <summary>
+/// Places the heat tooltip after the camera's final pose of the frame: OrbitCamera moves in LateUpdate (order 0) and CameraShake after it (order
+/// 9000), so a tooltip picked in the HUD's Update looked through last frame's camera and jumped between parts while the ship moved.
+/// </summary>
+[DefaultExecutionOrder(9500)]
+sealed class HeatTipLate : MonoBehaviour
+{
+    public GameHud Hud;
+
+    void LateUpdate()
+    {
+        if (Hud != null) Hud.LateHeatTip();
+    }
 }
