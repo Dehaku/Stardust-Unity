@@ -13,4 +13,6 @@ public sealed class PlayerSaveData
     public bool creative;
     /// <summary>The crafting machines' switches and stock targets. Saves from before crafting leave it unset (saved false), which loads the defaults.</summary>
     public CraftingSaveData crafting;
+    /// <summary>The galaxy seed: made once for a new game, it fixes where every asteroid field is and what it is made of. Saves from before it was added load as 0, and the game makes one.</summary>
+    public long galaxySeed;
 }

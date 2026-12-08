@@ -187,7 +187,8 @@ public class AsteroidOres : MonoBehaviour
                 // A different part of the noise for each kind of matter, so two bodies with the same seed but different palettes differ.
                 Offset = new Vector3(101.3f, 47.9f, 233.1f) * (1 + (int)palette[slot]) + new Vector3(-311.7f, 158.2f, -77.4f) * slot,
             };
-            layer.Threshold = Quantile(ref permutation, layer.Frequency, layer.Offset, bodyRadius, 1f - m.abundance);
+            float abundance = Mathf.Clamp(m.abundance * AsteroidPalette.RichnessFor(generator, slot), 0f, 0.6f);
+            layer.Threshold = Quantile(ref permutation, layer.Frequency, layer.Offset, bodyRadius, 1f - abundance);
             field.SetLayer(slot - 1, layer);
         }
         return field;

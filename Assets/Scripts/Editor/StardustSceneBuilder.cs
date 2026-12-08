@@ -188,6 +188,7 @@ public static partial class StardustSceneBuilder
         hud.name = "Game HUD";
 
         Object.DestroyImmediate(holder);
+        AddAsteroidStreaming(scene);
 
         // --- lighting: the skybox, ambient from it, the directional light as the sun
         ApplyEnvironment(scene, light);
@@ -409,6 +410,10 @@ public static partial class StardustSceneBuilder
         ShipFuel(ship, controls);
         ShipHeat(ship, controls);
         ShipCargo(ship, controls);
+        ShipToolSelector(ship, controls);
+        ShipCannon(ship, controls);
+        ShipLaser(ship, controls);
+        ShipCharge(ship, controls);
         return SavePrefab(ship, "PlayerShip");
     }
 
@@ -431,6 +436,12 @@ public static partial class StardustSceneBuilder
     static partial void HudFuel(Transform canvas, SerializedObject hud, List<Object> avoidPanels);
     static partial void HudHeat(Transform canvas, SerializedObject hud, List<Object> avoidPanels);
     static partial void HudCargo(Transform canvas, SerializedObject hud, List<Object> avoidPanels);
+    // Milestone 9: StardustSceneBuilder.Tools.cs (the lead: the tool selector and the HUD's tool panel), .Cannon.cs, .Laser.cs, .Charge.cs.
+    static partial void ShipToolSelector(GameObject ship, InputActionAsset controls);
+    static partial void ShipCannon(GameObject ship, InputActionAsset controls);
+    static partial void ShipLaser(GameObject ship, InputActionAsset controls);
+    static partial void ShipCharge(GameObject ship, InputActionAsset controls);
+    static partial void HudTools(Transform canvas, SerializedObject hud, List<Object> avoidPanels);
     /// <summary>
     /// Part looks for each feature's own kinds, called for every part prefab before its default look. Root is the part's root (its
     /// BoxCollider is the def's whole box; replace it for a hollow part). Set drawn true to skip the default "Body" cube and details.
@@ -440,6 +451,9 @@ public static partial class StardustSceneBuilder
     static partial void PartLookFuel(PartDef def, Transform root, PartView view, PartMaterials m, ref bool drawn);
     static partial void PartLookHeat(PartDef def, Transform root, PartView view, PartMaterials m, ref bool drawn);
     static partial void PartLookCargo(PartDef def, Transform root, PartView view, PartMaterials m, ref bool drawn);
+    static partial void PartLookCannon(PartDef def, Transform root, PartView view, PartMaterials m, ref bool drawn);
+    static partial void PartLookLaser(PartDef def, Transform root, PartView view, PartMaterials m, ref bool drawn);
+    static partial void PartLookCharge(PartDef def, Transform root, PartView view, PartMaterials m, ref bool drawn);
     /// <summary>Hook for the HUD layout (Tab to arrange): Panels is every panel the player may move and scale.</summary>
     static partial void HudLayout(Transform canvas, SerializedObject hud, List<Object> panels);
 
@@ -628,6 +642,10 @@ public static partial class StardustSceneBuilder
         m.ByKind[(int)PartKind.CargoBay] = LitMaterial("PartCargoBay", new Color(0.6f, 0.62f, 0.58f), "floortile4.png", "floortile4_n.png", 0.5f, 0.4f);
         m.ByKind[(int)PartKind.MooringClamp] = LitMaterial("PartClamp", new Color(0.95f, 0.75f, 0.2f), "pipe01.png", "pipe01_n.png", 0.7f, 0.5f);
         m.ByKind[(int)PartKind.ReinforcedHull] = LitMaterial("PartReinforced", new Color(0.5f, 0.55f, 0.62f), "floortile4.png", "floortile4_n.png", 0.8f, 0.55f);
+        // Milestone 9 defaults: the mining tools' PartLook hooks draw over these.
+        m.ByKind[(int)PartKind.MassCannon] = LitMaterial("PartMassCannon", new Color(0.62f, 0.6f, 0.56f), "pipe01.png", "pipe01_n.png", 0.8f, 0.5f);
+        m.ByKind[(int)PartKind.LaserCutter] = LitMaterial("PartLaserCutter", new Color(0.95f, 0.35f, 0.5f), "floortile09.png", "floortile09_n.png", 0.6f, 0.6f);
+        m.ByKind[(int)PartKind.ChargeLauncher] = LitMaterial("PartChargeLauncher", new Color(0.95f, 0.55f, 0.15f), "crate2.png", "crate2_n.png", 0.4f, 0.4f);
         m.Nozzle = LitMaterial("PartNozzle", new Color(1f, 0.55f, 0.2f), null, null, 0.2f, 0.4f, new Color(1f, 0.4f, 0.1f) * 1.5f);
         m.NozzleBlocked = LitMaterial("PartNozzleBlocked", new Color(0.9f, 0.1f, 0.08f), null, null, 0.2f, 0.4f, new Color(1f, 0.05f, 0.03f) * 2f);
         m.Band = LitMaterial("PartBand", new Color(0.25f, 0.2f, 0.12f), null, null, 0.6f, 0.4f);
@@ -668,6 +686,9 @@ public static partial class StardustSceneBuilder
             PartLookFuel(def, t, view, m, ref drawn);
             PartLookHeat(def, t, view, m, ref drawn);
             PartLookCargo(def, t, view, m, ref drawn);
+            PartLookCannon(def, t, view, m, ref drawn);
+            PartLookLaser(def, t, view, m, ref drawn);
+            PartLookCharge(def, t, view, m, ref drawn);
             if (!drawn) Prim(PrimitiveType.Cube, t, "Body", Vector3.zero, Quaternion.identity, size, body);
             if (!drawn) switch (def.Kind)
             {
@@ -988,7 +1009,7 @@ public static partial class StardustSceneBuilder
         TMP_Text toast = Text("Toast", t, "", 40, QuestColor, TextAlignmentOptions.Top, new Vector2(0.5f, 1f), new Vector2(-40f, -100f), new Vector2(640f, 60f), FontStyles.Bold);
 
         // Bottom centre: a faint controls reminder.
-        TMP_Text controlsHint = Text("Controls hint", t, "W S A D move   Space / Ctrl up, down   Q E roll   Hold right mouse and move to steer   Shift boost   X brake   Z assist   F latch / release tractor   R G reel in / out   Tab camera   T sell or deliver   B build   J crafting   N radiators   M heat view   K cargo doors   L clamps",
+        TMP_Text controlsHint = Text("Controls hint", t, "W S A D move   Space / Ctrl up, down   Q E roll   Hold right mouse and move to steer   Shift boost   X brake   Z assist   F latch / release tractor   R G reel in / out   Tab camera   T sell or deliver   B build   J crafting   N radiators   M heat view   K cargo doors   L clamps   1 2 3 tools   Left mouse use tool",
             18, new Color(0.6f, 0.7f, 0.78f, 0.55f), TextAlignmentOptions.Bottom, new Vector2(0.5f, 0f), new Vector2(0f, 10f), new Vector2(1700f, 28f));
 
         // Build mode (B): the part palette on the left, the ship's stats on the right, and under them what the ghost's colour means and the keys.
@@ -1030,6 +1051,7 @@ public static partial class StardustSceneBuilder
         HudFuel(t, so, extraPanels);
         HudHeat(t, so, extraPanels);
         HudCargo(t, so, extraPanels);
+        HudTools(t, so, extraPanels);
         SerializedProperty avoid = so.FindProperty("avoidRects"); // the panels the station markers keep out of
         var panelList = new List<Object> { topLeft, bottomLeft, questRect, flight.rectTransform, palette, statsPanel };
         panelList.AddRange(extraPanels);

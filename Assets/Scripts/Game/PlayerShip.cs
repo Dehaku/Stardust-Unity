@@ -198,7 +198,8 @@ public class PlayerShip : MonoBehaviour
         return false;
     }
 
-    void Save()
+    /// <summary>Writes the player's save now (it is also written on the usual events and when the ship goes away).</summary>
+    public void Save()
     {
         if (!persist || State == null) return;
         try { File.WriteAllText(SavePath, JsonUtility.ToJson(State.ToData(), true)); }

@@ -1,0 +1,1395 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &196560835079500888
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1744699740347420890}
+  - component: {fileID: 6299965417906364330}
+  m_Layer: 0
+  m_Name: WorldAlgorithm_Slot0
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1744699740347420890
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 196560835079500888}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 978362419954416284}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &6299965417906364330
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 196560835079500888}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 043525c63ac0f5646bd0cf220f5ba171, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WorldAlgorithm_AsteroidOre
+  worldGenerator: {fileID: 5003206325860738552}
+  ApplyFunction: 0
+  PostProcessFunction: 0
+  Disabled: 0
+  slot: 0
+--- !u!1 &257024113630393753
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 211543860353521954}
+  - component: {fileID: 2324552027930526892}
+  m_Layer: 0
+  m_Name: WorldAlgorithms_Slot3
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &211543860353521954
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 257024113630393753}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 8320514699858874670}
+  m_Father: {fileID: 2852510143668916039}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2324552027930526892
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 257024113630393753}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: eba4c745df784364a89da1c7e5afda5e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Internal::Fraktalia.VoxelGen.World.WorldAlgorithmCluster
+  TargetDimension: 4
+  _dimensionDefinitions: {fileID: 0}
+  TargetDepth: 4
+  Additive: 0
+  Algorithms:
+  - {fileID: 359616896513395765}
+  IgnoreWarnings: 0
+--- !u!1 &333895843495063466
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 4894496034733650593}
+  - component: {fileID: 3821317506280659186}
+  m_Layer: 0
+  m_Name: WorldAlgorithm_Slot1
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &4894496034733650593
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 333895843495063466}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 6175867954716271292}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &3821317506280659186
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 333895843495063466}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 043525c63ac0f5646bd0cf220f5ba171, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WorldAlgorithm_AsteroidOre
+  worldGenerator: {fileID: 5003206325860738552}
+  ApplyFunction: 0
+  PostProcessFunction: 0
+  Disabled: 0
+  slot: 1
+--- !u!1 &1461844981343391504
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 6175867954716271292}
+  - component: {fileID: 6640300302447890666}
+  m_Layer: 0
+  m_Name: WorldAlgorithms_Slot1
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &6175867954716271292
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1461844981343391504}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 4894496034733650593}
+  m_Father: {fileID: 2852510143668916039}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &6640300302447890666
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1461844981343391504}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: eba4c745df784364a89da1c7e5afda5e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Internal::Fraktalia.VoxelGen.World.WorldAlgorithmCluster
+  TargetDimension: 2
+  _dimensionDefinitions: {fileID: 0}
+  TargetDepth: 4
+  Additive: 0
+  Algorithms:
+  - {fileID: 3821317506280659186}
+  IgnoreWarnings: 0
+--- !u!1 &2366543581230394280
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 8320514699858874670}
+  - component: {fileID: 359616896513395765}
+  m_Layer: 0
+  m_Name: WorldAlgorithm_Slot3
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &8320514699858874670
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2366543581230394280}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 211543860353521954}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &359616896513395765
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2366543581230394280}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 043525c63ac0f5646bd0cf220f5ba171, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WorldAlgorithm_AsteroidOre
+  worldGenerator: {fileID: 5003206325860738552}
+  ApplyFunction: 0
+  PostProcessFunction: 0
+  Disabled: 0
+  slot: 3
+--- !u!1 &2492724862706914342
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 5417925969995870913}
+  - component: {fileID: 4755025851316096492}
+  m_Layer: 5
+  m_Name: HullGenerator
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &5417925969995870913
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2492724862706914342}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2852510143668916039}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &4755025851316096492
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2492724862706914342}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2e94c5b82839d7f4991fb72be2b46e77, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  engine: {fileID: 5002426648182168004}
+  AppliedHideflags: 3
+  Locked: 0
+  LockAfterInit: 0
+  NoCollision: 0
+  ConvexCollider: 1
+  Invisible: 0
+  ClosedHull: 1
+  IgnoreDimensions: 0
+  IgnoreDimensionList: 
+  OnHullGenerationStarted:
+    m_PersistentCalls:
+      m_Calls: []
+  OnHullGenerationComplete:
+    m_PersistentCalls:
+      m_Calls: []
+  VoxelMeshes: []
+  instanceID:
+    m_rawData: 5497558180997
+  DebugMode: 0
+  width: 4
+  Cell_Subdivision: 4
+  NumCores: 4
+  frameBudgetPerCell: 20
+  SurfaceDimension: 0
+  CurrentLOD: 0
+  NoDistanceCollision: 0
+  FarDistance: 0
+  VoxelMaterial: {fileID: 2100000, guid: 68a2e556d9de029458449fca7c677b96, type: 2}
+  MeshSurfaceAlgorithm: 2
+  PostProcessModules:
+  - Name: Ore Shares
+    ModifierType: 7
+    Disabled: 0
+    _modifier:
+      rid: 2321127423167955027
+  - Name: Normals
+    ModifierType: 4
+    Disabled: 0
+    _modifier:
+      rid: 2321127389389914348
+  DetailGenerator: []
+  moduleMarchingCubes_CPU:
+    SurfacePoint: 128
+  moduleMarchingCubes_GPU:
+    SurfacePoint: 128
+    m_marchingCubes: {fileID: 7200000, guid: a85ae2bce31b12a4dad3424fdbed9f9c, type: 3}
+  moduleCubic:
+    SurfacePoint: 128
+    AtlasRows: 16
+    m_marchingCubes: {fileID: 7200000, guid: 0dc0a890b13024a47bb1e99c0fa2fde0, type: 3}
+  moduleCrystal:
+    SurfacePoint: 129
+    CrystalMesh: {fileID: 4300000, guid: 0c37900e84574615a76855a7bfffa094, type: 3}
+    CrystalPositioning:
+      Offset_min: {x: 0, y: 0, z: 0}
+      Offset_max: {x: 0, y: 0, z: 0}
+      Scale_min: {x: 1, y: 1, z: 1}
+      Scale_max: {x: 1, y: 1, z: 1}
+      ScaleFactor_min: 2
+      ScaleFactor_max: 2
+      Rotation_min: {x: 0, y: 0, z: 0}
+      Rotation_max: {x: 0, y: 0, z: 0}
+    PermutationSeed: awdwadwa
+    m_marchingCubes: {fileID: 7200000, guid: 1353cb8d6aaa65642bc99ba60001ad43, type: 3}
+  moduleMeshOnly:
+    MeshSource: {fileID: 10207, guid: 0000000000000000e000000000000000, type: 0}
+    MeshPosition: {x: 0, y: 0, z: 0}
+    MeshRotationEuler: {x: 0, y: 0, z: 0}
+    MeshScale: {x: 0, y: 0, z: 0}
+    BestFit: 1
+  moduleDualContouring_CPU:
+    SurfacePoint: 128
+    OptimizedMesh: 0
+    CreaseThreshold: 0.7
+    UseCreaseDimension: 0
+    CreaseDimension: 0
+    SurfaceMode: 0
+    UseModeDimension: 0
+    ModeDimension: 0
+    SchmitzIterations: 8
+    SchmitzStep: 0.25
+    Seed: DualContouring
+    CrystallicAmplitude: 0.1
+    SnappedGridSize: 0
+  moduleTransVoxel_CPU:
+    SurfacePoint: 128
+    testDirection: 0
+    testZShift: 0
+    testDirectionOffsetMultiplier: {x: 0, y: 0, z: 0}
+  moduleCubic_CPU:
+    SurfacePoint: 128
+  moduleOcclusion_CPU:
+    SurfacePoint: 128
+  LODSize: 0400000002000000i
+  activeCores: 4
+  activeCells: 00000000000000000000000000000000i
+  synchronitylevel: 17
+  references:
+    version: 2
+    RefIds:
+    - rid: 2321127389389914348
+      type: {class: SurfaceModifier_Normals, ns: Fraktalia.VoxelGen.Visualisation, asm: Internal}
+      data:
+        CreateFlatNormals: 0
+        InvertNormals: 0
+        CalculateTangents: 0
+    - rid: 2321127423167955027
+      type: {class: SurfaceModifier_MultiTexture_V2, ns: Fraktalia.VoxelGen.Visualisation, asm: Internal}
+      data:
+        Layer1Dimension: 1
+        Layer2Dimension: 2
+        Layer3Dimension: 3
+        Layer4Dimension: 4
+        Layer5Dimension: 5
+        Layer6Dimension: 6
+        Layer7Dimension: 7
+        Layer8Dimension: 8
+        Layer9Dimension: 9
+        Layer10Dimension: 10
+        Layer11Dimension: 11
+        Layer12Dimension: 12
+        DontClear: 0
+--- !u!1 &3561249102695574470
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 4558881590527916341}
+  - component: {fileID: 4724213969417098111}
+  m_Layer: 0
+  m_Name: WorldAlgorithms_Slot2
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &4558881590527916341
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3561249102695574470}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 3357260352178834566}
+  m_Father: {fileID: 2852510143668916039}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &4724213969417098111
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3561249102695574470}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: eba4c745df784364a89da1c7e5afda5e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Internal::Fraktalia.VoxelGen.World.WorldAlgorithmCluster
+  TargetDimension: 3
+  _dimensionDefinitions: {fileID: 0}
+  TargetDepth: 4
+  Additive: 0
+  Algorithms:
+  - {fileID: 6607579786074640691}
+  IgnoreWarnings: 0
+--- !u!1 &4636548593547281266
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2852510143668916039}
+  - component: {fileID: 5002426648182168004}
+  - component: {fileID: 5003206325860738552}
+  - component: {fileID: 767363308841305844}
+  - component: {fileID: 3447113162315808335}
+  - component: {fileID: 8048922987098976235}
+  m_Layer: 5
+  m_Name: Voxels
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2852510143668916039
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4636548593547281266}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -4, y: -4, z: -4}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 3710919105614305584}
+  - {fileID: 5417925969995870913}
+  - {fileID: 978362419954416284}
+  - {fileID: 6175867954716271292}
+  - {fileID: 4558881590527916341}
+  - {fileID: 211543860353521954}
+  - {fileID: 3603290307475902048}
+  m_Father: {fileID: 2551764214648845182}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &5002426648182168004
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4636548593547281266}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d677b93ca1a92264fae9ee541de0abe4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  RootSize: 8
+  SubdivisionPower: 2
+  DimensionCount: 6
+  InitialValue: 0
+  AdditionalInitialValues: 
+  RestrictDimension: 000000000000y
+  LockHullUpdates: 0
+  savesystem: {fileID: 767363308841305844}
+  worldgenerator: {fileID: 5003206325860738552}
+  LODDistance: 0
+  ChunkHash: {x: 0, y: 0, z: 0}
+  MemoryOptimized: 1
+  KeepHulls: 0
+  UseInitPoint: 0
+  Initpoint: {x: 0, y: 0, z: 0}
+  DebugMode: 0
+  instanceID:
+    m_rawData: 38482907120063
+  __export_foldout: 0
+  __export_savePath: Assets/
+  __export_meshName: ExportedMesh
+  __export_center: {x: -0.5, y: -0.5, z: -0.5}
+--- !u!114 &5003206325860738552
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4636548593547281266}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f056d0016b503f34880d79366e0bae3d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  WorldSeed: field-1
+  AlgorithmTemplate: {fileID: 0}
+  AlgorithmCluster:
+  - {fileID: 1062821824603648457}
+  - {fileID: 4026810933711062777}
+  - {fileID: 6640300302447890666}
+  - {fileID: 4724213969417098111}
+  - {fileID: 2324552027930526892}
+  - {fileID: 4810960562394982277}
+  Works: 0
+  referenceGenerator: {fileID: 5002426648182168004}
+  ClearUnusedDimensions: 0
+  GenerateOnStart: 1
+  AutoLoadInEditor: 1
+  UseBiomes: 0
+  Biomes: []
+--- !u!114 &767363308841305844
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4636548593547281266}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 74fc1170045fab94194de54a6fa0b5cc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  AutoLoad: 0
+  LoadOnStart: 0
+  SaveOnSceneSave: 0
+  __migrated: 1
+  SceneVoxelData:
+    IsValid: 0
+    SubdivisionPower: 0
+    RootSize: 0
+    VoxelCount: 0
+    VoxelData: []
+    DimensionCount: 0
+    AdditionalData: []
+  EditorSaveMode: 0
+  DynamicLoadSpeed: 100
+  _VoxelMap: {fileID: 0}
+  nativevoxelengine: {fileID: 5002426648182168004}
+  WorldFolder: 
+  WorldToSceneLocation: 1
+  WorldChunk: {x: 0, y: 0, z: 0}
+  WorldRegionSize: 32
+  WorldLoadingRule: 0
+  VoxelName: 
+  DuplicateMapOnClone: 0
+  SaveInSceneSubFolder: 1
+  RemoveVoxelmapOnDelete: 0
+  IsDirty: 0
+  ModuleScene:
+    saveSystem: {fileID: 0}
+    SceneVoxelData:
+      IsValid: 0
+      SubdivisionPower: 0
+      RootSize: 0
+      VoxelCount: 0
+      VoxelData: []
+      DimensionCount: 0
+      AdditionalData: []
+  ModuleScriptableObject:
+    saveSystem: {fileID: 767363308841305844}
+    _VoxelMap: {fileID: 11400000, guid: d1f2fc8d1d462e949b5d1edb1d29ba9f, type: 2}
+    DuplicateMapOnClone: 0
+    SaveInSceneSubFolder: 1
+    RemoveVoxelmapOnDelete: 0
+  ModulePersistent:
+    saveSystem: {fileID: 767363308841305844}
+    VoxelName: benchmark
+  ModuleWorld:
+    saveSystem: {fileID: 0}
+    VoxelName: 
+    WorldChunk: {x: 0, y: 0, z: 0}
+    WorldToSceneLocation: 1
+    WorldFolder: 
+    WorldLoadingRule: 0
+  ModuleRegion:
+    saveSystem: {fileID: 0}
+    VoxelName: 
+    WorldRegionSize: 32
+    WorldChunk: {x: 0, y: 0, z: 0}
+    WorldToSceneLocation: 1
+    WorldFolder: 
+    WorldLoadingRule: 0
+  ModulePersistent_V2:
+    saveSystem: {fileID: 767363308841305844}
+    VoxelName: benchmark
+  ModuleWorld_V2:
+    saveSystem: {fileID: 0}
+    VoxelName: 
+    WorldChunk: {x: 0, y: 0, z: 0}
+    WorldToSceneLocation: 1
+    WorldFolder: 
+    WorldLoadingRule: 0
+  ModulePath_V2:
+    saveSystem: {fileID: 0}
+    CurrentPath: 
+  ModuleByteBuffer_V2:
+    saveSystem: {fileID: 0}
+    Key: 
+  eventsfoldout: 0
+  OnDataSaved:
+    m_PersistentCalls:
+      m_Calls: []
+  OnDataLoaded:
+    m_PersistentCalls:
+      m_Calls: []
+--- !u!114 &3447113162315808335
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4636548593547281266}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 65c56dda55af2bf4cbae2ae1d889f82e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  TargetDimension: 0
+  _dimensionDefinitions: {fileID: 0}
+  Depth: 7
+  Mode: 0
+  Opacity: 1
+  ShapeScale: 1
+  TargetingModule:
+    AlwaysModify:
+    - {fileID: 5002426648182168004}
+    NeverModify: []
+    TargetingType: 1
+    _targetModule:
+      rid: 1836565379329556482
+    _targetDefault:
+      rid: 1836565379329556481
+    _targetSphereCast:
+      rid: 1836565379329556482
+    _targetMultiBlock:
+      rid: 7823400423537770496
+    _targetInfinitySystem:
+      rid: 7823400423537770497
+  AdditionalTargetingModules: []
+  ShapeModule:
+    ShapeType: 0
+    _shape:
+      rid: 1836565379329556484
+    _shapeSphere:
+      rid: 1836565379329556484
+    _shapeBox:
+      rid: 1836565379329556485
+    _shapeEllipsoid:
+      rid: 1836565379329556486
+    _shapeSingle:
+      rid: 7823400423537770498
+    _shapeDiamond:
+      rid: 7823400423537770499
+    _shapePolygon:
+      rid: 7823400423537770500
+    _shapeSuper:
+      rid: 1000
+    _shapeIcosahedron:
+      rid: 1001
+    _shapeDodecahedron:
+      rid: 1002
+    _shapeFractal:
+      rid: 1003
+    _shapeMandlebulb:
+      rid: 1004
+    _shapeMandelbox:
+      rid: 1005
+    _shapeBubblefractal:
+      rid: 1006
+  PostProcessModule: []
+  PostProcessModuleBehaviors: []
+  RequireVoxelData: 0
+  MarchingCubesOffset: 1
+  ProcessingSpeed: 5
+  CleanModificationsOnly: 0
+  references:
+    version: 2
+    RefIds:
+    - rid: 1000
+      type: {class: VoxelShape_Super, ns: Fraktalia.VoxelGen.Modify, asm: Internal}
+      data:
+        ApplyObjectRotation: 0
+        boundaryExtension: 1
+        Rotation: {x: 0, y: 0, z: 0}
+        InitialID: 1000
+        Bounds: {x: 5, y: 5, z: 5}
+        Radius: 2
+        a1: 1
+        b1: 1
+        m1: 6
+        n11: 0.3
+        n21: 1
+        n31: 1
+        phiaddition: 0
+        r1Multiplier: 1
+        a2: 1
+        b2: 1
+        m2: 6
+        n12: 0.3
+        n22: 1
+        n32: 1
+        thetaaddition: 0
+        r2Multiplier: 1
+    - rid: 1001
+      type: {class: VoxelShape_Icosahedron, ns: Fraktalia.VoxelGen.Modify, asm: Internal}
+      data:
+        ApplyObjectRotation: 0
+        boundaryExtension: 1
+        Rotation: {x: 0, y: 0, z: 0}
+        InitialID: 255
+        Bounds: {x: 5, y: 5, z: 5}
+        Radius: 0.5
+        ShapeParameter: 0
+        ShapeScale_X: 5
+        ShapeScale_Y: 5
+        ShapeScale_Z: 5
+        Roundness: 0
+    - rid: 1002
+      type: {class: VoxelShape_Dodecahedron, ns: Fraktalia.VoxelGen.Modify, asm: Internal}
+      data:
+        ApplyObjectRotation: 0
+        boundaryExtension: 1
+        Rotation: {x: 0, y: 0, z: 0}
+        InitialID: 255
+        Bounds: {x: 5, y: 5, z: 5}
+        Radius: 0.5
+        SpecialValue_A: 1
+        Roundness: 0
+    - rid: 1003
+      type: {class: VoxelShape_Fractal, ns: Fraktalia.VoxelGen.Modify, asm: Internal}
+      data:
+        ApplyObjectRotation: 0
+        boundaryExtension: 1
+        Rotation: {x: 0, y: 0, z: 0}
+        InitialID: 255
+        Bounds: {x: 5, y: 5, z: 5}
+        Radius: 0.5
+        SpecialValue_A: 5
+        SpecialValue_B: 5
+        SpecialValue_C: 4
+        SpecialValue_D: 0.67
+        SpecialValue_E: 0
+    - rid: 1004
+      type: {class: VoxelShape_Mandelbulb, ns: Fraktalia.VoxelGen.Modify, asm: Internal}
+      data:
+        ApplyObjectRotation: 0
+        boundaryExtension: 1
+        Rotation: {x: 0, y: 0, z: 0}
+        InitialID: 255
+        Bounds: {x: 5, y: 5, z: 5}
+        Radius: 0.5
+        NumTentacles: 4
+        Iterations: 3
+        ValueAdditor: 0
+        Sharpness: 5
+    - rid: 1005
+      type: {class: VoxelShape_Mandelbox, ns: Fraktalia.VoxelGen.Modify, asm: Internal}
+      data:
+        ApplyObjectRotation: 0
+        boundaryExtension: 1
+        Rotation: {x: 0, y: 0, z: 0}
+        InitialID: 255
+        Bounds: {x: 5, y: 5, z: 5}
+        Radius: 0.5
+        SpecialValue_A: 5
+        SpecialValue_B: 5
+        Iterations: 4
+        SpecialValue_D: 0.67
+    - rid: 1006
+      type: {class: VoxelShape_Bubblefractal, ns: Fraktalia.VoxelGen.Modify, asm: Internal}
+      data:
+        ApplyObjectRotation: 0
+        boundaryExtension: 1
+        Rotation: {x: 0, y: 0, z: 0}
+        InitialID: 255
+        Bounds: {x: 5, y: 5, z: 5}
+        Radius: 0.5
+        SpecialValue_A: 1.88
+        SpecialValue_B: 4.47
+        Iterations: 4
+        SpecialValue_D: -64.28
+        SpecialValue_E: 0.0051
+    - rid: 1836565379329556481
+      type: {class: VoxelModifier_Target_Default, ns: Fraktalia.VoxelGen.Modify, asm: Internal}
+      data: 
+    - rid: 1836565379329556482
+      type: {class: VoxelModifier_TargetSphereCast, ns: Fraktalia.VoxelGen.Modify, asm: Internal}
+      data:
+        SphereCastLayer:
+          serializedVersion: 2
+          m_Bits: 4294967295
+        Maximum: 3
+        Radius: 10
+    - rid: 1836565379329556484
+      type: {class: VoxelShape_Sphere, ns: Fraktalia.VoxelGen.Modify, asm: Internal}
+      data:
+        ApplyObjectRotation: 0
+        boundaryExtension: 1
+        InitialID: 10
+        Radius: 104.16
+    - rid: 1836565379329556485
+      type: {class: VoxelShape_Box, ns: Fraktalia.VoxelGen.Modify, asm: Internal}
+      data:
+        ApplyObjectRotation: 0
+        boundaryExtension: 1
+        Rotation: {x: 0, y: 0, z: 0}
+        InitialID: 255
+        Bounds: {x: 10, y: 10, z: 10}
+        Radials: {x: 4, y: 4, z: 4}
+    - rid: 1836565379329556486
+      type: {class: VoxelShape_Ellipsoid, ns: Fraktalia.VoxelGen.Modify, asm: Internal}
+      data:
+        ApplyObjectRotation: 0
+        boundaryExtension: 1
+        Rotation: {x: 0, y: 0, z: 0}
+        InitialID: 255
+        Bounds: {x: 10, y: 10, z: 10}
+    - rid: 7823400423537770496
+      type: {class: VoxelModifier_TargetMultiblock, ns: Fraktalia.VoxelGen.Modify, asm: Internal}
+      data:
+        MultiBlock: {fileID: 0}
+        AdditionalMultiBlocks: []
+    - rid: 7823400423537770497
+      type: {class: VoxelModifier_TargetInfinitySystem, ns: Fraktalia.VoxelGen.Modify, asm: Internal}
+      data:
+        InfinitySystem: {fileID: 0}
+        AdditionalInfinitySystems: []
+    - rid: 7823400423537770498
+      type: {class: VoxelShape_Single, ns: Fraktalia.VoxelGen.Modify, asm: Internal}
+      data:
+        ApplyObjectRotation: 0
+        boundaryExtension: 1
+        InitialID: 255
+    - rid: 7823400423537770499
+      type: {class: VoxelShape_Diamond, ns: Fraktalia.VoxelGen.Modify, asm: Internal}
+      data:
+        ApplyObjectRotation: 0
+        boundaryExtension: 1
+        Rotation: {x: 0, y: 0, z: 0}
+        InitialID: 500
+        Bounds: {x: 5, y: 5, z: 5}
+        Roundness: 0
+    - rid: 7823400423537770500
+      type: {class: VoxelShape_Polygon, ns: Fraktalia.VoxelGen.Modify, asm: Internal}
+      data:
+        ApplyObjectRotation: 0
+        boundaryExtension: 1
+        Rotation: {x: 0, y: 0, z: 0}
+        InitialID: 1000
+        Bounds: {x: 5, y: 5, z: 5}
+        Radius: 2
+        AxisMultiplier: {x: 20, y: 20, z: 1}
+        Edges: 6
+        EdgeStep: 0
+        EdgeBevel: 0
+        RoundBevel: 1
+        ZThickness: 0.4
+        RotationOffset: 0
+--- !u!114 &8048922987098976235
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4636548593547281266}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7ec23c6d9fe654247a4277ecec13c113, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  Modifier: {fileID: 3447113162315808335}
+  AdditionalModifiers: []
+  Active: 1
+  GameCamera: {fileID: 0}
+  ImpactIndicator: {fileID: 0}
+  TargetLayer:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  MaximumDistance: 0
+  ActivationButton: 306
+  ReliefPainting: 0
+  Paint2D: 0
+  PaintPlaneXY: 0
+  PaintPlaneXZ: 0
+  PaintPlaneYZ: 0
+  PaintPlaneOffset: 0
+  PaintPlaneSize: 2000
+  PaintPlaneColor: {r: 0.5, g: 0.5, b: 0.5, a: 0.5}
+  PaintPosition: {x: 2802.4229, y: 379.94916, z: 736.26636}
+  PaintNormal: {x: 1, y: 0, z: 0}
+  ModeLeftClick: 1
+  ModeRightClick: 2
+  ModeMiddleClick: 3
+  NormalOffset_Left: 0
+  NormalOffset_Right: 0
+  NormalOffset_Middle: 0
+--- !u!1 &4949664157439917758
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 978362419954416284}
+  - component: {fileID: 4026810933711062777}
+  m_Layer: 0
+  m_Name: WorldAlgorithms_Slot0
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &978362419954416284
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4949664157439917758}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 1744699740347420890}
+  m_Father: {fileID: 2852510143668916039}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &4026810933711062777
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4949664157439917758}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: eba4c745df784364a89da1c7e5afda5e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Internal::Fraktalia.VoxelGen.World.WorldAlgorithmCluster
+  TargetDimension: 1
+  _dimensionDefinitions: {fileID: 0}
+  TargetDepth: 4
+  Additive: 0
+  Algorithms:
+  - {fileID: 6299965417906364330}
+  IgnoreWarnings: 0
+--- !u!1 &5431582363932535618
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 3603290307475902048}
+  - component: {fileID: 4810960562394982277}
+  m_Layer: 0
+  m_Name: WorldAlgorithms_Slot4
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &3603290307475902048
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5431582363932535618}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 1307974456047783256}
+  m_Father: {fileID: 2852510143668916039}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &4810960562394982277
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5431582363932535618}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: eba4c745df784364a89da1c7e5afda5e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Internal::Fraktalia.VoxelGen.World.WorldAlgorithmCluster
+  TargetDimension: 5
+  _dimensionDefinitions: {fileID: 0}
+  TargetDepth: 4
+  Additive: 0
+  Algorithms:
+  - {fileID: 3602864229096677200}
+  IgnoreWarnings: 0
+--- !u!1 &5625129140457224589
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1864018719955025901}
+  - component: {fileID: 1480669092254567804}
+  m_Layer: 0
+  m_Name: WorldAlgorithm_AsteroidShape
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1864018719955025901
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5625129140457224589}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 3710919105614305584}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1480669092254567804
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5625129140457224589}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 552cdfd377680374a890268bb69fb2ca, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Internal::Fraktalia.VoxelGen.World.WorldAlgorithm_PerlinNoise_Planet
+  worldGenerator: {fileID: 5003206325860738552}
+  ApplyFunction: 0
+  PostProcessFunction: 0
+  Disabled: 0
+  Octaves: 5
+  Lacunarity: 2
+  Gain: 0.5
+  Frequency: 7.9
+  Amplitude: 0.186
+  Center: {x: -0.5, y: -0.5, z: -0.5}
+  Radius: 0.236
+  Falloff: 68
+  StartValue: 255
+  Normalized: 1
+--- !u!1 &6131196554928305251
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 3710919105614305584}
+  - component: {fileID: 1062821824603648457}
+  m_Layer: 4
+  m_Name: WorldAlgorithms_Shape
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &3710919105614305584
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6131196554928305251}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 1864018719955025901}
+  m_Father: {fileID: 2852510143668916039}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1062821824603648457
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6131196554928305251}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: eba4c745df784364a89da1c7e5afda5e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  TargetDimension: 0
+  _dimensionDefinitions: {fileID: 0}
+  TargetDepth: 4
+  Additive: 0
+  Algorithms:
+  - {fileID: 1480669092254567804}
+  IgnoreWarnings: 0
+--- !u!1 &6802252687671532655
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 3357260352178834566}
+  - component: {fileID: 6607579786074640691}
+  m_Layer: 0
+  m_Name: WorldAlgorithm_Slot2
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &3357260352178834566
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6802252687671532655}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 4558881590527916341}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &6607579786074640691
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6802252687671532655}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 043525c63ac0f5646bd0cf220f5ba171, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WorldAlgorithm_AsteroidOre
+  worldGenerator: {fileID: 5003206325860738552}
+  ApplyFunction: 0
+  PostProcessFunction: 0
+  Disabled: 0
+  slot: 2
+--- !u!1 &7846461011912650693
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1307974456047783256}
+  - component: {fileID: 3602864229096677200}
+  m_Layer: 0
+  m_Name: WorldAlgorithm_Slot4
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1307974456047783256
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7846461011912650693}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 3603290307475902048}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &3602864229096677200
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7846461011912650693}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 043525c63ac0f5646bd0cf220f5ba171, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WorldAlgorithm_AsteroidOre
+  worldGenerator: {fileID: 5003206325860738552}
+  ApplyFunction: 0
+  PostProcessFunction: 0
+  Disabled: 0
+  slot: 4
+--- !u!1 &8765621517102313801
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2551764214648845182}
+  - component: {fileID: 6391122018447465723}
+  - component: {fileID: 6321367452794647294}
+  - component: {fileID: 1797355754894323880}
+  - component: {fileID: 5680991939325224631}
+  m_Layer: 0
+  m_Name: StreamedAsteroid
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2551764214648845182
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8765621517102313801}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 2852510143668916039}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!54 &6391122018447465723
+Rigidbody:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8765621517102313801}
+  serializedVersion: 5
+  m_Mass: 1000
+  m_LinearDamping: 0
+  m_AngularDamping: 0.05
+  m_CenterOfMass: {x: 0, y: 0, z: 0}
+  m_InertiaTensor: {x: 1, y: 1, z: 1}
+  m_InertiaRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ImplicitCom: 1
+  m_ImplicitTensor: 1
+  m_UseGravity: 0
+  m_IsKinematic: 0
+  m_Interpolate: 1
+  m_Constraints: 0
+  m_CollisionDetection: 3
+--- !u!114 &6321367452794647294
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8765621517102313801}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 846e46f75d0dc5145a3c992535c976f3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::AsteroidBody
+  startVelocity: {x: 0, y: 0, z: 0}
+  startSpin: {x: 0, y: 0, z: 0}
+  removeWhenEmpty: 1
+  minRecountInterval: 0.5
+  countBudgetMs: 4
+  recountAfterGround: 0.1
+  chunksPerAxis: 1
+  visibleMass: 0
+  visibleVoxels: 0
+  chunkCount: 1
+  centreOfMass: {x: 0, y: 0, z: 0}
+  lastCountMs: 0
+  lastCountFrames: 0
+--- !u!114 &1797355754894323880
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8765621517102313801}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fe45f0c53d7e6af48aed4bdc76616ae4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::AsteroidPalette
+  slots: 0000000006000000020000000500000003000000i
+--- !u!114 &5680991939325224631
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8765621517102313801}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1ef73bdbdb046304fa0a0ff9f2c08b95, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BodyShape
+  radius: 0.236
+  lumpiness: 0.186
+  lumpFrequency: 7.9
+  detailLayers: 5
+  overrideCellSize: 0
+  voxelsPerCell: 32
+  voxelSpacing: 0.5

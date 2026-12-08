@@ -1,0 +1,208 @@
+using System;
+using System.Diagnostics;
+using Fraktalia.VoxelGen;
+using UnityEngine;
+using Debug = UnityEngine.Debug;
+
+/// <summary>
+/// The persistence half of the streamer. An asteroid nobody touched needs nothing saved: it is generated again from the seed. A body the
+/// player changed (ground, cut, split, moved, towed) is saved when it is removed: its place, rotation and speed in the world file
+/// (WorldRecords), and, if its voxels changed, its voxels in a file of their own (BodySaves). Loading it again uses those instead of the
+/// generator. A body used up for good is told to us when it is destroyed (StreamedBody.Gone) and is never made again. A piece split off a
+/// streamed body is a copy of it: it gets a new id the first frame it is seen.
+/// </summary>
+public sealed partial class AsteroidStreamer
+{
+    /// <summary>Seconds after the world's records change that the world file is written (changes made together are written once).</summary>
+    const float SaveDelay = 3f;
+    /// <summary>A body that can't be saved this long after it is due to go is removed anyway, with what could be saved.</summary>
+    const float GiveUpSeconds = 20f;
+
+    float saveAt = -1f;
+
+    /// <summary>Gives every streamed body the streamer doesn't know yet (a piece a split made) its own id.</summary>
+    void RegisterPieces()
+    {
+        for (int i = 0; i < StreamedBody.All.Count; i++)
+        {
+            StreamedBody piece = StreamedBody.All[i];
+            if (piece.Registered || !piece.TryGetComponent(out AsteroidBody body)) continue;
+            Long3 sector = WorldOrigin.ToGalactic(piece.transform.position).Sector;
+            var id = records.NewId(sector);
+            piece.Rename(id);
+            body.NoteEdited(); // it is cut from another body's voxels: it can only be saved with them
+            var rock = new Rock
+            {
+                Id = id, Position = WorldOrigin.ToGalactic(piece.transform.position), Radius = piece.Spec.BoundingRadius,
+                Family = GalaxyLayout.FieldOfSector(seed, sector)?.Family, Variant = VariantOf(id),
+                IsLive = true, Live = piece, Body = body, Ready = true, SpawnFrame = Time.frameCount,
+            };
+            live.Add(rock);
+            if (sectors.TryGetValue(sector, out Sector home))
+            {
+                AddRock(home, rock);
+                home.LiveCount++;
+            }
+            else rocks[id] = rock;
+            MarkWorldChanged();
+        }
+    }
+
+    /// <summary>A streamed body was destroyed for good: it is used up, and so is its record and its saved voxels.</summary>
+    void OnBodyGone(StreamedBody gone)
+    {
+        if (!initialised || !gone.Registered) return;
+        BodyId id = gone.Id;
+        records.Consume(id);
+        store.DeleteVoxels(id);
+        if (rocks.TryGetValue(id, out Rock rock) && rock.Live == gone) RemoveRock(rock);
+        consumedTotal++;
+        MarkWorldChanged();
+    }
+
+    // ------------------------------------------------------------------ removing bodies
+
+    /// <summary>Removes the bodies that are due, within a small time budget (saving voxels takes a few milliseconds).</summary>
+    void Unload()
+    {
+        if (unloadQueue.Count == 0) return;
+        using var marker = UnloadMarker.Auto();
+        var clock = Stopwatch.StartNew();
+        int done = 0;
+        while (unloadQueue.Count > 0)
+        {
+            if (done > 0 && clock.Elapsed.TotalMilliseconds >= 2.0) break;
+            Rock rock = unloadQueue[0];
+            unloadQueue.RemoveAt(0);
+            if (!rock.IsLive || rock.Body == null) continue;
+            if (Retire(rock, true)) done++;
+        }
+        if (done == 0) return;
+        unloadMs = (float)clock.Elapsed.TotalMilliseconds;
+        workThisFrame += unloadMs;
+        unloadMsMax = Mathf.Max(unloadMsMax, unloadMs);
+        unloadedTotal += done;
+        removedThisFrame += done;
+    }
+
+    /// <summary>Whether a body's voxels can be written out right now: every chunk generated and nothing waiting on it.</summary>
+    static bool CanSave(AsteroidBody body)
+    {
+        foreach (VoxelGenerator g in body.Chunks)
+            if (g == null || !g.IsInitialized || g.Data == null || g.VoxelTreeDirty || g.Locked || AsteroidBody.WorldPending(g)) return false;
+        return body.Chunks.Count > 0;
+    }
+
+    /// <summary>
+    /// Keeps what the player changed about a body: a record (and its voxels when they changed) in the world records, replacing the body's
+    /// last one. Then, if remove is true, takes the body out of the world and leaves its stand-in. Returns false when the body can't be
+    /// saved yet (its voxels are still changing): try again later. When the world is closing, nothing waits: what can be saved is.
+    /// </summary>
+    bool Retire(Rock rock, bool remove, bool closing = false)
+    {
+        AsteroidBody body = rock.Body;
+        StreamedBody streamed = rock.Live;
+        Rigidbody rb = body.GetComponent<Rigidbody>();
+        Transform t = body.transform;
+
+        GalacticPosition at = WorldOrigin.ToGalactic(rb != null ? rb.position : t.position);
+        Vector3 velocity = rb != null && !rb.isKinematic ? rb.linearVelocity : Vector3.zero;
+        Vector3 spin = rb != null && !rb.isKinematic ? rb.angularVelocity : Vector3.zero;
+        bool moved = (at - streamed.GeneratedAt).Length > MovedMetres || velocity.sqrMagnitude > MovingSpeed * MovingSpeed;
+        bool changed = streamed.FromRecord || body.Edited || moved;
+
+        if (changed)
+        {
+            bool hadVoxels = rock.Record != null && rock.Record.HasVoxels;
+            bool voxels = hadVoxels;
+            bool loading = rock.Load != null && !rock.Load.IsDone;
+            if (body.Edited)
+            {
+                if (loading || !CanSave(body))
+                {
+                    if (!closing && !WaitedLongEnough(rock)) return false;
+                    Debug.LogWarning($"[Stardust] {rock.Id.Key} couldn't be saved: its voxels were still changing. Its last saved state is kept.");
+                    if (!hadVoxels) changed = false; // nothing of its edits can be kept: it comes back as generated (or, for a piece, not at all)
+                }
+                else
+                {
+                    try
+                    {
+                        BodySaves.Save(body, store.VoxelPath(rock.Id), "");
+                        voxels = true;
+                        savedTotal++;
+                    }
+                    catch (Exception e)
+                    {
+                        Debug.LogWarning($"[Stardust] Couldn't save {rock.Id.Key}'s voxels: {e.Message}");
+                        if (!closing && !WaitedLongEnough(rock)) return false;
+                        if (!hadVoxels) changed = false;
+                    }
+                }
+            }
+
+            if (changed)
+            {
+                var record = new BodyRecord
+                {
+                    Id = rock.Id, Position = at, Rotation = new Quat4(t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w),
+                    Velocity = WorldOrigin.ToDouble3(velocity), AngularVelocity = WorldOrigin.ToDouble3(spin),
+                    HasVoxels = voxels, Spec = streamed.Spec,
+                };
+                records.Put(record);
+                rock.Record = record;
+                rock.Position = at;
+                rock.Rotation = record.Rotation;
+                rock.Velocity = record.Velocity;
+                rock.AngularVelocity = record.AngularVelocity;
+                MarkWorldChanged();
+            }
+        }
+
+        if (!remove) return true;
+        rock.WaitingSince = -1f;
+        streamed.Unloading = true;
+        var destroyClock = Stopwatch.StartNew();
+        body.Unload();
+        destroyMsMax = Mathf.Max(destroyMsMax, (float)destroyClock.Elapsed.TotalMilliseconds);
+        live.Remove(rock);
+        if (rock.Sector != null) { rock.Sector.LiveCount--; rock.Sector.Dirty = true; }
+        rock.IsLive = false;
+        rock.Live = null; rock.Body = null; rock.Load = null; rock.Ready = false;
+        if (!rock.HasSource && rock.Record == null) RemoveRock(rock); // a piece that couldn't be kept
+        else Rehome(rock);
+        return true;
+    }
+
+    /// <summary>Starts the clock on a body that can't be saved yet; true once it has waited GiveUpSeconds.</summary>
+    static bool WaitedLongEnough(Rock rock)
+    {
+        if (rock.WaitingSince < 0f) rock.WaitingSince = Time.unscaledTime;
+        return Time.unscaledTime - rock.WaitingSince >= GiveUpSeconds;
+    }
+
+    // ------------------------------------------------------------------ the world file
+
+    void MarkWorldChanged()
+    {
+        if (saveAt < 0f) saveAt = Time.unscaledTime + SaveDelay;
+    }
+
+    void SaveWorldWhenDue()
+    {
+        if (saveAt < 0f || Time.unscaledTime < saveAt) return;
+        saveAt = -1f;
+        if (records.Dirty) store.Save(records);
+    }
+
+    /// <summary>Keeps every live body that changed, then writes the world file. Run when the game closes.</summary>
+    void SaveAll()
+    {
+        if (!initialised || records == null) return;
+        foreach (Rock rock in live.ToArray())
+            if (rock.IsLive && rock.Body != null) Retire(rock, false, true);
+        if (records.Dirty) store.Save(records);
+    }
+
+    void OnApplicationQuit() => SaveAll();
+}

@@ -190,6 +190,7 @@ public class TractorBeam : MonoBehaviour
 
     void OnEnable()
     {
+        WorldOrigin.Shifted += OnOriginShifted;
         if (controls == null) return;
         actions = new ShipControls(controls, actionMap);
         aTractor = actions["Tractor"];
@@ -197,8 +198,12 @@ public class TractorBeam : MonoBehaviour
         actions.Enable();
     }
 
+    /// <summary>TargetPoint is a world position kept between scans (CLAUDE.md, Floating origin).</summary>
+    void OnOriginShifted(Vector3 delta) => TargetPoint += delta;
+
     void OnDisable()
     {
+        WorldOrigin.Shifted -= OnOriginShifted;
         Release("disabled");
         actions?.Dispose();
         actions = null;

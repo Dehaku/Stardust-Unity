@@ -82,7 +82,7 @@ public class AsteroidPoly : MonoBehaviour
     /// <summary>The spacing a body is laid out at: its Body Shape's Voxel Spacing, or the default.</summary>
     public static float SpacingFor(Component bodyPart)
     {
-        BodyShape shape = bodyPart != null ? bodyPart.GetComponentInParent<BodyShape>() : null;
+        BodyShape shape = bodyPart != null ? bodyPart.GetComponentInParent<BodyShape>(true) : null;
         return shape != null && shape.VoxelSpacing > 0f ? Mathf.Max(0.05f, shape.VoxelSpacing) : VoxelSpacing;
     }
 
@@ -148,6 +148,26 @@ public class AsteroidPoly : MonoBehaviour
             if (!onlyBodies.Contains(body)) onlyBodies.Add(body);
         }
         Request();
+    }
+
+    /// <summary>The Asteroid Poly in the scene, or null.</summary>
+    public static AsteroidPoly Active => active;
+
+    /// <summary>
+    /// Lays out and configures a body made at runtime from a prototype, without generating it (the asteroid streamer's): its chunk grid
+    /// from its first chunk's Root Size, then each chunk's hull and material layers. Call it while the body is still inactive, after its
+    /// Body Shape, palette, World Seed and first chunk's Root Size are set; the chunks generate themselves when the body wakes up.
+    /// </summary>
+    public void Prepare(AsteroidBody body)
+    {
+        if (body == null) return;
+        List<VoxelGenerator> chunks = LayOutChunks(body, out int bodyDepth, out int chunkDepth);
+        foreach (VoxelGenerator generator in chunks)
+        {
+            ConfigureHull(generator, chunkDepth, bodyDepth);
+            ConfigureLayers(generator, chunkDepth, bodyDepth, body.ChunksPerAxis);
+        }
+        ConfigureBody(body);
     }
 
     readonly List<AsteroidBody> onlyBodies = new List<AsteroidBody>();
@@ -322,7 +342,7 @@ public class AsteroidPoly : MonoBehaviour
     void ConfigureHull(VoxelGenerator generator, int chunkDepth, int bodyDepth)
     {
         int resolution = 1 << chunkDepth;
-        BodyShape shape = generator.GetComponentInParent<BodyShape>();
+        BodyShape shape = generator.GetComponentInParent<BodyShape>(true);
         // A Body Shape can set its own cell size; otherwise big bodies use bigger cells instead of more of them.
         int cellWidth = shape != null && shape.CellVoxels > 0
             ? Mathf.Max(shape.CellVoxels, 2)
@@ -375,7 +395,7 @@ public class AsteroidPoly : MonoBehaviour
     {
         WorldGenerator world = generator.GetComponent<WorldGenerator>();
         if (world == null) return;
-        AsteroidPalette palette = generator.GetComponentInParent<AsteroidPalette>();
+        AsteroidPalette palette = generator.GetComponentInParent<AsteroidPalette>(true);
         int slots = palette != null ? palette.Count : 3;
         if (generator.DimensionCount != slots + 1) { generator.DimensionCount = slots + 1; MarkDirty(generator); }
         world.ClearUnusedDimensions = false;
@@ -407,7 +427,7 @@ public class AsteroidPoly : MonoBehaviour
             existing[slot] = cluster;
         }
 
-        BodyShape shape = generator.GetComponentInParent<BodyShape>();
+        BodyShape shape = generator.GetComponentInParent<BodyShape>(true);
         foreach (WorldAlgorithmCluster cluster in world.GetComponentsInChildren<WorldAlgorithmCluster>(true))
         {
             cluster.TargetDepth = cluster.TargetDimension == 0 ? depth : compositionDepth;

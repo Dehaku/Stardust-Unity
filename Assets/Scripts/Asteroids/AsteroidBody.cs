@@ -111,6 +111,18 @@ public class AsteroidBody : MonoBehaviour
     /// <summary>Set before Start on bodies that aren't generated from noise (split halves): no BodyStandIn while they build.</summary>
     [System.NonSerialized] public bool NoStandIn;
 
+    /// <summary>Set before Start on a body whose stand-in is drawn elsewhere (the asteroid streamer's): the real pieces still stay hidden until the whole body is meshed, but no placeholder sphere shows.</summary>
+    [System.NonSerialized] public bool QuietStandIn;
+
+    /// <summary>
+    /// The body's voxels were changed after it was made (ground, cut, added to or split), so it can no longer be made again from its seed. The
+    /// asteroid streamer saves such a body's voxels when it unloads it.
+    /// </summary>
+    public bool Edited { get; private set; }
+
+    /// <summary>Notes that the voxels were changed (see Edited).</summary>
+    public void NoteEdited() => Edited = true;
+
     void Awake() => chunksDirty = true;
 
     static readonly List<AsteroidBody> all = new List<AsteroidBody>();
@@ -147,7 +159,7 @@ public class AsteroidBody : MonoBehaviour
         }
 
         // A low-detail copy stands in until every chunk is generated, so the body doesn't appear chunk by chunk.
-        if (!NoStandIn && !TryGetComponent(out BodyStandIn _)) gameObject.AddComponent<BodyStandIn>();
+        if (!NoStandIn && !TryGetComponent(out BodyStandIn _)) gameObject.AddComponent<BodyStandIn>().ShowPlaceholder = !QuietStandIn;
 
         if (!body.isKinematic)
         {
@@ -251,6 +263,7 @@ public class AsteroidBody : MonoBehaviour
     /// </summary>
     public void RemoveEmptyChunksAfterCount()
     {
+        Edited = true;
         pruneAfterCount = true;
         MarkForRecount();
     }
@@ -291,6 +304,7 @@ public class AsteroidBody : MonoBehaviour
     /// <summary>The grinder took this much Mass from each palette slot; keeps the ledger current without a recount.</summary>
     public void RemoveMass(float[] perSlot, int slots)
     {
+        Edited = true;
         float total = 0f;
         for (int s = 0; s < slots && s < slotMass.Length; s++)
         {
@@ -392,6 +406,15 @@ public class AsteroidBody : MonoBehaviour
         Destroy(gameObject);
     }
 
+    /// <summary>Destroys the body without the console line a removal prints: it is only being unloaded (the asteroid streamer saves it first if it changed).</summary>
+    public void Unload()
+    {
+        if (removeReason != null) return;
+        removeReason = UnloadedReason;
+        Destroy(gameObject);
+    }
+
+    const string UnloadedReason = "unloaded";
     string removeReason;
     static bool quitting;
 
@@ -408,7 +431,7 @@ public class AsteroidBody : MonoBehaviour
     // Every removal in play prints a line, whatever caused it; leaving play or unloading the scene doesn't.
     void OnDestroy()
     {
-        if (!Application.isPlaying || quitting || !gameObject.scene.isLoaded) return;
+        if (!Application.isPlaying || quitting || !gameObject.scene.isLoaded || removeReason == UnloadedReason) return;
 #if UNITY_EDITOR
         if (!UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode) return;
 #endif

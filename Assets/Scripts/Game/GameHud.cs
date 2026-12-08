@@ -198,6 +198,7 @@ public partial class GameHud : MonoBehaviour
     partial void UpdateHeat(PlayerState state);
     partial void UpdateCargoBays(PlayerState state);
     partial void UpdatePalettePages(PlayerState state);
+    partial void UpdateTools(PlayerState state);
     /// <summary>Extra text after a part's line in the build palette (owned count, price). Implemented by GameHud.Economy.cs.</summary>
     partial void PaletteSuffix(PartKind kind, ref string suffix);
 
@@ -231,6 +232,7 @@ public partial class GameHud : MonoBehaviour
         UpdateHeat(state);
         UpdateCargoBays(state);
         UpdatePalettePages(state);
+        UpdateTools(state);
         if (notice != null) notice.gameObject.SetActive(Time.unscaledTime < noticeUntil);
         if (toast != null) toast.gameObject.SetActive(Time.unscaledTime < toastUntil);
     }

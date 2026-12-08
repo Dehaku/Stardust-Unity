@@ -38,6 +38,20 @@ public class BodyShape : MonoBehaviour
         overrideCellSize = true;
     }
 
+    /// <summary>
+    /// Sets the whole shape and the spacing of a body made at runtime (the asteroid generator): fractions of the body's size, as in the
+    /// fields above. It uses Asteroid Poly's own hull cell size.
+    /// </summary>
+    public void Configure(float shapeRadius, float shapeLumpiness, float shapeLumpFrequency, int layers, float spacing)
+    {
+        radius = shapeRadius;
+        lumpiness = shapeLumpiness;
+        lumpFrequency = shapeLumpFrequency;
+        detailLayers = layers;
+        voxelSpacing = Mathf.Max(0f, spacing);
+        overrideCellSize = false;
+    }
+
     void OnValidate()
     {
         AsteroidPoly poly = FindAnyObjectByType<AsteroidPoly>();

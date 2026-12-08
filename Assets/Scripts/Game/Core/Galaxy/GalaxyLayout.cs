@@ -1,0 +1,136 @@
+using System;
+
+/// <summary>
+/// The coarse layout of the galaxy: where the asteroid fields are and, by what is left over, the voids between them. Everything is worked
+/// out from the galaxy seed and galactic coordinates (sector numbers and doubles, never Unity floats), so any field can be found without
+/// generating anything else first.
+///
+/// The galaxy is cut into field cells, FieldCellSectors sectors (14 km) wide, each centred on a sector. A cell holds a field (about 7 in 10 do)
+/// or none. A field is one to three overlapping round lobes, each 0.6 to 1.4 km in radius, so it is a clump a few km across, not a ball. Its
+/// centre can be anywhere in the cell that keeps every lobe at least FieldKeepOut (1.5 km) from the cell's edge, so two fields in
+/// neighbouring cells are always at least 3 km apart, and usually much more. A field never reaches into another cell, so the field a sector
+/// belongs to is found from its own cell alone.
+///
+/// The cell at galactic zero always has a field, put 3 to 4 km from zero (the home area's clearance, then some open space, then the field), so
+/// there is something to fly to from the start.
+/// </summary>
+public static class GalaxyLayout
+{
+    /// <summary>Furthest a lobe may reach from its field's centre, in metres.</summary>
+    public const double MaxReach = 2600.0;
+    /// <summary>The furthest a field's centre may be from the middle of its cell along an axis, in metres.</summary>
+    public const double MaxCentreOffset = GalacticPosition.SectorSize * GalaxyRules.FieldCellSectors * 0.5 - GalaxyRules.FieldKeepOut - MaxReach;
+    /// <summary>The home field's lobes reach no further than this (they are smaller, so the field stays well clear of home).</summary>
+    const double HomeReach = 2000.0;
+    const double HomeCentreOffset = 2200.0;
+
+    /// <summary>The field cell a sector is in.</summary>
+    public static Long3 CellOf(Long3 sector)
+    {
+        long h = GalaxyRules.FieldCellSectors / 2;
+        return new Long3(SeedHash.FloorDiv(sector.X + h, GalaxyRules.FieldCellSectors),
+                         SeedHash.FloorDiv(sector.Y + h, GalaxyRules.FieldCellSectors),
+                         SeedHash.FloorDiv(sector.Z + h, GalaxyRules.FieldCellSectors));
+    }
+
+    /// <summary>The field in a field cell, or null when the cell is void.</summary>
+    public static GalaxyField FieldOfCell(long seed, Long3 cell)
+    {
+        ulong hash = SeedHash.Hash(seed, cell.X, cell.Y, cell.Z, 0x4649454C44);
+        var rng = new Rng(hash);
+        bool home = cell == Long3.Zero;
+        double roll = rng.NextDouble();
+        if (!home && roll >= GalaxyRules.FieldChance) return null;
+
+        var centreSector = new Long3(cell.X * GalaxyRules.FieldCellSectors, cell.Y * GalaxyRules.FieldCellSectors, cell.Z * GalaxyRules.FieldCellSectors);
+        Double3 offset = new Double3(rng.Range(-MaxCentreOffset, MaxCentreOffset), rng.Range(-MaxCentreOffset, MaxCentreOffset), rng.Range(-MaxCentreOffset, MaxCentreOffset));
+        double reach = home ? HomeReach : MaxReach;
+        if (home)
+        {
+            // The same side of zero on every axis, so the field is the same distance out whichever way it lies.
+            offset = new Double3(rng.Chance(0.5) ? HomeCentreOffset : -HomeCentreOffset,
+                                 rng.Chance(0.5) ? HomeCentreOffset : -HomeCentreOffset,
+                                 rng.Chance(0.5) ? HomeCentreOffset : -HomeCentreOffset);
+        }
+
+        int lobeCount = 1 + rng.Range(0, 3);
+        var lobes = new FieldLobe[lobeCount];
+        double first = rng.Range(0.8, 1.4) * 1000.0;
+        lobes[0] = new FieldLobe(Double3.Zero, Math.Min(first, reach));
+        for (int i = 1; i < lobeCount; i++)
+        {
+            double distance = rng.Range(0.6, 1.2) * 1000.0;
+            Double3 direction = rng.Direction();
+            double radius = rng.Range(0.6, 1.3) * 1000.0;
+            // Keep the lobe inside the reach: shrink it, then pull it in, if it would stick out.
+            radius = Math.Min(radius, reach - distance);
+            if (radius < 400.0) { radius = 400.0; distance = reach - radius; }
+            lobes[i] = new FieldLobe(direction * distance, radius);
+        }
+
+        AsteroidFamily family = AsteroidFamily.Make(SeedHash.Combine(hash, 0x464D));
+        return new GalaxyField(cell, GalacticPosition.CentreOf(centreSector) + offset, lobes, family, home);
+    }
+
+    /// <summary>The field a sector belongs to, or null in a void.</summary>
+    public static GalaxyField FieldOfSector(long seed, Long3 sector) => FieldOfCell(seed, CellOf(sector));
+}
+
+/// <summary>A round part of a field: an offset from the field's centre and a radius, in metres.</summary>
+public readonly struct FieldLobe
+{
+    public readonly Double3 Offset;
+    public readonly double Radius;
+    public FieldLobe(Double3 offset, double radius) { Offset = offset; Radius = radius; }
+}
+
+/// <summary>One asteroid field: a clump of lobes with a family. Asteroids are placed inside where its density is above zero.</summary>
+public sealed class GalaxyField
+{
+    public readonly Long3 Cell;
+    public readonly GalacticPosition Centre;
+    public readonly FieldLobe[] Lobes;
+    public readonly AsteroidFamily Family;
+    /// <summary>The field at galactic zero's cell, put where the player can reach it from the start.</summary>
+    public readonly bool IsHome;
+
+    public GalaxyField(Long3 cell, GalacticPosition centre, FieldLobe[] lobes, AsteroidFamily family, bool isHome)
+    {
+        Cell = cell; Centre = centre; Lobes = lobes; Family = family; IsHome = isHome;
+    }
+
+    /// <summary>
+    /// How dense the field is at a place, 0 (outside) to 1 (the dense core): full inside half a lobe's radius, then falling smoothly to
+    /// nothing at the lobe's edge. Where lobes overlap the denser one counts.
+    /// </summary>
+    public double DensityAt(GalacticPosition position)
+    {
+        Double3 fromCentre = position - Centre;
+        double best = 0.0;
+        foreach (FieldLobe lobe in Lobes)
+        {
+            double t = (fromCentre - lobe.Offset).Length / lobe.Radius;
+            if (t >= 1.0) continue;
+            double d;
+            if (t <= 0.5) d = 1.0;
+            else
+            {
+                double x = (t - 0.5) * 2.0;
+                d = 1.0 - x * x * (3.0 - 2.0 * x);
+            }
+            if (d > best) best = d;
+        }
+        return best;
+    }
+
+    /// <summary>The furthest any lobe reaches from the field's centre.</summary>
+    public double Reach
+    {
+        get
+        {
+            double reach = 0.0;
+            foreach (FieldLobe lobe in Lobes) reach = Math.Max(reach, lobe.Offset.Length + lobe.Radius);
+            return reach;
+        }
+    }
+}

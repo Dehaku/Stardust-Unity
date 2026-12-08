@@ -33,6 +33,7 @@ public class AsteroidPalette : MonoBehaviour
     public static Matter[] For(VoxelGenerator generator)
     {
         if (generator == null) return defaultPalette;
+        if (Application.isPlaying) Prune();
         if (!cache.TryGetValue(generator, out AsteroidPalette palette) || palette == null)
         {
             palette = generator.GetComponentInParent<AsteroidPalette>();
@@ -73,6 +74,37 @@ public class AsteroidPalette : MonoBehaviour
         slots.Add(naturals[random.Next(naturals.Count)]);
         slots.AddRange(picked);
         array = null;
+    }
+
+    /// <summary>How rich each slot is, as a multiplier on the ore's usual abundance (null: all 1). Set by the asteroid generator, so a field's elements are richer than the usual.</summary>
+    public IReadOnlyList<float> Richness => richness;
+    [System.NonSerialized] float[] richness;
+
+    /// <summary>Sets how rich each slot is (1 is the ore's usual share). Call before the body generates.</summary>
+    public void SetRichness(float[] perSlot) => richness = perSlot;
+
+    /// <summary>The richness of one slot of the body this generator belongs to (1 when the body sets none).</summary>
+    public static float RichnessFor(VoxelGenerator generator, int slot)
+    {
+        if (generator == null) return 1f;
+        if (!cache.TryGetValue(generator, out AsteroidPalette palette) || palette == null)
+        {
+            palette = generator.GetComponentInParent<AsteroidPalette>();
+            cache[generator] = palette;
+        }
+        return palette != null && palette.richness != null && slot < palette.richness.Length ? palette.richness[slot] : 1f;
+    }
+
+    static int lastPrune;
+
+    /// <summary>Forgets the generators that are gone (bodies come and go while the asteroid streamer runs).</summary>
+    static void Prune()
+    {
+        if (Time.frameCount - lastPrune < 600) return;
+        lastPrune = Time.frameCount;
+        var dead = new List<VoxelGenerator>();
+        foreach (VoxelGenerator key in cache.Keys) if (key == null) dead.Add(key);
+        foreach (VoxelGenerator key in dead) cache.Remove(key);
     }
 
     /// <summary>Sets the palette directly (slot 0 first).</summary>

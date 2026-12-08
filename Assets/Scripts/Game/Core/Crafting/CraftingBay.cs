@@ -49,15 +49,22 @@ public sealed class CraftingMachine
     public Recipe Job { get; internal set; }
     public MachineStatus Status { get; internal set; }
 
-    /// <summary>Mass it processes per second: 1 per block (IDEAS.md Crafting speed).</summary>
+    /// <summary>Mass it processes per second: see RateOf.</summary>
     public float Rate { get; }
 
     public CraftingMachine(ShipPart part, CraftMachine kind)
     {
         Part = part;
         Kind = kind;
-        Rate = part.Footprint.Volume;
+        Rate = RateOf(kind, part.Footprint.Volume);
     }
+
+    /// <summary>
+    /// Mass a machine processes per second: 1 per block (IDEAS.md Crafting speed), except the Refinery, which runs at the Assembler's speed
+    /// (a 1 block Assembler: 1 Mass a second) however big it is. With part tiers, a Refinery of a tier runs at the Assembler of that tier.
+    /// </summary>
+    public static float RateOf(CraftMachine kind, int blocks) =>
+        kind == CraftMachine.Refinery ? PartDef.Of(PartKind.Assembler).Size.Volume : blocks;
 }
 
 /// <summary>

@@ -14,6 +14,8 @@ public sealed class PlayerState
     public CraftingSettings Crafting { get; } = new CraftingSettings();
     /// <summary>Creative mode: parts are free and build at once, and the part shop is closed. Saved with the rest. A new game leaves it as it is.</summary>
     public bool Creative { get; set; }
+    /// <summary>The galaxy seed (see PlayerSaveData). 0 means none yet: the asteroid streamer makes one and saves it. A new game clears it, so the next one gets a new galaxy.</summary>
+    public long GalaxySeed { get; set; }
     /// <summary>The ship's own Mass (without cargo).</summary>
     public float HullMass { get; set; }
     /// <summary>Hull plus cargo: what the rank follows.</summary>
@@ -36,6 +38,7 @@ public sealed class PlayerState
         Storage.Clear();
         Parts.Load(null);
         Crafting.Reset();
+        GalaxySeed = 0;
     }
 
     /// <summary>What a new game starts with in cargo: this much Propellant. The game adds it after NewGame, or when there is no saved game.</summary>
@@ -47,7 +50,7 @@ public sealed class PlayerState
     /// <summary>Credits, cargo, part inventory, creative mode and crafting settings as save data.</summary>
     public PlayerSaveData ToData()
     {
-        var data = new PlayerSaveData { credits = Credits, cargo = new float[ShipStorage.MatterCount], parts = Parts.ToArray(), creative = Creative, crafting = Crafting.ToData() };
+        var data = new PlayerSaveData { credits = Credits, cargo = new float[ShipStorage.MatterCount], parts = Parts.ToArray(), creative = Creative, crafting = Crafting.ToData(), galaxySeed = GalaxySeed };
         for (int i = 0; i < data.cargo.Length; i++) data.cargo[i] = Storage.Amount((Matter)i);
         return data;
     }
@@ -58,6 +61,7 @@ public sealed class PlayerState
         if (data == null) return;
         Credits = Math.Max(0, data.credits);
         Creative = data.creative;
+        GalaxySeed = data.galaxySeed;
         float capacity = Storage.Capacity;
         Storage.Clear();
         if (data.cargo != null)

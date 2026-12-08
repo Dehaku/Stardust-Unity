@@ -234,7 +234,7 @@ public class BodySaves : MonoBehaviour
     // ------------------------------------------------------------------ loading
 
     /// <summary>One chunk's save, unpacked: Voxelica's edit entries for each layer, root entry first.</summary>
-    class ChunkData
+    internal class ChunkData
     {
         public Vector3Int Hash;
         public float RootSize;
@@ -322,6 +322,74 @@ public class BodySaves : MonoBehaviour
             }
             g.SetAllRegionsDirty();
         }
+    }
+
+    // ------------------------------------------------------------------ loading a body made at runtime
+
+    /// <summary>A save being loaded into a body made at runtime (the asteroid streamer's): Poll until it is done.</summary>
+    public sealed class BodyLoad
+    {
+        internal AsteroidBody Body;
+        internal System.Threading.Tasks.Task<List<ChunkData>> Decoding;
+        public bool IsDone { get; private set; }
+        /// <summary>Why the load failed (the body then generates from its seed instead), or null.</summary>
+        public string Error { get; private set; }
+
+        /// <summary>Gives the body its voxels once the save has been unpacked. True when finished.</summary>
+        public bool Poll()
+        {
+            if (IsDone) return true;
+            if (!Decoding.IsCompleted) return false;
+            IsDone = true;
+            if (Body == null) return true;
+            try
+            {
+                if (Decoding.IsFaulted) throw Decoding.Exception.GetBaseException();
+                List<ChunkData> saved = Decoding.Result;
+                // The save holds only the chunks the body still had (the rest were ground away or split off).
+                var keep = new HashSet<Vector3Int>();
+                foreach (ChunkData chunk in saved) keep.Add(chunk.Hash);
+                foreach (VoxelGenerator g in new List<VoxelGenerator>(Body.Chunks))
+                {
+                    if (g == null || keep.Contains(g.ChunkHash)) continue;
+                    BodyChunks.Forget(g);
+                    g.gameObject.SetActive(false);
+                    g.transform.SetParent(null, false);
+                    Object.Destroy(g.gameObject);
+                }
+                Body.RefreshChunks();
+                Apply(Body, saved);
+            }
+            catch (System.Exception e)
+            {
+                Error = e.Message;
+                foreach (WorldGenerator world in Body.GetComponentsInChildren<WorldGenerator>(true)) world.InitializeGeneratorAndApplyWorld();
+                Body.MarkForRecount();
+            }
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Starts loading a body's saved voxels into a body that has not woken up yet: its chunks will not generate, and it takes the saved
+    /// count (Mass, centre of mass, inertia) instead of counting. The save is read on a worker thread; Poll the result every frame.
+    /// Returns null when the file is missing or not a body save (the body then generates as usual).
+    /// </summary>
+    public static BodyLoad BeginLoad(AsteroidBody body, string path)
+    {
+        if (body == null || !File.Exists(path)) return null;
+        AsteroidBody.SavedCount count;
+        try
+        {
+            using var file = File.OpenRead(path);
+            using var reader = new BinaryReader(file);
+            if (!ReadHeader(reader, out _, out _, out count, out _)) return null;
+        }
+        catch (System.Exception) { return null; }
+        foreach (WorldGenerator world in body.GetComponentsInChildren<WorldGenerator>(true)) world.GenerateOnStart = false;
+        foreach (VoxelSaveSystem save in body.GetComponentsInChildren<VoxelSaveSystem>(true)) save.LoadOnStart = false;
+        body.UseSavedCount(count);
+        return new BodyLoad { Body = body, Decoding = System.Threading.Tasks.Task.Run(() => Decode(path)) };
     }
 
     // ------------------------------------------------------------------ saving

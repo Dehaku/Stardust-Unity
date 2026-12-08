@@ -40,6 +40,12 @@ public class BodyStandIn : MonoBehaviour
     [Tooltip("Seconds after which the real body is shown anyway, even if a chunk never reports done.")]
     [SerializeField] float giveUpSeconds = 90f;
 
+    /// <summary>
+    /// Whether the stand-in is drawn at all. Off, the body's real pieces are still kept hidden until every chunk is generated and meshed,
+    /// but nothing shows in their place (the asteroid streamer draws its own, far cheaper stand-in until then). Set right after adding.
+    /// </summary>
+    [System.NonSerialized] public bool ShowPlaceholder = true;
+
     AsteroidBody body;
     GameObject standIn;
     Mesh mesh;
@@ -150,6 +156,7 @@ public class BodyStandIn : MonoBehaviour
         if (shape == null || shape.Disabled) return false;
         ModularUniformVisualHull hull = chunk.GetComponentInChildren<ModularUniformVisualHull>(true);
         if (hull == null || hull.VoxelMaterial == null) return false;
+        if (!ShowPlaceholder) return true; // the pieces stay hidden until the body is meshed, but something else is drawn meanwhile
 
         // The planet pass works in the chunk's local units, centred on the body (see AsteroidPoly.ConfigureLayers):
         // radius, amplitude and frequency are scaled by the chunk's Root Size, and density falls off past the surface.

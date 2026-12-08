@@ -1,0 +1,84 @@
+using System;
+using System.IO;
+using UnityEngine;
+
+/// <summary>
+/// The world file: what the player changed in the generated galaxy (WorldRecords), as JSON next to the player's save, and the voxels of the
+/// bodies that were ground or split, one file each in a folder beside it. The galaxy seed is in the player's save; this file repeats it, so a
+/// file left over from another game is recognised and ignored.
+/// </summary>
+public sealed class WorldStore
+{
+    readonly string folder;
+
+    public WorldStore(string folder = null) { this.folder = folder ?? Application.persistentDataPath; }
+
+    public string FilePath => Path.Combine(folder, "world_state.json");
+    public string VoxelFolder => Path.Combine(folder, "world_bodies");
+
+    /// <summary>Where a saved body's voxels go.</summary>
+    public string VoxelPath(BodyRecord record) => Path.Combine(VoxelFolder, record.VoxelFile);
+    public string VoxelPath(BodyId id) => Path.Combine(VoxelFolder, id.Key + ".bytes");
+
+    /// <summary>The seed the world file belongs to, or 0 when there is no (readable) file.</summary>
+    public long PeekSeed()
+    {
+        WorldSaveData data = Read();
+        return data != null ? data.galaxySeed : 0;
+    }
+
+    WorldSaveData Read()
+    {
+        try
+        {
+            if (!File.Exists(FilePath)) return null;
+            return JsonUtility.FromJson<WorldSaveData>(File.ReadAllText(FilePath));
+        }
+        catch (Exception e)
+        {
+            Debug.LogWarning($"[Stardust] Couldn't read the world file ({FilePath}): {e.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>The records for this galaxy seed: those saved, or empty ones when the file is missing or belongs to another seed.</summary>
+    public WorldRecords Load(long galaxySeed) => WorldRecords.FromData(Read(), galaxySeed);
+
+    /// <summary>Writes the records (through a temporary file, so a crash never leaves half of one).</summary>
+    public bool Save(WorldRecords records)
+    {
+        try
+        {
+            Directory.CreateDirectory(folder);
+            string temp = FilePath + ".tmp";
+            File.WriteAllText(temp, JsonUtility.ToJson(records.ToData(), true));
+            if (File.Exists(FilePath)) File.Delete(FilePath);
+            File.Move(temp, FilePath);
+            records.Dirty = false;
+            return true;
+        }
+        catch (Exception e)
+        {
+            Debug.LogWarning($"[Stardust] Couldn't save the world file: {e.Message}");
+            return false;
+        }
+    }
+
+    /// <summary>Deletes a body's voxel file (it was used up, or is loaded again and its changes live in the body).</summary>
+    public void DeleteVoxels(BodyId id)
+    {
+        try { string path = VoxelPath(id); if (File.Exists(path)) File.Delete(path); }
+        catch (Exception e) { Debug.LogWarning($"[Stardust] Couldn't delete a body's voxel file: {e.Message}"); }
+    }
+
+    /// <summary>A new game: the world file and every saved body go.</summary>
+    public void DeleteAll()
+    {
+        try
+        {
+            if (File.Exists(FilePath)) File.Delete(FilePath);
+            if (Directory.Exists(VoxelFolder)) Directory.Delete(VoxelFolder, true);
+        }
+        catch (Exception e) { Debug.LogWarning($"[Stardust] Couldn't clear the old world: {e.Message}"); }
+    }
+}

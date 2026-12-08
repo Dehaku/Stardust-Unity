@@ -27,6 +27,8 @@ public enum PowerUser
     BuilderBays,
     /// <summary>Refinery, Electrolysis, Fabricator and Assembler while they work.</summary>
     Machines,
+    /// <summary>Laser cutters while cutting: last, so the ship's other systems never go dark for a cut.</summary>
+    LaserCutter,
 }
 
 /// <summary>

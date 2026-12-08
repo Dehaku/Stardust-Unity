@@ -24,6 +24,9 @@ public enum PartKind
     CargoBay,
     MooringClamp,
     ReinforcedHull,
+    MassCannon,
+    LaserCutter,
+    ChargeLauncher,
 }
 
 /// <summary>
@@ -38,6 +41,8 @@ public sealed class PartDef
     public const float ThrusterForce = 3000f;
     /// <summary>A gyroscope's turning torque, in newton metres.</summary>
     public const float GyroTorque = 15000f;
+    /// <summary>A tier 1 Laser cutter's draw while cutting, in kW (PARTS.md: 1 MW; kept expensive).</summary>
+    public const float LaserCutterPowerUse = 1000f;
     /// <summary>The cargo capacity a storage bay adds, in Mass.</summary>
     public const float StorageBayCapacity = 500f;
     /// <summary>The Mass of the grinder (5 x 5 x 5 cells at tier 1).</summary>
@@ -141,6 +146,9 @@ public sealed class PartDef
         new PartDef(PartKind.CargoBay, "Cargo bay", "A hollow box that carries a body inside, welded in place. Doors open and close. Uses 10 kW.", new Int3(CargoBayWidth, CargoBayWidth, CargoBayWidth), 2779.2f, buildSeconds: 30f, powerUse: 10f, hollow: true, massPerBlock: CargoBayMassPerBlock),
         new PartDef(PartKind.MooringClamp, "Mooring clamp", "Holds a touching body steady against the ship. Uses 10 kW while clamped.", new Int3(1, 1, 1), 24.5f, powerUse: 10f),
         new PartDef(PartKind.ReinforcedHull, "Reinforced hull", "Hull that collisions can't damage. For ramming and pushing bodies.", new Int3(1, 1, 1), 17.3f),
+        new PartDef(PartKind.MassCannon, "Mass cannon", "Mining tool. Fires slugs that chip pieces off a body, and kicks the ship back. Uses Kinetic ammo, or Regolith slugs at a quarter of the effect.", new Int3(1, 1, 1), 28.8f),
+        new PartDef(PartKind.LaserCutter, "Laser cutter", "Mining tool. Cuts a body in two along a flat plane. A cut keeps its progress if you stop. Uses 1 MW while cutting.", new Int3(1, 1, 1), 38.4f, powerUse: LaserCutterPowerUse),
+        new PartDef(PartKind.ChargeLauncher, "Charge launcher", "Mining tool. Launches explosive charges that stick to a body and blast a chunk loose 10 seconds later. Uses Explosive charges.", new Int3(1, 1, 1), 24.5f),
     };
 
     /// <summary>Every part, in palette order.</summary>

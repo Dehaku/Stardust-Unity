@@ -185,7 +185,7 @@ public class CraftingTests
     }
 
     [Test]
-    public void ARefineryBreaksRegolithIntoElementsAtOneMassPerSecondPerBlock()
+    public void ARefineryBreaksRegolithIntoElementsAtTheAssemblersSpeed()
     {
         CraftingBay bay = BayWith(PartKind.Refinery);
         var settings = new CraftingSettings();
@@ -193,13 +193,14 @@ public class CraftingTests
         ShipStorage cargo = Cargo((Matter.Regolith, 200f));
         var heat = new FakeHeat();
 
-        bay.Step(1f, settings, cargo, null, heat);
+        bay.Step(100f, settings, cargo, null, heat);
 
-        Assert.AreEqual(125f, bay.Machines[0].Rate, 1e-4f, "5 x 5 x 5 blocks");
-        Assert.AreEqual(75f, cargo.Amount(Matter.Regolith), 1e-3f);
-        Assert.AreEqual(50f, cargo.Amount(Matter.Oxygen), 1e-3f);
-        Assert.AreEqual(25f, cargo.Amount(Matter.Silicon), 1e-3f);
-        Assert.AreEqual(6.25f, cargo.Amount(Matter.Titanium), 1e-3f);
+        Assert.AreEqual(1f, bay.Machines[0].Rate, 1e-4f, "a 1 block Assembler's speed, not 5 x 5 x 5 blocks");
+        Assert.AreEqual(CraftingMachine.RateOf(CraftMachine.Assembler, PartDef.Of(PartKind.Assembler).Size.Volume), bay.Machines[0].Rate, 1e-4f);
+        Assert.AreEqual(100f, cargo.Amount(Matter.Regolith), 1e-3f);
+        Assert.AreEqual(40f, cargo.Amount(Matter.Oxygen), 1e-3f);
+        Assert.AreEqual(20f, cargo.Amount(Matter.Silicon), 1e-3f);
+        Assert.AreEqual(5f, cargo.Amount(Matter.Titanium), 1e-3f);
         Assert.AreEqual(200f, cargo.Used, 1e-3f);
         Assert.AreEqual(PartHeat.WorkKW(PartKind.Refinery), heat.Made, 1e-3f);
     }
@@ -533,7 +534,7 @@ public class CraftingTests
         var settings = new CraftingSettings();
         settings.SetMachineOn(CraftMachine.Refinery, true);
         ShipStorage cargo = Cargo((Matter.Regolith, 100f), (Matter.Basalt, 100f));
-        bay.Step(1f, settings, cargo, null, null); // 125 Mass a second: all the Regolith, then 25 of the Basalt
+        bay.Step(125f, settings, cargo, null, null); // 1 Mass a second for 125 s: all the Regolith, then 25 of the Basalt
         Assert.AreEqual(0f, cargo.Amount(Matter.Regolith), 1e-3f);
         Assert.AreEqual(75f, cargo.Amount(Matter.Basalt), 1e-3f);
         Assert.AreEqual(200f, cargo.Used, 1e-3f);

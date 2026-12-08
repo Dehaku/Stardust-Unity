@@ -24,6 +24,11 @@ public static class PartHeat
     public const float LowKW = 5f, MediumKW = 20f, HighKW = 40f;
     /// <summary>The grinder makes all of its 100 kW of electricity as heat, more than a High part.</summary>
     public const float GrinderKW = 100f;
+    /// <summary>
+    /// A Laser cutter's heat while cutting. Most of its 1 MW leaves in the beam; what stays is far more than any other part's, so a long cut
+    /// needs radiators (High heat in PARTS.md). A starting value for the LASER work to tune.
+    /// </summary>
+    public const float LaserKW = 150f;
 
     public static HeatGroup Group(PartKind kind)
     {
@@ -31,8 +36,10 @@ public static class PartHeat
         {
             case PartKind.Gyroscope: case PartKind.Battery: case PartKind.TractorBeam: case PartKind.BuilderBay: case PartKind.Cockpit:
             case PartKind.PhotonThruster: case PartKind.Fabricator: case PartKind.Assembler: case PartKind.Electrolysis:
+            case PartKind.LaserCutter:
                 return HeatGroup.Electronics;
             case PartKind.SolarGenerator: case PartKind.Grinder: case PartKind.Refinery: case PartKind.CargoBay: case PartKind.MooringClamp:
+            case PartKind.MassCannon: case PartKind.ChargeLauncher:
                 return HeatGroup.Machinery;
             case PartKind.Thruster: case PartKind.ReinforcedHull:
                 return HeatGroup.HotParts;
@@ -75,6 +82,8 @@ public static class PartHeat
         {
             case PartKind.Thruster: return HighKW;
             case PartKind.Grinder: return GrinderKW;
+            case PartKind.LaserCutter: return LaserKW;
+            case PartKind.MassCannon: case PartKind.ChargeLauncher: return LowKW;
             case PartKind.PhotonThruster: case PartKind.Fabricator: case PartKind.Assembler: case PartKind.Refinery: return MediumKW;
             case PartKind.TractorBeam: case PartKind.BuilderBay: case PartKind.Cockpit: case PartKind.Electrolysis: case PartKind.Battery:
             case PartKind.SolarGenerator: case PartKind.Gyroscope:

@@ -23,8 +23,8 @@ public static class PalettePages
             PartKind.MooringClamp, PartKind.BuilderBay),
         new Page("Flight and power", PartKind.Thruster, PartKind.PhotonThruster, PartKind.Gyroscope, PartKind.Battery,
             PartKind.SolarGenerator, PartKind.Radiator, PartKind.HeatSink, PartKind.Insulation),
-        new Page("Industry", PartKind.Grinder, PartKind.TractorBeam, PartKind.Fabricator, PartKind.Assembler, PartKind.Refinery,
-            PartKind.Electrolysis),
+        new Page("Industry", PartKind.Grinder, PartKind.TractorBeam, PartKind.MassCannon, PartKind.LaserCutter, PartKind.ChargeLauncher,
+            PartKind.Fabricator, PartKind.Assembler, PartKind.Refinery, PartKind.Electrolysis),
     };
 
     public static int Count => pages.Length;

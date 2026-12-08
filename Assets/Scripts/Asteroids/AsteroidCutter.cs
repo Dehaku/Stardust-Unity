@@ -71,7 +71,9 @@ public static class AsteroidCutter
     public static void MarkForRecount(VoxelGenerator generator)
     {
         AsteroidBody body = generator != null ? generator.GetComponentInParent<AsteroidBody>() : null;
-        if (body != null) body.MarkForRecount();
+        if (body == null) return;
+        body.NoteEdited();
+        body.MarkForRecount();
     }
 
     /// <summary>
