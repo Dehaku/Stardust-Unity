@@ -45,7 +45,13 @@ public partial class GameHud
         else if (!ship.Assembly.BuildersPowered)
             sb.Append("<color=#").Append(Hex(alert)).Append(">No power: drones hold still</color>");
         else if (jobs > 0)
-            sb.Append("<color=#").Append(Hex(accent)).Append(">Building</color> <size=80%>").Append(jobs).Append(jobs == 1 ? " job" : " jobs").Append("</size>");
+        {
+            sb.Append("<color=#").Append(Hex(accent)).Append(">Building</color> <size=80%>").Append(jobs).Append(jobs == 1 ? " job" : " jobs");
+            int lowest = int.MaxValue, highest = 0;
+            foreach (BuildJob j in queue.Jobs) if (j.HasDrone) { lowest = Mathf.Min(lowest, j.DroneTier); highest = Mathf.Max(highest, j.DroneTier); }
+            if (highest > 0) sb.Append(", drones T").Append(lowest == highest ? lowest.ToString() : lowest + "-" + highest);
+            sb.Append("</size>");
+        }
         else
             sb.Append("<color=#7B8794>Idle</color>");
         Put(buildersText, sb);

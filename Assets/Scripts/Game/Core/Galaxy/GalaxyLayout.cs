@@ -11,8 +11,8 @@ using System;
 /// neighbouring cells are always at least 3 km apart, and usually much more. A field never reaches into another cell, so the field a sector
 /// belongs to is found from its own cell alone.
 ///
-/// The cell at galactic zero always has a field, put 3 to 4 km from zero (the home area's clearance, then some open space, then the field), so
-/// there is something to fly to from the start.
+/// The cell at galactic zero always has a field, centred within HomeCentreOffset of zero and smaller than most (HomeReach), so the ship starts
+/// among generated asteroids (kept clear of the start and the stations, GalaxyRules.ClearOfHome).
 /// </summary>
 public static class GalaxyLayout
 {
@@ -20,9 +20,10 @@ public static class GalaxyLayout
     public const double MaxReach = 2600.0;
     /// <summary>The furthest a field's centre may be from the middle of its cell along an axis, in metres.</summary>
     public const double MaxCentreOffset = GalacticPosition.SectorSize * GalaxyRules.FieldCellSectors * 0.5 - GalaxyRules.FieldKeepOut - MaxReach;
-    /// <summary>The home field's lobes reach no further than this (they are smaller, so the field stays well clear of home).</summary>
-    const double HomeReach = 2000.0;
-    const double HomeCentreOffset = 2200.0;
+    /// <summary>The home field's lobes reach no further than this from its centre (smaller, so the home planet and moon are near).</summary>
+    public const double HomeReach = 1200.0;
+    /// <summary>The home field's centre is up to this far from galactic zero along each axis: the ship starts inside the field.</summary>
+    public const double HomeCentreOffset = 250.0;
 
     /// <summary>The field cell a sector is in.</summary>
     public static Long3 CellOf(Long3 sector)
@@ -47,10 +48,9 @@ public static class GalaxyLayout
         double reach = home ? HomeReach : MaxReach;
         if (home)
         {
-            // The same side of zero on every axis, so the field is the same distance out whichever way it lies.
-            offset = new Double3(rng.Chance(0.5) ? HomeCentreOffset : -HomeCentreOffset,
-                                 rng.Chance(0.5) ? HomeCentreOffset : -HomeCentreOffset,
-                                 rng.Chance(0.5) ? HomeCentreOffset : -HomeCentreOffset);
+            // Around the start: the ship starts among the home field's asteroids (clear of the start and stations, GalaxyRules.ClearOfHome).
+            offset = new Double3(rng.Range(-HomeCentreOffset, HomeCentreOffset), rng.Range(-HomeCentreOffset, HomeCentreOffset),
+                                 rng.Range(-HomeCentreOffset, HomeCentreOffset));
         }
 
         int lobeCount = 1 + rng.Range(0, 3);

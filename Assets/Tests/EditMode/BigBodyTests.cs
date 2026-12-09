@@ -270,7 +270,7 @@ public class BigBodyTests
     }
 
     [Test]
-    public void TheHomeCellHasAPlanetAndAMoonClearOfTheHomeFieldAndSixToTwelveKmOut()
+    public void TheHomeCellHasAPlanetAndAMoonClearOfTheHomeFieldAndThreeToSevenKmOut()
     {
         for (long seed = -60; seed <= 240; seed++)
         {
@@ -283,7 +283,7 @@ public class BigBodyTests
             {
                 double fromZero = GalacticPosition.Distance(b.Position, GalacticPosition.Zero);
                 Assert.That(fromZero, Is.InRange(BigBodyLayout.HomeMinDistance, BigBodyLayout.HomeMaxDistance), $"{b.Id} seed {seed}");
-                Assert.GreaterOrEqual(fromZero - b.BoundingRadius, GalaxyRules.HomeClearance, "clear of the hand-placed home area");
+                Assert.GreaterOrEqual(fromZero - b.BoundingRadius, BigBodyLayout.HomeKeepOut - 1e-6, "clear of the start");
                 foreach (FieldLobe lobe in field.Lobes)
                     Assert.GreaterOrEqual((b.Position - (field.Centre + lobe.Offset)).Length - lobe.Radius - b.BoundingRadius, BigBodyLayout.FieldClearance - 1e-6);
             }

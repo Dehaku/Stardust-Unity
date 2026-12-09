@@ -71,30 +71,27 @@ public sealed class ShipDesign
     /// Whether a part of this kind could be placed, turned by Rotation with the lowest corner of its box at Origin. When not, Reason says
     /// why (overlap, nothing to touch, a second grinder or tractor).
     /// </summary>
-    public bool CanPlace(PartKind kind, Rot24 rotation, Int3 origin, out string reason)
+    public bool CanPlace(PartKind kind, Rot24 rotation, Int3 origin, out string reason) => CanPlace(kind, 1, rotation, origin, out reason);
+
+    /// <summary>Whether a part of this kind and tier could be placed (see the tier 1 overload).</summary>
+    public bool CanPlace(PartKind kind, int tier, Rot24 rotation, Int3 origin, out string reason)
     {
         PartDef def = PartDef.Of(kind);
         if (def.Unique && CountOf(kind) > 0) { reason = $"Only one {def.Name.ToLowerInvariant()} per ship"; return false; }
-        Int3 footprint = rotation.Footprint(def.Size);
+        Int3 footprint = rotation.Footprint(def.SizeAt(tier));
 
-        bool touching = false;
-        for (int x = origin.X; x < origin.X + footprint.X; x++)
-        for (int y = origin.Y; y < origin.Y + footprint.Y; y++)
-        for (int z = origin.Z; z < origin.Z + footprint.Z; z++)
-        {
-            if (def.Hollow && PartDef.InHollow(new Int3(x, y, z), origin, footprint)) continue; // a hollow part's inside is empty: parts may stand there
-            if (cells.TryGetValue(new Int3(x, y, z), out ShipPart other)) { reason = $"Overlaps the {other.Def.Name.ToLowerInvariant()}"; return false; }
-        }
+        // A hollow part's inside is empty: parts may stand there.
+        foreach (Int3 cell in ShipPart.ShellCells(origin, footprint, def.Hollow))
+            if (cells.TryGetValue(cell, out ShipPart other)) { reason = $"Overlaps the {other.Def.Name.ToLowerInvariant()}"; return false; }
         if (parts.Count == 0) { reason = null; return true; }
 
         // Touching: a neighbouring cell of the box that is filled by a part. (No cell of the box is, so that part is outside it.)
-        for (int x = origin.X; x < origin.X + footprint.X && !touching; x++)
-        for (int y = origin.Y; y < origin.Y + footprint.Y && !touching; y++)
-        for (int z = origin.Z; z < origin.Z + footprint.Z && !touching; z++)
+        bool touching = false;
+        foreach (Int3 cell in ShipPart.ShellCells(origin, footprint, def.Hollow))
         {
-            if (def.Hollow && PartDef.InHollow(new Int3(x, y, z), origin, footprint)) continue;
             foreach (Int3 n in Neighbours)
-                if (cells.ContainsKey(new Int3(x, y, z) + n)) { touching = true; break; }
+                if (cells.ContainsKey(cell + n)) { touching = true; break; }
+            if (touching) break;
         }
         if (!touching) { reason = "Must touch a part face to face"; return false; }
         reason = null;
@@ -102,16 +99,19 @@ public sealed class ShipDesign
     }
 
     /// <summary>Places a part if the rules allow it; null (with the reason) if not. The part starts built.</summary>
-    public ShipPart Place(PartKind kind, Rot24 rotation, Int3 origin, out string reason)
+    public ShipPart Place(PartKind kind, Rot24 rotation, Int3 origin, out string reason) => Place(kind, 1, rotation, origin, out reason);
+
+    /// <summary>Places a part of a tier if the rules allow it; null (with the reason) if not. The part starts built.</summary>
+    public ShipPart Place(PartKind kind, int tier, Rot24 rotation, Int3 origin, out string reason)
     {
-        if (!CanPlace(kind, rotation, origin, out reason)) return null;
-        var part = new ShipPart(nextId++, kind, origin, rotation);
+        if (!CanPlace(kind, tier, rotation, origin, out reason)) return null;
+        var part = new ShipPart(nextId++, kind, origin, rotation, tier);
         parts.Add(part);
         foreach (Int3 c in part.Cells()) cells[c] = part;
         return part;
     }
 
-    public ShipPart Place(PartKind kind, Rot24 rotation, Int3 origin) => Place(kind, rotation, origin, out _);
+    public ShipPart Place(PartKind kind, Rot24 rotation, Int3 origin) => Place(kind, 1, rotation, origin, out _);
 
     // ------------------------------------------------------------------ removing
 
@@ -231,7 +231,7 @@ public sealed class ShipDesign
     public static float GroupMass(IEnumerable<ShipPart> group)
     {
         float mass = 0f;
-        foreach (ShipPart p in group) if (p.Built) mass += p.Def.Mass;
+        foreach (ShipPart p in group) if (p.Built) mass += p.Mass;
         return mass;
     }
 
@@ -273,7 +273,7 @@ public sealed class ShipDesign
         var data = new ShipDesignData();
         foreach (ShipPart p in parts)
         {
-            data.parts.Add(new ShipPartData { kind = p.Kind.ToString(), x = p.Origin.X, y = p.Origin.Y, z = p.Origin.Z, rot = p.Rotation.Index, scaffold = !p.Built });
+            data.parts.Add(new ShipPartData { kind = p.Kind.ToString(), x = p.Origin.X, y = p.Origin.Y, z = p.Origin.Z, rot = p.Rotation.Index, scaffold = !p.Built, tier = p.Tier });
         }
         return data;
     }
@@ -301,13 +301,14 @@ public sealed class ShipDesign
                 if (d.rot < 0 || d.rot >= Rot24.Count) { error = $"Bad orientation {d.rot}"; return null; }
                 var origin = new Int3(d.x, d.y, d.z);
                 Rot24 rot = Rot24.FromIndex(d.rot);
-                if (!design.CanPlace(kind, rot, origin, out string why))
+                int tier = PartDef.Of(kind).ClampTier(d.tier); // saves from before tiers have none (0): tier 1
+                if (!design.CanPlace(kind, tier, rot, origin, out string why))
                 {
                     if (why.StartsWith("Must touch")) continue; // maybe later, once its neighbour is in
                     error = why;
                     return null;
                 }
-                ShipPart placed = design.Place(kind, rot, origin);
+                ShipPart placed = design.Place(kind, tier, rot, origin, out _);
                 placed.Built = !d.scaffold;
                 left.RemoveAt(i);
                 i--;
@@ -323,12 +324,12 @@ public sealed class ShipDesign
 [Serializable]
 public sealed class ShipDesignData
 {
-    /// <summary>1: built parts only. 2: scaffolds too, and the starter ship has a Builder bay.</summary>
-    public int version = 2;
+    /// <summary>1: built parts only. 2: scaffolds too, and the starter ship has a Builder bay. 3: parts have tiers.</summary>
+    public int version = 3;
     public List<ShipPartData> parts = new List<ShipPartData>();
 }
 
-/// <summary>One saved part: the kind's name, the lowest corner of its box, its orientation index (0 to 23) and whether it is still a scaffold.</summary>
+/// <summary>One saved part: the kind's name, its tier, the lowest corner of its box, its orientation index (0 to 23) and whether it is still a scaffold. A save from before tiers has no tier (0): it loads as tier 1.</summary>
 [Serializable]
 public sealed class ShipPartData
 {
@@ -336,4 +337,5 @@ public sealed class ShipPartData
     public int x, y, z;
     public int rot;
     public bool scaffold;
+    public int tier;
 }

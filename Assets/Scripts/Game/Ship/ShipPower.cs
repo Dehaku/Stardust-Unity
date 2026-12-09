@@ -66,6 +66,15 @@ public class ShipPower : MonoBehaviour, IPowerSource
     /// <summary>Asks for kW this physics step: true if the user is powered. See PowerGrid.</summary>
     public bool Draw(PowerUser user, float kW) => grid.Draw(user, kW);
 
+    /// <summary>Takes a lump of energy from the batteries (a Transport bay launch). False, and nothing taken, when they hold less.</summary>
+    public bool TrySpend(float kJ)
+    {
+        if (!(kJ > 0f)) return true;
+        if (grid.Stored < kJ) return false;
+        grid.Stored -= kJ;
+        return true;
+    }
+
     void Awake()
     {
         assembly = GetComponent<ShipAssembly>();
@@ -111,7 +120,7 @@ public class ShipPower : MonoBehaviour, IPowerSource
     void SetCapacity()
     {
         float capacity = 0f;
-        foreach (ShipPart p in batteries) if (!IsShutdown(p)) capacity += p.Def.EnergyCapacity;
+        foreach (ShipPart p in batteries) if (!IsShutdown(p)) capacity += p.EnergyCapacity;
         grid.SetSources(capacity, grid.Generation);
     }
 
@@ -163,8 +172,8 @@ public class ShipPower : MonoBehaviour, IPowerSource
         {
             bool wants = grinder.Working;
             bool hot = wants && grinderPart != null && IsShutdown(grinderPart);
-            grinder.Powered = !wants || (!hot && grid.Draw(PowerUser.Grinder, PartDef.Of(PartKind.Grinder).PowerUse));
-            if (wants && grinder.Powered && grinderPart != null) assembly.Heat?.Produce(grinderPart, PartHeat.WorkKW(PartKind.Grinder));
+            grinder.Powered = !wants || (!hot && grid.Draw(PowerUser.Grinder, grinderPart != null ? grinderPart.PowerUse : PartDef.Of(PartKind.Grinder).PowerUse));
+            if (wants && grinder.Powered && grinderPart != null) assembly.Heat?.Produce(grinderPart, PartHeat.WorkKW(grinderPart));
         }
 
         grid.Step(dt);

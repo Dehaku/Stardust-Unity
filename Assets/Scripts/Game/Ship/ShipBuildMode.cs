@@ -11,7 +11,8 @@ using UnityEngine.InputSystem;
 /// own is red too). Left click places it as a scaffold for a Builder drone to build, X or Delete removes the part under the cursor (a
 /// built part is queued for a drone to take off, a scaffold is cancelled and refunded), R turns the ghost about the face normal, T tips
 /// it 90° about a perpendicular axis (together they reach all 24 orientations), 1 to 9 and 0 pick the part, Backspace twice resets to the
-/// starter ship, B or Esc leaves.
+/// starter ship, B or Esc leaves. [ and ] (or Shift + the wheel) change the tier of the selected part, 1 to 10: a bigger part that does more
+/// (each tier is its own stock of parts). , and . turn the palette's pages.
 /// Removing many: with a selection, holding X for a second queues every selected part; with no selection, X on a part that others hang
 /// off has to be held for a second too, and queues the part under the cursor and every part that would be cut off from the ship's anchor without it (ShipRemoval). The parts are queued outermost
 /// first so the ship never splits while the drones work, and the selection is cleared. Letting go early cancels it.
@@ -72,7 +73,7 @@ public class ShipBuildMode : MonoBehaviour
     TractorBeam tractor;
     OrbitCamera orbit;
     ShipControls shipActions, buildActions;
-    InputAction aPagePrev, aPageNext;
+    InputAction aPagePrev, aPageNext, aTierPrev, aTierNext;
     InputAction aToggle, aPoint, aPlace, aRemove, aRotate, aTip, aExit, aReset, aCopy, aPaste, aModifier, aMirror, aConfirm;
     readonly InputAction[] aSelect = new InputAction[PartDef.All.Count];
     // Nudge keys and what each does, as cells along the camera's (right, forward, up): right, left, forward, back, up, down.
@@ -89,6 +90,7 @@ public class ShipBuildMode : MonoBehaviour
     LineRenderer edges;
     SelectionBox edgesDrawn;
     bool edgesOn;
+    readonly int[] tiers = new int[PartDef.All.Count];
     PartGroup clipboard, pasteGroup;
     Int3 copyOrigin;
     PasteAxes pasteAxes = PasteAxes.Identity;
@@ -119,6 +121,13 @@ public class ShipBuildMode : MonoBehaviour
     /// <summary>True while building.</summary>
     public bool Active => active;
     public PartKind Selected { get; private set; } = PartKind.Hull;
+    /// <summary>The tier of the selected part (1 to its MaxTier), which the ghost shows and a click places. Each kind remembers its own.</summary>
+    public int Tier => TierOf(Selected);
+    /// <summary>The tier a kind of part is set to (1 until it is changed).</summary>
+    public int TierOf(PartKind kind) => Mathf.Max(1, tiers[(int)kind]);
+    /// <summary>A build mode is on: with Shift held the mouse wheel changes the tier, so the camera must not zoom with it.</summary>
+    public static bool WheelIsTier => anyActive && Keyboard.current != null && Keyboard.current.shiftKey.isPressed;
+    static bool anyActive;
     /// <summary>The palette page shown (keys 1 to 0 pick from it); picking a part moves it to that part's page.</summary>
     public int Page { get; private set; }
     /// <summary>How the selected part is turned (what the ghost shows).</summary>
@@ -169,6 +178,7 @@ public class ShipBuildMode : MonoBehaviour
         aCopy = buildActions["Copy"]; aPaste = buildActions["Paste"]; aModifier = buildActions["SelectModifier"];
         aMirror = buildActions["Mirror"]; aConfirm = buildActions["Confirm"];
         aPagePrev = buildActions.FindAction("PalettePrev"); aPageNext = buildActions.FindAction("PaletteNext");
+        aTierPrev = buildActions.FindAction("TierPrev"); aTierNext = buildActions.FindAction("TierNext");
         string[] nudgeNames = { "NudgeRight", "NudgeLeft", "NudgeForward", "NudgeBack", "NudgeUp", "NudgeDown" };
         for (int i = 0; i < aNudge.Length; i++) aNudge[i] = buildActions[nudgeNames[i]];
         for (int i = 0; i < aSelect.Length; i++) aSelect[i] = buildActions.FindAction("Select" + (i + 1)); // keys 1 to 0 pick from the current page
@@ -189,6 +199,7 @@ public class ShipBuildMode : MonoBehaviour
     {
         if (active) return;
         active = true;
+        anyActive = true;
         enteredFrame = Time.frameCount;
         if (flight != null) flight.InputEnabled = false;
         if (tractor != null) tractor.InputEnabled = false;
@@ -202,6 +213,7 @@ public class ShipBuildMode : MonoBehaviour
     {
         if (!active) return;
         active = false;
+        anyActive = false;
         buildActions?.Disable();
         HideGhost();
         StopPaste();
@@ -227,6 +239,21 @@ public class ShipBuildMode : MonoBehaviour
     /// <summary>Shows another palette page (wraps round) without changing the selected part.</summary>
     public void TurnPage(int step) => Page = PalettePages.Wrap(Page + step);
 
+    /// <summary>Sets the selected part's tier, kept between 1 and the most it comes in. Stops a paste in progress, as the part keys do.</summary>
+    public void SetTier(int tier)
+    {
+        PartDef def = PartDef.Of(Selected);
+        tier = def.ClampTier(tier);
+        if (tier == Tier) { if (def.MaxTier == 1) Say($"The {def.Name.ToLowerInvariant()} has only tier 1"); return; }
+        tiers[(int)Selected] = tier;
+        StopPaste();
+        Int3 size = def.SizeAt(tier);
+        Say($"{def.NameAt(tier)}: {size.X}x{size.Y}x{size.Z}, {def.CellsAt(tier):N0} blocks");
+    }
+
+    /// <summary>Changes the selected part's tier by a step (the keys [ and ], and the wheel with Shift).</summary>
+    public void StepTier(int step) => SetTier(Tier + step);
+
     static readonly Unity.Profiling.ProfilerMarker ProfileUpdate = new Unity.Profiling.ProfilerMarker("Stardust.BuildMode.Update");
     void Update()
     {
@@ -245,6 +272,14 @@ public class ShipBuildMode : MonoBehaviour
 
         if (aPagePrev != null && aPagePrev.WasPressedThisFrame()) TurnPage(-1);
         if (aPageNext != null && aPageNext.WasPressedThisFrame()) TurnPage(1);
+        if (aTierPrev != null && aTierPrev.WasPressedThisFrame()) StepTier(-1);
+        if (aTierNext != null && aTierNext.WasPressedThisFrame()) StepTier(1);
+        if (WheelIsTier && Mouse.current != null)
+        {
+            Vector2 wheel = Mouse.current.scroll.ReadValue();
+            float turn = Mathf.Abs(wheel.y) > 0.01f ? wheel.y : wheel.x; // some systems turn Shift + wheel sideways
+            if (Mathf.Abs(turn) > 0.01f) StepTier(turn > 0f ? 1 : -1);
+        }
         for (int i = 0; i < aSelect.Length; i++)
             if (aSelect[i] != null && aSelect[i].WasPressedThisFrame() && PalettePages.TryKindAt(Page, i, out PartKind picked)) Select(picked);
         if (aReset.WasPressedThisFrame()) HandleReset();
@@ -267,7 +302,7 @@ public class ShipBuildMode : MonoBehaviour
             else if (pasting) PlaceByAnchor();
             else if (GhostShown && GhostValid)
             {
-                ShipPart part = assembly.Place(Selected, Rotation, ghostOrigin, out string why);
+                ShipPart part = assembly.Place(Selected, Tier, Rotation, ghostOrigin, out string why);
                 if (part == null) Say(why);
             }
         }
@@ -309,7 +344,7 @@ public class ShipBuildMode : MonoBehaviour
     void RemoveHovered()
     {
         if (hoverPart == null) { Say("Point at a part to remove it"); return; }
-        string name = hoverPart.Def.Name.ToLowerInvariant();
+        string name = hoverPart.Label.ToLowerInvariant();
         switch (assembly.Remove(hoverPart, out string why))
         {
             case RemoveOutcome.Queued: Say($"Removing the {name}: a drone will take it off"); break;
@@ -365,8 +400,8 @@ public class ShipBuildMode : MonoBehaviour
         removeGhosts.Begin();
         foreach (ShipPart p in plan.Parts)
         {
-            ShipAssembly.PoseOf(p.Kind, p.Rotation, p.Origin, out Vector3 position, out Quaternion orientation);
-            removeGhosts.Show(p.Kind, position, orientation, assembly.GhostInvalid, 1.06f);
+            ShipAssembly.PoseOf(p.Kind, p.Tier, p.Rotation, p.Origin, out Vector3 position, out Quaternion orientation);
+            removeGhosts.Show(p.Kind, p.Tier, position, orientation, assembly.GhostInvalid, 1.06f);
         }
         removeGhosts.End();
     }
@@ -419,7 +454,7 @@ public class ShipBuildMode : MonoBehaviour
         if (selection.Count == 0) { Say("Nothing selected: Ctrl+click parts to select them"); return; }
         ShipPart anchor = ShipSelection.AnchorCandidate(selection, hoverPart, hasHit, ToVec3(hitPoint));
         clipboard = PartGroup.FromParts(selection, anchor, out copyOrigin);
-        Say($"Copied {clipboard.Count} part{(clipboard.Count == 1 ? "" : "s")}, held by the {anchor.Def.Name.ToLowerInvariant()}: Ctrl+V to paste");
+        Say($"Copied {clipboard.Count} part{(clipboard.Count == 1 ? "" : "s")}, held by the {anchor.Label.ToLowerInvariant()}: Ctrl+V to paste");
     }
 
     /// <summary>Ctrl+V: the ghost goes beside the original parts, to the camera's right if it fits there, else left, else above.</summary>
@@ -530,8 +565,8 @@ public class ShipBuildMode : MonoBehaviour
         anchorGhosts.Begin();
         if (candidate != null)
         {
-            ShipAssembly.PoseOf(candidate.Kind, candidate.Rotation, candidate.Origin, out Vector3 position, out Quaternion orientation);
-            anchorGhosts.Show(candidate.Kind, position, orientation, AnchorLook, 1.08f);
+            ShipAssembly.PoseOf(candidate.Kind, candidate.Tier, candidate.Rotation, candidate.Origin, out Vector3 position, out Quaternion orientation);
+            anchorGhosts.Show(candidate.Kind, candidate.Tier, position, orientation, AnchorLook, 1.08f);
         }
         anchorGhosts.End();
     }
@@ -554,8 +589,8 @@ public class ShipBuildMode : MonoBehaviour
         Material mark = selectionMaterial != null ? selectionMaterial : assembly.GhostWarn;
         foreach (ShipPart p in selection)
         {
-            ShipAssembly.PoseOf(p.Kind, p.Rotation, p.Origin, out Vector3 position, out Quaternion orientation);
-            selectionGhosts.Show(p.Kind, position, orientation, mark, 1.04f);
+            ShipAssembly.PoseOf(p.Kind, p.Tier, p.Rotation, p.Origin, out Vector3 position, out Quaternion orientation);
+            selectionGhosts.Show(p.Kind, p.Tier, position, orientation, mark, 1.04f);
         }
         selectionGhosts.End();
     }
@@ -645,9 +680,9 @@ public class ShipBuildMode : MonoBehaviour
         }
 
         PartDef def = PartDef.Of(Selected);
-        Int3 footprint = Rotation.Footprint(def.Size);
+        Int3 footprint = Rotation.Footprint(def.SizeAt(Tier));
         ghostOrigin = ShipDesign.OriginOnFace(footprint, hitCell, normal);
-        GhostValid = assembly.CanPlace(Selected, Rotation, ghostOrigin, out string reason);
+        GhostValid = assembly.CanPlace(Selected, Tier, Rotation, ghostOrigin, out string reason);
         GhostWarning = false;
         if (GhostValid)
         {
@@ -717,7 +752,7 @@ public class ShipBuildMode : MonoBehaviour
         foreach (ShipPart p in design.Parts)
             if (p.Def.Thrust > 0f) before.Add(new KeyValuePair<ShipPart, float>(p, ShipExposure.Thruster(design, p)));
 
-        ShipPart probe = design.Place(Selected, Rotation, ghostOrigin, out _);
+        ShipPart probe = design.Place(Selected, Tier, Rotation, ghostOrigin, out _);
         if (probe == null) return null;
         string warning = null;
         if (PartDef.Of(Selected).Thrust > 0f) // thrusters and photon thrusters
@@ -756,7 +791,8 @@ public class ShipBuildMode : MonoBehaviour
         }
         if (ghost != view) { HideGhost(); ghost = view; ghostMaterial = null; }
         ghost.gameObject.SetActive(true);
-        ShipAssembly.PoseOf(Selected, Rotation, ghostOrigin, out Vector3 position, out Quaternion orientation);
+        ghost.SetTier(Tier);
+        ShipAssembly.PoseOf(Selected, Tier, Rotation, ghostOrigin, out Vector3 position, out Quaternion orientation);
         ghost.transform.SetLocalPositionAndRotation(position, orientation);
         Material wanted = !GhostValid ? assembly.GhostInvalid : GhostWarning ? assembly.GhostWarn : assembly.GhostValid;
         if (wanted != ghostMaterial) { ghostMaterial = wanted; ghost.ShowMaterial(wanted); }
@@ -769,12 +805,12 @@ public class ShipBuildMode : MonoBehaviour
         Material wanted = GhostValid ? assembly.GhostValid : assembly.GhostInvalid;
         foreach (GroupPart g in pasteGroup.Parts)
         {
-            ShipAssembly.PoseOf(g.Kind, g.Rotation, g.Origin + ghostOrigin, out Vector3 position, out Quaternion orientation);
-            pasteGhosts.Show(g.Kind, position, orientation, wanted, 1f);
+            ShipAssembly.PoseOf(g.Kind, g.Tier, g.Rotation, g.Origin + ghostOrigin, out Vector3 position, out Quaternion orientation);
+            pasteGhosts.Show(g.Kind, g.Tier, position, orientation, wanted, 1f);
         }
         GroupPart held = pasteGroup.Anchor; // the grab part gets the anchor colour over its green or red
-        ShipAssembly.PoseOf(held.Kind, held.Rotation, held.Origin + ghostOrigin, out Vector3 heldPosition, out Quaternion heldOrientation);
-        pasteGhosts.Show(held.Kind, heldPosition, heldOrientation, AnchorLook, 1.08f);
+        ShipAssembly.PoseOf(held.Kind, held.Tier, held.Rotation, held.Origin + ghostOrigin, out Vector3 heldPosition, out Quaternion heldOrientation);
+        pasteGhosts.Show(held.Kind, held.Tier, heldPosition, heldOrientation, AnchorLook, 1.08f);
         pasteGhosts.End();
     }
 
@@ -804,7 +840,7 @@ public class ShipBuildMode : MonoBehaviour
 
         public void Begin() => Array.Clear(used, 0, used.Length);
 
-        public void Show(PartKind kind, Vector3 position, Quaternion orientation, Material material, float scale)
+        public void Show(PartKind kind, int tier, Vector3 position, Quaternion orientation, Material material, float scale)
         {
             int k = (int)kind, i = used[k]++;
             if (i == pool[k].Count)
@@ -821,8 +857,9 @@ public class ShipBuildMode : MonoBehaviour
             }
             PartView v = pool[k][i];
             v.gameObject.SetActive(true);
+            v.SetTier(tier);
             v.transform.SetLocalPositionAndRotation(position, orientation);
-            v.transform.localScale = Vector3.one * scale;
+            v.transform.localScale = v.TierScale * scale;
             if (shown[k][i] != material) { shown[k][i] = material; v.ShowMaterial(material); }
         }
 

@@ -81,7 +81,7 @@ public sealed partial class AsteroidStreamer
         if (cam == null) return;
         using var marker = DrawMarker.Auto();
         var clock = Stopwatch.StartNew();
-        standIns ??= new StandInSet();
+        standIns ??= new StandInSet(standInMaterial);
         GeometryUtility.CalculateFrustumPlanes(cam, planes);
 
         foreach (Sector sector in sectors.Values)

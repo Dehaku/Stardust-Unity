@@ -300,7 +300,7 @@ public class ChargeLauncher : MonoBehaviour
             if (!selected || u.View == null || body == null) continue;
             Transform part = u.View.transform;
             Transform emitter = u.View.Emitter;
-            Vector3 emitterLocal = emitter != null && emitter != part ? emitter.localPosition : Vector3.zero;
+            Vector3 emitterLocal = emitter != null && emitter != part ? Vector3.Scale(emitter.localPosition, part.localScale) : Vector3.zero; // the part is scaled to its tier
             Vector3 origin = body.position + body.rotation * (part.localPosition + part.localRotation * emitterLocal);
             Vector3 direction = body.rotation * (part.localRotation * Vector3.forward);
             if (!BodyRaycast.Raycast(new Ray(origin, direction), ChargeRules.FlightRange, body, out BodyHit hit)) continue;

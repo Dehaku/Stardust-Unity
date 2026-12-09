@@ -1,0 +1,537 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+
+/// <summary>What a vessel (or the player's ship) looks like to a follower this physics step.</summary>
+public struct FleetTarget
+{
+    public bool Valid;
+    /// <summary>From the follower to the target, from galactic doubles.</summary>
+    public Vector3 ToTarget;
+    public Vector3 Velocity;
+    public float Radius;
+    /// <summary>Its Rigidbody while it is live (the pilot doesn't count it as an obstacle).</summary>
+    public Rigidbody Body;
+}
+
+/// <summary>
+/// The fleet: the roster (Stardust.Core's FleetRoster), the live vessel for each one near the focus, and fleet.json.
+/// - A vessel more than FarRules.FreezeDistance (2 km) from the focus, or BubbleFreeze (3 km) from Unity's origin, is stored as data
+///   (GalacticPosition, rotation, cargo, order) and its object is switched off; it becomes a live body again within ThawDistance (1.5 km) of
+///   the focus and BubbleThaw (2.6 km) of the origin. Nothing live is far from the origin.
+/// - Vessels that follow the player (directly or through a chain) and are within 1 km come along on a hyperdrive jump: when the drive engages
+///   they are switched off and remembered in the player ship's own frame; when it drops out they are put back at the same relative place,
+///   with the ship's velocity. Everything else is left behind and freezes as the ship leaves.
+/// - The player can fly any owned ship (Pilot in the Fleet menu): the player's ship object takes that ship's design, hold and pose, and the ship that was
+///   flown becomes a vessel (a live one beside the player, or data when far). Ids belong to ships; FleetRoster.Me is "whichever ship the player flies".
+/// - Saves to fleet.json (through a temporary file) on changes, every 20 seconds and on quit; a broken file is kept as fleet.json.broken and the
+///   game starts with no vessels; a missing one starts the test vessel beside the player.
+/// Put it on a scene object. Positions are galactic, so a floating-origin shift changes nothing here.
+/// </summary>
+[DefaultExecutionOrder(100)]
+public class FleetManager : MonoBehaviour
+{
+    public static FleetManager Active { get; private set; }
+
+    [Tooltip("The fleet vessel prefab (made by Stardust/Build Game Scene).")]
+    [SerializeField] GameObject vesselPrefab;
+    [SerializeField] string saveFile = "fleet.json";
+    [Tooltip("Seconds between saves while nothing changes.")]
+    [SerializeField, Range(5f, 120f)] float saveEvery = 20f;
+    [Tooltip("Metres from the player the test vessel starts, when a game has no fleet save.")]
+    [SerializeField, Range(10f, 100f)] float testVesselDistance = 40f;
+
+    public FleetRoster Roster { get; private set; } = new FleetRoster();
+    public string SavePath => Path.Combine(Application.persistentDataPath, saveFile);
+
+    readonly Dictionary<int, FleetVessel> live = new Dictionary<int, FleetVessel>();
+    readonly Dictionary<int, (Vector3 position, Quaternion rotation)> carried = new Dictionary<int, (Vector3, Quaternion)>();
+    Hyperdrive hyper;
+    bool started, dirty;
+    FleetSaveData loadedData;
+    TransportDrones drones;
+    bool drillShipGiven;
+    float nextSave, lastSave;
+    int savedRevision = -1;
+    int pilotTarget = -1;
+    bool relocate, pendingSwap, swapping;
+    GalacticPosition relocateAt;
+    Quat4 relocateRotation;
+
+    public event Action Changed;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics() => Active = null;
+
+    void OnEnable() => Active = this;
+
+    void OnDisable()
+    {
+        if (hyper != null) hyper.StateChanged -= OnHyper;
+        hyper = null;
+        if (started) Save();
+        if (Active == this) Active = null;
+        started = false;
+    }
+
+    void Start()
+    {
+        PlayerShip player = PlayerShip.Active;
+        if (player == null) { enabled = false; return; }
+        bool fresh = Load();
+        if (fresh) AddTestVessel(player);
+        else if (!drillShipGiven) AddDrillVessel(player);
+        drillShipGiven = true;
+        PrepareFlownShip(player);
+        drones = GetComponent<TransportDrones>();
+        if (drones == null) drones = gameObject.AddComponent<TransportDrones>();
+        drones.Restore(loadedData != null ? loadedData.drones : null);
+        hyper = player.GetComponent<Hyperdrive>();
+        if (hyper != null) hyper.StateChanged += OnHyper;
+        started = true;
+        dirty = fresh;
+        nextSave = Time.unscaledTime + saveEvery;
+    }
+
+    void OnApplicationQuit() { if (started) Save(); }
+
+    // ------------------------------------------------------------------ the roster
+
+    /// <summary>Tell the fleet something about the roster changed (a name, an order): the menu refreshes and the fleet is saved soon.</summary>
+    public void MarkDirty() { dirty = true; Changed?.Invoke(); }
+
+    public string NameOf(int id) => Roster.NameOf(id);
+
+    /// <summary>The vessel is switched off and travelling with the player's ship (a hyperdrive jump).</summary>
+    public bool IsCarried(int id) => carried.ContainsKey(id);
+
+    /// <summary>The live vessel for an id, or null (frozen, carried or not a vessel).</summary>
+    public FleetVessel LiveVessel(int id) => live.TryGetValue(id, out FleetVessel v) && v != null && v.gameObject.activeSelf ? v : null;
+
+    /// <summary>The hold of the player's ship or a vessel (for moving cargo between them).</summary>
+    public ShipStorage Cargo(int id)
+    {
+        if (Roster.Resolve(id) == Roster.PilotedId) return PlayerShip.Active != null ? PlayerShip.Active.State.Storage : null;
+        return Roster.Find(id)?.Cargo;
+    }
+
+    /// <summary>Gives a vessel the order to maintain position where it is now.</summary>
+    public void OrderMaintain(VesselRecord record)
+    {
+        Pose here = CurrentPose(record, out Vector3 centre);
+        record.Order.SetMaintain(WorldOrigin.ToGalactic(centre), ToQuat4(here.rotation));
+        MarkDirty();
+    }
+
+    public void OrderHarvest(VesselRecord record)
+    {
+        Pose here = CurrentPose(record, out Vector3 centre);
+        record.Order.SetHarvest(WorldOrigin.ToGalactic(centre), ToQuat4(here.rotation));
+        MarkDirty();
+    }
+
+    /// <summary>Follow: false, with the reason, when the roster refuses (itself, a loop).</summary>
+    public bool OrderFollow(VesselRecord record, int targetId, out string why)
+    {
+        bool ok = Roster.SetFollow(record.Id, targetId, out why, record.Order.MinFollow, record.Order.MaxFollow);
+        if (ok) MarkDirty();
+        return ok;
+    }
+
+    Pose CurrentPose(VesselRecord record, out Vector3 centre)
+    {
+        FleetVessel v = LiveVessel(record.Id);
+        if (v != null) { centre = v.Body.worldCenterOfMass; return new Pose(v.Body.position, v.Body.rotation); }
+        Vector3 p = WorldOrigin.ToUnity(record.Position);
+        centre = p;
+        return new Pose(p, new Quaternion(record.Rotation.X, record.Rotation.Y, record.Rotation.Z, record.Rotation.W));
+    }
+
+    static Quat4 ToQuat4(Quaternion q) => new Quat4(q.x, q.y, q.z, q.w);
+
+    // ------------------------------------------------------------------ what followers see
+
+    public FleetTarget Sample(int id, Vector3 from)
+    {
+        GalacticPosition me = WorldOrigin.ToGalactic(from);
+        if (Roster.Resolve(id) == Roster.PilotedId)
+        {
+            PlayerShip p = PlayerShip.Active;
+            if (p == null) return default;
+            return new FleetTarget
+            {
+                Valid = true, Body = p.Body, Velocity = p.Body.linearVelocity, Radius = p.Assembly != null ? p.Assembly.Extent * 0.5f : 3f,
+                ToTarget = WorldOrigin.ToVector3(WorldOrigin.ToGalactic(p.Body.worldCenterOfMass) - me),
+            };
+        }
+        VesselRecord r = Roster.Find(id);
+        if (r == null) return default;
+        FleetVessel v = LiveVessel(id);
+        if (v != null)
+            return new FleetTarget { Valid = true, Body = v.Body, Velocity = v.Body.linearVelocity, Radius = v.Radius, ToTarget = WorldOrigin.ToVector3(WorldOrigin.ToGalactic(v.Body.worldCenterOfMass) - me) };
+        return new FleetTarget { Valid = true, Radius = 3f, ToTarget = WorldOrigin.ToVector3(r.Position - me) };
+    }
+
+    // ------------------------------------------------------------------ live and frozen
+
+    void FixedUpdate()
+    {
+        if (!started) return;
+        if (relocate) PlaceAtSavedSpot();
+        if (pilotTarget >= 0) { int id = pilotTarget; pilotTarget = -1; Pilot(id); }
+        Transform focus = WorldOrigin.CurrentFocus;
+        if (focus == null) return;
+        Vector3 at = focus.TryGetComponent(out Rigidbody fb) ? fb.position : focus.position;
+        GalacticPosition focusAt = WorldOrigin.ToGalactic(at);
+        foreach (VesselRecord r in Roster.Vessels)
+        {
+            if (carried.ContainsKey(r.Id)) continue;
+            FleetVessel v = live.TryGetValue(r.Id, out FleetVessel lv) ? lv : null;
+            bool isLive = v != null && v.gameObject.activeSelf;
+            GalacticPosition vesselAt = isLive ? WorldOrigin.ToGalactic(v.Body.position) : r.Position;
+            bool frozen = FarRules.IsFrozen(!isLive, (vesselAt - focusAt).Length, (vesselAt - WorldOrigin.Origin).Length);
+            if (frozen && isLive) Freeze(r, v);
+            else if (!frozen && !isLive) Thaw(r);
+            r.Frozen = frozen;
+        }
+    }
+
+    void Freeze(VesselRecord r, FleetVessel v)
+    {
+        Store(r, v);
+        r.Velocity = Vec3.Zero;
+        v.gameObject.SetActive(false);
+        dirty = true;
+    }
+
+    void Thaw(VesselRecord r)
+    {
+        if (vesselPrefab == null) return;
+        if (!live.TryGetValue(r.Id, out FleetVessel v) || v == null) v = Spawn(r);
+        else v.gameObject.SetActive(true);
+        v.Place(WorldOrigin.ToUnity(r.Position), new Quaternion(r.Rotation.X, r.Rotation.Y, r.Rotation.Z, r.Rotation.W).normalized, Vector3.zero);
+    }
+
+    static void Store(VesselRecord r, FleetVessel v)
+    {
+        r.Position = WorldOrigin.ToGalactic(v.Body.position);
+        Quaternion q = v.Body.rotation;
+        r.Rotation = new Quat4(q.x, q.y, q.z, q.w);
+        Vector3 vel = v.Body.linearVelocity;
+        r.Velocity = new Vec3(vel.x, vel.y, vel.z);
+    }
+
+    // ------------------------------------------------------------------ flying another ship
+
+    /// <summary>The vessel object of a ship (live or switched off), or null when it has none (it was never near the player).</summary>
+    FleetVessel ObjectOf(int id) => live.TryGetValue(id, out FleetVessel v) && v != null ? v : null;
+
+    /// <summary>Makes the object of a vessel, bound to its record and in the dictionary (active, at its record's place).</summary>
+    FleetVessel Spawn(VesselRecord r)
+    {
+        GameObject go = Instantiate(vesselPrefab, WorldOrigin.ToUnity(r.Position), Quaternion.identity);
+        FleetVessel v = go.GetComponent<FleetVessel>();
+        v.Bind(r, this);
+        live[r.Id] = v;
+        return v;
+    }
+
+    /// <summary>Why the player can't fly this ship now (null when they can).</summary>
+    public string PilotRefusal(int id)
+    {
+        if (pilotTarget >= 0 || relocate) return "Switching ships";
+        return PilotRules.Refusal(Roster, id, hyper != null && hyper.Running);
+    }
+
+    /// <summary>
+    /// The Pilot button: the player's ship takes this ship's place at the next physics step. When it is far from Unity's origin the origin moves
+    /// to it first (the shift is done at the start of that step, then the swap), so nothing is ever put at a far float position.
+    /// </summary>
+    public bool RequestPilot(int id, out string why)
+    {
+        why = PilotRefusal(id);
+        if (why != null) return false;
+        VesselRecord x = Roster.Find(id);
+        FleetVessel xv = ObjectOf(id);
+        GalacticPosition at = xv != null && xv.gameObject.activeSelf ? WorldOrigin.ToGalactic(xv.Body.position) : x.Position;
+        if ((at - WorldOrigin.Origin).MaxAbs > 1000.0) WorldOrigin.MoveOrigin(FloatingOrigin.NewOrigin(at));
+        pilotTarget = id;
+        return true;
+    }
+
+    /// <summary>The Marker box of a ship's row.</summary>
+    public void SetMarker(VesselRecord record, bool shown)
+    {
+        record.ShowMarker = shown;
+        MarkDirty();
+    }
+
+    /// <summary>
+    /// The player's ship becomes the ship with this id (called at the start of a physics step, after the origin has moved). The player's ship object
+    /// keeps every component and takes the other ship's design, hold, pose and speed; the ship that was flown becomes a vessel object with the old
+    /// player's design, hold, pose and speed, and the order it had before (PilotRules.Leave). Credits, the part inventory, crafting and the galaxy
+    /// stay with the player. Bodies welded in cargo bays go with the ship they are in; the tractor, clamps and tools are let go.
+    /// </summary>
+    void Pilot(int id)
+    {
+        PlayerShip p = PlayerShip.Active;
+        VesselRecord x = Roster.Find(id), s = Roster.Piloted;
+        string why = p == null || x == null || s == null || vesselPrefab == null ? "Can't switch ships" : PilotRules.Refusal(Roster, id, hyper != null && hyper.Running);
+        if (why != null) { if (p != null) p.Assembly.Announce(why); return; }
+
+        // The ship to fly, as it is now.
+        FleetVessel xv = ObjectOf(id);
+        if (xv != null && xv.gameObject.activeSelf) Store(x, xv); else x.Velocity = Vec3.Zero;
+        var xWelds = new List<BodyWeld>();
+        if (xv != null) xv.TakeWelds(xWelds);
+
+        // The ship that is left: nothing it holds stays hooked to the player's controls.
+        if (p.Tractor != null) p.Tractor.Release("switched ships");
+        if (p.TryGetComponent(out MooringClamps clamps)) clamps.LetGoOfEverything();
+        if (p.TryGetComponent(out ShipTools tools)) tools.Select(ToolKind.None);
+        if (p.Build != null && p.Build.Active) p.Build.Leave();
+        var sWelds = new List<BodyWeld>();
+        CargoBays bays = p.GetComponent<CargoBays>();
+        if (bays != null) bays.TakeWelds(sWelds);
+
+        Rigidbody body = p.Body;
+        GalacticPosition holdAt = WorldOrigin.ToGalactic(body.worldCenterOfMass);
+        s.Position = WorldOrigin.ToGalactic(body.position);
+        s.Rotation = ToQuat4(body.rotation);
+        s.Velocity = new Vec3(body.linearVelocity.x, body.linearVelocity.y, body.linearVelocity.z);
+        s.Design = p.Assembly.Design;
+        s.Cargo.CopyFrom(p.State.Storage);
+        s.RefreshCapacity();
+
+        // The ships change places in the roster; the ship that was left gets its order back. The fleet is written first, marked as cut short until the player's own files are too.
+        Roster.Pilot(id);
+        PilotRules.Leave(Roster, s, holdAt);
+        swapping = true;
+        pendingSwap = true;
+        Save();
+
+        // The left ship's body (at the pose the player's ship has this instant), and the bodies welded in its bays.
+        FleetVessel sv = ObjectOf(s.Id) ?? Spawn(s);
+        sv.gameObject.SetActive(true);
+        sv.Place(WorldOrigin.ToUnity(s.Position), RotationOf(s), new Vector3(s.Velocity.X, s.Velocity.Y, s.Velocity.Z));
+        sv.AdoptWelds(sWelds);
+        s.Frozen = false;
+        // The player's ship takes the other ship.
+        p.State.Storage.CopyFrom(x.Cargo);
+        p.Assembly.SwitchDesign(x.Design);
+        x.Frozen = false;
+        PlacePlayer(p, WorldOrigin.ToUnity(x.Position), RotationOf(x), new Vector3(x.Velocity.X, x.Velocity.Y, x.Velocity.Z));
+        if (bays != null) foreach (BodyWeld weld in xWelds) bays.Adopt(weld);
+        else foreach (BodyWeld weld in xWelds) weld.Release();
+        if (xv != null) { live.Remove(id); xv.gameObject.SetActive(false); Destroy(xv.gameObject); } // only now: a body still parented to it would be switched off with it
+
+        p.Save();
+        p.Assembly.SaveDesign();
+        pendingSwap = false;
+        swapping = false;
+        Save();
+        MarkDirty();
+        p.Assembly.Announce($"Now flying {x.Name}");
+    }
+
+    /// <summary>Puts the player's ship at a pose and speed (Unity coordinates) as a teleport: nothing glides, streaks or trails.</summary>
+    static void PlacePlayer(PlayerShip p, Vector3 position, Quaternion rotation, Vector3 velocity)
+    {
+        Rigidbody b = p.Body;
+        p.transform.SetPositionAndRotation(position, rotation);
+        b.position = position;
+        b.rotation = rotation;
+        b.linearVelocity = velocity;
+        b.angularVelocity = Vector3.zero;
+        Physics.SyncTransforms();
+        foreach (TrailRenderer t in p.GetComponentsInChildren<TrailRenderer>(true)) t.Clear();
+        foreach (ParticleSystem ps in p.GetComponentsInChildren<ParticleSystem>(true)) ps.Clear(true);
+        if (p.Pilot != null) p.Pilot.SnapCamera();
+    }
+
+    static Quaternion RotationOf(VesselRecord r) => new Quaternion(r.Rotation.X, r.Rotation.Y, r.Rotation.Z, r.Rotation.W).normalized;
+
+    /// <summary>
+    /// At the start of a game: the ship the player flies gets its record (a new game, or a save from before piloting), or takes up the saved one: the
+    /// player's own design file is the truth for the design (the player may have built since the fleet was saved), unless a swap was cut short, when the
+    /// fleet's ship is. A saved fleet puts the player back where the ship was left.
+    /// </summary>
+    void PrepareFlownShip(PlayerShip player)
+    {
+        if (Roster.Piloted == null)
+        {
+            Roster.EnsurePiloted(player.Assembly.Design, WorldOrigin.ToGalactic(player.Body.position), ToQuat4(player.Body.rotation));
+            dirty = true;
+            return;
+        }
+        VesselRecord flown = Roster.Piloted;
+        if (loadedData != null && loadedData.pendingSwap)
+        {
+            player.State.Storage.CopyFrom(flown.Cargo);
+            player.Assembly.SwitchDesign(flown.Design);
+            player.Save();
+            dirty = true;
+        }
+        else flown.Design = player.Assembly.Design;
+        relocate = true;
+        relocateAt = flown.Position;
+        relocateRotation = flown.Rotation;
+        WorldOrigin.MoveOrigin(FloatingOrigin.NewOrigin(relocateAt));
+    }
+
+    /// <summary>The first physics step of a loaded game, after the origin has moved: the player's ship goes where it was left, at rest.</summary>
+    void PlaceAtSavedSpot()
+    {
+        relocate = false;
+        PlayerShip p = PlayerShip.Active;
+        if (p == null) return;
+        PlacePlayer(p, WorldOrigin.ToUnity(relocateAt), new Quaternion(relocateRotation.X, relocateRotation.Y, relocateRotation.Z, relocateRotation.W).normalized, Vector3.zero);
+    }
+
+    // ------------------------------------------------------------------ the hyperdrive
+
+    void OnHyper(HyperState from, HyperState to)
+    {
+        PlayerShip player = PlayerShip.Active;
+        if (player == null) return;
+        Transform ship = player.transform;
+        if (to == HyperState.Engaged && carried.Count == 0)
+        {
+            GalacticPosition shipAt = WorldOrigin.ToGalactic(player.Body.position);
+            foreach (int id in FarRules.CarriedByJump(Roster, i => LiveVessel(i) != null ? (WorldOrigin.ToGalactic(LiveVessel(i).Body.position) - shipAt).Length : double.PositiveInfinity))
+            {
+                FleetVessel v = LiveVessel(id);
+                if (v == null) continue;
+                carried[id] = (ship.InverseTransformPoint(v.Body.position), Quaternion.Inverse(ship.rotation) * v.Body.rotation);
+                v.Carried = true;
+                v.gameObject.SetActive(false);
+            }
+        }
+        else if (to == HyperState.Off && carried.Count > 0)
+        {
+            Vector3 velocity = player.Body.linearVelocity;
+            foreach (KeyValuePair<int, (Vector3 position, Quaternion rotation)> c in carried)
+            {
+                if (!live.TryGetValue(c.Key, out FleetVessel v) || v == null) continue;
+                v.Carried = false;
+                v.gameObject.SetActive(true);
+                v.Place(player.Body.position + player.Body.rotation * c.Value.position, player.Body.rotation * c.Value.rotation, velocity);
+            }
+            carried.Clear();
+            dirty = true;
+        }
+    }
+
+    // ------------------------------------------------------------------ saving and loading
+
+    void Update()
+    {
+        if (!started) return;
+        bool changed = dirty || Roster.Revision != savedRevision;
+        if ((changed && Time.unscaledTime >= lastSave + 2f) || Time.unscaledTime >= nextSave) Save();
+    }
+
+    /// <summary>Writes fleet.json now.</summary>
+    public void Save()
+    {
+        try
+        {
+            SyncRecords();
+            FleetSaveData data = FleetSave.ToData(Roster);
+            data.drillShipGiven = drillShipGiven;
+            data.pendingSwap = pendingSwap;
+            if (drones != null) data.drones = drones.ToData();
+            string json = JsonUtility.ToJson(data, true);
+            string temp = SavePath + ".tmp";
+            File.WriteAllText(temp, json);
+            if (File.Exists(SavePath)) File.Delete(SavePath);
+            File.Move(temp, SavePath);
+            dirty = false;
+            savedRevision = Roster.Revision;
+            lastSave = Time.unscaledTime;
+            nextSave = lastSave + saveEvery;
+        }
+        catch (Exception e) { Debug.LogWarning($"[Stardust] Couldn't save the fleet: {e.Message}"); }
+    }
+
+    /// <summary>The live vessels' poses go into their records (a carried vessel's is where the ship carries it).</summary>
+    void SyncRecords()
+    {
+        PlayerShip player = PlayerShip.Active;
+        VesselRecord flown = Roster.Piloted;
+        if (flown != null && player != null && !relocate && !swapping)
+        {
+            flown.Position = WorldOrigin.ToGalactic(player.Body.position);
+            flown.Rotation = ToQuat4(player.Body.rotation);
+            flown.Design = player.Assembly.Design;
+            flown.Cargo.CopyFrom(player.State.Storage);
+            flown.RefreshCapacity();
+        }
+        foreach (VesselRecord r in Roster.Vessels)
+        {
+            if (carried.TryGetValue(r.Id, out var c) && player != null)
+            {
+                r.Position = WorldOrigin.ToGalactic(player.Body.position + player.Body.rotation * c.position);
+                continue;
+            }
+            FleetVessel v = LiveVessel(r.Id);
+            if (v != null) Store(r, v);
+        }
+    }
+
+    /// <summary>Loads fleet.json. True when there was no file at all (a new game: the test vessel starts). A broken file is set aside and the fleet starts empty.</summary>
+    bool Load()
+    {
+        if (!File.Exists(SavePath)) return true;
+        try
+        {
+            loadedData = JsonUtility.FromJson<FleetSaveData>(File.ReadAllText(SavePath));
+            drillShipGiven = loadedData != null && loadedData.drillShipGiven;
+            FleetRoster loaded = FleetSave.FromData(loadedData, out string note);
+            if (loaded == null) throw new InvalidDataException(note);
+            if (note != null) Debug.LogWarning($"[Stardust] Fleet save: {note}");
+            Roster = loaded;
+            savedRevision = Roster.Revision;
+            foreach (VesselRecord r in Roster.Vessels) r.Frozen = true;
+            return false;
+        }
+        catch (Exception e)
+        {
+            Debug.LogWarning($"[Stardust] Couldn't read the fleet save ({SavePath}): {e.Message}. Starting with no vessels.");
+            try { File.Copy(SavePath, SavePath + ".broken", true); } catch { /* the copy is a courtesy */ }
+            Roster = new FleetRoster();
+            return false;
+        }
+    }
+
+    /// <summary>The drill ship (a game with a fleet save from before it gets it once), beside the player.</summary>
+    void AddDrillVessel(PlayerShip player)
+    {
+        Roster.Add(StarterFleet.DrillName, StarterFleet.DrillVessel(), FreeSpotBeside(player), ToQuat4(player.transform.rotation));
+        dirty = true;
+    }
+
+    /// <summary>The test vessel, beside the player: the first free spot to the right, left, above, below or behind.</summary>
+    void AddTestVessel(PlayerShip player)
+    {
+        Roster.Add(StarterFleet.Name, StarterFleet.TestVessel(), FreeSpotBeside(player), ToQuat4(player.transform.rotation));
+        AddDrillVessel(player);
+    }
+
+    GalacticPosition FreeSpotBeside(PlayerShip player)
+    {
+        Transform ship = player.transform;
+        Vector3[] sides = { ship.right, -ship.right, ship.up, -ship.up, -ship.forward };
+        foreach (float distance in new[] { testVesselDistance, testVesselDistance * 1.6f, testVesselDistance * 2.2f })
+            foreach (Vector3 side in sides)
+            {
+                Vector3 p = player.Body.worldCenterOfMass + side * distance;
+                GalacticPosition g = WorldOrigin.ToGalactic(p);
+                bool free = !Physics.CheckSphere(p, 6f, ~0, QueryTriggerInteraction.Ignore);
+                foreach (VesselRecord r in Roster.Vessels) if ((r.Position - g).Length < 12.0) free = false;
+                if (free) return g;
+            }
+        return WorldOrigin.ToGalactic(player.Body.worldCenterOfMass + sides[0] * testVesselDistance * 3f);
+    }
+}

@@ -60,7 +60,7 @@ public static class ShipExposure
     public static float SolarOutput(ShipDesign design, ShipPart part, Vec3 towardStar)
     {
         float cosine = Math.Max(0f, new Vec3(part.Facing).Dot(towardStar.Normalized));
-        return cosine > 0f ? part.Def.PowerOutput * Star(design, part, towardStar) * cosine : 0f;
+        return cosine > 0f ? part.PowerOutput * Star(design, part, towardStar) * cosine : 0f;
     }
 
     static void Bounds(ShipDesign design, out Int3 min, out Int3 max)

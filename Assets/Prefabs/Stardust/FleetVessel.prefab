@@ -1,0 +1,224 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &8970278156293022759
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 8064393081267542379}
+  - component: {fileID: 5788369248800249496}
+  - component: {fileID: 6595790951402615927}
+  - component: {fileID: 7847673670166638284}
+  - component: {fileID: 6036033352050147161}
+  - component: {fileID: 5897223589574648036}
+  - component: {fileID: 5796588016863937142}
+  - component: {fileID: 4252213447536150480}
+  - component: {fileID: 7782706039082775139}
+  m_Layer: 0
+  m_Name: FleetVessel
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &8064393081267542379
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8970278156293022759}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!54 &5788369248800249496
+Rigidbody:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8970278156293022759}
+  serializedVersion: 5
+  m_Mass: 1
+  m_LinearDamping: 0
+  m_AngularDamping: 0.05
+  m_CenterOfMass: {x: 0, y: 0, z: 0}
+  m_InertiaTensor: {x: 1, y: 1, z: 1}
+  m_InertiaRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ImplicitCom: 1
+  m_ImplicitTensor: 1
+  m_UseGravity: 1
+  m_IsKinematic: 0
+  m_Interpolate: 0
+  m_Constraints: 0
+  m_CollisionDetection: 0
+--- !u!114 &6595790951402615927
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8970278156293022759}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 618c4fea79782ad4a9ada841de2a228b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ShipFlight
+  commandAcceleration: 4
+  boost: 3
+  turnRate: 60
+  mouseFullTurn: 12
+  flightAssist: 1
+  distance: 2.6
+  height: 0.9
+  followSharpness: 8
+  drivesCamera: 0
+  controls: {fileID: 0}
+  actionMap: Ship
+--- !u!114 &7847673670166638284
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8970278156293022759}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 23a16bbe381608f44abf436ff02b6299, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ShipAssembly
+  partPrefabs:
+  - {fileID: 788575733320888111, guid: 8833c1ee573641441b5fd27f47bd436a, type: 3}
+  - {fileID: 860222499860165350, guid: a2c7a50ca5ab3094394d51d31610b95e, type: 3}
+  - {fileID: 806855865346134993, guid: 067da0892f41d474f87e56369ff2c762, type: 3}
+  - {fileID: 7395354718739304324, guid: 1b7e3d4dd74becb488ec8b877a834195, type: 3}
+  - {fileID: 1602440032181810445, guid: a6e2b6a12eae3544badc2439bc6281ef, type: 3}
+  - {fileID: 4635432678784193648, guid: 9348b056b36002442a9631b756f75419, type: 3}
+  - {fileID: 6832732626254444982, guid: 8f1154e9074f07444b246888e0ad9bd5, type: 3}
+  - {fileID: 3586617110432306463, guid: a356b59effbf7af47b2a725b10350d73, type: 3}
+  - {fileID: 4032060279805937652, guid: d5dc291518b209f4daab502205f41144, type: 3}
+  - {fileID: 4050876130948279768, guid: 1f17703532bff2d438a43058e6f649d4, type: 3}
+  - {fileID: 5738956793008648932, guid: 80b8842008bfd174d8b169035a17d27a, type: 3}
+  - {fileID: 7855829108518838647, guid: b4ce6be0eb9199e44867d86378a4311f, type: 3}
+  - {fileID: 3603227578217519055, guid: 9874f9faf6299894fbae7c8376519a9a, type: 3}
+  - {fileID: 4546022862630412005, guid: e94505e7a7d9e8e4499618bceafeb0df, type: 3}
+  - {fileID: 3529193857627152249, guid: b66126ee666117c4f967f0bd61e81614, type: 3}
+  - {fileID: 3110504413028968297, guid: 831395ef4a9e5134094e1e2ffdd6b586, type: 3}
+  - {fileID: 5897227082103823928, guid: d961a68db015f9e4fb901d813a45117d, type: 3}
+  - {fileID: 6395835832226557468, guid: c3713003ed235d747be0559f58ae36b1, type: 3}
+  - {fileID: 5298848655842677953, guid: de0a7c54ed3f14a4db5e2b76caf05ba3, type: 3}
+  - {fileID: 7987742790146336180, guid: 4b5701e5ec013b1429c321c095eb4995, type: 3}
+  - {fileID: 6364379940215193240, guid: 029510d980af2d24a9677dce69d1107a, type: 3}
+  - {fileID: 4169709250742127060, guid: 8c47cca700d8c0344962d39dbbca3bda, type: 3}
+  - {fileID: 5953352525914009932, guid: bec71760639562d448cbc7680129bae7, type: 3}
+  - {fileID: 5852826767667801756, guid: 96e7526e9e2d52a45a407e5b880149a6, type: 3}
+  - {fileID: 7718433526875324339, guid: e2d51f2301a0a7441bb1bc0fe1706cba, type: 3}
+  - {fileID: 2876438829822355228, guid: cca3d100218c86e4e888f3687a64976f, type: 3}
+  - {fileID: 5890802942075729674, guid: 31d3679556a263b47945a4c87b64bc1a, type: 3}
+  scaffoldMaterial: {fileID: 2100000, guid: 3988ff3f3d6f97848842aac1d3f143aa, type: 2}
+  ghostValidMaterial: {fileID: 2100000, guid: d6e775759ec5e9e42ba0b04f7d88445c, type: 2}
+  ghostInvalidMaterial: {fileID: 2100000, guid: 48807791b1eb95149b659b5db1a3eff1, type: 2}
+  ghostWarnMaterial: {fileID: 2100000, guid: a6e9b0bb9bb03694c8a1b0e3261b0b6a, type: 2}
+  scaffoldFrom: {r: 0.35, g: 0.9, b: 1, a: 0.18}
+  scaffoldTo: {r: 0.35, g: 0.9, b: 1, a: 0.6}
+  grinderRig: {fileID: 0}
+  grinderBody: {fileID: 0}
+  seeThroughMaterial: {fileID: 0}
+  removalFrom: {r: 1, g: 0.8, b: 0.65, a: 1}
+  removalTo: {r: 1, g: 0.35, b: 0.25, a: 1}
+  persist: 0
+  saveFile: ship_design.json
+  externalDesign: 1
+--- !u!114 &6036033352050147161
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8970278156293022759}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5260ebec9c4b21942b8892245f8ef415, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ShipPower
+  sun: {fileID: 0}
+  fallbackStarDirection: {x: 0.5, y: 0.6, z: -0.6}
+  exposureRate: 10
+--- !u!114 &5897223589574648036
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8970278156293022759}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dfd502fb009c65947bf0ee2fca0e91d8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ShipHeat
+  controls: {fileID: 0}
+  actionMap: Ship
+  readKeys: 0
+  tickSeconds: 0.1
+  lookRate: 10
+  batteryFullKW: 500
+--- !u!114 &5796588016863937142
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8970278156293022759}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7ba6e4a27c51b264585957a7c93b4acc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FleetVessel
+--- !u!114 &4252213447536150480
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8970278156293022759}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e153733981ecc2f49af9a80f3b1d2a90, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DrillWork
+  stepInterval: 0.2
+  loop: {fileID: 8300000, guid: 4448eb632a04785459cb1124403a2052, type: 3}
+  bite: {fileID: 8300000, guid: e4b57b2db4bf74e409a994644cd32f4c, type: 3}
+  loopVolume: 0.25
+  biteVolume: 0.2
+  hearingRange: 80
+--- !u!114 &7782706039082775139
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8970278156293022759}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3f0890dc4e8e3b445a028a4b506d60e9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HarvestRunner
+  searchEvery: 1
+  banSeconds: 120
+  transferRange: 20
+  stationRange: 0.7

@@ -26,12 +26,12 @@ public static class ShipFuel
         return sum;
     }
 
-    /// <summary>What the Photon thrusters draw at these throttles, in kW: 100 kW x throttle each.</summary>
+    /// <summary>What the Photon thrusters draw at these throttles, in kW: each one's full draw (100 kW a block) x its throttle.</summary>
     public static float PhotonDraw(ShipStats stats, float[] throttles)
     {
         float sum = 0f;
         for (int i = 0; i < stats.Thrusters.Count; i++)
-            if (stats.Thrusters[i].Photon) sum += PartDef.PhotonPowerUse * Math.Max(0f, throttles[i]);
+            if (stats.Thrusters[i].Photon) sum += stats.Thrusters[i].PowerKW * Math.Max(0f, throttles[i]);
         return sum;
     }
 

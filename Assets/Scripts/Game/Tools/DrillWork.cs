@@ -1,0 +1,469 @@
+using System.Collections.Generic;
+using Fraktalia.VoxelGen;
+using UnityEngine;
+
+/// <summary>
+/// The Mining Drill, on any ship that has a drill part: the player's
+/// ship and fleet vessels alike. Every built drill works on its own. While its box touches a voxel body (a streamed asteroid, a chip's parent
+/// piece, a moon, a planet) it takes Mass from the nearest solid voxel to the part, one voxel after another, removes it from the body, and puts
+/// it into the ship's cargo (Sink). A touching chip is swallowed whole. With a full cargo, no power or a shut-down part it does nothing.
+///
+/// The work is DrillRules (Core): a budget of Mass that fills at the part's rate (1 Mass a second per block times the size bonus), whole
+/// density units taken from the voxel, a voxel with no visible rock cleared right down. The voxel edit, the ore shares and the ledger follow
+/// Grinder.Melt: Generator._SetVoxelAdditive, SetRegionsDirty, AsteroidBody.RemoveMass (which marks the body Edited, so the streamer saves it
+/// when it unloads, and removes it when it is used up, exactly as for a ground body).
+///
+/// Floating origin (CLAUDE.md): nothing here keeps a Unity world position across frames. The current voxel is the chunk and its centre in the
+/// chunk's own space; the part's box is rebuilt from the ship's physics pose each step; the search and the edit happen in one FixedUpdate, so a
+/// shift (which happens first in a physics step) cannot fall in between.
+/// </summary>
+[RequireComponent(typeof(ShipAssembly))]
+public class DrillWork : MonoBehaviour
+{
+    [Header("Drill")]
+    [Tooltip("Seconds between drilling steps. Each step takes what the time since the last one allows, so this only changes how smooth it looks.")]
+    [SerializeField, Range(0.05f, 0.5f)] float stepInterval = DrillRules.StepSeconds;
+
+    [Header("Sound")]
+    [Tooltip("Looped while any drill works: a jackhammer loop, quiet. The pitch rises with the number of drills working.")]
+    [SerializeField] AudioClip loop;
+    [Tooltip("Played when a drill starts biting after being idle.")]
+    [SerializeField] AudioClip bite;
+    [SerializeField, Range(0f, 1f)] float loopVolume = 0.25f;
+    [SerializeField, Range(0f, 1f)] float biteVolume = 0.2f;
+    [Tooltip("How far a vessel's drill can be heard, in metres (the player's own ship is not spatial).")]
+    [SerializeField, Min(5f)] float hearingRange = 80f;
+
+    /// <summary>Where the Mass goes: the ship's cargo. The player's ship and each fleet vessel set it.</summary>
+    public IHarvestSink Sink { get; set; }
+
+    /// <summary>True while any drill took Mass in the last moment.</summary>
+    public bool Working { get; private set; }
+    /// <summary>True while any drill touches a body (or a chip), whether or not it is taking anything.</summary>
+    public bool Touching { get; private set; }
+    /// <summary>Mass a second the drills took over the last two seconds.</summary>
+    public float Rate { get; private set; }
+    /// <summary>The body the last Mass came from (for the order's "Harvesting (name...)" and the Fleet menu), or null.</summary>
+    public AsteroidBody LastBody { get; private set; }
+    /// <summary>Total Mass drilled since play started.</summary>
+    public float TotalDrilled { get; private set; }
+    public int DrillCount => units.Count;
+
+    /// <summary>The first built drill's centre in the ship's own space (what the autopilot points at the body), or false when there is none.</summary>
+    public bool TryGetAim(out Vector3 local)
+    {
+        local = default;
+        if (units.Count == 0) return false;
+        ShipPart part = units[0].Part;
+        ShipAssembly.PoseOf(part.Kind, part.Tier, part.Rotation, part.Origin, out local, out _);
+        return true;
+    }
+
+    sealed class Unit
+    {
+        public ShipPart Part;
+        public readonly DrillBudget Budget = new DrillBudget();
+        public VoxelGenerator Chunk;
+        public Vector3 Centre;            // the current voxel's centre, in the chunk's own space
+        public bool HasVoxel;
+        public readonly List<(VoxelGenerator chunk, Vector3 centre, float distance)> Queue = new List<(VoxelGenerator, Vector3, float)>();
+        public float WorkUntil, Timer, Glow;
+        // The extra Mass waiting to be thrown as chips (by Matter), and where from.
+        public float ChipCarry, ChipPoolMass;
+        public readonly float[] ChipPool = new float[ShipStorage.MatterCount];
+        public AsteroidBody ChipSource;
+        public Vector3 ChipAt, ChipNormal;
+        public DrillView View;
+        public bool TouchingNow;
+    }
+
+    struct Candidate { public VoxelGenerator Chunk; public Vector3 Centre; }
+
+    readonly List<Unit> units = new List<Unit>();
+    readonly List<Candidate> candidates = new List<Candidate>();
+    readonly NearestSet nearest = new NearestSet(DrillRules.NearestKept);
+    readonly Collider[] overlaps = new Collider[48];
+    readonly HashSet<VoxelGenerator> touchedChunks = new HashSet<VoxelGenerator>();
+    readonly float[] shares = new float[AsteroidOres.MaxSlots];
+    readonly float[] takenPerSlot = new float[AsteroidOres.MaxSlots];
+    readonly Queue<(float time, float mass)> recent = new Queue<(float, float)>();
+    ShipAssembly assembly;
+    Rigidbody shipBody;
+    PlayerShip player;
+    AudioSource loopSource, oneShot;
+    float soundLevel, lastBite = -10f;
+
+    void Awake()
+    {
+        assembly = GetComponent<ShipAssembly>();
+        shipBody = GetComponent<Rigidbody>();
+        player = GetComponent<PlayerShip>();
+        loopSource = MakeSource("Drill loop", true);
+        oneShot = MakeSource("Drill bite", false);
+    }
+
+    AudioSource MakeSource(string name, bool looped)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(transform, false);
+        AudioSource s = go.AddComponent<AudioSource>();
+        s.playOnAwake = false;
+        s.loop = looped;
+        s.volume = 0f;
+        s.spatialBlend = player != null ? 0f : 1f;     // a vessel's drill is heard where it is
+        s.maxDistance = hearingRange;
+        s.rolloffMode = AudioRolloffMode.Linear;
+        return s;
+    }
+
+    void OnEnable()
+    {
+        assembly.Changed += RebuildUnits;
+        RebuildUnits();
+    }
+
+    void OnDisable() => assembly.Changed -= RebuildUnits;
+
+    void RebuildUnits()
+    {
+        var keep = new List<Unit>();
+        if (assembly.Design == null) { units.Clear(); return; }
+        foreach (ShipPart part in assembly.Design.Parts)
+        {
+            if (!part.Built || part.Kind != PartKind.Drill) continue;
+            Unit u = units.Find(x => x.Part == part) ?? new Unit { Part = part };
+            u.View = null;
+            keep.Add(u);
+        }
+        units.Clear();
+        units.AddRange(keep);
+    }
+
+    // ------------------------------------------------------------------ per physics step
+
+    void FixedUpdate()
+    {
+        bool anyTouch = false, anyWork = false;
+        foreach (Unit u in units)
+        {
+            float dt = Time.fixedDeltaTime;
+            u.Timer += dt;
+            u.TouchingNow = Overlaps(u, out bool chipTouched);
+            anyTouch |= u.TouchingNow;
+            bool hot = assembly.Heat != null && assembly.Heat.IsShutdown(u.Part);
+            bool room = Sink != null && !Sink.IsFull;
+
+            // It asks for power while it is (or would be) drilling; no power, a hot part or a full cargo: nothing, and no banked time.
+            bool wants = u.TouchingNow && room && !hot;
+            bool powered = wants && (assembly.Power == null || assembly.Power.Draw(PowerUser.Drill, u.Part.PowerUse));
+            if (!powered) { u.Budget.Clear(); u.Timer = 0f; }
+            else
+            {
+                assembly.Heat?.Produce(u.Part, PartHeat.WorkKW(u.Part) * (Time.time < u.WorkUntil ? 1f : 0.25f));
+                if (u.Timer >= stepInterval)
+                {
+                    float seconds = u.Timer;
+                    u.Timer = 0f;
+                    Drill(u, seconds, chipTouched);
+                }
+            }
+            anyWork |= Time.time < u.WorkUntil;
+        }
+        Touching = anyTouch;
+        Working = anyWork;
+    }
+
+    /// <summary>The part's box (turned with the ship, from the physics pose, a little bigger) overlaps something. Fills TouchedChunks with the voxel chunks it touches.</summary>
+    bool Overlaps(Unit u, out bool chip)
+    {
+        chip = false;
+        touchedChunks.Clear();
+        Matrix4x4 shipToPhysics = Matrix4x4.TRS(shipBody.position, shipBody.rotation, transform.lossyScale);
+        ShipAssembly.PoseOf(u.Part.Kind, u.Part.Tier, u.Part.Rotation, u.Part.Origin, out Vector3 local, out _);
+        Vector3 centre = shipToPhysics.MultiplyPoint3x4(local);
+        Vector3 half = u.Part.Footprint.ToVector3() * 0.5f + Vector3.one * DrillRules.TouchMargin;
+        int n = Physics.OverlapBoxNonAlloc(centre, half, overlaps, shipBody.rotation, ~0, QueryTriggerInteraction.Ignore);
+        for (int k = 0; k < n; k++)
+        {
+            Collider c = overlaps[k];
+            if (c.attachedRigidbody == shipBody) continue;
+            VoxelGenerator g = AsteroidCutter.FindGenerator(c);
+            if (g != null)
+            {
+                AsteroidBody b = g.GetComponentInParent<AsteroidBody>();
+                if (b != null && BodyWeld.IsHeld(b)) continue;      // a body in somebody's cargo bay or clamp is not a target
+                touchedChunks.Add(g);
+            }
+            else if (c.GetComponentInParent<ChipBody>() != null) chip = true;
+        }
+        return touchedChunks.Count > 0 || chip;
+    }
+
+    void Drill(Unit u, float seconds, bool chipTouched)
+    {
+        float rate = DrillRules.Rate(u.Part);
+        float room = Sink.IsFull ? 0f : Sink.FreeCapacity;
+        if (touchedChunks.Count == 0)
+        {
+            if (chipTouched) SwallowChips(u);
+            return;
+        }
+
+        // A chunk Voxelica is still editing can't be read: wait, the time stays in the budget (up to its limit).
+        foreach (VoxelGenerator g in touchedChunks)
+            if (g == null || !g.IsInitialized || g.Locked || g.VoxelTreeDirty || g.Data == null) { u.Budget.Add(seconds, rate, DrillRules.BankLimit(rate, 0f)); return; }
+
+        Matrix4x4 shipToPhysics = Matrix4x4.TRS(shipBody.position, shipBody.rotation, transform.lossyScale);
+        ShipAssembly.PoseOf(u.Part.Kind, u.Part.Tier, u.Part.Rotation, u.Part.Origin, out Vector3 local, out _);
+        Vector3 partCentre = shipToPhysics.MultiplyPoint3x4(local);
+        Vector3 half = u.Part.Footprint.ToVector3() * 0.5f;
+
+        int guard = 0;
+        bool tookAny = false;
+        float bankMass = u.Budget.Mass;
+        while (guard++ < DrillRules.MaxVoxelsPerStep)
+        {
+            if (!NextVoxel(u, partCentre, half, out VoxelGenerator g, out Vector3 centre, out int depth, out int density, out float voxelMetres)) break;
+            float unit = DrillRules.UnitMass(voxelMetres);
+            u.Budget.Add(guard == 1 ? seconds : 0f, rate, DrillRules.BankLimit(rate, unit));
+            int units = DrillRules.Take(u.Budget.Mass, unit, density - DrillRules.SurfaceLevel, room, out float mass);
+            if (units <= 0) break;                       // the budget (or the cargo) can't cover another unit: the rest waits for the next step
+            // The spray: a quarter more than the hit takes comes off the body as chips, from the same voxel (never more than it has left).
+            int extra = 0;
+            if (DrillRules.ChipsAllowed(ChipBody.All.Count))
+            {
+                int wanted = DrillRules.ExtraUnits(units, ref u.ChipCarry);
+                extra = DrillRules.ExtraWithin(units, wanted, density - DrillRules.SurfaceLevel);
+                u.ChipCarry += wanted - extra; // what didn't fit comes out of the next voxel
+            }
+            int removeDensity = DrillRules.RemoveFor(units + extra, density);
+            Remove(g, centre, depth, removeDensity, mass, extra * unit, unit, partCentre, u);
+            u.Budget.Spend(mass);
+            room -= mass;
+            tookAny = true;
+            if (removeDensity >= density) u.HasVoxel = false; // that voxel is finished: on to the next nearest
+        }
+        if (!tookAny && bankMass == u.Budget.Mass) u.Budget.Add(seconds, rate, DrillRules.BankLimit(rate, 0f));
+    }
+
+    /// <summary>
+    /// The nearest solid voxel to the part's box: the one it is working on, or, when that is used up or gone, the next of the nearest list, or a
+    /// new search of the voxels within reach of the box in the touched chunks. The density is read now, so a voxel somebody else took is dropped.
+    /// </summary>
+    bool NextVoxel(Unit u, Vector3 partCentre, Vector3 half, out VoxelGenerator chunk, out Vector3 centre, out int depth, out int density, out float voxelMetres)
+    {
+        chunk = null; centre = default; depth = 0; density = 0; voxelMetres = 0f;
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            while (true)
+            {
+                if (!u.HasVoxel)
+                {
+                    if (u.Queue.Count == 0) break;
+                    var next = u.Queue[0];
+                    u.Queue.RemoveAt(0);
+                    u.Chunk = next.chunk; u.Centre = next.centre; u.HasVoxel = u.Chunk != null;
+                    if (!u.HasVoxel) continue;
+                }
+                VoxelGenerator g = u.Chunk;
+                if (g == null || !g.IsInitialized || g.Data == null) { u.HasVoxel = false; continue; }
+                depth = AsteroidCutter.EditDepth(g);
+                Vector3Int inner = VoxelGenerator.ConvertLocalToInner(u.Centre, g.RootSize);
+                density = g.Data[0]._PeekVoxelId_InnerCoordinate(inner.x, inner.y, inner.z, (byte)depth);
+                if (!DrillRules.IsSolid(density)) { u.HasVoxel = false; continue; }
+                chunk = g; centre = u.Centre;
+                voxelMetres = g.GetVoxelSize(depth) * g.transform.lossyScale.x;
+                return true;
+            }
+            if (attempt == 0) Search(u, partCentre, half);
+            if (u.Queue.Count == 0) return false;
+        }
+        return false;
+    }
+
+    /// <summary>Finds the nearest solid voxels to the part's box in every touched chunk and queues them, nearest first.</summary>
+    void Search(Unit u, Vector3 partCentre, Vector3 half)
+    {
+        candidates.Clear();
+        nearest.Clear();
+        Quaternion inverse = Quaternion.Inverse(shipBody.rotation);
+        int reads = 0;
+        foreach (VoxelGenerator g in touchedChunks)
+        {
+            int depth = AsteroidCutter.EditDepth(g);
+            int width = g.GetBlockWidth(depth);
+            float voxelSize = g.GetVoxelSize(depth);
+            float metres = voxelSize * g.transform.lossyScale.x;
+            float reach = DrillRules.Reach(metres);
+            Transform t = g.transform;
+
+            // The box (grown by the reach) in the chunk's space.
+            Vector3 grown = half + Vector3.one * reach;
+            Vector3 min = Vector3.positiveInfinity, max = Vector3.negativeInfinity;
+            for (int c = 0; c < 8; c++)
+            {
+                Vector3 corner = new Vector3((c & 1) == 0 ? -grown.x : grown.x, (c & 2) == 0 ? -grown.y : grown.y, (c & 4) == 0 ? -grown.z : grown.z);
+                Vector3 p = t.InverseTransformPoint(partCentre + shipBody.rotation * corner);
+                min = Vector3.Min(min, p); max = Vector3.Max(max, p);
+            }
+            Vector3Int from = VoxelIndex(min, voxelSize, width, true), to = VoxelIndex(max, voxelSize, width, false);
+            for (int x = from.x; x <= to.x; x++)
+            for (int y = from.y; y <= to.y; y++)
+            for (int z = from.z; z <= to.z; z++)
+            {
+                if (++reads > DrillRules.MaxSearchReads) goto done;
+                Vector3 centre = new Vector3((x + 0.5f) * voxelSize, (y + 0.5f) * voxelSize, (z + 0.5f) * voxelSize);
+                Vector3 world = t.TransformPoint(centre);
+                Vector3 inBox = inverse * (world - partCentre);
+                float d = DrillRules.DistanceToBox(inBox.x, inBox.y, inBox.z, half.x, half.y, half.z);
+                if (d > reach || d >= nearest.Worst) continue;
+                Vector3Int inner = VoxelGenerator.ConvertLocalToInner(centre, g.RootSize);
+                if (!DrillRules.IsSolid(g.Data[0]._PeekVoxelId_InnerCoordinate(inner.x, inner.y, inner.z, (byte)depth))) continue;
+                candidates.Add(new Candidate { Chunk = g, Centre = centre });
+                nearest.Offer(d, candidates.Count - 1);
+            }
+        }
+    done:
+        u.Queue.Clear();
+        for (int k = 0; k < nearest.Count; k++)
+        {
+            Candidate c = candidates[nearest.IdAt(k)];
+            u.Queue.Add((c.Chunk, c.Centre, nearest.DistanceAt(k)));
+        }
+    }
+
+    static Vector3Int VoxelIndex(Vector3 local, float voxelSize, int width, bool roundUp)
+    {
+        Vector3 f = local / voxelSize - Vector3.one * 0.5f;
+        Vector3Int i = roundUp
+            ? new Vector3Int(Mathf.CeilToInt(f.x), Mathf.CeilToInt(f.y), Mathf.CeilToInt(f.z))
+            : new Vector3Int(Mathf.FloorToInt(f.x), Mathf.FloorToInt(f.y), Mathf.FloorToInt(f.z));
+        return Vector3Int.Max(Vector3Int.zero, Vector3Int.Min(i, Vector3Int.one * (width - 1)));
+    }
+
+    /// <summary>Takes Units of Remove from the voxel (the edit), gives its Mass to the cargo by the voxel's ore shares and the body's ledger.</summary>
+    void Remove(VoxelGenerator g, Vector3 centre, int depth, int removeDensity, float mass, float extraMass, float unitMass, Vector3 partCentre, Unit u)
+    {
+        Vector3Int inner = VoxelGenerator.ConvertLocalToInner(centre, g.RootSize);
+        Matter[] palette = AsteroidPalette.For(g);
+        int slots = Mathf.Min(palette.Length, g.Data.Length - 1);
+        float sum = 0f;
+        for (int s = 0; s < slots; s++)
+        {
+            shares[s] = g.Data[AsteroidOres.Dimension(s)]._PeekVoxelId_InnerCoordinate(inner.x, inner.y, inner.z, (byte)depth);
+            sum += shares[s];
+        }
+
+        g._SetVoxelAdditive(centre, (byte)depth, -removeDensity, 0);
+        float voxelSize = g.GetVoxelSize(depth);
+        g.SetRegionsDirty(centre, Vector3.one * voxelSize, Vector3.one * voxelSize, 0);
+
+        System.Array.Clear(takenPerSlot, 0, takenPerSlot.Length);
+        if (sum <= 0f) takenPerSlot[0] = mass;
+        else for (int s = 0; s < slots; s++) takenPerSlot[s] = mass * shares[s] / sum;
+        for (int s = 0; s < slots; s++) if (takenPerSlot[s] > 0f) Sink.Deposit(palette[s], takenPerSlot[s]);
+
+        // The extra Mass leaves the body too (the same ore mix) and waits in the drill's pool until it makes a spray.
+        AsteroidBody owner = g.GetComponentInParent<AsteroidBody>();
+        if (extraMass > 0f)
+        {
+            for (int s = 0; s < slots; s++)
+            {
+                float share = sum <= 0f ? (s == 0 ? 1f : 0f) : shares[s] / sum;
+                float part = extraMass * share;
+                if (part <= 0f) continue;
+                takenPerSlot[s] += part;
+                u.ChipPool[(int)palette[s]] += part;
+            }
+            u.ChipPoolMass += extraMass;
+            u.ChipSource = owner;
+            u.ChipAt = g.transform.TransformPoint(centre);
+            u.ChipNormal = (partCentre - u.ChipAt).sqrMagnitude > 1e-6f ? (partCentre - u.ChipAt).normalized : Vector3.up;
+            if (u.ChipPoolMass >= DrillRules.ChipReleaseMass) ThrowChips(u);
+        }
+
+        if (owner != null) { owner.RemoveMass(takenPerSlot, slots); LastBody = owner; }
+        TotalDrilled += mass;
+        recent.Enqueue((Time.time, mass));
+        u.WorkUntil = Time.time + DrillRules.WorkHold;
+    }
+
+    /// <summary>Throws the pooled extra Mass off as chips of the ore it came from, spraying away from the surface (the Mass cannon's chips).</summary>
+    void ThrowChips(Unit u)
+    {
+        var kinds = new List<Matter>();
+        var amounts = new List<float>();
+        for (int m = 0; m < u.ChipPool.Length; m++) if (u.ChipPool[m] > 0f) { kinds.Add((Matter)m); amounts.Add(u.ChipPool[m]); }
+        System.Array.Clear(u.ChipPool, 0, u.ChipPool.Length);
+        float total = u.ChipPoolMass;
+        u.ChipPoolMass = 0f;
+        if (kinds.Count == 0 || total <= 0f) return;
+        // Made now, from the position the voxel has this very step: nothing here waits across a frame, so a shift of the origin can't move it.
+        var made = new List<ChipBody>();
+        ChipSpray.Burst(u.ChipSource, u.ChipAt, u.ChipNormal, total, DrillRules.ChipSpeed, CannonMakeup.FromAmounts(kinds, amounts), made);
+        foreach (ChipBody chip in made) IgnoreShip(chip);
+    }
+
+    /// <summary>The chips pass through the ship that threw them (so a spray can't push a drill ship away from the rock).</summary>
+    void IgnoreShip(ChipBody chip)
+    {
+        if (chip == null) return;
+        Collider[] mine = shipColliders ??= GetComponentsInChildren<Collider>();
+        foreach (Collider c in chip.GetComponentsInChildren<Collider>())
+            foreach (Collider s in mine) if (s != null && !s.isTrigger) Physics.IgnoreCollision(c, s, true);
+    }
+
+    Collider[] shipColliders;
+
+    /// <summary>A chip the box touches is taken whole, if the cargo has room for all of it (ChipCollector's rule).</summary>
+    void SwallowChips(Unit u)
+    {
+        for (int k = 0; k < overlaps.Length; k++)
+        {
+            Collider c = overlaps[k];
+            if (c == null) continue;
+            ChipBody chip = c.GetComponentInParent<ChipBody>();
+            if (chip == null || chip.Collected || chip.Age < DrillRules.ChipLeaveSeconds || Sink.FreeCapacity < chip.Mass) continue;
+            CannonMakeup makeup = chip.Makeup;
+            for (int m = 0; m < makeup.Count; m++) Sink.Deposit(makeup.Kind(m), chip.Mass * makeup.Share(m));
+            TotalDrilled += chip.Mass;
+            recent.Enqueue((Time.time, chip.Mass));
+            chip.Swallow(u.View != null ? u.View.transform : transform);
+            u.WorkUntil = Time.time + DrillRules.WorkHold;
+        }
+    }
+
+    // ------------------------------------------------------------------ per frame: look and sound
+
+    void Update()
+    {
+        while (recent.Count > 0 && Time.time - recent.Peek().time > 2f) recent.Dequeue();
+        float sumMass = 0f;
+        foreach (var e in recent) sumMass += e.mass;
+        Rate = sumMass / 2f;
+
+        int working = 0;
+        foreach (Unit u in units)
+        {
+            bool on = Time.time < u.WorkUntil;
+            if (on) working++;
+            u.Glow = Mathf.MoveTowards(u.Glow, on ? 1f : 0f, Time.deltaTime * 3f);
+            if (u.View == null) { PartView pv = assembly.ViewOf(u.Part); if (pv != null) u.View = pv.GetComponent<DrillView>(); }
+            if (u.View != null) u.View.SetWorking(u.Glow, on);
+        }
+        soundLevel = Mathf.MoveTowards(soundLevel, working > 0 ? 1f : 0f, Time.deltaTime * 4f);
+        if (loopSource.clip != loop) loopSource.clip = loop;
+        if (loop != null)
+        {
+            if (soundLevel > 0.001f && !loopSource.isPlaying) loopSource.Play();
+            else if (soundLevel <= 0.001f && loopSource.isPlaying) loopSource.Stop();
+            loopSource.volume = soundLevel * loopVolume;
+            loopSource.pitch = 0.9f + 0.15f * Mathf.Min(working, 4);
+        }
+        if (working > 0 && bite != null && Time.time - lastBite > 2.5f && soundLevel < 0.5f)
+        {
+            lastBite = Time.time;
+            oneShot.PlayOneShot(bite, biteVolume);
+        }
+    }
+}

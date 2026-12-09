@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 /// <summary>The kinds of ship part. The order is the build palette's (keys 1 to 9, then 0). New kinds go at the end: saves store the part inventory by index.</summary>
@@ -28,11 +29,16 @@ public enum PartKind
     LaserCutter,
     ChargeLauncher,
     Hyperdrive,
+    Drill,
+    TransportBay,
 }
 
 /// <summary>
 /// What one kind of part is: its size in cells, Mass, and what it does. The tier 1 catalog (PARTS.md): every cell weighs
 /// 10 Mass, so the 5 x 5 x 5 grinder is 1,250, the Mass of the rig before parts. A part is built facing +Z; see Rot24.
+/// Every number here is the tier 1 part's. A part of a higher tier (1 to MaxTier) is a bigger box (SizeAt: each tier grows WidthStep
+/// cells on every axis, a Flat part only in width), and its cost, Mass, power use and heat scale with its blocks (ScaleAt), its output
+/// with its blocks and a small bonus for size (OutputScaleAt); ShipPart has the scaled values.
 /// </summary>
 public sealed class PartDef
 {
@@ -70,6 +76,15 @@ public sealed class PartDef
     public const int CargoBayWidth = 9;
     /// <summary>Mass of one block of the cargo bay's shell: half a normal block (PARTS.md).</summary>
     public const float CargoBayMassPerBlock = MassPerCell / 2f;
+    /// <summary>How many tiers a part has (the cockpit has one).</summary>
+    public const int TierCount = 10;
+    /// <summary>How many cells a part grows on every axis with each tier (the cargo bay grows its own width instead).</summary>
+    public const int WidthPerTier = 2;
+    /// <summary>The bonus to a bigger part's output for each tier above the first: tier 2 gives 1.05 times what its blocks alone would.</summary>
+    public const float OutputBonusPerTier = 0.05f;
+    /// <summary>What a Builder bay draws for each drone that is out, in kW (a tier 1 bay's 100 kW is for its two).</summary>
+    public const float PowerPerDrone = 50f;
+    public const float DrillPowerUse = 1f;
 
     public PartKind Kind { get; }
     public string Name { get; }
@@ -101,6 +116,12 @@ public sealed class PartDef
     public bool Hollow { get; }
     /// <summary>Mass of each of its blocks (MassPerCell for everything but the cargo bay).</summary>
     public float MassPerBlock { get; }
+    /// <summary>The highest tier it comes in: <see cref="TierCount"/>, or 1 for the cockpit.</summary>
+    public int MaxTier { get; }
+    /// <summary>Scales in width only: it stays as deep as its tier 1 size (the solar generator: 3x3x1, 5x5x1...).</summary>
+    public bool Flat { get; }
+    /// <summary>Cells it grows on every axis with each tier above the first (a Flat part: on X and Y).</summary>
+    public int WidthStep { get; }
 
     /// <summary>It holds Builder drones (a Builder bay or the cockpit), so it counts as a drone dock everywhere.</summary>
     public bool HoldsDrones => Drones > 0;
@@ -115,15 +136,73 @@ public sealed class PartDef
         cell.X < origin.X + footprint.X - 1 && cell.Y < origin.Y + footprint.Y - 1 && cell.Z < origin.Z + footprint.Z - 1;
 
     /// <summary>The empty inside of a hollow box of this size (one cell in from each face).</summary>
-    public static Int3 Inner(Int3 size) => new Int3(System.Math.Max(0, size.X - 2), System.Math.Max(0, size.Y - 2), System.Math.Max(0, size.Z - 2));
+    public static Int3 Inner(Int3 size) => new Int3(Math.Max(0, size.X - 2), Math.Max(0, size.Y - 2), Math.Max(0, size.Z - 2));
+
+    /// <summary>The blocks the part fills at a tier: its whole box, or only the shell when Hollow.</summary>
+    public int CellsAt(int tier)
+    {
+        Int3 size = SizeAt(tier);
+        return Hollow ? size.Volume - Inner(size).Volume : size.Volume;
+    }
+
+    /// <summary>The tier clamped to what this part comes in (1 to MaxTier).</summary>
+    public int ClampTier(int tier) => tier < 1 ? 1 : tier > MaxTier ? MaxTier : tier;
+
+    /// <summary>
+    /// The part's size at a tier, before it is turned: each tier adds WidthStep cells on every axis (a Flat part only on X and Y), so a
+    /// 1 x 1 x 1 part is 3 x 3 x 3 at tier 2 and 19 x 19 x 19 at tier 10, the solar generator 5 x 5 x 1 at tier 2, the grinder 7 x 7 x 7, and the
+    /// cargo bay 18 x 18 x 18.
+    /// </summary>
+    public Int3 SizeAt(int tier)
+    {
+        int grow = WidthStep * (ClampTier(tier) - 1);
+        return new Int3(Size.X + grow, Size.Y + grow, Flat ? Size.Z : Size.Z + grow);
+    }
+
+    /// <summary>How many times the blocks of a tier 1 part this tier has (k): what its cost, Mass, power use and heat are multiplied by.</summary>
+    public float ScaleAt(int tier) => (float)CellsAt(tier) / Cells;
+
+    /// <summary>The bonus a bigger part's output gets: 1 at tier 1, 5% more for each tier above.</summary>
+    public static float BonusAt(int tier) => 1f + OutputBonusPerTier * (Math.Max(1, tier) - 1);
+
+    /// <summary>What a tier's output (thrust, torque, capacity, generation, shedding...) is multiplied by: its blocks times the size bonus.</summary>
+    public float OutputScaleAt(int tier) => ScaleAt(tier) * BonusAt(ClampTier(tier));
+
+    /// <summary>What a tier's power use and heat are multiplied by: its blocks, except the Hyperdrive, which grows with the tier only (a big drive must stay possible to power).</summary>
+    public float UseScaleAt(int tier) => Kind == PartKind.Hyperdrive ? ClampTier(tier) : ScaleAt(tier);
+
+    /// <summary>Mass of the part at a tier.</summary>
+    public float MassAt(int tier) => CellsAt(tier) * MassPerBlock;
+
+    /// <summary>The price at a station at a tier, in credits before rounding: the tier 1 price times the blocks.</summary>
+    public float PriceAt(int tier) => Price * ScaleAt(tier);
+
+    /// <summary>Seconds a Builder drone takes to build it at a tier: the tier 1 time times the tier (not the blocks: a 6,859 block part would take hours).</summary>
+    public float BuildSecondsAt(int tier) => BuildSeconds * ClampTier(tier);
+
+    /// <summary>Seconds of work a drone of a tier takes on a part of this kind at a tier: 1 when the drone out-tiers the part, else the tier 1 time times (part tier - drone tier + 1), so a drone of the part's tier works at tier 1 speed.</summary>
+    public float BuildSecondsAt(int tier, int droneTier)
+    {
+        tier = ClampTier(tier);
+        return droneTier > tier ? OutTieredSeconds : BuildSeconds * (tier - Math.Max(1, droneTier) + 1);
+    }
+
+    /// <summary>What a Builder drone needs to build a part it out-tiers, in seconds.</summary>
+    public const float OutTieredSeconds = 1f;
+
+    /// <summary>How much bigger a Builder drone's model is at a tier: 1 + 0.5 for each tier above the first (tier 3: 2x, tier 10: 5.5x).</summary>
+    public static float DroneScaleAt(int tier) => 1f + 0.5f * (Math.Max(1, tier) - 1);
+
+    /// <summary>Builder drones it holds at a tier: a Builder bay holds its blocks plus its tier (2 at tier 1, 29 at tier 2); the cockpit holds one.</summary>
+    public int DronesAt(int tier) => Kind == PartKind.BuilderBay ? CellsAt(tier) + ClampTier(tier) : Drones;
 
     PartDef(PartKind kind, string name, string summary, Int3 size, float price, float thrust = 0f, float torque = 0f, float storage = 0f,
         bool unique = false, float buildSeconds = DefaultBuildSeconds, float powerUse = 0f, float powerOutput = 0f, float energyCapacity = 0f, int drones = 0,
-        bool hollow = false, float massPerBlock = MassPerCell)
+        bool hollow = false, float massPerBlock = MassPerCell, int maxTier = TierCount, bool flat = false, int widthStep = WidthPerTier)
     {
         Kind = kind; Name = name; Summary = summary; Size = size; Price = price; Thrust = thrust; Torque = torque; Storage = storage; Unique = unique;
         BuildSeconds = buildSeconds; PowerUse = powerUse; PowerOutput = powerOutput; EnergyCapacity = energyCapacity; Drones = drones;
-        Hollow = hollow; MassPerBlock = massPerBlock;
+        Hollow = hollow; MassPerBlock = massPerBlock; MaxTier = maxTier; Flat = flat; WidthStep = widthStep;
     }
 
     static readonly PartDef[] defs =
@@ -133,11 +212,11 @@ public sealed class PartDef
         new PartDef(PartKind.Gyroscope, "Gyroscope", "Turns the ship. Uses 10 kW while turning.", new Int3(1, 1, 1), 15.8f, torque: GyroTorque, powerUse: 10f),
         new PartDef(PartKind.StorageBay, "Storage bay", "Adds cargo capacity. The grinder needs one.", new Int3(1, 1, 1), 27.4f, storage: StorageBayCapacity),
         new PartDef(PartKind.Battery, "Battery", "Stores electricity for the ship.", new Int3(1, 1, 1), 31.2f, energyCapacity: BatteryCapacity),
-        new PartDef(PartKind.SolarGenerator, "Solar generator", "Makes electricity from the star. Its face needs a clear view of it.", new Int3(3, 3, 1), 252.4f, buildSeconds: 15f, powerOutput: SolarOutput),
+        new PartDef(PartKind.SolarGenerator, "Solar generator", "Makes electricity from the star. Its face needs a clear view of it.", new Int3(3, 3, 1), 252.4f, buildSeconds: 15f, powerOutput: SolarOutput, flat: true),
         new PartDef(PartKind.Grinder, "Grinder", "Melts the rock in front of it. One per ship. Uses 100 kW while grinding.", new Int3(5, 5, 5), 1980f, unique: true, buildSeconds: 30f, powerUse: 100f),
         new PartDef(PartKind.TractorBeam, "Tractor beam", "Latches bodies and tows them. One per ship. Uses 100 kW while latched.", new Int3(1, 1, 1), 336f, unique: true, powerUse: 100f),
         new PartDef(PartKind.BuilderBay, "Builder bay", "Holds 2 Builder drones that build and remove parts. Uses 100 kW while its drones are out.", new Int3(1, 1, 1), 35.6f, powerUse: 100f, drones: BuilderBayDrones),
-        new PartDef(PartKind.Cockpit, "Cockpit", "The starter block. Holds 1 Builder drone. One per ship. Uses 50 kW while its drone is out.", new Int3(1, 1, 1), 120f, unique: true, powerUse: CockpitPowerUse, drones: CockpitDrones),
+        new PartDef(PartKind.Cockpit, "Cockpit", "The starter block. Holds 1 Builder drone. One per ship. Uses 50 kW while its drone is out.", new Int3(1, 1, 1), 120f, unique: true, powerUse: CockpitPowerUse, drones: CockpitDrones, maxTier: 1),
         new PartDef(PartKind.PhotonThruster, "Photon thruster", "Pushes with light: no propellant, a twentieth of a Thruster's push. Uses 100 kW while pushing.", new Int3(1, 1, 1), 36.1f, thrust: PhotonThrust, powerUse: PhotonPowerUse),
         new PartDef(PartKind.Radiator, "Radiator", "Sheds heat into space through its face. Needs a clear view of space.", new Int3(1, 1, 1), 15.1f),
         new PartDef(PartKind.HeatSink, "Heat sink", "Holds a lot of heat before it gets dangerous.", new Int3(1, 1, 1), 14.4f),
@@ -146,19 +225,24 @@ public sealed class PartDef
         new PartDef(PartKind.Assembler, "Assembler", "Makes step 2 materials and Builder drones. Uses 100 kW while working.", new Int3(1, 1, 1), 35.6f, powerUse: 100f),
         new PartDef(PartKind.Refinery, "Refinery", "Breaks regolith and basalt into elements. Uses 100 kW while working.", new Int3(5, 5, 5), 2640f, buildSeconds: 30f, powerUse: 100f),
         new PartDef(PartKind.Electrolysis, "Electrolysis", "Splits water ice into hydrogen and oxygen, ammonia into nitrogen and hydrogen. Uses 100 kW while working.", new Int3(1, 1, 1), 41.8f, powerUse: 100f),
-        new PartDef(PartKind.CargoBay, "Cargo bay", "A hollow box that carries a body inside, welded in place. Doors open and close. Uses 10 kW.", new Int3(CargoBayWidth, CargoBayWidth, CargoBayWidth), 2779.2f, buildSeconds: 30f, powerUse: 10f, hollow: true, massPerBlock: CargoBayMassPerBlock),
+        new PartDef(PartKind.CargoBay, "Cargo bay", "A hollow box that carries a body inside, welded in place. Doors open and close. Uses 10 kW.", new Int3(CargoBayWidth, CargoBayWidth, CargoBayWidth), 2779.2f, buildSeconds: 30f, powerUse: 10f, hollow: true, massPerBlock: CargoBayMassPerBlock, widthStep: CargoBayWidth),
         new PartDef(PartKind.MooringClamp, "Mooring clamp", "Holds a touching body steady against the ship. Uses 10 kW while clamped.", new Int3(1, 1, 1), 24.5f, powerUse: 10f),
         new PartDef(PartKind.ReinforcedHull, "Reinforced hull", "Hull that collisions can't damage. For ramming and pushing bodies.", new Int3(1, 1, 1), 17.3f),
         new PartDef(PartKind.MassCannon, "Mass cannon", "Mining tool. Fires slugs that chip pieces off a body, and kicks the ship back. Uses Kinetic ammo, or Regolith slugs at a quarter of the effect.", new Int3(1, 1, 1), 28.8f),
         new PartDef(PartKind.LaserCutter, "Laser cutter", "Mining tool. Cuts a body in two along a flat plane. A cut keeps its progress if you stop. Uses 1 MW while cutting.", new Int3(1, 1, 1), 38.4f, powerUse: LaserCutterPowerUse),
         new PartDef(PartKind.ChargeLauncher, "Charge launcher", "Mining tool. Launches explosive charges that stick to a body and blast a chunk loose 10 seconds later. Uses Explosive charges.", new Int3(1, 1, 1), 24.5f),
         new PartDef(PartKind.Hyperdrive, "Hyperdrive", "Press H to spool it up, then the ship flies at kilometres a second along its facing. Mass lock stops it near stations, asteroids, moons and planets. Uses 1 MW while on.", new Int3(1, 1, 1), 196.9f, powerUse: HyperdrivePowerUse),
+        new PartDef(PartKind.Drill, "Drill", "Mining tool. Pressed against a body it drills the nearest rock, 1 Mass a second per block, into the cargo. Uses 1 kW per block while drilling.", new Int3(1, 1, 1), 25.2f, powerUse: DrillPowerUse),
+        new PartDef(PartKind.TransportBay, "Transport bay", "Launches a drone with the vessel's cargo to another vessel you own or a station. The launch costs electricity that rises with distance. Its load grows with its tier.", new Int3(1, 1, 1), 35.6f),
     };
 
     /// <summary>Every part, in palette order.</summary>
     public static IReadOnlyList<PartDef> All => defs;
 
     public static PartDef Of(PartKind kind) => defs[(int)kind];
+
+    /// <summary>The name with the tier: "Thruster" at tier 1, "Thruster T3" above.</summary>
+    public string NameAt(int tier) => tier > 1 ? Name + " T" + tier : Name;
 
     public override string ToString() => $"{Name} {Size.X}x{Size.Y}x{Size.Z}";
 }

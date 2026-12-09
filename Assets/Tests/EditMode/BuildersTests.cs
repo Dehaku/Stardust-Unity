@@ -4,10 +4,11 @@ using NUnit.Framework;
 /// <summary>A part inventory for the builders' tests: counts per kind.</summary>
 class BuildersFakeSupply : IPartSupply
 {
-    readonly int[] held = new int[PartDef.All.Count];
-    public int Count(PartKind kind) => held[(int)kind];
-    public bool TryTake(PartKind kind, int count = 1) { if (held[(int)kind] < count) return false; held[(int)kind] -= count; return true; }
-    public void Give(PartKind kind, int count = 1) => held[(int)kind] += count;
+    readonly int[] held = new int[PartDef.All.Count * PartDef.TierCount];
+    static int Slot(PartKind kind, int tier) => (int)kind * PartDef.TierCount + tier - 1;
+    public int Count(PartKind kind, int tier = 1) => held[Slot(kind, tier)];
+    public bool TryTake(PartKind kind, int count = 1, int tier = 1) { if (held[Slot(kind, tier)] < count) return false; held[Slot(kind, tier)] -= count; return true; }
+    public void Give(PartKind kind, int count = 1, int tier = 1) => held[Slot(kind, tier)] += count;
 }
 
 public class BuilderQueueTests

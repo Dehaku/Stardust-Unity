@@ -15,7 +15,7 @@ using UnityEngine.InputSystem;
 ///   gives nothing until it recovers. The allocator is told which thrusters can fire, so what is asked of the rest is never lost.
 /// - Gyroscopes give the turning torque, up to their total (the ones not shut down by heat). With none the ship doesn't turn at all. They draw
 ///   electricity (10 kW each at full torque, in proportion to the torque used); with no power there is no torque.
-/// - Thrusters and gyroscopes at work make heat (PartHeat.WorkKW x their share of full output) in the ship's heat, when it has one.
+/// - Thrusters and gyroscopes at work make heat (PartHeat.WorkKW, scaled by the part's blocks, x their share of full output) in the ship's heat, when it has one.
 /// - Flight assist (or the brake, or build mode) uses the thrusters to null drift and the gyroscopes to null spin, including the spin
 ///   the thrusters themselves cause.
 /// Mass and centre of mass come from ShipAssembly. Also drives the chase camera (OrbitCamera takes over while it is on), carrying it
@@ -43,6 +43,10 @@ public class ShipFlight : MonoBehaviour
     [SerializeField, Range(0f, 3f)] float height = 0.9f;
     [SerializeField, Range(1f, 30f)] float followSharpness = 8f;
 
+    [Header("Fleet")]
+    [Tooltip("True for the player's ship: it drives the chase camera. A fleet vessel's flight doesn't.")]
+    [SerializeField] bool drivesCamera = true;
+
     [Header("Input")]
     [Tooltip("Input Actions asset (StardustControls).")]
     [SerializeField] InputActionAsset controls;
@@ -57,7 +61,7 @@ public class ShipFlight : MonoBehaviour
     ShipControls actions;
     InputAction aMove, aVertical, aRoll, aTurn, aLook, aLookHold, aLookAround, aZoom, aBoost, aBrake, aAssist, aReset;
     Vector3 moveInput, turnInput;
-    bool brake, boosting, inputEnabled = true, externalCamera;
+    bool brake, boosting, inputEnabled = true, externalCamera, snapCamera;
     float zoom = 1f, orbitYaw, orbitPitch;
 
     // Per-thruster working state, rebuilt when the parts change.
@@ -75,6 +79,9 @@ public class ShipFlight : MonoBehaviour
     public bool FlightAssist => flightAssist;
     /// <summary>True while another script (OrbitCamera) drives the camera: the chase camera and mouse steering stand down.</summary>
     public bool ExternalCamera { get => externalCamera; set => externalCamera = value; }
+
+    /// <summary>The chase camera goes to where it wants to be at the next frame instead of gliding there (the ship was put somewhere else).</summary>
+    public void SnapCamera() => snapCamera = true;
     /// <summary>A size to frame the ship by, in metres: the grinder's width or most of the ship's length, whichever is more.</summary>
     public float Width => Mathf.Max(grinder != null ? grinder.Width : 5f, assembly != null && assembly.Stats != null ? assembly.Extent * 0.8f : 0f);
     /// <summary>The ship's centre of mass in the world (smoothed with the rendering, unlike the Rigidbody's).</summary>
@@ -83,6 +90,13 @@ public class ShipFlight : MonoBehaviour
     public float PropellantBurn { get; private set; }
     /// <summary>The ship has chemical thrusters but no propellant to burn (and isn't in creative mode): they give no thrust.</summary>
     public bool PropellantOut { get; private set; }
+    /// <summary>An autopilot that flies the ship instead of the keys (a fleet vessel). Null for the player's ship.</summary>
+    public IFlightCommander Commander { get; set; }
+    /// <summary>Where the chemical thrusters burn Propellant from, when the ship has no PlayerShip (a fleet vessel's own hold).</summary>
+    public ShipStorage PropellantSource { get; set; }
+    /// <summary>The acceleration the thrusters that can fire right now give along a direction (ShipDirs index), in m/s2.</summary>
+    public float UsableAcceleration(int dirIndex) => body != null && body.mass > 0f ? usableThrust[dirIndex] / body.mass : 0f;
+    readonly float[] usableThrust = new float[ShipDirs.Count];
     /// <summary>The ship's photon thrusters were refused electricity in the last physics step: they gave no thrust.</summary>
     public bool PhotonsUnpowered { get; private set; }
     /// <summary>How many thrusters (chemical or photon) are shut down by heat and giving nothing.</summary>
@@ -174,14 +188,17 @@ public class ShipFlight : MonoBehaviour
         Quaternion inverse = Quaternion.Inverse(rotation);
         Vector3 localVelocity = inverse * body.linearVelocity;
         Vector3 localSpin = inverse * body.angularVelocity;
-        bool piloting = inputEnabled;
+        FlightCommand command = Commander != null ? Commander.Command(this, dt) : default;
+        bool piloting = inputEnabled && Commander == null;
         float maxAccel = commandAcceleration * (piloting && boosting ? boost : 1f);
         bool assist = flightAssist || !piloting;
+        bool auto = Commander != null;
 
         // Linear: the wanted acceleration (the input, or against drift for assist and brake) as a force, shared out among the thrusters.
         Vector3 accel = Vector3.zero;
         for (int axis = 0; axis < 3; axis++)
         {
+            if (auto) { accel[axis] = command.LocalAcceleration[axis]; continue; }
             float input = piloting ? moveInput[axis] : 0f;
             if (Mathf.Abs(input) > 0.01f && !brake) accel[axis] = input * maxAccel;
             else if (assist || brake) accel[axis] = Mathf.Clamp(-localVelocity[axis] / dt, -maxAccel, maxAccel);
@@ -205,6 +222,7 @@ public class ShipFlight : MonoBehaviour
         Vector3 alpha = Vector3.zero, held = Vector3.zero;
         for (int axis = 0; axis < 3; axis++)
         {
+            if (auto) { alpha[axis] = (command.LocalTurnRate[axis] - localSpin[axis]) / dt; held[axis] = 1f; continue; }
             float input = piloting ? turnInput[axis] : 0f;
             bool steering = Mathf.Abs(input) > 0.01f;
             if (!steering && !assist && !brake) continue;
@@ -214,10 +232,10 @@ public class ShipFlight : MonoBehaviour
         }
         Vector3 thrustTorque = ThrustAllocator.Torque(stats, throttles).ToVector3();
         Vector3 torque = stats.TimesInertia(alpha.ToVec3()).ToVector3() - Vector3.Scale(thrustTorque, held);
-        float gyroTorque = WorkingGyroTorque(stats, heat, out int gyroCount);
+        float gyroTorque = WorkingGyroTorque(stats, heat, out float gyroKW);
         torque = Vector3.ClampMagnitude(Vector3.Scale(torque, held), gyroTorque);
         float share = gyroTorque > 0f ? Mathf.Clamp01(torque.magnitude / gyroTorque) : 0f;
-        if (!GyrosPowered(gyroCount, share)) return;
+        if (!GyrosPowered(gyroKW, share)) return;
         if (heat != null && share >= 0.001f) HeatGyros(heat, share);
         body.AddRelativeTorque(torque, ForceMode.Force);
     }
@@ -238,7 +256,7 @@ public class ShipFlight : MonoBehaviour
         {
             if (!p.Built) continue;
             byId[p.Id] = p;
-            if (p.Def.Torque > 0f) gyros.Add(p);
+            if (p.Torque > 0f) gyros.Add(p);
         }
         for (int i = 0; i < count; i++) byId.TryGetValue(stats.Thrusters[i].PartId, out thrusterParts[i]);
     }
@@ -250,7 +268,7 @@ public class ShipFlight : MonoBehaviour
     /// </summary>
     void FireThrusters(ShipStats stats, IShipHeat heat, float[] throttles, Vec3 wanted, float dt)
     {
-        ShipStorage tank = player != null && player.State != null && !player.Creative ? player.State.Storage : null;
+        ShipStorage tank = PropellantSource ?? (player != null && player.State != null && !player.Creative ? player.State.Storage : null);
         bool hasPropellant = tank == null || tank.Amount(Matter.Propellant) > 0f;
         ThrustersShutDown = 0;
         for (int i = 0; i < stats.Thrusters.Count; i++)
@@ -261,6 +279,7 @@ public class ShipFlight : MonoBehaviour
 
         ShipFuel.Availability(available, stats, hasPropellant, true, shutdown);
         ThrustAllocator.Allocate(stats, wanted, throttles, available);
+        bool photonsWerePowered = true;
         // The photon thrusters ask for their electricity; refused, they give nothing this step and the chemical thrusters cover the push.
         float photonKW = ShipFuel.PhotonDraw(stats, throttles);
         PhotonsUnpowered = photonKW > 0f && assembly.Power != null && !assembly.Power.Draw(PowerUser.PhotonThrusters, photonKW);
@@ -268,6 +287,14 @@ public class ShipFlight : MonoBehaviour
         {
             ShipFuel.Availability(available, stats, hasPropellant, false, shutdown);
             ThrustAllocator.Allocate(stats, wanted, throttles, available);
+            photonsWerePowered = false;
+        }
+        System.Array.Clear(usableThrust, 0, usableThrust.Length);
+        for (int i = 0; i < stats.Thrusters.Count; i++)
+        {
+            ThrusterSpec t = stats.Thrusters[i];
+            bool canFire = t.Active && !shutdown[i] && (t.Photon ? photonsWerePowered : hasPropellant);
+            if (canFire) usableThrust[ShipDirs.Index(t.Direction)] += t.MaxForce;
         }
 
         PropellantBurn = tank != null ? ShipFuel.Spend(tank, stats, throttles, dt) / dt : 0f;
@@ -275,20 +302,20 @@ public class ShipFlight : MonoBehaviour
 
         if (heat == null) return;
         for (int i = 0; i < stats.Thrusters.Count; i++)
-            if (throttles[i] > 0.001f && thrusterParts[i] != null) heat.Produce(thrusterParts[i], PartHeat.WorkKW(thrusterParts[i].Kind) * throttles[i]);
+            if (throttles[i] > 0.001f && thrusterParts[i] != null) heat.Produce(thrusterParts[i], PartHeat.WorkKW(thrusterParts[i]) * throttles[i]);
     }
 
     /// <summary>The torque the gyroscopes can give right now, in newton metres, and how many there are: the ones shut down by heat are left out.</summary>
-    float WorkingGyroTorque(ShipStats stats, IShipHeat heat, out int count)
+    float WorkingGyroTorque(ShipStats stats, IShipHeat heat, out float powerKW)
     {
-        if (heat == null) { count = stats.GyroCount; return stats.GyroTorque; }
+        if (heat == null) { powerKW = 0f; foreach (ShipPart g in gyros) powerKW += g.PowerUse; return stats.GyroTorque; }
         float torque = 0f;
-        count = 0;
+        powerKW = 0f;
         foreach (ShipPart g in gyros)
         {
             if (heat.IsShutdown(g)) continue;
-            torque += g.Def.Torque;
-            count++;
+            torque += g.Torque;
+            powerKW += g.PowerUse;
         }
         return torque;
     }
@@ -297,24 +324,24 @@ public class ShipFlight : MonoBehaviour
     void HeatGyros(IShipHeat heat, float share)
     {
         foreach (ShipPart g in gyros)
-            if (!heat.IsShutdown(g)) heat.Produce(g, PartHeat.WorkKW(g.Kind) * share);
+            if (!heat.IsShutdown(g)) heat.Produce(g, PartHeat.WorkKW(g) * share);
     }
 
     /// <summary>
-    /// Asks the ship's power for what the working gyroscopes use at this share of their torque (10 kW each at full torque). True: they
+    /// Asks the ship's power for what the working gyroscopes use at this share of their torque (10 kW a block at full torque). True: they
     /// may turn the ship this step. With no power part set up the gyroscopes always run, and one asked to do next to nothing needs no power.
     /// </summary>
-    bool GyrosPowered(int gyroCount, float share)
+    bool GyrosPowered(float gyroKW, float share)
     {
-        if (assembly.Power == null || gyroCount == 0 || share < 0.001f) return true;
-        return assembly.Power.Draw(PowerUser.Gyroscopes, PartDef.Of(PartKind.Gyroscope).PowerUse * gyroCount * share);
+        if (assembly.Power == null || gyroKW <= 0f || share < 0.001f) return true;
+        return assembly.Power.Draw(PowerUser.Gyroscopes, gyroKW * share);
     }
 
     static readonly Unity.Profiling.ProfilerMarker ProfileLateUpdate = new Unity.Profiling.ProfilerMarker("Stardust.Flight.LateUpdate");
     void LateUpdate()
     {
         using var profileLateUpdate = ProfileLateUpdate.Auto();
-        if (externalCamera) return;
+        if (externalCamera || !drivesCamera) return;
         if (cam == null) { cam = Camera.main; if (cam == null) return; }
 
         float w = Width;
@@ -327,7 +354,8 @@ public class ShipFlight : MonoBehaviour
         // The hyperdrive carries the ship along at kilometres a second, which the camera's smoothing would trail far behind: the camera is
         // carried with it, so it lags the ship by no more than it does at any other speed.
         if (hyper != null && hyper.Speed > 0f) cam.transform.position += hyper.Velocity * Time.deltaTime;
-        float t = 1f - Mathf.Exp(-followSharpness * Time.deltaTime);
+        float t = snapCamera ? 1f : 1f - Mathf.Exp(-followSharpness * Time.deltaTime);
+        snapCamera = false;
         cam.transform.SetPositionAndRotation(
             Vector3.Lerp(cam.transform.position, wantedPosition, t),
             Quaternion.Slerp(cam.transform.rotation, wantedRotation, t));

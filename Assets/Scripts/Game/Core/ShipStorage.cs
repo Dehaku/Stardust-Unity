@@ -59,6 +59,13 @@ public sealed class ShipStorage : IHarvestSink
     /// <summary>Empties the bay.</summary>
     public void Clear() => Array.Clear(amounts, 0, amounts.Length);
 
+    /// <summary>Makes the held amounts exactly those of another bay (the capacity stays; the amounts are kept even when over it, as a loaded save is).</summary>
+    public void CopyFrom(ShipStorage other)
+    {
+        if (other == null || ReferenceEquals(other, this)) return;
+        Array.Copy(other.amounts, amounts, amounts.Length);
+    }
+
     /// <summary>Fills Into with the Count kinds of matter held in the largest amounts, largest first.</summary>
     public void Top(List<KeyValuePair<Matter, float>> into, int count)
     {

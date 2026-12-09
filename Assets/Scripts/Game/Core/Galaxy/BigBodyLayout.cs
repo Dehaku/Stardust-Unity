@@ -22,7 +22,7 @@ public enum BigBodyKind { Moon, Planet }
 ///
 /// The guarantee: every aligned block of 3x3x3 field cells (a region) holds at least one planet and one moon. If its cells rolled none, one is
 /// forced into a cell of the region (the cells are tried in a hashed order until one has room). The home cell, at galactic zero, always has a
-/// planet and a moon, 6 to 12 km from zero and clear of the home field, so the nearest ones can be reached without a hyperdrive. (The home
+/// planet and a moon, 3 to 7 km from zero and clear of the home field, so the nearest ones can be reached without a hyperdrive. (The home
 /// planet is a lighter one, so it fits.)
 ///
 /// An instance caches what it works out, so keep one per galaxy seed. Not thread safe.
@@ -49,12 +49,12 @@ public sealed class BigBodyLayout
     public const double FieldClearance = 1500.0;
     /// <summary>Between two bodies' surfaces.</summary>
     public const double BodyGap = 2000.0;
-    /// <summary>In the home cell: from a body's surface to galactic zero (the home area and its hand-placed moon and planet).</summary>
-    public const double HomeKeepOut = 3000.0;
+    /// <summary>In the home cell: from a body's surface to galactic zero (the start and the home field around it).</summary>
+    public const double HomeKeepOut = 2000.0;
     /// <summary>A moon with a planet in its cell sits this far from the planet's surface, at least and at most.</summary>
     public const double MoonNearMin = 1500.0, MoonNearMax = 5000.0;
     /// <summary>The home cell's moon and planet are between these distances (centre) from galactic zero.</summary>
-    public const double HomeMinDistance = 6000.0, HomeMaxDistance = 12000.0;
+    public const double HomeMinDistance = 3000.0, HomeMaxDistance = 7000.0;
 
     /// <summary>
     /// Index of the first moon or planet in a sector. Asteroids count up from 0 (a sector has 8,000 cells), so ids from here up are never an

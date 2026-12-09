@@ -117,7 +117,7 @@ public sealed class ShipThermal
     }
 
     /// <summary>How clear a radiator's facing face is, 0 to 1 (ShipExposure); 0 for any other part.</summary>
-    public float Exposure(ShipPart part) => part != null && index.TryGetValue(part.Id, out int i) ? radiatorG[i] / RadiatorFullKWPerC : 0f;
+    public float Exposure(ShipPart part) => part != null && index.TryGetValue(part.Id, out int i) ? radiatorG[i] / (RadiatorFullKWPerC * part.OutputScale) : 0f;
 
     /// <summary>How far toward shutdown the part is: 0 at ambient, 1 at its shutdown temperature.</summary>
     public float Fraction(ShipPart part) => FractionOf(part, Temperature(part));
@@ -179,7 +179,7 @@ public sealed class ShipThermal
         {
             ShipPart p = parts[i];
             index[p.Id] = i;
-            capacity[i] = PartHeat.Capacity(p.Def);
+            capacity[i] = PartHeat.Capacity(p);
             if (kept.TryGetValue(p.Id, out var old)) { temp[i] = old.temp; down[i] = old.down; pending[i] = old.pending; made[i] = old.made; }
             else temp[i] = PartHeat.AmbientC;
         }
@@ -227,7 +227,7 @@ public sealed class ShipThermal
             ShipPart p = parts[i];
             if (p.Kind != PartKind.Radiator) continue;
             float exposure = ShipExposure.Radiator(design, p);
-            radiatorG[i] = RadiatorFullKWPerC * exposure;
+            radiatorG[i] = RadiatorFullKWPerC * p.OutputScale * exposure;
             if (exposure > 0f) { RadiatorCount++; RadiatorKWPerC += radiatorG[i]; }
         }
 

@@ -38,7 +38,7 @@ public sealed class ShipBuilder
         Supply = supply;
         Queue = new BuilderQueue(design);
         History = new BuildHistory(this);
-        Queue.Delivered += job => Supply?.Give(job.Part.Kind);
+        Queue.Delivered += job => Supply?.Give(job.Part.Kind, 1, job.Part.Tier);
     }
 
     /// <summary>Queues a drone for every part that is still a scaffold (a design that was loaded from a save).</summary>
@@ -48,23 +48,34 @@ public sealed class ShipBuilder
     }
 
     /// <summary>Whether a part could be placed: the grid rules, and the Supply must hold one.</summary>
-    public bool CanPlace(PartKind kind, Rot24 rotation, Int3 origin, out string reason)
+    public bool CanPlace(PartKind kind, Rot24 rotation, Int3 origin, out string reason) => CanPlace(kind, 1, rotation, origin, out reason);
+
+    /// <summary>Whether a part of a tier could be placed: the grid rules, and the Supply must hold one of that tier.</summary>
+    public bool CanPlace(PartKind kind, int tier, Rot24 rotation, Int3 origin, out string reason)
     {
-        if (!Design.CanPlace(kind, rotation, origin, out reason)) return false;
-        if (Supply != null && Supply.Count(kind) < 1) { reason = "None owned: buy at a Trade station"; return false; }
+        if (!Design.CanPlace(kind, tier, rotation, origin, out reason)) return false;
+        if (Supply != null && Supply.Count(kind, PartDef.Of(kind).ClampTier(tier)) < 1) { reason = NoneOwned(kind, tier); return false; }
         return true;
     }
+
+    /// <summary>The refusal for a part the Supply holds none of (the tier is named above the first).</summary>
+    static string NoneOwned(PartKind kind, int tier) =>
+        tier > 1 ? $"No {PartDef.Of(kind).NameAt(tier)} owned: buy at a Trade station" : "None owned: buy at a Trade station";
 
     /// <summary>
     /// Places a part as a scaffold, taking one from the Supply, and queues a drone to build it (Instant: built at once). Null (with the
     /// reason) if refused.
     /// </summary>
-    public ShipPart Place(PartKind kind, Rot24 rotation, Int3 origin, out string reason)
+    public ShipPart Place(PartKind kind, Rot24 rotation, Int3 origin, out string reason) => Place(kind, 1, rotation, origin, out reason);
+
+    /// <summary>Places a part of a tier as a scaffold, taking one of that tier from the Supply (see the tier 1 overload).</summary>
+    public ShipPart Place(PartKind kind, int tier, Rot24 rotation, Int3 origin, out string reason)
     {
-        if (!CanPlace(kind, rotation, origin, out reason)) return null;
-        if (Supply != null && !Supply.TryTake(kind)) { reason = "None owned: buy at a Trade station"; return null; }
-        ShipPart part = Design.Place(kind, rotation, origin, out reason);
-        if (part == null) { Supply?.Give(kind); return null; }
+        tier = PartDef.Of(kind).ClampTier(tier);
+        if (!CanPlace(kind, tier, rotation, origin, out reason)) return null;
+        if (Supply != null && !Supply.TryTake(kind, 1, tier)) { reason = NoneOwned(kind, tier); return null; }
+        ShipPart part = Design.Place(kind, tier, rotation, origin, out reason);
+        if (part == null) { Supply?.Give(kind, 1, tier); return null; }
         Scaffold(part);
         History.RecordAdded(new[] { part }, "placement");
         return part;
@@ -86,25 +97,26 @@ public sealed class ShipBuilder
         if (!group.CanPlace(Design, Supply, origin, out reason)) return null;
         if (Supply != null)
         {
-            var taken = new List<PartKind>();
+            var taken = new List<KeyValuePair<PartKind, int>>();
             foreach (PartDef def in PartDef.All)
-            {
-                int need = group.CountOf(def.Kind);
-                if (need == 0) continue;
-                if (!Supply.TryTake(def.Kind, need))
+                for (int tier = 1; tier <= def.MaxTier; tier++)
                 {
-                    foreach (PartKind k in taken) Supply.Give(k, group.CountOf(k));
-                    reason = $"Need {need} {def.Name}";
-                    return null;
+                    int need = group.CountOf(def.Kind, tier);
+                    if (need == 0) continue;
+                    if (!Supply.TryTake(def.Kind, need, tier))
+                    {
+                        foreach (KeyValuePair<PartKind, int> t in taken) Supply.Give(t.Key, group.CountOf(t.Key, t.Value), t.Value);
+                        reason = $"Need {need} {def.NameAt(tier)}";
+                        return null;
+                    }
+                    taken.Add(new KeyValuePair<PartKind, int>(def.Kind, tier));
                 }
-                taken.Add(def.Kind);
-            }
         }
         var placed = new List<ShipPart>();
         foreach (GroupPart g in group.PlacementOrder(Design, origin))
         {
-            ShipPart part = Design.Place(g.Kind, g.Rotation, g.Origin, out _);
-            if (part == null) { Supply?.Give(g.Kind); continue; } // not after CanPlace
+            ShipPart part = Design.Place(g.Kind, g.Tier, g.Rotation, g.Origin, out _);
+            if (part == null) { Supply?.Give(g.Kind, 1, g.Tier); continue; } // not after CanPlace
             Scaffold(part);
             placed.Add(part);
         }
@@ -133,7 +145,7 @@ public sealed class ShipBuilder
     {
         Queue.Drop(part);
         Design.Remove(part, out _);
-        if (!part.Built) Supply?.Give(part.Kind);
+        if (!part.Built) Supply?.Give(part.Kind, 1, part.Tier);
     }
 
     /// <summary>

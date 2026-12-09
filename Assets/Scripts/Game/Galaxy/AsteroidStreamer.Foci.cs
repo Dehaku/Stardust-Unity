@@ -1,0 +1,94 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+/// <summary>Something besides the player's focus that asteroids load around: a fleet vessel that is harvesting.</summary>
+public interface IStreamFocus
+{
+    /// <summary>Where it is, when it is a live body that should have asteroids loaded around it.</summary>
+    bool TryGetStreamFocus(out GalacticPosition at);
+}
+
+/// <summary>One asteroid the streamer knows (loaded as a real body or not), for the harvest order to choose from.</summary>
+public struct StreamRock
+{
+    public BodyId Id;
+    public GalacticPosition Position;
+    public float Radius;
+    /// <summary>Mass left, or negative when it isn't loaded and so isn't counted.</summary>
+    public float Mass;
+    public bool Live;
+    public AsteroidBody Body;
+    /// <summary>A piece cut from another body (not one the generator made).</summary>
+    public bool Piece;
+}
+
+public sealed partial class AsteroidStreamer
+{
+    /// <summary>Nothing physical loads more than this from Unity's origin (the physics bubble), whoever the focus is.</summary>
+    public const double BubbleLoadLimit = 2800.0;
+
+    static readonly List<IStreamFocus> extraFoci = new List<IStreamFocus>();
+    readonly List<GalacticPosition> focusScratch = new List<GalacticPosition>();
+
+    public static void AddFocus(IStreamFocus focus) { if (focus != null && !extraFoci.Contains(focus)) extraFoci.Add(focus); }
+    public static void RemoveFocus(IStreamFocus focus) => extraFoci.Remove(focus);
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetFoci() => extraFoci.Clear();
+
+    /// <summary>The live extra foci this scan (a vessel that has frozen or been switched off isn't one).</summary>
+    void CollectExtraFoci()
+    {
+        focusScratch.Clear();
+        for (int i = 0; i < extraFoci.Count; i++)
+            if (extraFoci[i] != null && extraFoci[i].TryGetStreamFocus(out GalacticPosition at)) focusScratch.Add(at);
+    }
+
+    /// <summary>The nearest of the extra foci to a rock's surface, in metres (infinity when there are none).</summary>
+    double GapToExtraFoci(GalacticPosition rockAt, float radius)
+    {
+        double best = double.PositiveInfinity;
+        for (int i = 0; i < focusScratch.Count; i++) best = System.Math.Min(best, (rockAt - focusScratch[i]).Length - radius);
+        return best;
+    }
+
+    /// <summary>A rock's surface is inside the physics bubble, so it may be loaded.</summary>
+    static bool InBubble(GalacticPosition at, float radius) => (at - WorldOrigin.Origin).Length - radius <= BubbleLoadLimit;
+
+    /// <summary>
+    /// The asteroids (pieces too, no moons or planets) whose surface is within Within metres of a point, nearest first not guaranteed. Only
+    /// rocks inside the physics bubble are listed: a vessel that flew to a rock beyond it would freeze.
+    /// </summary>
+    public void RocksNear(GalacticPosition from, double within, List<StreamRock> into)
+    {
+        into.Clear();
+        if (!initialised) return;
+        foreach (Rock rock in rocks.Values)
+        {
+            if (rock.Big) continue;
+            GalacticPosition at = rock.IsLive && rock.Body != null ? WorldOrigin.ToGalactic(rock.Body.transform.position) : rock.Position;
+            if ((at - from).Length - rock.Radius > within || !InBubble(at, rock.Radius)) continue;
+            into.Add(new StreamRock
+            {
+                Id = rock.Id, Position = at, Radius = rock.Radius, Live = rock.IsLive, Body = rock.IsLive ? rock.Body : null,
+                Mass = rock.IsLive && rock.Body != null && rock.Body.HasComposition ? rock.Body.VisibleMass : -1f,
+                Piece = !rock.Id.IsGenerated,
+            });
+        }
+    }
+
+    /// <summary>One asteroid by id: false when it is gone (used up, or in a sector that isn't loaded).</summary>
+    public bool TryGetRock(BodyId id, out StreamRock found)
+    {
+        found = default;
+        if (!rocks.TryGetValue(id, out Rock rock) || rock.Big) return false;
+        GalacticPosition at = rock.IsLive && rock.Body != null ? WorldOrigin.ToGalactic(rock.Body.transform.position) : rock.Position;
+        found = new StreamRock
+        {
+            Id = rock.Id, Position = at, Radius = rock.Radius, Live = rock.IsLive, Body = rock.IsLive ? rock.Body : null,
+            Mass = rock.IsLive && rock.Body != null && rock.Body.HasComposition ? rock.Body.VisibleMass : -1f,
+            Piece = !rock.Id.IsGenerated,
+        };
+        return true;
+    }
+}

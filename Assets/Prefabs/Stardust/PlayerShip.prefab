@@ -301,6 +301,7 @@ GameObject:
   - component: {fileID: 7168696080717485367}
   - component: {fileID: 871639324625171291}
   - component: {fileID: 8468923635947678113}
+  - component: {fileID: 9194772266509285206}
   m_Layer: 0
   m_Name: PlayerShip
   m_TagString: Untagged
@@ -403,6 +404,7 @@ MonoBehaviour:
   distance: 2.6
   height: 0.9
   followSharpness: 8
+  drivesCamera: 1
   controls: {fileID: -944628639613478452, guid: 975c1b83893a69b4fa0e0f37873b3b49, type: 3}
   actionMap: Ship
 --- !u!114 &6607907841519747430
@@ -483,6 +485,8 @@ MonoBehaviour:
   - {fileID: 5953352525914009932, guid: bec71760639562d448cbc7680129bae7, type: 3}
   - {fileID: 5852826767667801756, guid: 96e7526e9e2d52a45a407e5b880149a6, type: 3}
   - {fileID: 7718433526875324339, guid: e2d51f2301a0a7441bb1bc0fe1706cba, type: 3}
+  - {fileID: 2876438829822355228, guid: cca3d100218c86e4e888f3687a64976f, type: 3}
+  - {fileID: 5890802942075729674, guid: 31d3679556a263b47945a4c87b64bc1a, type: 3}
   scaffoldMaterial: {fileID: 2100000, guid: 3988ff3f3d6f97848842aac1d3f143aa, type: 2}
   ghostValidMaterial: {fileID: 2100000, guid: d6e775759ec5e9e42ba0b04f7d88445c, type: 2}
   ghostInvalidMaterial: {fileID: 2100000, guid: 48807791b1eb95149b659b5db1a3eff1, type: 2}
@@ -496,6 +500,7 @@ MonoBehaviour:
   removalTo: {r: 1, g: 0.35, b: 0.25, a: 1}
   persist: 1
   saveFile: ship_design.json
+  externalDesign: 0
 --- !u!114 &2797434723926927690
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -678,6 +683,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ShipHeat
   controls: {fileID: -944628639613478452, guid: 975c1b83893a69b4fa0e0f37873b3b49, type: 3}
   actionMap: Ship
+  readKeys: 1
   tickSeconds: 0.1
   lookRate: 10
   batteryFullKW: 500
@@ -696,6 +702,9 @@ MonoBehaviour:
   controls: {fileID: -944628639613478452, guid: 975c1b83893a69b4fa0e0f37873b3b49, type: 3}
   actionMap: Ship
   blockedShownSeconds: 2.5
+  openSound: {fileID: 8300000, guid: 360cb4a65920af640be50718df56e74b, type: 3}
+  closeSound: {fileID: 8300000, guid: 801c1cda3df284340806f5e8dfbfaa47, type: 3}
+  doorVolume: 0.6
 --- !u!114 &8126047765183128052
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -968,6 +977,24 @@ MonoBehaviour:
   dropClip: {fileID: 8300000, guid: 4a27755857795457e8771b91c99c12cb, type: 3}
   refuseClip: {fileID: 8300000, guid: 56975d0aee0874915b1ade54cbeb9a94, type: 3}
   volume: 0.6
+--- !u!114 &9194772266509285206
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4031264241305810853}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e153733981ecc2f49af9a80f3b1d2a90, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DrillWork
+  stepInterval: 0.2
+  loop: {fileID: 8300000, guid: 4448eb632a04785459cb1124403a2052, type: 3}
+  bite: {fileID: 8300000, guid: e4b57b2db4bf74e409a994644cd32f4c, type: 3}
+  loopVolume: 0.25
+  biteVolume: 0.2
+  hearingRange: 80
 --- !u!1 &5025710831164546344
 GameObject:
   m_ObjectHideFlags: 0

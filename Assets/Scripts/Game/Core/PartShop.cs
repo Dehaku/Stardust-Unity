@@ -16,33 +16,33 @@ public enum ShopResult
 /// </summary>
 public static class PartShop
 {
-    /// <summary>What the station charges for one part: its price in whole credits, at least 1.</summary>
-    public static int BuyPrice(PartKind kind)
+    /// <summary>What the station charges for one part of a tier: the tier 1 price times its blocks, in whole credits, at least 1.</summary>
+    public static int BuyPrice(PartKind kind, int tier = 1)
     {
-        int price = Economy.Credits(PartDef.Of(kind).Price);
+        int price = Economy.Credits(PartDef.Of(kind).PriceAt(tier));
         return price < 1 ? 1 : price;
     }
 
-    /// <summary>What the station pays for one part back.</summary>
-    public static int SellValue(PartKind kind, float buyRate = Economy.StationBuyRate) => Economy.Credits(PartDef.Of(kind).Price * buyRate);
+    /// <summary>What the station pays for one part of a tier back.</summary>
+    public static int SellValue(PartKind kind, float buyRate = Economy.StationBuyRate, int tier = 1) => Economy.Credits(PartDef.Of(kind).PriceAt(tier) * buyRate);
 
-    public static bool CanAfford(PlayerState state, PartKind kind) => state.Credits >= BuyPrice(kind);
+    public static bool CanAfford(PlayerState state, PartKind kind, int tier = 1) => state.Credits >= BuyPrice(kind, tier);
 
-    /// <summary>Buys one part: takes the credits and adds it to the inventory. Changes nothing unless Ok.</summary>
-    public static ShopResult Buy(PlayerState state, PartKind kind)
+    /// <summary>Buys one part of a tier: takes the credits and adds it to that tier's stock. Changes nothing unless Ok.</summary>
+    public static ShopResult Buy(PlayerState state, PartKind kind, int tier = 1)
     {
-        int price = BuyPrice(kind);
+        int price = BuyPrice(kind, tier);
         if (state.Credits < price) return ShopResult.CannotAfford;
         state.AddCredits(-price);
-        state.Parts.Give(kind);
+        state.Parts.Give(kind, 1, tier);
         return ShopResult.Ok;
     }
 
-    /// <summary>Sells one part from the inventory back. Changes nothing unless Ok.</summary>
-    public static ShopResult Sell(PlayerState state, PartKind kind, float buyRate = Economy.StationBuyRate)
+    /// <summary>Sells one part of a tier from the inventory back. Changes nothing unless Ok.</summary>
+    public static ShopResult Sell(PlayerState state, PartKind kind, float buyRate = Economy.StationBuyRate, int tier = 1)
     {
-        if (!state.Parts.TryTake(kind)) return ShopResult.NoneOwned;
-        state.AddCredits(SellValue(kind, buyRate));
+        if (!state.Parts.TryTake(kind, 1, tier)) return ShopResult.NoneOwned;
+        state.AddCredits(SellValue(kind, buyRate, tier));
         return ShopResult.Ok;
     }
 }

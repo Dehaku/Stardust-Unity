@@ -1045,6 +1045,24 @@
                     "processors": "",
                     "interactions": "",
                     "initialStateCheck": false
+                },
+                {
+                    "name": "TierPrev",
+                    "type": "Button",
+                    "id": "761fdbe3-326b-4c83-ad9b-405e6ee3132f",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                },
+                {
+                    "name": "TierNext",
+                    "type": "Button",
+                    "id": "e0270064-c4f4-4b39-8056-fb5bccc1e065",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
                 }
             ],
             "bindings": [
@@ -1535,7 +1553,7 @@
                 {
                     "name": "",
                     "id": "a1ceae66-479d-481f-9a45-ae120190050f",
-                    "path": "<Keyboard>/leftBracket",
+                    "path": "<Keyboard>/comma",
                     "interactions": "",
                     "processors": "",
                     "groups": "",
@@ -1546,11 +1564,33 @@
                 {
                     "name": "",
                     "id": "7294ff8e-8435-4258-b89b-c402ddc548f4",
-                    "path": "<Keyboard>/rightBracket",
+                    "path": "<Keyboard>/period",
                     "interactions": "",
                     "processors": "",
                     "groups": "",
                     "action": "PaletteNext",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "8332a2ad-41c9-4380-a1f3-372e731b72bc",
+                    "path": "<Keyboard>/leftBracket",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "TierPrev",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "b931b932-1e9f-402e-942c-c03790df8336",
+                    "path": "<Keyboard>/rightBracket",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "TierNext",
                     "isComposite": false,
                     "isPartOfComposite": false
                 }
@@ -1600,6 +1640,15 @@
                     "name": "Crafting",
                     "type": "Button",
                     "id": "111bd78d-d54c-454c-8560-ea2dcce36152",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                },
+                {
+                    "name": "Fleet",
+                    "type": "Button",
+                    "id": "5b0f0c52-7a43-4f3b-9d3e-2f6a1c0e9a11",
                     "expectedControlType": "Button",
                     "processors": "",
                     "interactions": "",
@@ -1659,6 +1708,17 @@
                     "processors": "",
                     "groups": "",
                     "action": "Crafting",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "8d3c1f64-2b7e-4a90-b1c5-6e4f9a7d2c30",
+                    "path": "<Keyboard>/u",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "Fleet",
                     "isComposite": false,
                     "isPartOfComposite": false
                 }

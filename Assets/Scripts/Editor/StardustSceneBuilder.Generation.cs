@@ -8,7 +8,7 @@ using Object = UnityEngine.Object;
 /// Asteroid generation for the Stardust scene: the prefab every streamed asteroid is copied from (Prefabs/Stardust/StreamedAsteroid) and the
 /// streamer object that makes them (see AsteroidStreamer). Stardust/Add Asteroid Streaming adds both to the open Stardust scene, and can be run
 /// again: it replaces the prefab's contents and the streamer. Build Game Scene makes a new scene, so run it again after building (or call
-/// AddAsteroidStreaming(scene) from BuildInner, after the cluster is made).
+/// AddAsteroidStreaming(scene) from BuildInner, with the template asteroid in the scene).
 /// </summary>
 public static partial class StardustSceneBuilder
 {
@@ -55,6 +55,11 @@ public static partial class StardustSceneBuilder
         SceneManager.MoveGameObjectToScene(streamerObject, scene);
         var streamer = streamerObject.AddComponent<AsteroidStreamer>();
         Set(streamer, "bodyPrefab", p => p.objectReferenceValue = prefab);
+        // Stand-ins are drawn instanced: a material asset with instancing on keeps the shader's instanced variant in builds.
+        Material standIn = LitMaterial("StandInRock", new Color(0.4f, 0.37f, 0.34f), null, null, 0.05f, 0.2f);
+        standIn.enableInstancing = true;
+        EditorUtility.SetDirty(standIn);
+        Set(streamer, "standInMaterial", p => p.objectReferenceValue = standIn);
 
         EditorSceneManager.MarkSceneDirty(scene);
         Debug.Log($"[Stardust] Added the asteroid streamer and {PrefabFolder}/StreamedAsteroid.prefab to {scene.name}. Save the scene.");

@@ -682,7 +682,7 @@ public partial class GameHud : MonoBehaviour
             string message = build.Message;
             Color color = message != null ? accent : !build.GhostShown ? new Color(0.7f, 0.78f, 0.85f) : !build.GhostValid ? alert : build.GhostWarning ? new Color(1f, 0.82f, 0.35f) : good;
             string text = message ?? build.Reason;
-            if (build.Hover != null && message == null) text += "      <size=70%>pointing at: " + build.Hover.Def.Name.ToLowerInvariant() + "   [X] remove</size>";
+            if (build.Hover != null && message == null) text += "      <size=70%>pointing at: " + build.Hover.Label.ToLowerInvariant() + "   [X] remove</size>";
             if (buildReason.text != text) buildReason.text = text;
             buildReason.color = color;
         }
@@ -705,22 +705,35 @@ public partial class GameHud : MonoBehaviour
         {
             PartDef def = PartDef.Of(page.Kinds[slot]);
             bool selected = def.Kind == build.Selected;
+            int tier = build.TierOf(def.Kind); // each part shows the tier it is set to
+            Int3 size = def.SizeAt(tier);
             if (selected) sb.Append("<color=#").Append(Hex(accent)).Append("><b>");
-            sb.Append('[').Append(PalettePages.KeyLabel(slot)).Append("] ").Append(def.Name) // the tenth part is on key 0
-              .Append("<pos=44%>").Append(def.Size.X).Append('x').Append(def.Size.Y).Append('x').Append(def.Size.Z)
-              .Append("<pos=68%>").Append(def.Mass.ToString("N0", Culture));
+            sb.Append('[').Append(PalettePages.KeyLabel(slot)).Append("] ").Append(def.NameAt(tier)) // the tenth part is on key 0
+              .Append("<pos=44%>").Append(size.X).Append('x').Append(size.Y).Append('x').Append(size.Z)
+              .Append("<pos=68%>").Append(def.MassAt(tier).ToString("N0", Culture));
             string suffix = null;
             PaletteSuffix(def.Kind, ref suffix);
             if (!string.IsNullOrEmpty(suffix)) sb.Append(suffix);
             if (selected) sb.Append("</b></color>");
             sb.Append('\n');
         }
-        sb.Append("<size=70%><color=#7B8794>[ ] other pages, or the wheel</color></size>");
+        sb.Append("<size=70%><color=#7B8794>, . other pages, or the wheel   [ ] tier, or Shift + wheel</color></size>");
         Put(paletteText, sb);
 
         if (partInfoText == null) return;
         PartDef sel = PartDef.Of(build.Selected);
         sb.Clear();
+        int selTier = build.Tier;
+        if (sel.MaxTier > 1)
+        {
+            sb.Append("<size=80%><b>T").Append(selTier).Append("</b>/").Append(sel.MaxTier).Append("  ")
+              .Append(sel.CellsAt(selTier).ToString("N0", Culture)).Append(" blocks");
+            if (selTier > 1) sb.Append("  x").Append(sel.ScaleAt(selTier).ToString("0.#", Culture)).Append(" cost  x")
+                .Append(sel.OutputScaleAt(selTier).ToString("0.#", Culture)).Append(" output");
+            sb.Append("</size>\n");
+        }
+        if (sel.Kind == PartKind.BuilderBay)
+            sb.Append("<size=80%>").Append(sel.DronesAt(selTier)).Append(" drones, tier ").Append(selTier).Append(selTier > 1 ? ": T" + selTier + " parts at T1 speed, lower ones in 1 s" : ": the part's own tier time").Append("</size>\n");
         sb.Append(sel.Summary).Append("\n<size=75%><color=#9AA7B3>faces ").Append(ShipDirs.Name(ShipDirs.Index(build.Rotation.Rotate(Int3.Forward)))).Append("   [R] turn  [T] tip</color></size>");
         Put(partInfoText, sb);
     }

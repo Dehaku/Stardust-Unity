@@ -1,0 +1,183 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+/// <summary>
+/// The Transport bay drones in flight. A drone is data (TransportDrone: a GalacticPosition, its cargo and where it is going): this steps them
+/// every physics step in doubles, so a shift of the floating origin or the sender freezing far away changes nothing, and they keep flying and
+/// deliver whether their vessel is live or stored. A small glowing box per drone is drawn at WorldOrigin.ToUnity of its position each frame.
+/// On arrival it hands the cargo over: into a vessel's hold (the player's too), or sold at a Trade station (the credits go to the player).
+/// What doesn't fit, or a target that is gone, sends it back to the sender; with no sender left the cargo is lost. Saved in fleet.json.
+/// </summary>
+[DefaultExecutionOrder(110)]
+public class TransportDrones : MonoBehaviour
+{
+    public static TransportDrones Active { get; private set; }
+
+    readonly List<TransportDrone> drones = new List<TransportDrone>();
+    readonly Dictionary<int, Transform> views = new Dictionary<int, Transform>();
+    Material viewMaterial;
+    int nextId = 1;
+
+    public IReadOnlyList<TransportDrone> Drones => drones;
+    public int Delivered { get; private set; }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics() => Active = null;
+
+    void OnEnable() => Active = this;
+
+    void OnDisable()
+    {
+        if (Active == this) Active = null;
+        foreach (Transform t in views.Values) if (t != null) Destroy(t.gameObject);
+        views.Clear();
+    }
+
+    /// <summary>Drones the fleet save had (before the first step).</summary>
+    public void Restore(List<TransportDroneData> saved)
+    {
+        drones.Clear();
+        if (saved == null) return;
+        foreach (TransportDroneData d in saved)
+        {
+            TransportDrone drone = TransportDrone.FromData(d);
+            if (drone == null) continue;
+            drone.Id = nextId++;
+            drones.Add(drone);
+        }
+    }
+
+    public List<TransportDroneData> ToData()
+    {
+        var list = new List<TransportDroneData>();
+        foreach (TransportDrone d in drones) list.Add(d.ToData());
+        return list;
+    }
+
+    /// <summary>Loads a drone from a hold and sends it. Returns the Mass it carries (0 when there was nothing to send).</summary>
+    public float Launch(int fromId, GalacticPosition at, ShipStorage hold, UnloadTarget to, float maxMass, int tier)
+    {
+        var drone = new TransportDrone { Id = nextId++, FromId = fromId, To = to, Position = at, Tier = tier };
+        float loaded = drone.Load(hold, maxMass);
+        if (!(loaded > 0f)) return 0f;
+        drones.Add(drone);
+        return loaded;
+    }
+
+    /// <summary>The Mass drones from this sender are carrying (so the order knows a delivery is under way).</summary>
+    public float CarriedFrom(int fromId)
+    {
+        float t = 0f;
+        foreach (TransportDrone d in drones) if (d.FromId == fromId) t += d.Mass;
+        return t;
+    }
+
+    void FixedUpdate()
+    {
+        float dt = Time.fixedDeltaTime;
+        for (int i = drones.Count - 1; i >= 0; i--)
+        {
+            TransportDrone d = drones[i];
+            if (!Where(d.Destination, out GalacticPosition goal))
+            {
+                if (!d.Returning) d.Returning = true; // the target is gone: home
+                else if (!SenderExists(d)) { Remove(i); continue; } // nowhere to go
+                d.Age += dt;
+                continue;
+            }
+            if (!d.Step(goal, dt)) continue;
+            if (Arrive(d)) Remove(i);
+        }
+    }
+
+    bool SenderExists(TransportDrone d) => FleetManager.Active != null && FleetManager.Active.Roster.Exists(d.FromId);
+
+    void Remove(int i)
+    {
+        if (views.TryGetValue(drones[i].Id, out Transform t) && t != null) Destroy(t.gameObject);
+        views.Remove(drones[i].Id);
+        drones.RemoveAt(i);
+    }
+
+    /// <summary>A vessel's place (live or stored) or a station's, as a galactic position.</summary>
+    static bool Where(UnloadTarget target, out GalacticPosition at)
+    {
+        at = GalacticPosition.Zero;
+        if (target.Kind == UnloadKind.Station)
+        {
+            foreach (Station s in Station.All)
+                if (s != null && s.Kind == StationKind.Trade && s.StationName == target.StationName) { at = WorldOrigin.ToGalactic(s.MarkerPosition); return true; }
+            return false;
+        }
+        if (target.Kind != UnloadKind.Vessel) return false;
+        if (FleetManager.Active != null && FleetManager.Active.Roster.Resolve(target.VesselId) == FleetManager.Active.Roster.PilotedId)
+        {
+            PlayerShip p = PlayerShip.Active;
+            if (p == null) return false;
+            at = WorldOrigin.ToGalactic(p.Body.worldCenterOfMass);
+            return true;
+        }
+        FleetManager fleet = FleetManager.Active;
+        VesselRecord r = fleet != null ? fleet.Roster.Find(target.VesselId) : null;
+        if (r == null) return false;
+        FleetVessel v = fleet.LiveVessel(r.Id);
+        at = v != null ? WorldOrigin.ToGalactic(v.Body.worldCenterOfMass) : r.Position;
+        return true;
+    }
+
+    /// <summary>The drone is at its destination: hand over. True when it is done (empty).</summary>
+    bool Arrive(TransportDrone d)
+    {
+        FleetManager fleet = FleetManager.Active;
+        UnloadTarget dest = d.Destination;
+        if (dest.Kind == UnloadKind.Station)
+        {
+            PlayerShip p = PlayerShip.Active;
+            float rate = Economy.StationBuyRate;
+            foreach (Station s in Station.All) if (s is TradeStation ts && ts.StationName == dest.StationName) rate = ts.BuyRate;
+            SaleReceipt receipt = CargoSale.Sell(d.Cargo, p != null ? p.State : null, rate);
+            Delivered++;
+            if (p != null && receipt.TotalCredits > 0) Debug.Log($"[Stardust] A drone sold {receipt.TotalMass:0.#} Mass at {dest.StationName} for {receipt.TotalCredits} credits.");
+            return true;
+        }
+        ShipStorage hold = fleet != null ? fleet.Cargo(dest.VesselId) : null;
+        if (hold == null) { d.Returning = true; return !SenderExists(d); }
+        float left = d.Unload(hold);
+        Delivered++;
+        if (left < 0.01f) return true;
+        if (!d.Returning) d.Returning = true; // it couldn't leave it all: carry the rest home
+        return false;
+    }
+
+    void LateUpdate()
+    {
+        foreach (TransportDrone d in drones)
+        {
+            if (!views.TryGetValue(d.Id, out Transform t) || t == null)
+            {
+                t = MakeView();
+                views[d.Id] = t;
+            }
+            t.position = WorldOrigin.ToUnity(d.Position);
+            float size = Mathf.Lerp(0.8f, 2.2f, Mathf.Clamp01((d.Tier - 1) / 4f));
+            t.localScale = Vector3.one * size;
+            t.Rotate(0f, 90f * Time.deltaTime, 0f, Space.Self);
+        }
+    }
+
+    Transform MakeView()
+    {
+        var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        go.name = "Transport drone";
+        Destroy(go.GetComponent<Collider>());
+        if (viewMaterial == null)
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            viewMaterial = new Material(shader != null ? shader : Shader.Find("Standard")) { color = new Color(0.55f, 0.65f, 0.75f) };
+            viewMaterial.EnableKeyword("_EMISSION");
+            viewMaterial.SetColor("_EmissionColor", new Color(1f, 0.6f, 0.15f) * 1.5f);
+        }
+        go.GetComponent<MeshRenderer>().sharedMaterial = viewMaterial;
+        return go.transform;
+    }
+}

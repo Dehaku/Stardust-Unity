@@ -113,6 +113,10 @@ public class TractorBeam : MonoBehaviour
     /// <summary>The force the tether applied in the last physics step, in newtons.</summary>
     public float Force => lastForce;
     public float Range => range;
+    /// <summary>What the tractor part's tier multiplies the pull by (its blocks times the size bonus; 1 at tier 1): a bigger beam pulls harder and so tows more Mass. Its range stays.</summary>
+    public float Strength => tractorPart != null ? tractorPart.OutputScale : 1f;
+    /// <summary>What the beam draws while latched, in kW (100 kW a block of its part).</summary>
+    public float PowerKW => tractorPart != null ? tractorPart.PowerUse : PartDef.Of(PartKind.TractorBeam).PowerUse;
     /// <summary>0 when the tether anchors at the nose, 1 when fully reeled in and anchored at the ship's centre (pressing the body to the grinder).</summary>
     public float Held => Latched ? HoldBlend() : 0f;
     /// <summary>True while the reel is actually winding (a reel key is down and the tether can still move that way).</summary>
@@ -398,7 +402,7 @@ public class TractorBeam : MonoBehaviour
         if (distance > breakDistance) { Release("tether snapped"); return; }
 
         // Electricity: without it the tether goes slack (no pull, no reel), and after a few seconds the body is let go.
-        if (power != null && !power.Draw(PowerUser.TractorBeam, PartDef.Of(PartKind.TractorBeam).PowerUse))
+        if (power != null && !power.Draw(PowerUser.TractorBeam, PowerKW))
         {
             unpoweredFor += dt;
             reelMoving = false;
@@ -412,14 +416,14 @@ public class TractorBeam : MonoBehaviour
             return;
         }
         unpoweredFor = 0f;
-        if (tractorPart != null) assembly.Heat?.Produce(tractorPart, PartHeat.WorkKW(PartKind.TractorBeam)); // latched and powered: it works
+        if (tractorPart != null) assembly.Heat?.Produce(tractorPart, PartHeat.WorkKW(tractorPart)); // latched and powered: it works
 
         // The reel. Reeling in can't wind the rest length further ahead of the body than the spring can pull
         // (past that the force is at its cap anyway, and the winch would only store up slack to unwind later).
         reelMoving = false;
         if (reelInput > 0.01f && restLength > 0f)
         {
-            float floor = Mathf.Max(0f, distance - maxForce / Mathf.Max(1f, stiffness));
+            float floor = Mathf.Max(0f, distance - maxForce / Mathf.Max(1f, stiffness)); // both scale with the beam's strength, so the ratio doesn't
             restLength = Mathf.Max(floor, restLength - reelInput * reelSpeed * dt);
             reelMoving = true;
         }
@@ -436,10 +440,11 @@ public class TractorBeam : MonoBehaviour
             Vector3 dir = delta / distance;
             float shipMass = Mathf.Max(0.01f, shipBody.mass), bodyMass = Mathf.Max(0.01f, latchedRb.mass);
             float reduced = shipMass * bodyMass / (shipMass + bodyMass);
-            float k = Mathf.Min(stiffness, reduced * MaxOmega * MaxOmega);
+            float strength = Strength;
+            float k = Mathf.Min(stiffness * strength, reduced * MaxOmega * MaxOmega);
             float c = 2f * dampingRatio * Mathf.Sqrt(k * reduced);
             float closing = Vector3.Dot(latchedRb.GetPointVelocity(bodyPoint) - shipBody.GetPointVelocity(shipPoint), dir); // > 0: the ends are moving apart
-            float cap = Mathf.Lerp(maxForce, Mathf.Min(maxForce, Mathf.Max(50f, holdAcceleration * bodyMass)), hold);
+            float cap = Mathf.Lerp(maxForce * strength, Mathf.Min(maxForce * strength, Mathf.Max(50f, holdAcceleration * bodyMass)), hold);
 
             force = Mathf.Clamp(k * stretch + c * closing, 0f, cap);
             if (!float.IsFinite(force)) force = 0f;
@@ -451,7 +456,7 @@ public class TractorBeam : MonoBehaviour
         }
         else if (hold >= 0.5f) force = SteerHeld();
         lastForce = force;
-        tension = Mathf.Lerp(tension, Mathf.Clamp01(force / maxForce), 1f - Mathf.Exp(-12f * dt));
+        tension = Mathf.Lerp(tension, Mathf.Clamp01(force / (maxForce * Strength)), 1f - Mathf.Exp(-12f * dt));
     }
 
     /// <summary>

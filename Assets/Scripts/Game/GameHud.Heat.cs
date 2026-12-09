@@ -70,7 +70,7 @@ public partial class GameHud
         if (heatFillImage != null) heatFillImage.color = tint;
 
         heatSb2.Clear();
-        heatSb2.Append(hottest.Def.Name).Append("  <color=#").Append(Hex(tint)).Append("><b>").Append(Mathf.RoundToInt(thermal.HottestC)).Append("</b></color> / ")
+        heatSb2.Append(hottest.Label).Append("  <color=#").Append(Hex(tint)).Append("><b>").Append(Mathf.RoundToInt(thermal.HottestC)).Append("</b></color> / ")
                .Append(Mathf.RoundToInt(limit)).Append(" <size=80%>°C</size>");
         if (thermal.RadiatorCount == 0) heatSb2.Append("\n<color=#").Append(Hex(alert)).Append(">No radiator sees space</color>");
         else if (heat.RadiatorsOn) heatSb2.Append("\n<size=80%>Shedding ").Append(thermal.RadiatedKW.ToString("0", Culture)).Append(" kW</size>");
@@ -210,7 +210,7 @@ public partial class GameHud
     {
         StringBuilder sb = heatTipSb;
         sb.Clear();
-        sb.Append("<b>").Append(part.Def.Name).Append("</b>");
+        sb.Append("<b>").Append(part.Label).Append("</b>");
         if (!thermal.Tracks(part))
         {
             sb.Append("\n<size=80%><color=#7B8794>Not built yet: it holds no heat</color></size>");

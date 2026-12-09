@@ -169,7 +169,7 @@ public class GenerationTests
     }
 
     [Test]
-    public void ThereIsAlwaysAFieldToFlyToFromHome()
+    public void TheHomeFieldIsAroundTheStart()
     {
         foreach (long seed in new[] { 1L, 2L, 3L, 50L, Seed, 123456789L })
         {
@@ -177,8 +177,9 @@ public class GenerationTests
             Assert.IsNotNull(home);
             Assert.IsTrue(home.IsHome);
             double distance = (home.Centre - GalacticPosition.Zero).Length;
-            Assert.That(distance, Is.InRange(3000.0, 4500.0), $"seed {seed}");
-            Assert.GreaterOrEqual(distance - home.Reach, 1500.0, "the nearest edge is well clear of the home area");
+            Assert.LessOrEqual(distance, GalaxyLayout.HomeCentreOffset * Math.Sqrt(3.0) + 1e-6, $"seed {seed}");
+            Assert.LessOrEqual(home.Reach, GalaxyLayout.HomeReach + 1e-6, $"seed {seed}");
+            Assert.Greater(home.DensityAt(GalacticPosition.Zero), 0.0, $"seed {seed}: the start is inside the field");
         }
     }
 
@@ -270,7 +271,7 @@ public class GenerationTests
         var generator = new AsteroidGenerator(Seed);
         Long3 centre = DenseSector(Seed);
         GeneratedAsteroid[] all = Around(generator, centre, 1); // a sector and its 26 neighbours
-        Assert.Greater(all.Length, 3000);
+        Assert.Greater(all.Length, 1500); // the home field is small (GalaxyLayout.HomeReach), but this is plenty of pairs
 
         // Grid the asteroids by 200 m so the pairwise check is quick.
         var grid = new Dictionary<(long, long, long), List<int>>();
@@ -463,25 +464,35 @@ public class GenerationTests
     }
 
     [Test]
-    public void NothingIsGeneratedInTheHomeArea()
+    public void NothingIsGeneratedOnTheStartOrTheHomeStations()
     {
-        var generator = new AsteroidGenerator(Seed);
-        for (long z = -2; z <= 2; z++) for (long y = -2; y <= 2; y++) for (long x = -2; x <= 2; x++)
-            foreach (GeneratedAsteroid a in generator.Generate(new Long3(x, y, z)))
-                Assert.GreaterOrEqual((a.Position - GalacticPosition.Zero).Length - a.BoundingRadius, GalaxyRules.HomeClearance - 1e-6);
+        for (long seed = Seed; seed < Seed + 6; seed++)
+        {
+            var generator = new AsteroidGenerator(seed);
+            for (long z = -1; z <= 1; z++) for (long y = -1; y <= 1; y++) for (long x = -1; x <= 1; x++)
+                foreach (GeneratedAsteroid a in generator.Generate(new Long3(x, y, z)))
+                {
+                    Double3 p = a.Position - GalacticPosition.Zero;
+                    Assert.GreaterOrEqual(p.Length - a.BoundingRadius, GalaxyRules.StartClearance - 1e-6, "clear of the start");
+                    foreach (Double3 s in GalaxyRules.HomeStations)
+                        Assert.GreaterOrEqual((p - s).Length - a.BoundingRadius, GalaxyRules.StationClearance - 1e-6, "clear of a station");
+                }
+        }
     }
 
     [Test]
-    public void TheHomeFieldReachesTowardHomeButStopsAtTheClearance()
+    public void TheShipStartsAmongTheHomeFieldsAsteroids()
     {
-        // Put a field's asteroids right up to the clearance by testing a seed whose home field leans close: any seed, near sectors.
-        var generator = new AsteroidGenerator(Seed);
-        double nearest = double.MaxValue;
-        for (long z = -3; z <= 3; z++) for (long y = -3; y <= 3; y++) for (long x = -3; x <= 3; x++)
-            foreach (GeneratedAsteroid a in generator.Generate(new Long3(x, y, z)))
-                nearest = Math.Min(nearest, (a.Position - GalacticPosition.Zero).Length - a.BoundingRadius);
-        Assert.Greater(nearest, GalaxyRules.HomeClearance - 1e-6);
-        Assert.Less(nearest, 7000.0, "there is something within a few km");
+        // Every seed's home field is around the start: there are generated asteroids within a few hundred metres of it.
+        for (long seed = Seed; seed < Seed + 6; seed++)
+        {
+            var generator = new AsteroidGenerator(seed);
+            int near = 0;
+            for (long z = -1; z <= 1; z++) for (long y = -1; y <= 1; y++) for (long x = -1; x <= 1; x++)
+                foreach (GeneratedAsteroid a in generator.Generate(new Long3(x, y, z)))
+                    if ((a.Position - GalacticPosition.Zero).Length < 400.0) near++;
+            Assert.Greater(near, 3, "seed " + seed + ": asteroids near the start");
+        }
     }
 
     [Test]

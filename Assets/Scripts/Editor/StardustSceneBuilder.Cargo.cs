@@ -11,6 +11,9 @@ public static partial class StardustSceneBuilder
     {
         CargoBays bays = ship.AddComponent<CargoBays>();
         Set(bays, "controls", p => p.objectReferenceValue = controls);
+        // The doors take as long as these sounds to open and close.
+        Set(bays, "openSound", p => p.objectReferenceValue = LoadClip("Doors/Heavy_Steel_Door_Open_v1.wav"));
+        Set(bays, "closeSound", p => p.objectReferenceValue = LoadClip("Doors/Heavy_Steel_Door_Close_v2.wav"));
         MooringClamps clamps = ship.AddComponent<MooringClamps>();
         Set(clamps, "controls", p => p.objectReferenceValue = controls);
         Set(clamps, "beamMaterial", p => p.objectReferenceValue = MakeBeamMaterial()); // the guide beams: the tractor beam's unlit additive look, tinted by the line

@@ -104,6 +104,7 @@ public class PlayerShip : MonoBehaviour
         bays = GetComponent<CargoBays>();
         State = new PlayerState(storageCapacity, startingCredits, Body.mass);
         if (Grinder != null) Grinder.Sink = State.Storage;
+        if (TryGetComponent(out DrillWork drill)) drill.Sink = State.Storage;
         State.Creative = creative;
         if (!Load()) State.GiveStarterMatter();
         ApplyCreative();
@@ -226,28 +227,30 @@ public class PlayerShip : MonoBehaviour
         return null;
     }
 
-    /// <summary>Buys one of the part for full price at the docked Trade station. Says why (Notice, Refused) when it can't.</summary>
-    public bool TryBuyPart(PartKind kind)
+    /// <summary>Buys one of the part, of a tier, for full price at the docked Trade station. Says why (Notice, Refused) when it can't.</summary>
+    public bool TryBuyPart(PartKind kind, int tier = 1)
     {
         string closed = ShopClosedReason();
         if (closed != null) return Refuse(closed);
         PartDef def = PartDef.Of(kind);
-        int price = PartShop.BuyPrice(kind);
-        if (PartShop.Buy(State, kind) != ShopResult.Ok) return Refuse($"Can't afford {def.Name}: {price:N0} cr (have {State.Credits:N0})");
-        Notice?.Invoke($"Bought {def.Name} -{price:N0} cr");
+        string name = def.NameAt(tier);
+        int price = PartShop.BuyPrice(kind, tier);
+        if (PartShop.Buy(State, kind, tier) != ShopResult.Ok) return Refuse($"Can't afford {name}: {price:N0} cr (have {State.Credits:N0})");
+        Notice?.Invoke($"Bought {name} -{price:N0} cr");
         Save();
         return true;
     }
 
     /// <summary>Sells one owned part back at the docked Trade station's buy rate. Says why when it can't.</summary>
-    public bool TrySellPart(PartKind kind)
+    public bool TrySellPart(PartKind kind, int tier = 1)
     {
         string closed = ShopClosedReason();
         if (closed != null) return Refuse(closed);
         PartDef def = PartDef.Of(kind);
-        int value = PartShop.SellValue(kind, ((TradeStation)Station).BuyRate);
-        if (PartShop.Sell(State, kind, ((TradeStation)Station).BuyRate) != ShopResult.Ok) return Refuse($"No {def.Name} in the inventory to sell");
-        Notice?.Invoke($"Sold {def.Name} +{value:N0} cr");
+        string name = def.NameAt(tier);
+        int value = PartShop.SellValue(kind, ((TradeStation)Station).BuyRate, tier);
+        if (PartShop.Sell(State, kind, ((TradeStation)Station).BuyRate, tier) != ShopResult.Ok) return Refuse($"No {name} in the inventory to sell");
+        Notice?.Invoke($"Sold {name} +{value:N0} cr");
         Save();
         return true;
     }
@@ -304,8 +307,8 @@ public class PlayerShip : MonoBehaviour
         if (pressed && !building) TryInteract(); // T tips the build ghost in build mode
         if (building && buy != null)
         {
-            if (buy.WasPressedThisFrame()) TryBuyPart(Build.Selected);
-            if (sell.WasPressedThisFrame()) TrySellPart(Build.Selected);
+            if (buy.WasPressedThisFrame()) TryBuyPart(Build.Selected, Build.Tier);
+            if (sell.WasPressedThisFrame()) TrySellPart(Build.Selected, Build.Tier);
         }
     }
 

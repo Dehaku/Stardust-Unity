@@ -45,6 +45,8 @@ public class ShipAssembly : MonoBehaviour
     [Tooltip("Save the design when a part completes or is removed, and load it at Play. Off: always start from the starter ship.")]
     [SerializeField] bool persist = true;
     [SerializeField] string saveFile = "ship_design.json";
+    [Tooltip("A fleet vessel: it has no design of its own until the fleet gives it one (SetDesign), and saves none.")]
+    [SerializeField] bool externalDesign;
 
     Rigidbody body;
     Grinder grinder;
@@ -91,6 +93,8 @@ public class ShipAssembly : MonoBehaviour
     public event Action<ShipPart, Vector3> PartDestroyed;
     /// <summary>The design was thrown away and replaced by the starter ship (ResetToStarter finished).</summary>
     public event Action WasReset;
+    /// <summary>The ship now has another design (SwitchDesign: the player flies another ship). Unlike WasReset it is no new game.</summary>
+    public event Action DesignSwapped;
 
     /// <summary>Where placed parts come from and removed parts go home to. Null: parts are free and unlimited.</summary>
     public IPartSupply Supply { get => supply; set { supply = value; if (builder != null) builder.Supply = value; } }
@@ -135,6 +139,7 @@ public class ShipAssembly : MonoBehaviour
             Collider c = grinderBody.GetComponent<Collider>();
             if (c != null) c.enabled = false; // the grinder part's own box is the collider
         }
+        if (externalDesign) { design = new ShipDesign(); persist = false; return; }
         design = LoadDesign();
         UseDesign();
         SetBuilding(false);
@@ -152,6 +157,35 @@ public class ShipAssembly : MonoBehaviour
         foreach (ShipPart p in design.Parts) CreateView(p, p.Built);
         Recompute();
     }
+
+    /// <summary>A fleet vessel (externalDesign) takes its design: the looks are made and the physics set up. Parts are used as they are (all built).</summary>
+    public void SetDesign(ShipDesign newDesign)
+    {
+        foreach (PartView v in views.Values) if (v != null) Destroy(v.gameObject);
+        views.Clear();
+        design = newDesign;
+        UseDesign();
+    }
+
+    /// <summary>
+    /// The player flies another ship: this one takes its design (the object itself, so edits in build mode are the ship's). The drones come home first
+    /// (a part one carries is handed over, the other jobs are dropped: a scaffold stays a scaffold, a part marked for removal stays), the looks and
+    /// the build queue are made again, and the design is saved. Welded bodies and clamped loads are the caller's business (let them go first).
+    /// </summary>
+    public void SwitchDesign(ShipDesign newDesign)
+    {
+        if (newDesign == null || newDesign == design) return;
+        builder?.Queue.Settle();
+        foreach (PartView v in views.Values) if (v != null) Destroy(v.gameObject);
+        views.Clear();
+        design = newDesign;
+        UseDesign();
+        Save();
+        DesignSwapped?.Invoke();
+    }
+
+    /// <summary>Writes the design file now (it is also written whenever the design changes).</summary>
+    public void SaveDesign() => Save();
 
     // ------------------------------------------------------------------ the design
 
@@ -200,15 +234,21 @@ public class ShipAssembly : MonoBehaviour
     // ------------------------------------------------------------------ placing, pasting and removing
 
     /// <summary>Whether a part could be placed: the grid rules, and the Supply must hold one. When not, Reason says why.</summary>
-    public bool CanPlace(PartKind kind, Rot24 rotation, Int3 origin, out string reason) => builder.CanPlace(kind, rotation, origin, out reason);
+    public bool CanPlace(PartKind kind, Rot24 rotation, Int3 origin, out string reason) => builder.CanPlace(kind, 1, rotation, origin, out reason);
+
+    /// <summary>Whether a part of a tier could be placed: the grid rules, and the Supply must hold one of that tier.</summary>
+    public bool CanPlace(PartKind kind, int tier, Rot24 rotation, Int3 origin, out string reason) => builder.CanPlace(kind, tier, rotation, origin, out reason);
 
     /// <summary>
     /// Places a part as a scaffold (taking one from the Supply); a Builder drone builds it. Null, with the reason, if the grid rules or
     /// the Supply refuse it.
     /// </summary>
-    public ShipPart Place(PartKind kind, Rot24 rotation, Int3 origin, out string reason)
+    public ShipPart Place(PartKind kind, Rot24 rotation, Int3 origin, out string reason) => Place(kind, 1, rotation, origin, out reason);
+
+    /// <summary>Places a part of a tier (taking one of that tier from the Supply) as a scaffold.</summary>
+    public ShipPart Place(PartKind kind, int tier, Rot24 rotation, Int3 origin, out string reason)
     {
-        ShipPart part = builder.Place(kind, rotation, origin, out reason);
+        ShipPart part = builder.Place(kind, tier, rotation, origin, out reason);
         if (part == null) return null;
         CreateView(part, part.Built);
         Recompute(); // the new cells may block a thruster's exhaust
@@ -366,9 +406,13 @@ public class ShipAssembly : MonoBehaviour
     public PartView Prefab(PartKind kind) => partPrefabs != null && (int)kind < partPrefabs.Length ? partPrefabs[(int)kind] : null;
 
     /// <summary>Where a part of this kind, turned, with its box's lowest corner at Origin, sits on the ship (local position and rotation of its look).</summary>
-    public static void PoseOf(PartKind kind, Rot24 rotation, Int3 origin, out Vector3 position, out Quaternion orientation)
+    public static void PoseOf(PartKind kind, Rot24 rotation, Int3 origin, out Vector3 position, out Quaternion orientation) =>
+        PoseOf(kind, 1, rotation, origin, out position, out orientation);
+
+    /// <summary>Where a part of this kind and tier, turned, with its box's lowest corner at Origin, sits on the ship.</summary>
+    public static void PoseOf(PartKind kind, int tier, Rot24 rotation, Int3 origin, out Vector3 position, out Quaternion orientation)
     {
-        Int3 footprint = rotation.Footprint(PartDef.Of(kind).Size);
+        Int3 footprint = rotation.Footprint(PartDef.Of(kind).SizeAt(tier));
         position = origin.ToVector3() + footprint.ToVector3() * 0.5f;
         orientation = rotation.ToQuaternion();
     }
@@ -378,11 +422,12 @@ public class ShipAssembly : MonoBehaviour
     void CreateView(ShipPart part, bool built)
     {
         PartView prefab = Prefab(part.Kind);
-        if (prefab == null) { Debug.LogError($"[Stardust] No look for the {part.Def.Name} (rebuild with Stardust/Build Game Scene)."); return; }
-        PoseOf(part.Kind, part.Rotation, part.Origin, out Vector3 position, out Quaternion orientation);
+        if (prefab == null) { Debug.LogError($"[Stardust] No look for the {part.Label} (rebuild with Stardust/Build Game Scene)."); return; }
+        PoseOf(part.Kind, part.Tier, part.Rotation, part.Origin, out Vector3 position, out Quaternion orientation);
         PartView view = Instantiate(prefab, transform);
-        view.name = part.Def.Name;
+        view.name = part.Label;
         view.transform.SetLocalPositionAndRotation(position, orientation);
+        view.SetTier(part.Tier);
         view.Part = part;
         views[part.Id] = view;
         if (built) view.ShowBuilt();
@@ -392,8 +437,9 @@ public class ShipAssembly : MonoBehaviour
 
     void Update()
     {
+        if (builder == null || stats == null) return; // a fleet vessel before its design arrives
         // The drones work; scaffolds fill in as they are built, and a part being taken off reddens.
-        builder.Queue.Update(Time.deltaTime, buildersPowered);
+        if (!externalDesign) builder.Queue.Update(Time.deltaTime, buildersPowered); // a fleet vessel's unfinished parts wait for the player's drones
         IReadOnlyList<BuildJob> jobs = builder.Queue.Jobs;
         for (int i = 0; i < jobs.Count; i++)
         {
@@ -415,6 +461,7 @@ public class ShipAssembly : MonoBehaviour
 
     void FixedUpdate()
     {
+        if (builder == null) return;
         if (reapplyBody) { reapplyBody = false; ApplyToBody(); } // colliders added this frame may have reset Unity's own centre of mass
 
         // Each bay (and the cockpit) with a drone out draws its power; with none to give, the drones hold still this step.
@@ -457,11 +504,15 @@ public class ShipAssembly : MonoBehaviour
             grinderRig.gameObject.SetActive(hasGrinder);
             if (hasGrinder)
             {
-                PoseOf(PartKind.Grinder, grinderPart.Rotation, grinderPart.Origin, out Vector3 position, out Quaternion orientation);
+                PoseOf(PartKind.Grinder, grinderPart.Tier, grinderPart.Rotation, grinderPart.Origin, out Vector3 position, out Quaternion orientation);
                 grinderRig.SetLocalPositionAndRotation(position, orientation);
             }
         }
-        if (grinder != null) grinder.enabled = hasGrinder;
+        if (grinder != null)
+        {
+            grinder.enabled = hasGrinder;
+            if (hasGrinder && grinder.Tier != grinderPart.Tier) grinder.Tier = grinderPart.Tier; // the part's tier sets the rig's width and the melt speed
+        }
         if (grinderPart != null && views.TryGetValue(grinderPart.Id, out PartView gv) && gv != null) gv.SetVisible(!hasGrinder); // the rig is its look once built
 
         // The tractor beam starts at its part.

@@ -22,6 +22,8 @@ public class ShipHeat : MonoBehaviour, IShipHeat
     [Tooltip("Input Actions asset (StardustControls): the Ship map's Radiators action (N) switches the radiators on and off, and its HeatOverlay action (M) the heat overlay. Empty: those keys by raw polling.")]
     [SerializeField] InputActionAsset controls;
     [SerializeField] string actionMap = ShipControls.DefaultMap;
+    [Tooltip("Off for a fleet vessel: N and M belong to the player's ship, so a vessel never reads them. Its radiators are on.")]
+    [SerializeField] bool readKeys = true;
 
     [Header("Simulation")]
     [Tooltip("Seconds between heat steps. The heat the parts make in between is added up, so a longer step only makes the changes coarser.")]
@@ -66,6 +68,7 @@ public class ShipHeat : MonoBehaviour, IShipHeat
         assembly.Heat = this;
         assembly.Changed += OnPartsChanged;
         assembly.WasReset += OnShipReset;
+        assembly.DesignSwapped += OnShipReset; // another ship: its parts have no heat of this one's
         dirty = true;
         if (controls == null) return;
         actions = new ShipControls(controls, actionMap);
@@ -80,6 +83,7 @@ public class ShipHeat : MonoBehaviour, IShipHeat
         if (overlayOn) SetOverlay(false);
         assembly.Changed -= OnPartsChanged;
         assembly.WasReset -= OnShipReset;
+        assembly.DesignSwapped -= OnShipReset;
         if (assembly.Heat == (IShipHeat)this) assembly.Heat = null;
         actions?.Dispose();
         actions = null;
@@ -157,6 +161,7 @@ public class ShipHeat : MonoBehaviour, IShipHeat
 
     void Update()
     {
+        if (!readKeys) return;
         bool pressed;
         if (aRadiators != null) pressed = aRadiators.WasPressedThisFrame();
         else { Keyboard k = Keyboard.current; pressed = k != null && k.nKey.wasPressedThisFrame; }
@@ -204,7 +209,7 @@ public class ShipHeat : MonoBehaviour, IShipHeat
         foreach (ShipPart p in thermal.Parts)
         {
             if (p.Kind == PartKind.Battery || p.Kind == PartKind.SolarGenerator) owned.Add(p);
-            else if (p.Def.HoldsDrones) { owned.Add(p); dockPowerUse += p.Def.PowerUse; }
+            else if (p.Def.HoldsDrones) { owned.Add(p); dockPowerUse += p.PowerUse; }
             if (thermal.IsShutdown(p)) announced.Add(p.Id); // already down: not news
         }
     }
@@ -220,7 +225,7 @@ public class ShipHeat : MonoBehaviour, IShipHeat
         {
             if (thermal.IsShutdown(p)) continue; // a part that is down works no more
             float share = p.Kind == PartKind.Battery ? batteryShare : p.Kind == PartKind.SolarGenerator ? solarShare : dockShare;
-            if (share > 0f) Produce(p, PartHeat.WorkKW(p.Kind) * share);
+            if (share > 0f) Produce(p, PartHeat.WorkKW(p) * share);
         }
     }
 
@@ -232,7 +237,7 @@ public class ShipHeat : MonoBehaviour, IShipHeat
         foreach (ShipPart p in thermal.Parts)
         {
             bool down = thermal.IsShutdown(p);
-            if (down && announced.Add(p.Id)) newlyDown[p.Def.Name] = newlyDown.TryGetValue(p.Def.Name, out int n) ? n + 1 : 1;
+            if (down && announced.Add(p.Id)) newlyDown[p.Label] = newlyDown.TryGetValue(p.Label, out int n) ? n + 1 : 1;
             else if (!down && announced.Remove(p.Id)) back++;
         }
         if (newlyDown.Count > 0)

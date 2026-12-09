@@ -38,8 +38,9 @@ public enum HyperState
 /// galactic doubles: AsteroidStreamer.LockZones). While
 /// it is engaged the streamer makes no new live asteroid bodies (AsteroidStreamer.LoadsHeld).
 ///
-/// Power: 1 MW per block while on (PowerUser.Hyperdrive, the last to be served). Heat: PartHeat.HyperKW per block in each working drive.
-/// Several drives add up: top speed by the square root of their blocks, power and heat by the blocks.
+/// Power: 1 MW per tier of drive while on (PowerUser.Hyperdrive, the last to be served). Heat: PartHeat.HyperKW per tier in each working drive.
+/// Several drives add up: top speed by the square root of their number (a drive of any tier counts as one), power and heat by their tiers.
+/// A higher tier spools up faster (the spool time divided by the best working tier) and goes no faster.
 /// Put it on the ship root.
 /// </summary>
 [RequireComponent(typeof(Rigidbody))]
@@ -89,7 +90,7 @@ public class Hyperdrive : MonoBehaviour
     Vector3 direction = Vector3.forward;
     string message = "";
     LockVerdict verdict;
-    int workingBlocks, builtBlocks;
+    int workingBlocks, builtBlocks, workingTiers, bestTier = 1;
     float powerKW, heatKW, heatFraction;
     bool powerRefused;
     readonly List<LockZone> zones = new List<LockZone>();
@@ -113,10 +114,14 @@ public class Hyperdrive : MonoBehaviour
     public float SpeedFraction => speed / HyperRules.TopSpeedPerBlock;
     /// <summary>The ship has at least one built hyperdrive.</summary>
     public bool Installed => builtBlocks > 0;
-    /// <summary>Blocks of drive that are built and not shut down by heat.</summary>
+    /// <summary>Drives that are built and not shut down by heat (each counts as one block of drive for the top speed, whatever its tier).</summary>
     public int WorkingBlocks => workingBlocks;
-    /// <summary>Blocks of drive built.</summary>
+    /// <summary>Drives built.</summary>
     public int BuiltBlocks => builtBlocks;
+    /// <summary>The highest tier among the working drives: the drive spools up this many times faster.</summary>
+    public int BestTier => bestTier;
+    /// <summary>Seconds the spool takes now.</summary>
+    public float SpoolSeconds => HyperRules.SpoolSecondsAt(bestTier);
     /// <summary>The drive is running at all: spooling, engaged or dropping.</summary>
     public bool Running => state != HyperState.Off;
     /// <summary>The player wants the drive on (it may still be spooling or have been dropped).</summary>
@@ -215,7 +220,7 @@ public class Hyperdrive : MonoBehaviour
 
         // Power and heat: a drive that is refused electricity, or is too hot to work, drops out.
         if (wanted && workingBlocks <= 0) Drop(builtBlocks > 0 ? "Overheated" : "No drive", false);
-        powerKW = HyperRules.PowerKW(Mathf.Max(1, workingBlocks));
+        powerKW = HyperRules.PowerKW(Mathf.Max(1, workingTiers));
         bool powered = assembly.Power == null || assembly.Power.Draw(PowerUser.Hyperdrive, powerKW);
         powerRefused = !powered;
         if (!powered && wanted) Drop("Out of power", false);
@@ -239,14 +244,14 @@ public class Hyperdrive : MonoBehaviour
         // The field and the speed.
         if (wanted)
         {
-            if (spool < 1f) spool = Mathf.Min(1f, spool + dt / HyperRules.SpoolSeconds);
+            if (spool < 1f) spool = Mathf.Min(1f, spool + dt / SpoolSeconds);
             else speed = HyperRules.Step(speed, top, true, dt);
         }
         else
         {
             speed = HyperRules.Step(speed, steady, false, dt);
             if (speed <= HyperRules.StoppedSpeed) speed = 0f;
-            if (speed <= 0f) spool = Mathf.Max(0f, spool - dt * 2f / HyperRules.SpoolSeconds);
+            if (speed <= 0f) spool = Mathf.Max(0f, spool - dt * 2f / SpoolSeconds);
         }
         SetState(Evaluate());
         AsteroidStreamer.LoadsHeld = state != HyperState.Off;
@@ -320,21 +325,30 @@ public class Hyperdrive : MonoBehaviour
         {
             if (p.Kind != PartKind.Hyperdrive || !p.Built) continue;
             drives.Add(p);
-            builtBlocks += p.Footprint.X * p.Footprint.Y * p.Footprint.Z;
+            builtBlocks++;
         }
     }
 
     void CountWorking()
     {
         workingBlocks = 0;
+        workingTiers = 0;
         heatFraction = 0f;
+        int best = 0, bestBuilt = 1;
         foreach (ShipPart p in drives)
         {
-            if (assembly.Heat == null) { workingBlocks += p.Footprint.X * p.Footprint.Y * p.Footprint.Z; continue; }
-            float fraction = Mathf.InverseLerp(PartHeat.AmbientC, PartHeat.ShutdownC(p.Kind), assembly.Heat.Temperature(p));
-            heatFraction = Mathf.Max(heatFraction, fraction);
-            if (!assembly.Heat.IsShutdown(p)) workingBlocks += p.Footprint.X * p.Footprint.Y * p.Footprint.Z;
+            bestBuilt = Mathf.Max(bestBuilt, p.Tier);
+            if (assembly.Heat != null)
+            {
+                float fraction = Mathf.InverseLerp(PartHeat.AmbientC, PartHeat.ShutdownC(p.Kind), assembly.Heat.Temperature(p));
+                heatFraction = Mathf.Max(heatFraction, fraction);
+                if (assembly.Heat.IsShutdown(p)) continue;
+            }
+            workingBlocks++;
+            workingTiers += p.Tier;
+            best = Mathf.Max(best, p.Tier);
         }
+        bestTier = best > 0 ? best : bestBuilt;
     }
 
     /// <summary>Each working drive makes its heat while the drive runs (more at speed than while it spools).</summary>
@@ -347,7 +361,7 @@ public class Hyperdrive : MonoBehaviour
         foreach (ShipPart p in drives)
         {
             if (heat.IsShutdown(p)) continue;
-            float kW = HyperRules.HeatKW(p.Footprint.X * p.Footprint.Y * p.Footprint.Z) * share;
+            float kW = HyperRules.HeatKW(p.Tier) * share;
             heat.Produce(p, kW);
             heatKW += kW;
         }

@@ -41,10 +41,13 @@ public readonly struct ThrusterSpec
     public bool Active => Exposure > 0f;
     /// <summary>A Photon thruster: it pushes on electricity and burns no propellant. False: a chemical Thruster, which burns Propellant.</summary>
     public readonly bool Photon;
+    /// <summary>What a Photon thruster draws at full throttle, in kW (100 kW a block of its part); 0 for a chemical Thruster.</summary>
+    public readonly float PowerKW;
 
-    public ThrusterSpec(int partId, Vec3 position, Int3 direction, float maxForce, float exposure, bool photon = false)
+    public ThrusterSpec(int partId, Vec3 position, Int3 direction, float maxForce, float exposure, bool photon = false, float powerKW = -1f)
     {
         PartId = partId; Position = position; Direction = direction; DirIndex = ShipDirs.Index(direction); MaxForce = maxForce; Exposure = exposure; Photon = photon;
+        PowerKW = powerKW >= 0f ? powerKW : photon ? PartDef.PhotonPowerUse : 0f;
     }
 }
 
@@ -120,13 +123,13 @@ public sealed class ShipStats
             if (!p.Built) continue;
             PartDef def = p.Def;
             s.PartCount++;
-            s.StorageCapacity += def.Storage;
-            if (def.Torque > 0f) { s.GyroTorque += def.Torque; s.GyroCount++; }
+            s.StorageCapacity += p.Storage;
+            if (def.Torque > 0f) { s.GyroTorque += p.Torque; s.GyroCount++; }
             if (p.Kind == PartKind.Grinder) s.HasGrinder = true;
             if (p.Kind == PartKind.TractorBeam) s.HasTractor = true;
-            s.EnergyCapacity += def.EnergyCapacity;
-            s.SolarOutput += def.PowerOutput;
-            s.PeakPowerUse += def.PowerUse;
+            s.EnergyCapacity += p.EnergyCapacity;
+            s.SolarOutput += p.PowerOutput;
+            s.PeakPowerUse += p.PowerUse;
             min = Int3.Min(min, p.Origin);
             max = Int3.Max(max, p.End);
 
@@ -146,7 +149,7 @@ public sealed class ShipStats
                 // Pushes along its facing; its nozzle and exhaust are on the other side, and the clearer that is the harder it pushes.
                 float exposure = ShipExposure.Thruster(design, p);
                 bool photon = p.Kind == PartKind.PhotonThruster;
-                var spec = new ThrusterSpec(p.Id, p.Center, facing, def.Thrust * exposure, exposure, photon);
+                var spec = new ThrusterSpec(p.Id, p.Center, facing, p.Thrust * exposure, exposure, photon, photon ? p.PowerUse : 0f);
                 s.thrusters.Add(spec);
                 if (photon) s.PhotonCount++; else s.ChemicalCount++;
                 if (spec.Active)

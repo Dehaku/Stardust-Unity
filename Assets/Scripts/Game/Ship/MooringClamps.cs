@@ -240,7 +240,8 @@ public class MooringClamps : MonoBehaviour
         foreach (ShipPart part in scratch) ReleaseGrip(part);
         scratch.Clear();
 
-        float draw = grips.Count * PartDef.Of(PartKind.MooringClamp).PowerUse;
+        float draw = 0f;
+        foreach (ShipPart gripping in grips.Keys) draw += gripping.PowerUse;
         powered = draw <= 0f || assembly.Power == null || assembly.Power.Draw(PowerUser.Clamps, draw);
         if (!powered)
         {
@@ -277,7 +278,7 @@ public class MooringClamps : MonoBehaviour
         Vector3 origin = transform.TransformPoint(new Vector3(middle.X, middle.Y, middle.Z));
         Int3 facing = clamp.Facing;
         Vector3 direction = transform.TransformDirection(new Vector3(facing.X, facing.Y, facing.Z));
-        if (BodyRaycast.Raycast(new Ray(origin, direction), 0.5f + CargoGeometry.ClampReach, body, out BodyHit hit) && Free(hit.body)) return hit.body;
+        if (BodyRaycast.Raycast(new Ray(origin, direction), CargoGeometry.FaceDistance(clamp) + CargoGeometry.ClampReach, body, out BodyHit hit) && Free(hit.body)) return hit.body;
         return null;
     }
 
@@ -312,6 +313,10 @@ public class MooringClamps : MonoBehaviour
         var all = new List<KeyValuePair<AsteroidBody, BodyWeld>>(welds);
         foreach (KeyValuePair<AsteroidBody, BodyWeld> pair in all) Release(pair.Value, pair.Key);
     }
+
+
+    /// <summary>Lets go of every body the clamps hold (the player flies another ship).</summary>
+    public void LetGoOfEverything() => ReleaseAll();
 
     void Release(BodyWeld weld, AsteroidBody held)
     {

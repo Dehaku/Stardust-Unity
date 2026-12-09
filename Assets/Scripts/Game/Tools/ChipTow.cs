@@ -176,7 +176,7 @@ public class ChipTow : MonoBehaviour
         float dt = Time.fixedDeltaTime;
 
         // Electricity: the tractor's. Without it the tether is slack, and after a second it lets go.
-        if (power != null && !power.Draw(PowerUser.TractorBeam, PartDef.Of(PartKind.TractorBeam).PowerUse))
+        if (power != null && !power.Draw(PowerUser.TractorBeam, tractor.PowerKW))
         {
             unpoweredFor += dt;
             strain = 0f;
@@ -185,7 +185,7 @@ public class ChipTow : MonoBehaviour
         }
         unpoweredFor = 0f;
         ShipPart tractorPart = assembly != null && assembly.Design != null ? assembly.Design.Find(PartKind.TractorBeam) : null;
-        if (tractorPart != null) assembly.Heat?.Produce(tractorPart, PartHeat.WorkKW(PartKind.TractorBeam));
+        if (tractorPart != null) assembly.Heat?.Produce(tractorPart, PartHeat.WorkKW(tractorPart));
 
         Rigidbody chip = held.Body;
         Vector3 nose = shipBody.position + shipBody.rotation * transform.InverseTransformPoint(tractor.EmitterPosition);
@@ -205,7 +205,7 @@ public class ChipTow : MonoBehaviour
         float k = Mathf.Min(stiffness * reduced, reduced * MaxOmega * MaxOmega);
         float c = 2f * dampingRatio * Mathf.Sqrt(k * reduced);
         float closing = Vector3.Dot(chip.linearVelocity - shipBody.GetPointVelocity(nose), dir); // > 0: moving apart
-        float cap = maxAcceleration * chipMass;
+        float cap = maxAcceleration * chipMass * tractor.Strength;
         float force = Mathf.Clamp(k * stretch + c * closing, 0f, cap);
         if (!float.IsFinite(force) || force <= 0f) return;
         chip.AddForce(-dir * force, ForceMode.Force);

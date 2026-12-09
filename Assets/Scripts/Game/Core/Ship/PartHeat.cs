@@ -38,10 +38,10 @@ public static class PartHeat
         {
             case PartKind.Gyroscope: case PartKind.Battery: case PartKind.TractorBeam: case PartKind.BuilderBay: case PartKind.Cockpit:
             case PartKind.PhotonThruster: case PartKind.Fabricator: case PartKind.Assembler: case PartKind.Electrolysis:
-            case PartKind.LaserCutter: case PartKind.Hyperdrive:
+            case PartKind.LaserCutter: case PartKind.Hyperdrive: case PartKind.TransportBay:
                 return HeatGroup.Electronics;
             case PartKind.SolarGenerator: case PartKind.Grinder: case PartKind.Refinery: case PartKind.CargoBay: case PartKind.MooringClamp:
-            case PartKind.MassCannon: case PartKind.ChargeLauncher:
+            case PartKind.MassCannon: case PartKind.ChargeLauncher: case PartKind.Drill:
                 return HeatGroup.Machinery;
             case PartKind.Thruster: case PartKind.ReinforcedHull:
                 return HeatGroup.HotParts;
@@ -69,13 +69,23 @@ public static class PartHeat
     /// <summary>The Grinder and Refinery are 5 x 5 x 5 housings round a small working core, so they hold only this share of what their Mass would suggest.</summary>
     public const float BigMachineFactor = 0.15f;
 
-    /// <summary>The heat a part holds per degree, in kJ per °C: its Mass times the specific heat (a heat sink: ten times that, a big machine: far less).</summary>
-    public static float Capacity(PartDef def)
+    /// <summary>The heat a tier 1 part holds per degree, in kJ per °C: its Mass times the specific heat (a heat sink: ten times that, a big machine: far less).</summary>
+    public static float Capacity(PartDef def) => Capacity(def, 1);
+
+    /// <summary>The heat a part of this tier holds per degree, in kJ per °C: the same rule on its Mass, and a heat sink also gets the size bonus.</summary>
+    public static float Capacity(PartDef def, int tier)
     {
-        if (def.Kind == PartKind.HeatSink) return def.Mass * SpecificHeat * HeatSinkFactor;
+        float mass = def.MassAt(tier);
+        if (def.Kind == PartKind.HeatSink) return mass * SpecificHeat * HeatSinkFactor * PartDef.BonusAt(def.ClampTier(tier));
         bool bigMachine = def.Kind == PartKind.Grinder || def.Kind == PartKind.Refinery;
-        return def.Mass * SpecificHeat * (bigMachine ? BigMachineFactor : 1f);
+        return mass * SpecificHeat * (bigMachine ? BigMachineFactor : 1f);
     }
+
+    /// <summary>The heat a placed part holds per degree, in kJ per °C.</summary>
+    public static float Capacity(ShipPart part) => Capacity(part.Def, part.Tier);
+
+    /// <summary>Heat a placed part makes while working at full output, in kW: the tier 1 figure times its blocks (the Hyperdrive: its tier).</summary>
+    public static float WorkKW(ShipPart part) => WorkKW(part.Kind) * part.UseScale;
 
     /// <summary>Heat the part makes while working at full output (tier 1), in kW. 0 for parts that make none.</summary>
     public static float WorkKW(PartKind kind)
@@ -87,7 +97,7 @@ public static class PartHeat
             case PartKind.LaserCutter: return LaserKW;
             case PartKind.Hyperdrive: return HyperKW;
             case PartKind.MassCannon: case PartKind.ChargeLauncher: return LowKW;
-            case PartKind.PhotonThruster: case PartKind.Fabricator: case PartKind.Assembler: case PartKind.Refinery: return MediumKW;
+            case PartKind.PhotonThruster: case PartKind.Fabricator: case PartKind.Assembler: case PartKind.Refinery: case PartKind.Drill: return MediumKW;
             case PartKind.TractorBeam: case PartKind.BuilderBay: case PartKind.Cockpit: case PartKind.Electrolysis: case PartKind.Battery:
             case PartKind.SolarGenerator: case PartKind.Gyroscope:
                 return LowKW;

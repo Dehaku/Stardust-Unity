@@ -1,0 +1,86 @@
+using System.Collections.Generic;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+/// <summary>
+/// A HUD marker for each owned vessel: a small diamond with its name and distance, like the station markers (on screen where the vessel is;
+/// at the screen's edge pointing its way when it is off screen or behind). The direction and distance come from galactic doubles, so far
+/// vessels (frozen, kilometres away) are placed as exactly as near ones.
+/// </summary>
+public class FleetMarkers : MonoBehaviour
+{
+    [SerializeField, Range(10f, 200f)] float margin = 60f;
+    [SerializeField] Color color = new Color(0.55f, 1f, 0.7f);
+
+    sealed class Marker { public RectTransform Root; public TMP_Text Label; public int Id; }
+
+    readonly List<Marker> markers = new List<Marker>();
+    RectTransform canvasRect;
+    Canvas canvas;
+    Camera cam;
+
+    void Awake()
+    {
+        var go = new GameObject("Fleet Markers", typeof(RectTransform), typeof(Canvas));
+        go.transform.SetParent(transform, false);
+        canvas = go.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 9;
+        canvasRect = (RectTransform)go.transform;
+    }
+
+    void LateUpdate()
+    {
+        FleetManager fleet = FleetManager.Active;
+        PlayerShip player = PlayerShip.Active;
+        if (fleet == null || player == null) return;
+        if (cam == null) cam = Camera.main;
+        if (cam == null) return;
+        IReadOnlyList<VesselRecord> vessels = fleet.Roster.Vessels;
+        while (markers.Count < vessels.Count) markers.Add(Make());
+        GalacticPosition eye = WorldOrigin.ToGalactic(cam.transform.position);
+        float scale = Mathf.Max(0.01f, canvas.scaleFactor);
+        for (int i = 0; i < markers.Count; i++)
+        {
+            Marker m = markers[i];
+            if (i >= vessels.Count) { m.Root.gameObject.SetActive(false); continue; }
+            VesselRecord r = vessels[i];
+            if (!r.ShowMarker) { m.Root.gameObject.SetActive(false); continue; }
+            FleetVessel live = fleet.LiveVessel(r.Id);
+            GalacticPosition at = live != null ? WorldOrigin.ToGalactic(live.Body.worldCenterOfMass) : r.Position;
+            Double3 offset = at - eye;
+            double distance = offset.Length;
+            Vector3 direction = distance > 1e-3 ? WorldOrigin.ToVector3(offset / distance) : cam.transform.forward;
+            Vector3 screen = cam.WorldToScreenPoint(cam.transform.position + direction * 1000f);
+            bool behind = screen.z <= 0f;
+            bool off = behind || screen.x < margin || screen.x > Screen.width - margin || screen.y < margin || screen.y > Screen.height - margin;
+            if (behind) { screen.x = Screen.width - screen.x; screen.y = Screen.height - screen.y; }
+            var centre = new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
+            if (off)
+            {
+                Vector2 d = new Vector2(screen.x, screen.y) - centre;
+                if (d.sqrMagnitude < 1f) d = Vector2.down;
+                float k = Mathf.Min((Screen.width * 0.5f - margin) / Mathf.Max(0.01f, Mathf.Abs(d.x)), (Screen.height * 0.5f - margin) / Mathf.Max(0.01f, Mathf.Abs(d.y)));
+                screen = centre + d * k;
+            }
+            m.Root.gameObject.SetActive(true);
+            m.Root.anchoredPosition = new Vector2(screen.x, screen.y) / scale;
+            m.Label.text = $"{r.Name}\n{(distance < 1000.0 ? distance.ToString("0") + " m" : (distance / 1000.0).ToString("0.0") + " km")}";
+        }
+    }
+
+    Marker Make()
+    {
+        RectTransform root = FleetUi.Rect("Marker", canvasRect, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero, new Vector2(0.5f, 0.5f));
+        RectTransform diamond = FleetUi.Rect("Diamond", root, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(16f, 16f), new Vector2(0.5f, 0.5f));
+        diamond.localRotation = Quaternion.Euler(0f, 0f, 45f);
+        FleetUi.Box(diamond, color, false);
+        TMP_Text label = FleetUi.Label("Label", root, "", 20, color, new Vector2(-100f, -16f), new Vector2(200f, 56f), TextAlignmentOptions.Top, FontStyles.Bold);
+        label.rectTransform.anchorMin = label.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+        label.rectTransform.anchoredPosition = new Vector2(0f, -14f);
+        label.rectTransform.pivot = new Vector2(0.5f, 1f);
+        label.textWrappingMode = TextWrappingModes.Normal;
+        return new Marker { Root = root, Label = label };
+    }
+}

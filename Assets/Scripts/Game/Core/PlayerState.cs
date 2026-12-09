@@ -50,7 +50,7 @@ public sealed class PlayerState
     /// <summary>Credits, cargo, part inventory, creative mode and crafting settings as save data.</summary>
     public PlayerSaveData ToData()
     {
-        var data = new PlayerSaveData { credits = Credits, cargo = new float[ShipStorage.MatterCount], parts = Parts.ToArray(), creative = Creative, crafting = Crafting.ToData(), galaxySeed = GalaxySeed };
+        var data = new PlayerSaveData { credits = Credits, cargo = new float[ShipStorage.MatterCount], parts = Parts.ToArray(), tierParts = Parts.TierStock(), creative = Creative, crafting = Crafting.ToData(), galaxySeed = GalaxySeed };
         for (int i = 0; i < data.cargo.Length; i++) data.cargo[i] = Storage.Amount((Matter)i);
         return data;
     }
@@ -72,7 +72,7 @@ public sealed class PlayerState
             for (int i = 0; i < data.cargo.Length && i < ShipStorage.MatterCount; i++) Storage.Add((Matter)i, data.cargo[i]);
         }
         Storage.Capacity = capacity;
-        Parts.Load(data.parts);
+        Parts.Load(data.parts, data.tierParts);
         Crafting.Apply(data.crafting);
     }
 

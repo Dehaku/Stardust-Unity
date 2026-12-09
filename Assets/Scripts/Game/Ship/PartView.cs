@@ -30,7 +30,7 @@ public class PartView : MonoBehaviour
     Material nozzleOriginal;
     MaterialPropertyBlock block;
     Collider[] colliders;
-    bool blocked, visible = true;
+    bool blocked, visible = true, tierSet;
     float flameLevel;
     Vector3 flameScale = Vector3.one;
     MaterialPropertyBlock glowBlock;
@@ -59,6 +59,10 @@ public class PartView : MonoBehaviour
     const float OverlayBase = 0.3f;
 
     public PartKind Kind => kind;
+    /// <summary>The tier this look is sized for (see SetTier).</summary>
+    public int Tier { get; private set; } = 1;
+    /// <summary>The scale the look's root has at its tier: the tier's box over the tier 1 box on each axis (one for a cargo bay, whose pieces are placed instead).</summary>
+    public Vector3 TierScale { get; private set; } = Vector3.one;
     /// <summary>The part this shows; null for a ghost.</summary>
     public ShipPart Part { get; set; }
     public Transform Emitter => emitter != null ? emitter : transform;
@@ -70,6 +74,27 @@ public class PartView : MonoBehaviour
     {
         Capture();
         enabled = false; // Update only runs while the part is shut down, to pulse
+    }
+
+    /// <summary>
+    /// Sizes the look for a tier: the tier 1 look scaled to the tier's box (a flat part grows only in width). A cargo bay's pieces are
+    /// moved instead of scaled, so its walls stay a cell thick (CargoBayShape). Nothing happens when the tier is the one shown already.
+    /// </summary>
+    public void SetTier(int tier)
+    {
+        PartDef def = PartDef.Of(kind);
+        tier = def.ClampTier(tier);
+        if (tierSet && tier == Tier) return;
+        tierSet = true;
+        Tier = tier;
+        Int3 one = def.Size, size = def.SizeAt(tier);
+        if (kind == PartKind.CargoBay)
+        {
+            TierScale = Vector3.one;
+            CargoBayShape.Fit(transform, size);
+        }
+        else TierScale = new Vector3((float)size.X / one.X, (float)size.Y / one.Y, (float)size.Z / one.Z);
+        transform.localScale = TierScale;
     }
 
     void Capture()

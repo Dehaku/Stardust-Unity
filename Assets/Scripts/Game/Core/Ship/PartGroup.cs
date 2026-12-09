@@ -1,35 +1,27 @@
 using System;
 using System.Collections.Generic;
 
-/// <summary>One part of a PartGroup: its kind, how it is turned and the lowest corner of its box, relative to the group's own corner.</summary>
+/// <summary>One part of a PartGroup: its kind and tier, how it is turned and the lowest corner of its box, relative to the group's own corner.</summary>
 public readonly struct GroupPart
 {
     public readonly PartKind Kind;
+    public readonly int Tier;
     public readonly Rot24 Rotation;
     public readonly Int3 Origin;
     public readonly Int3 Footprint;
 
-    public GroupPart(PartKind kind, Rot24 rotation, Int3 origin)
+    public GroupPart(PartKind kind, Rot24 rotation, Int3 origin, int tier = 1)
     {
-        Kind = kind; Rotation = rotation; Origin = origin; Footprint = rotation.Footprint(PartDef.Of(kind).Size);
+        Kind = kind; Rotation = rotation; Origin = origin;
+        Tier = PartDef.Of(kind).ClampTier(tier);
+        Footprint = rotation.Footprint(PartDef.Of(kind).SizeAt(Tier));
     }
 
     public PartDef Def => PartDef.Of(Kind);
     public Int3 End => Origin + Footprint;
 
     /// <summary>The cells it fills: its box, or only the shell of a hollow part.</summary>
-    public IEnumerable<Int3> Cells()
-    {
-        bool hollow = Def.Hollow;
-        for (int x = Origin.X; x < End.X; x++)
-        for (int y = Origin.Y; y < End.Y; y++)
-        for (int z = Origin.Z; z < End.Z; z++)
-        {
-            var c = new Int3(x, y, z);
-            if (hollow && PartDef.InHollow(c, Origin, Footprint)) continue;
-            yield return c;
-        }
-    }
+    public IEnumerable<Int3> Cells() => ShipPart.ShellCells(Origin, Footprint, Def.Hollow);
 }
 
 /// <summary>
@@ -83,17 +75,26 @@ public sealed class PartGroup
         var min = new Int3(int.MaxValue, int.MaxValue, int.MaxValue);
         foreach (ShipPart p in picked) min = Int3.Min(min, p.Origin);
         var list = new List<GroupPart>(picked.Count);
-        foreach (ShipPart p in picked) list.Add(new GroupPart(p.Kind, p.Rotation, p.Origin - min));
+        foreach (ShipPart p in picked) list.Add(new GroupPart(p.Kind, p.Rotation, p.Origin - min, p.Tier));
         int held = picked.IndexOf(anchor);
         if (held < 0) held = picked.IndexOf(ShipSelection.Lowest(picked));
         lowestCorner = picked.Count == 0 ? Int3.Zero : min;
         return new PartGroup(list, Math.Max(held, 0), held < 0 ? Int3.Zero : picked[held].Origin - min);
     }
 
+    /// <summary>How many parts of this kind the group has, of any tier.</summary>
     public int CountOf(PartKind kind)
     {
         int n = 0;
         foreach (GroupPart p in parts) if (p.Kind == kind) n++;
+        return n;
+    }
+
+    /// <summary>How many parts of this kind and tier the group has.</summary>
+    public int CountOf(PartKind kind, int tier)
+    {
+        int n = 0;
+        foreach (GroupPart p in parts) if (p.Kind == kind && p.Tier == tier) n++;
         return n;
     }
 
@@ -110,10 +111,10 @@ public sealed class PartGroup
         {
             Int3 a = turn.Rotate(p.Origin), b = turn.Rotate(p.End);
             Int3 low = Int3.Min(a, b);
-            turned.Add(new GroupPart(p.Kind, p.Rotation.Then(turn), low));
+            turned.Add(new GroupPart(p.Kind, p.Rotation.Then(turn), low, p.Tier));
             min = Int3.Min(min, low);
         }
-        for (int i = 0; i < turned.Count; i++) turned[i] = new GroupPart(turned[i].Kind, turned[i].Rotation, turned[i].Origin - min);
+        for (int i = 0; i < turned.Count; i++) turned[i] = new GroupPart(turned[i].Kind, turned[i].Rotation, turned[i].Origin - min, turned[i].Tier);
         Int3 cellLow = Int3.Min(turn.Rotate(AnchorCell), turn.Rotate(AnchorCell + Int3.One)); // the anchor cell is a unit box too
         return new PartGroup(turned, anchorIndex, cellLow - min);
     }
@@ -132,7 +133,7 @@ public sealed class PartGroup
     {
         var flipped = new List<GroupPart>(parts.Count);
         foreach (GroupPart p in parts)
-            flipped.Add(new GroupPart(p.Kind, p.Rotation.Mirrored(), new Int3(Size.X - p.End.X, p.Origin.Y, p.Origin.Z)));
+            flipped.Add(new GroupPart(p.Kind, p.Rotation.Mirrored(), new Int3(Size.X - p.End.X, p.Origin.Y, p.Origin.Z), p.Tier));
         return new PartGroup(flipped, anchorIndex, new Int3(Size.X - 1 - AnchorCell.X, AnchorCell.Y, AnchorCell.Z));
     }
 
@@ -168,11 +169,14 @@ public sealed class PartGroup
         if (supply != null)
         {
             foreach (PartDef def in PartDef.All)
-            {
-                int need = CountOf(def.Kind);
-                int have = supply.Count(def.Kind);
-                if (need > have) { reason = have > 0 ? $"Need {need} {def.Name} (own {have})" : $"Need {need} {def.Name}"; return false; }
-            }
+                for (int tier = 1; tier <= def.MaxTier; tier++)
+                {
+                    int need = CountOf(def.Kind, tier);
+                    if (need == 0) continue;
+                    int have = supply.Count(def.Kind, tier);
+                    string name = def.NameAt(tier);
+                    if (need > have) { reason = have > 0 ? $"Need {need} {name} (own {have})" : $"Need {need} {name}"; return false; }
+                }
         }
         reason = null;
         return true;
@@ -214,7 +218,7 @@ public sealed class PartGroup
                     if (owner.TryGetValue(c + n, out int j) && !queued[j]) { queued[j] = true; order.Add(j); }
 
         var placed = new List<GroupPart>(order.Count);
-        foreach (int i in order) placed.Add(new GroupPart(parts[i].Kind, parts[i].Rotation, parts[i].Origin + origin));
+        foreach (int i in order) placed.Add(new GroupPart(parts[i].Kind, parts[i].Rotation, parts[i].Origin + origin, parts[i].Tier));
         return placed;
     }
 }

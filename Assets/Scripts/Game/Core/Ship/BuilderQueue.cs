@@ -27,6 +27,8 @@ public sealed class BuildJob
     /// <summary>Seconds into the current phase, and how long the phase takes (flights depend on the distance).</summary>
     public float Elapsed { get; internal set; }
     public float Duration { get; internal set; }
+    /// <summary>The tier of the drone doing the job (its bay's tier), fixed when it launches; 0 while waiting.</summary>
+    public int DroneTier { get; internal set; }
     /// <summary>How long a flight out (or home) takes, fixed when the drone launches.</summary>
     public float FlightSeconds { get; internal set; }
     public Vec3 Launch { get; internal set; }
@@ -49,7 +51,7 @@ public sealed class BuildJob
     /// <summary>The point at t (0 at the bay, 1 at the hover point) on the flight path.</summary>
     public Vec3 PathPoint(float t)
     {
-        const float Reach = 2.5f; // how far the arc leaves the bay and arrives, in metres
+        float Reach = 2.5f * PartDef.DroneScaleAt(DroneTier); // how far the arc leaves the bay and arrives, in metres (a big drone swings wider)
         Vec3 p0 = Launch, p1 = Launch + Outward * Reach, p2 = Hover + HoverOut * Reach, p3 = Hover;
         float u = 1f - t;
         return p0 * (u * u * u) + p1 * (3f * u * u * t) + p2 * (3f * u * t * t) + p3 * (t * t * t);
@@ -60,7 +62,7 @@ public sealed class BuildJob
 
 /// <summary>
 /// The Builder bays' work (IDEAS.md): jobs wait in first in, first out order; each takes one drone of a built Builder bay or cockpit (Drones
-/// each, nearest one with a drone at home). The drone flies out, works for the part's Build Seconds (half that to take a part off), and flies
+/// each, nearest one with a drone at home; a Builder bay holds its blocks plus its tier). The drone flies out, works for the part's Build Seconds by its bay's drone tier (1 second when the drone out-tiers the part; half that to take a part off), and flies
 /// home. A built scaffold starts working when the drone is done; a removed part leaves the design when the drone has taken it off and
 /// is handed over (Delivered) when the drone docks. With no bay, jobs just wait. Plain C#, so the rules are tested in EditMode; the
 /// caller feeds it time and says whether the ship has power (unpowered drones hold still).
@@ -107,7 +109,7 @@ public sealed class BuilderQueue
     public bool HasBay { get { foreach (ShipPart p in design.Parts) if (p.Def.HoldsDrones && p.Built) return true; return false; } }
 
     /// <summary>The drones the built bays and the cockpit hold.</summary>
-    public int DroneCount { get { int n = 0; foreach (ShipPart p in design.Parts) if (p.Def.HoldsDrones && p.Built) n += p.Def.Drones; return n; } }
+    public int DroneCount { get { int n = 0; foreach (ShipPart p in design.Parts) if (p.Def.HoldsDrones && p.Built) n += p.Drones; return n; } }
 
     /// <summary>Drones that are out (flying, working or coming home).</summary>
     public int DronesBusy { get { int n = 0; foreach (BuildJob j in jobs) if (j.HasDrone) n++; return n; } }
@@ -115,7 +117,7 @@ public sealed class BuilderQueue
     /// <summary>Jobs still waiting for a drone.</summary>
     public int Waiting { get { int n = 0; foreach (BuildJob j in jobs) if (j.Phase == BuildJobPhase.Waiting) n++; return n; } }
 
-    /// <summary>How many bays (or the cockpit) have a drone out (each draws its power while one is).</summary>
+    /// <summary>How many bays (or the cockpit) have a drone out.</summary>
     public int BaysWithDronesOut
     {
         get
@@ -131,18 +133,17 @@ public sealed class BuilderQueue
 
     bool TooHot(ShipPart dock) => Heat != null && dock != null && Heat.IsShutdown(dock);
 
-    /// <summary>What the docks with a drone out draw together, in kW: a bay 100, the cockpit 50 (each part's own PowerUse, once however many of its drones are out).</summary>
+    /// <summary>What the drones out draw together, in kW: PartDef.PowerPerDrone (50) for each, whichever bay or the cockpit they came from (a dock too hot to work draws nothing).</summary>
     public float PowerDraw
     {
         get
         {
-            var seen = new HashSet<int>();
             float kW = 0f;
             foreach (BuildJob j in jobs)
             {
-                if (!j.HasDrone || !seen.Add(j.BayId)) continue;
+                if (!j.HasDrone) continue;
                 ShipPart dock = DockById(j.BayId);
-                if (dock != null && !TooHot(dock)) kW += dock.Def.PowerUse;
+                if (dock != null && !TooHot(dock)) kW += PartDef.PowerPerDrone;
             }
             return kW;
         }
@@ -224,10 +225,21 @@ public sealed class BuilderQueue
         return true;
     }
 
-    /// <summary>Whether a drone is carrying a removed part of this kind home (it joins the Supply when the drone docks).</summary>
-    public bool IsCarrying(PartKind kind)
+    /// <summary>
+    /// The ship is being swapped for another one (the player flies a different ship): no drone is out any more. A part a drone is carrying home is
+    /// handed over now (Delivered); every other job is dropped, so a scaffold stays a scaffold and a part waiting to be taken off stays on the ship.
+    /// </summary>
+    public void Settle()
     {
-        foreach (BuildJob j in jobs) if (j.Carrying && j.Part.Kind == kind) return true;
+        foreach (BuildJob j in jobs.ToArray())
+            if (j.Carrying) { j.Carrying = false; Delivered?.Invoke(j); }
+        jobs.Clear();
+    }
+
+    /// <summary>Whether a drone is carrying a removed part of this kind and tier home (it joins the Supply when the drone docks).</summary>
+    public bool IsCarrying(PartKind kind, int tier = 1)
+    {
+        foreach (BuildJob j in jobs) if (j.Carrying && j.Part.Kind == kind && j.Part.Tier == tier) return true;
         return false;
     }
 
@@ -267,10 +279,11 @@ public sealed class BuilderQueue
         Int3 out0 = FreeDirection(bay, middle);
         Int3 out1 = FreeDirection(job.Part, middle);
         job.BayId = bay.Id;
+        job.DroneTier = bay.DroneTier;
         job.Launch = bay.Center;
         job.Outward = new Vec3(out0);
         job.HoverOut = new Vec3(out1);
-        job.Hover = job.Part.Center + job.HoverOut * (Extent(job.Part, out1) * 0.5f + HoverGap);
+        job.Hover = job.Part.Center + job.HoverOut * (Extent(job.Part, out1) * 0.5f + HoverGap * PartDef.DroneScaleAt(job.DroneTier));
         job.FlightSeconds = Math.Max(MinFlightSeconds, (job.Hover - job.Launch).Magnitude * PathFactor / DroneSpeed);
         job.Phase = BuildJobPhase.Outbound;
         job.Elapsed = 0f;
@@ -305,7 +318,7 @@ public sealed class BuilderQueue
         }
     }
 
-    float WorkSeconds(BuildJob job) => job.Part.Def.BuildSeconds * (job.IsRemoval ? RemovalShare : 1f);
+    float WorkSeconds(BuildJob job) => job.Part.BuildSecondsBy(Math.Max(1, job.DroneTier)) * (job.IsRemoval ? RemovalShare : 1f);
 
     /// <summary>The drone has finished its work. False: a removal has to wait for an earlier one to clear the way.</summary>
     bool FinishWork(BuildJob job)
@@ -346,7 +359,7 @@ public sealed class BuilderQueue
         return null;
     }
 
-    /// <summary>The built bay nearest the part that has a drone at home, or null.</summary>
+    /// <summary>The built bay with a drone at home that holds the highest tier of drone (the nearest the part among equals), or null.</summary>
     ShipPart PickBay(ShipPart part)
     {
         ShipPart best = null;
@@ -356,9 +369,9 @@ public sealed class BuilderQueue
             if (!bay.Def.HoldsDrones || !bay.Built || TooHot(bay)) continue;
             int out0 = 0;
             foreach (BuildJob j in jobs) if (j.HasDrone && j.BayId == bay.Id) out0++;
-            if (out0 >= bay.Def.Drones) continue;
+            if (out0 >= bay.Drones) continue;
             float d = (bay.Center - part.Center).SqrMagnitude;
-            if (d < bestDistance) { bestDistance = d; best = bay; }
+            if (best == null || bay.DroneTier > best.DroneTier || (bay.DroneTier == best.DroneTier && d < bestDistance)) { bestDistance = d; best = bay; }
         }
         return best;
     }
@@ -369,7 +382,7 @@ public sealed class BuilderQueue
     {
         Vec3 sum = Vec3.Zero;
         int cells = 0;
-        foreach (ShipPart p in design.Parts) { sum = sum + p.Center * p.Def.Cells; cells += p.Def.Cells; }
+        foreach (ShipPart p in design.Parts) { sum = sum + p.Center * p.CellCount; cells += p.CellCount; }
         return cells > 0 ? sum * (1f / cells) : Vec3.Zero;
     }
 

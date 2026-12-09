@@ -16,10 +16,11 @@ using Object = UnityEngine.Object;
 /// (Assets/Prefabs/Stardust: PlayerShip, TradeStation, CargoStation, QuestStation, GameHud). Safe to run again: it rebuilds the scene and the
 /// prefabs (overwriting them in place, so their GUIDs and references stay) and touches no other scene.
 ///
-/// The ship, the managers and the asteroids are copies of what GrinderPrototype has. That scene is opened additively
-/// (if it isn't open already) and is only read: it's closed again without saving, or left as it was if it was already open.
-/// Asteroids are copied the way AsteroidSpawner and AsteroidPoly copy them (hull pieces removed first, "Voxelica Stardust
-/// Edits.md" 2.7, and the generator's editor id reset), so each generates its own meshes.
+/// The ship and the managers are copies of what GrinderPrototype has. That scene is opened additively (if it isn't open already)
+/// and is only read: it's closed again without saving, or left as it was if it was already open. There are no hand-placed bodies:
+/// the home asteroids, moon and planet are generated. One of the source's asteroids is copied (the way AsteroidSpawner and AsteroidPoly
+/// copy them: hull pieces removed first, "Voxelica Stardust Edits.md" 2.7, and the generator's editor id reset) only to make the
+/// streamed asteroid prefab from.
 /// </summary>
 public static partial class StardustSceneBuilder
 {
@@ -30,45 +31,16 @@ public static partial class StardustSceneBuilder
     const string ModelFolder = "Assets/ThirdParty/SpaceStationsCreator/Prefabs/Examples/Arcade/";
     const string SoundFolder = "Assets/ThirdParty/ithappy/Industrial_Sound_FX/";
 
-    // The asteroid cluster: which of the source scene's field asteroids to copy (each has its own palette), the voxel spacing that
-    // sets the copy's size, and where it goes (the ship starts at the origin facing +Z). A body is laid out as spacing x 2^n across
-    // (Asteroid Poly, "snapped to its spacing x a power of two"), starting from the source's 8 m: 0.5 keeps 8 m (300-485 Mass),
-    // 0.9 gives 7.2 m, 0.8 gives 6.4 m (~150-250 Mass), 0.6 gives 9.6 m (~520-840), 0.7 gives 11.2 m (~820-1,330).
-    struct Rock
-    {
-        public int Source;
-        public float Spacing;
-        public Vector3 Position;
-        public Rock(int source, float spacing, Vector3 position) { Source = source; Spacing = spacing; Position = position; }
-    }
-    static readonly Rock[] Rocks =
-    {
-        new Rock(0, 0.5f, new Vector3(0f, 0f, 28f)),
-        new Rock(1, 0.9f, new Vector3(-24f, 9f, 46f)),
-        new Rock(2, 0.6f, new Vector3(23f, -8f, 48f)),
-        new Rock(3, 0.7f, new Vector3(-6f, -17f, 70f)),
-        new Rock(4, 0.8f, new Vector3(30f, 14f, 76f)),
-        new Rock(5, 0.7f, new Vector3(-38f, -6f, 74f)),
-        new Rock(6, 0.5f, new Vector3(6f, 22f, 96f)),
-        new Rock(7, 0.6f, new Vector3(-28f, 20f, 100f)),
-        new Rock(8, 0.7f, new Vector3(34f, -14f, 104f)),
-        new Rock(9, 0.55f, new Vector3(-4f, -8f, 122f)),
-    };
-
-    // Stations: far from the cluster (about 250-300 m from its middle) and in three different directions from the ship's start.
+    // Stations: 200-350 m from the ship's start, in three different directions.
     const float StationSize = 80f; // metres across
     static readonly Color TradeColor = new Color(0.5f, 0.89f, 1f);
     static readonly Color CargoColor = new Color(1f, 0.74f, 0.28f);
     static readonly Color QuestColor = new Color(0.82f, 0.58f, 1f);
-    static readonly Vector3 TradePosition = new Vector3(240f, 20f, 150f);   // right of the cluster
-    static readonly Vector3 CargoPosition = new Vector3(-250f, -20f, 60f); // left of it
-    static readonly Vector3 QuestPosition = new Vector3(20f, 140f, 340f);  // beyond it and above
-
-    // GrinderPrototype's big bodies, to try the tools on: the Moon (about 108 m across, 2 m voxels, one chunk) and the Planet (about
-    // 1,075 m across, 10 m voxels, 2x2x2 chunks). Both clear of the cluster and the stations; the Planet's surface is about 330 m
-    // ahead-left of the ship's start, and its far side stays inside the floating-origin bubble.
-    static readonly Vector3 MoonPosition = new Vector3(110f, -30f, 10f);     // right of the start, below the cluster's edge
-    static readonly Vector3 PlanetPosition = new Vector3(-700f, -100f, 500f); // ahead and to the left, beyond the Cargo Station
+    // Where they are is shared with generation (GalaxyRules), which keeps the home field's asteroids clear of them.
+    static readonly Vector3 TradePosition = ToVector(GalaxyRules.TradeStationAt);
+    static readonly Vector3 CargoPosition = ToVector(GalaxyRules.CargoStationAt);
+    static readonly Vector3 QuestPosition = ToVector(GalaxyRules.QuestStationAt);
+    static Vector3 ToVector(Double3 d) => new Vector3((float)d.X, (float)d.Y, (float)d.Z);
 
     [MenuItem("Stardust/Build Game Scene")]
     public static void Build()
@@ -156,29 +128,18 @@ public static partial class StardustSceneBuilder
             MoveOut(cameraObject);
         }
 
-        // --- the asteroid cluster
-        var cluster = new GameObject("Asteroid Cluster");
-        SceneManager.MoveGameObjectToScene(cluster, scene);
-        var shapeDefaults = FindRoot(source, "Asteroid Poly")?.GetComponent<AsteroidPoly>();
-        int placed = 0;
-        for (int i = 0; i < Rocks.Length; i++)
+        // --- no hand-placed bodies: the home asteroids, moon and planet are all generated (GalaxyLayout, BigBodyLayout). One of the source
+        // scene's field asteroids is copied only as the template the streamed asteroid prefab is made from, and removed again after.
+        GameObject template = null;
+        if (srcField.transform.childCount > 0)
         {
-            Rock rock = Rocks[i];
-            if (rock.Source >= srcField.transform.childCount) continue;
-            GameObject copy = Clone(srcField.transform.GetChild(rock.Source).gameObject, holder.transform);
-            copy.name = "Asteroid " + (i + 1);
-            copy.transform.position = rock.Position;
-            AsteroidBody body = copy.GetComponent<AsteroidBody>();
-            if (body != null) Set(body, "startVelocity", p => p.vector3Value = Vector3.zero); // the cluster stays put
-            SetSpacing(copy, rock.Spacing, shapeDefaults);
-            copy.transform.SetParent(cluster.transform, true);
-            placed++;
+            template = Clone(srcField.transform.GetChild(0).gameObject, holder.transform);
+            template.name = "~asteroid template";
+            template.transform.position = new Vector3(0f, -5000f, 0f);
+            SetSpacing(template, 0.5f, FindRoot(source, "Asteroid Poly")?.GetComponent<AsteroidPoly>());
+            MoveOut(template);
         }
-        if (placed == 0) Debug.LogWarning("[Stardust] No asteroids were copied: the source scene's Asteroid Field has no children.");
-
-        // --- the moon and the planet (after the cluster, so the streamed asteroid prefab is still copied from a cluster rock)
-        PlaceBigBody(source, "Moon", MoonPosition, holder.transform);
-        PlaceBigBody(source, "Planet", PlanetPosition, holder.transform);
+        else Debug.LogWarning("[Stardust] The source scene's Asteroid Field has no children: no template for the streamed asteroid.");
 
         // --- ship, stations, HUD (prefabs, then instances)
         EditorUtility.DisplayProgressBar("Stardust", "Making prefabs", 0.6f);
@@ -199,6 +160,8 @@ public static partial class StardustSceneBuilder
 
         Object.DestroyImmediate(holder);
         AddAsteroidStreaming(scene);
+        AddFleet(scene, controls);
+        if (template != null) Object.DestroyImmediate(template);
 
         // --- lighting: the skybox, ambient from it, the directional light as the sun
         ApplyEnvironment(scene, light);
@@ -223,8 +186,8 @@ public static partial class StardustSceneBuilder
         if (!othersDirty) EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
         else Debug.LogWarning("[Stardust] Another open scene has unsaved changes, so Stardust.unity was left open next to it. Save or close that scene before pressing Play (Play would run both).");
 
-        Debug.Log($"[Stardust] Built {ScenePath}: {placed} asteroids, ship, three stations and HUD. Prefabs are in {PrefabFolder}. " +
-                  "Let the bodies generate (Body Saves auto-saves them) or run Stardust/Save Bodies Now, then press Play.");
+        Debug.Log($"[Stardust] Built {ScenePath}: ship, three stations, HUD and the asteroid streamer (every body is generated). " +
+                  $"Prefabs are in {PrefabFolder}.");
     }
 
     // ------------------------------------------------------------------ copying
@@ -257,20 +220,6 @@ public static partial class StardustSceneBuilder
         foreach (VoxelGenerator generator in copy.GetComponentsInChildren<VoxelGenerator>(true))
             generator.instanceID = generator.gameObject.GetEntityId();
         return copy;
-    }
-
-    /// <summary>Copies one of the source scene's root bodies (the Moon, the Planet) to the new scene, still and at the given place.</summary>
-    static void PlaceBigBody(Scene source, string name, Vector3 position, Transform holder)
-    {
-        GameObject copy = Clone(FindRoot(source, name), holder);
-        if (copy == null) return;
-        copy.transform.SetPositionAndRotation(position, Quaternion.identity);
-        if (copy.TryGetComponent(out AsteroidBody body))
-        {
-            Set(body, "startVelocity", p => p.vector3Value = Vector3.zero);
-            Set(body, "startSpin", p => p.vector3Value = Vector3.zero);
-        }
-        MoveOut(copy);
     }
 
     /// <summary>Takes a copy out of the holder, to the scene's root; it wakes up here.</summary>
@@ -440,6 +389,7 @@ public static partial class StardustSceneBuilder
         ShipLaser(ship, controls);
         ShipCharge(ship, controls);
         ShipHyper(ship, controls);
+        ShipDrill(ship, controls);
         return SavePrefab(ship, "PlayerShip");
     }
 
@@ -468,6 +418,7 @@ public static partial class StardustSceneBuilder
     static partial void ShipLaser(GameObject ship, InputActionAsset controls);
     static partial void ShipCharge(GameObject ship, InputActionAsset controls);
     static partial void ShipHyper(GameObject ship, InputActionAsset controls);
+    static partial void ShipDrill(GameObject ship, InputActionAsset controls);
     static partial void HudTools(Transform canvas, SerializedObject hud, List<Object> avoidPanels);
     static partial void HudHyper(Transform canvas, SerializedObject hud, List<Object> avoidPanels);
     /// <summary>
@@ -483,6 +434,7 @@ public static partial class StardustSceneBuilder
     static partial void PartLookLaser(PartDef def, Transform root, PartView view, PartMaterials m, ref bool drawn);
     static partial void PartLookCharge(PartDef def, Transform root, PartView view, PartMaterials m, ref bool drawn);
     static partial void PartLookHyper(PartDef def, Transform root, PartView view, PartMaterials m, ref bool drawn);
+    static partial void PartLookDrill(PartDef def, Transform root, PartView view, PartMaterials m, ref bool drawn);
     /// <summary>Hook for the HUD layout (Tab to arrange): Panels is every panel the player may move and scale.</summary>
     static partial void HudLayout(Transform canvas, SerializedObject hud, List<Object> panels);
 
@@ -696,6 +648,9 @@ public static partial class StardustSceneBuilder
         m.ByKind[(int)PartKind.LaserCutter] = LitMaterial("PartLaserCutter", new Color(0.95f, 0.35f, 0.5f), "floortile09.png", "floortile09_n.png", 0.6f, 0.6f);
         m.ByKind[(int)PartKind.ChargeLauncher] = LitMaterial("PartChargeLauncher", new Color(0.95f, 0.55f, 0.15f), "crate2.png", "crate2_n.png", 0.4f, 0.4f);
         m.ByKind[(int)PartKind.Hyperdrive] = LitMaterial("PartHyperdrive", new Color(0.22f, 0.3f, 0.46f), "floortile4.png", "floortile4_n.png", 0.85f, 0.7f);
+        // Milestone 15: the Drill and the Transport bay.
+        m.ByKind[(int)PartKind.Drill] = LitMaterial("PartDrill", new Color(0.85f, 0.62f, 0.2f), "pipe01.png", "pipe01_n.png", 0.8f, 0.5f);
+        m.ByKind[(int)PartKind.TransportBay] = LitMaterial("PartTransportBay", new Color(0.5f, 0.62f, 0.7f), "floortile4.png", "floortile4_n.png", 0.6f, 0.5f);
         m.Nozzle = LitMaterial("PartNozzle", new Color(1f, 0.55f, 0.2f), null, null, 0.2f, 0.4f, new Color(1f, 0.4f, 0.1f) * 1.5f);
         m.NozzleBlocked = LitMaterial("PartNozzleBlocked", new Color(0.9f, 0.1f, 0.08f), null, null, 0.2f, 0.4f, new Color(1f, 0.05f, 0.03f) * 2f);
         m.Band = LitMaterial("PartBand", new Color(0.25f, 0.2f, 0.12f), null, null, 0.6f, 0.4f);
@@ -740,6 +695,7 @@ public static partial class StardustSceneBuilder
             PartLookLaser(def, t, view, m, ref drawn);
             PartLookCharge(def, t, view, m, ref drawn);
             PartLookHyper(def, t, view, m, ref drawn);
+            PartLookDrill(def, t, view, m, ref drawn);
             if (!drawn) Prim(PrimitiveType.Cube, t, "Body", Vector3.zero, Quaternion.identity, size, body);
             if (!drawn) switch (def.Kind)
             {
@@ -1073,7 +1029,7 @@ public static partial class StardustSceneBuilder
         TMP_Text statsText = Text("Stats", statsPanel, "", 24, Color.white, TextAlignmentOptions.TopLeft, new Vector2(0f, 1f), new Vector2(24f, -16f), new Vector2(512f, 556f));
         statsText.textWrappingMode = TextWrappingModes.Normal;
         TMP_Text buildReason = Text("Build reason", t, "", 30, Color.white, TextAlignmentOptions.Bottom, new Vector2(0.5f, 0f), new Vector2(0f, 76f), new Vector2(1500f, 44f), FontStyles.Bold);
-        TMP_Text buildHelp = Text("Build help", t, "1-0 part   [ ] page   Click place   X remove   Hold X: selection, or part + attached   R / T turn   Ctrl+Z undo   Ctrl+Y redo   I creative   M heat view   P buy  O sell (docked)   B / Esc leave\n" +
+        TMP_Text buildHelp = Text("Build help", t, "1-0 part   , . page   [ ] tier (or Shift+wheel)   Click place   X remove   Hold X: selection, or part + attached   R / T turn   Ctrl+Z undo   Ctrl+Y redo   I creative   M heat view   P buy  O sell (docked)   B / Esc leave\n" +
             "Ctrl+click parts: grow selection   Ctrl+C copy (aim at the grab part)   Ctrl+V paste   Arrows, PgUp / PgDn nudge   H mirror   Click a face: move there   Enter place   Backspace x2 new game",
             18, new Color(0.6f, 0.7f, 0.78f, 0.8f), TextAlignmentOptions.Bottom, new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(1800f, 50f));
 

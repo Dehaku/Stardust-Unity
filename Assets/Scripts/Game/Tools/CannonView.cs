@@ -80,6 +80,9 @@ public class CannonView : MonoBehaviour
     /// <summary>Sets how big the cannon is, for the size of the shot's effects (its side in blocks: 1 for tier 1, 3 for tier 2).</summary>
     public void SetScale(float blocksAcross) => scale = Mathf.Max(1f, blocksAcross);
 
+    /// <summary>The effect size for things drawn in the part's own space: the part's look is already scaled to its tier, so only what is left over (a bigger cannon that isn't a bigger look).</summary>
+    float LocalScale => scale / Mathf.Max(1f, transform.localScale.x);
+
     /// <summary>
     /// Poses the cannon for this frame: Charge is how charged the shot is (0 to 1), Recovery how far through the recovery (0 just fired, 1 done,
     /// anything over 1 means no recovery under way). Called every frame by MassCannon while it is built.
@@ -105,7 +108,7 @@ public class CannonView : MonoBehaviour
         {
             float t = Mathf.Clamp01(sinceShot / Mathf.Max(0.02f, recoverSeconds));
             float back = t < slideBackShare ? t / slideBackShare : 1f - Mathf.SmoothStep(0f, 1f, (t - slideBackShare) / (1f - slideBackShare));
-            barrel.localPosition = barrelRest - new Vector3(0f, 0f, slideDistance * scale * back);
+            barrel.localPosition = barrelRest - new Vector3(0f, 0f, slideDistance * LocalScale * back);
         }
 
         // The glow: builds with the charge, jumps at the shot and cools.
@@ -250,7 +253,7 @@ public class CannonView : MonoBehaviour
             flashRenderer.enabled = on;
             if (on)
             {
-                float s = Mathf.Lerp(0.4f, 1.3f, Mathf.Sqrt(f)) * scale;
+                float s = Mathf.Lerp(0.4f, 1.3f, Mathf.Sqrt(f)) * LocalScale;
                 flash.localScale = new Vector3(s, s, s * 1.8f); // longer along the barrel
                 flashBlock.SetColor(BaseColor, new Color(flashColour.r, flashColour.g, flashColour.b, 1f - f));
                 flashRenderer.SetPropertyBlock(flashBlock);
@@ -265,7 +268,7 @@ public class CannonView : MonoBehaviour
             if (on)
             {
                 float eased = 1f - (1f - r) * (1f - r); // fast out, slowing
-                ring.localScale = Vector3.one * Mathf.Lerp(0.3f, ringRadius * scale, eased);
+                ring.localScale = Vector3.one * Mathf.Lerp(0.3f, ringRadius * LocalScale, eased);
                 float fade = 1f - r;
                 ringLine.startColor = ringLine.endColor = new Color(ringColour.r, ringColour.g, ringColour.b, fade);
                 ringLine.widthMultiplier = Mathf.Lerp(0.18f, 0.03f, r) * Mathf.Sqrt(scale);

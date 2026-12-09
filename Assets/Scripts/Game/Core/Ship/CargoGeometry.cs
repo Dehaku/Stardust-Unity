@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 /// <summary>
@@ -33,6 +34,13 @@ public static class CargoGeometry
         if (!HasInside(bay)) return false;
         Vec3 min = InnerMin(bay), max = InnerMax(bay);
         return point.X >= min.X && point.X <= max.X && point.Y >= min.Y && point.Y <= max.Y && point.Z >= min.Z && point.Z <= max.Z;
+    }
+
+    /// <summary>How far a clamp's facing face is from its middle, in metres: half its depth along the way it faces (half a metre at tier 1).</summary>
+    public static float FaceDistance(ShipPart clamp)
+    {
+        Int3 f = clamp.Facing;
+        return (Math.Abs(f.X) * clamp.Footprint.X + Math.Abs(f.Y) * clamp.Footprint.Y + Math.Abs(f.Z) * clamp.Footprint.Z) * 0.5f;
     }
 
     /// <summary>The ship axis (0 X, 1 Y, 2 Z) the door's face is square to.</summary>
@@ -87,7 +95,8 @@ public static class CargoGeometry
     public static void ClampProbe(ShipPart clamp, out Vec3 centre, out Vec3 half)
     {
         Int3 f = clamp.Facing;
-        centre = clamp.Center + new Vec3(f) * (0.5f + ClampReach * 0.5f);
-        half = new Vec3(f.X != 0 ? ClampReach * 0.5f : 0.5f, f.Y != 0 ? ClampReach * 0.5f : 0.5f, f.Z != 0 ? ClampReach * 0.5f : 0.5f);
+        centre = clamp.Center + new Vec3(f) * (FaceDistance(clamp) + ClampReach * 0.5f);
+        Vec3 side = new Vec3(clamp.Footprint) * 0.5f;
+        half = new Vec3(f.X != 0 ? ClampReach * 0.5f : side.X, f.Y != 0 ? ClampReach * 0.5f : side.Y, f.Z != 0 ? ClampReach * 0.5f : side.Z);
     }
 }

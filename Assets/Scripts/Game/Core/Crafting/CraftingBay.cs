@@ -56,15 +56,15 @@ public sealed class CraftingMachine
     {
         Part = part;
         Kind = kind;
-        Rate = RateOf(kind, part.Footprint.Volume);
+        Rate = RateOf(kind, part.Footprint.Volume, part.Tier);
     }
 
     /// <summary>
     /// Mass a machine processes per second: 1 per block (IDEAS.md Crafting speed), except the Refinery, which runs at the Assembler's speed
     /// (a 1 block Assembler: 1 Mass a second) however big it is. With part tiers, a Refinery of a tier runs at the Assembler of that tier.
     /// </summary>
-    public static float RateOf(CraftMachine kind, int blocks) =>
-        kind == CraftMachine.Refinery ? PartDef.Of(PartKind.Assembler).Size.Volume : blocks;
+    public static float RateOf(CraftMachine kind, int blocks, int tier = 1) =>
+        kind == CraftMachine.Refinery ? PartDef.Of(PartKind.Assembler).SizeAt(tier).Volume : blocks;
 }
 
 /// <summary>
@@ -128,7 +128,7 @@ public sealed class CraftingBay
         float budget = m.Rate * dt;
         if (AmountFor(m, job, budget, settings, storage) <= Epsilon) { m.Status = MachineStatus.NoInputs; return; }
         if (storage.Used > storage.Capacity + Epsilon) { m.Status = MachineStatus.StorageFull; return; }
-        if (power != null && !power.Draw(PowerUser.Machines, PartDef.Of(m.Part.Kind).PowerUse)) { m.Status = MachineStatus.NoPower; return; }
+        if (power != null && !power.Draw(PowerUser.Machines, m.Part.PowerUse)) { m.Status = MachineStatus.NoPower; return; }
 
         // Work through the wanted recipes in turn: a job that runs out of inputs or reaches its max lets go of the machine at once.
         float done = 0f;
@@ -142,7 +142,7 @@ public sealed class CraftingBay
             if (job != null) CountLoad(job);
         }
         m.Status = MachineStatus.Working;
-        heat?.Produce(m.Part, PartHeat.WorkKW(m.Part.Kind) * Math.Min(1f, done / budget));
+        heat?.Produce(m.Part, PartHeat.WorkKW(m.Part) * Math.Min(1f, done / budget));
     }
 
     void CountLoad(Recipe job) => load[job] = (load.TryGetValue(job, out int n) ? n : 0) + 1;

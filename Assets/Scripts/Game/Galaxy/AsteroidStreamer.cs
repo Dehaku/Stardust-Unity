@@ -26,6 +26,8 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
     [Header("Bodies")]
     [Tooltip("The body to copy for every real asteroid: the Stardust builder makes it (Stardust/Add Asteroid Streaming).")]
     [SerializeField] GameObject bodyPrefab;
+    [Tooltip("The material distant stand-in rocks and planets are copied from: URP Lit with GPU instancing on. A build needs it to keep the shader's instanced variant; without one, stand-ins only draw in the editor.")]
+    [SerializeField] Material standInMaterial;
 
     [Header("Distances (metres)")]
     [Tooltip("An asteroid becomes a real body when the focus is this close to its surface.")]
@@ -321,6 +323,7 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
         var clock = Stopwatch.StartNew();
 
         ScanBigBodies();
+        CollectExtraFoci();
 
         // Sectors in view: new ones are queued (nearest first), ones well past it are dropped unless a body is alive in them.
         int reach = (int)Math.Ceiling(viewRadius / GalacticPosition.SectorSize) + 1;
@@ -359,6 +362,12 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
                 if (rock.IsLive) continue;
                 double gap = (rock.Position - focusAt).Length - rock.Radius;
                 if (gap < loadRadius) due.Add((rock, gap));
+                else if (focusScratch.Count > 0 && InBubble(rock.Position, rock.Radius))
+                {
+                    // Near a harvesting vessel: loaded after everything near the player (the player's focus keeps priority).
+                    double extra = GapToExtraFoci(rock.Position, rock.Radius);
+                    if (extra < loadRadius) due.Add((rock, 1e6 + extra));
+                }
             }
         }
         CollectBigDue();
@@ -373,7 +382,7 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
             if (rock.Body == null) continue;
             Transform t = rock.Body.transform;
             double gap = (WorldOrigin.ToGalactic(t.position) - focusAt).Length - rock.Radius;
-            if (gap > (rock.Big ? bigUnloadRadius : unloadRadius) && !Pinned(rock)) unloadQueue.Add(rock);
+            if (gap > (rock.Big ? bigUnloadRadius : unloadRadius) && !Pinned(rock) && (rock.Big || GapToExtraFoci(WorldOrigin.ToGalactic(t.position), rock.Radius) > unloadRadius)) unloadQueue.Add(rock);
         }
 
         scanMs = (float)clock.Elapsed.TotalMilliseconds;

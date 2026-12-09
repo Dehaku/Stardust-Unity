@@ -12,6 +12,8 @@ using System.Collections.Generic;
 ///
 /// Drives add up by their blocks: top speed grows with the square root of the blocks (a drive twice as big is about 41% faster, not twice),
 /// while the power and the heat grow with the blocks, so a bigger drive is faster but costs more per metre; it is capped at MaxSpeed.
+/// With part tiers a drive is always counted as one block for its speed (the Hyperdrive component passes the number of working drives): a
+/// higher tier spools up faster (SpoolSecondsAt), draws and heats by its tier, and goes no faster than a tier 1 drive.
 /// </summary>
 public static class HyperRules
 {
@@ -30,6 +32,12 @@ public static class HyperRules
 
     /// <summary>Extra distance the mass lock looks ahead of the braking distance, in metres.</summary>
     public const double LookaheadMargin = 150.0;
+
+    /// <summary>
+    /// Seconds from switching on to the drive engaging, for the best working drive of this tier: the spool time divided by the tier (a tier 10
+    /// drive spools in a fifth of a second). A higher tier spools faster but is no faster: see <see cref="TopSpeed"/>, where a drive counts as one block however big.
+    /// </summary>
+    public static float SpoolSecondsAt(int tier) => SpoolSeconds / Math.Max(1, tier);
 
     /// <summary>The top speed of drives with this many working blocks together, in m/s (0 with none).</summary>
     public static float TopSpeed(int blocks) => blocks <= 0 ? 0f : Math.Min(MaxSpeed, TopSpeedPerBlock * (float)Math.Sqrt(blocks));

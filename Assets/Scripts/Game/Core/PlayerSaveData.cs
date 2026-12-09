@@ -7,8 +7,10 @@ public sealed class PlayerSaveData
     public int credits;
     /// <summary>Mass per Matter, in enum order.</summary>
     public float[] cargo;
-    /// <summary>Count per PartKind, in enum order.</summary>
+    /// <summary>Count per PartKind, in enum order: the tier 1 parts.</summary>
     public int[] parts;
+    /// <summary>The stock of parts of tiers above the first. Saves from before tiers don't have it: all their parts are tier 1.</summary>
+    public System.Collections.Generic.List<PartStockData> tierParts;
     /// <summary>Creative mode is on. Saves from before it was added don't have it, so they load as off.</summary>
     public bool creative;
     /// <summary>The crafting machines' switches and stock targets. Saves from before crafting leave it unset (saved false), which loads the defaults.</summary>

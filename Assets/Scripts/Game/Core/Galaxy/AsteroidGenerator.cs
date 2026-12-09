@@ -15,7 +15,7 @@ using System.Collections.Generic;
 /// including those in the next sector. Candidates in cells two apart can never conflict (the cell size and jitter see to it), so only the 26
 /// adjacent cells are checked.
 ///
-/// Candidates nearer the home area (galactic zero) than GalaxyRules.HomeClearance are dropped before any of this.
+/// Candidates too near the start (galactic zero) or a home station (GalaxyRules.ClearOfHome) are dropped before any of this.
 /// </summary>
 public sealed class AsteroidGenerator
 {
@@ -135,13 +135,14 @@ public sealed class AsteroidGenerator
             // Body Shape's Lump Frequency counts cycles across the whole body volume, which is snapped to a power of two voxels.
             double frequency = lumpsPerRadius / layout.RadiusFraction;
 
-            // The home area: nothing within the clearance of galactic zero. (Only cells near zero can be that close.)
+            // The home area: clear of the start and the home stations. (Only cells near zero can be that close.)
             if (Math.Abs(cell.X) < 400 && Math.Abs(cell.Y) < 400 && Math.Abs(cell.Z) < 400)
             {
                 double px = cell.X * GalaxyRules.CellSize + GalaxyRules.CellSize * 0.5 - GalacticPosition.HalfSector + jx;
                 double py = cell.Y * GalaxyRules.CellSize + GalaxyRules.CellSize * 0.5 - GalacticPosition.HalfSector + jy;
                 double pz = cell.Z * GalaxyRules.CellSize + GalaxyRules.CellSize * 0.5 - GalacticPosition.HalfSector + jz;
-                if (Math.Sqrt(px * px + py * py + pz * pz) - bound < GalaxyRules.HomeClearance) return none;
+                if (Math.Sqrt(px * px + py * py + pz * pz) - bound < GalaxyRules.HomeAreaReach &&
+                    !GalaxyRules.ClearOfHome(px, py, pz, bound)) return none;
             }
 
             return new Raw

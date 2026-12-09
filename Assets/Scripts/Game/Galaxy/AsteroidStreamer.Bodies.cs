@@ -151,7 +151,7 @@ public sealed partial class AsteroidStreamer
         HomeParking parking = HomeParking.Active;
         bool anyParked = parking != null && parking.StandIns.Count > 0;
         if (bigRocks.Count == 0 && !anyParked) return;
-        standIns ??= new StandInSet();
+        standIns ??= new StandInSet(standInMaterial);
         Transform eye = cam.transform;
         GalacticPosition eyeAt = WorldOrigin.ToGalactic(eye.position);
         double near = cam.farClipPlane * TrueDrawFraction, most = cam.farClipPlane * MostDrawFraction;

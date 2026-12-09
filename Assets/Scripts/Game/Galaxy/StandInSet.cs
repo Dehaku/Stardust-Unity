@@ -4,6 +4,9 @@ using UnityEngine;
 /// <summary>
 /// The cheap rocks drawn for asteroids that are too far to be real bodies: a few low-poly lumpy meshes (80 flat-shaded triangles each) and
 /// one lit material per field, tinted from the field's makeup. The streamer draws them in instanced batches, thousands at a time.
+/// The materials are copies of a template material asset with GPU instancing on (the streamer's Stand-in Material): a player build only
+/// keeps a shader's instanced variants when a material in the build uses instancing (Graphics settings: Instancing Variants, Strip Unused),
+/// so materials made only from Shader.Find draw nothing in a build (the web build showed no stand-ins).
 /// </summary>
 public sealed class StandInSet
 {
@@ -13,11 +16,15 @@ public sealed class StandInSet
     readonly Mesh[] meshes = new Mesh[Variants];
     readonly Dictionary<ulong, Material> materials = new Dictionary<ulong, Material>();
     Material neutral;
+    readonly Material template;
     Shader shader;
 
-    public StandInSet()
+    /// <summary>Template: a material asset with GPU instancing on, copied for every field (null falls back to Shader.Find, editor only).</summary>
+    public StandInSet(Material template = null)
     {
         for (int v = 0; v < Variants; v++) meshes[v] = MakeRock(v);
+        this.template = template;
+        if (template != null) return;
         shader = Shader.Find("Universal Render Pipeline/Lit");
         if (shader == null) shader = Shader.Find("Universal Render Pipeline/Unlit");
     }
@@ -41,7 +48,10 @@ public sealed class StandInSet
 
     Material Make(string name, Color colour)
     {
-        var material = new Material(shader) { name = name, hideFlags = HideFlags.DontSave, enableInstancing = true };
+        Material material = template != null ? new Material(template) : new Material(shader);
+        material.name = name;
+        material.hideFlags = HideFlags.DontSave;
+        material.enableInstancing = true;
         if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", colour);
         if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", 0.2f);
         if (material.HasProperty("_Metallic")) material.SetFloat("_Metallic", 0.05f);

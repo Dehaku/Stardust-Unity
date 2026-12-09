@@ -5,12 +5,12 @@
 /// </summary>
 public interface IPartSupply
 {
-    /// <summary>How many of this kind are held.</summary>
-    int Count(PartKind kind);
-    /// <summary>Takes count of this kind if that many are held; otherwise takes none and returns false.</summary>
-    bool TryTake(PartKind kind, int count = 1);
-    /// <summary>Adds count of this kind.</summary>
-    void Give(PartKind kind, int count = 1);
+    /// <summary>How many of this kind and tier are held (each tier is its own stock).</summary>
+    int Count(PartKind kind, int tier = 1);
+    /// <summary>Takes count of this kind and tier if that many are held; otherwise takes none and returns false.</summary>
+    bool TryTake(PartKind kind, int count = 1, int tier = 1);
+    /// <summary>Adds count of this kind and tier.</summary>
+    void Give(PartKind kind, int count = 1, int tier = 1);
 }
 
 /// <summary>The ship's electricity users, highest priority first: when power runs short the lowest go off first.</summary>
@@ -24,6 +24,7 @@ public enum PowerUser
     CargoBays,
     PhotonThrusters,
     Grinder,
+    Drill,
     BuilderBays,
     /// <summary>Refinery, Electrolysis, Fabricator and Assembler while they work.</summary>
     Machines,

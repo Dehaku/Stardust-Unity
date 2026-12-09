@@ -16,7 +16,7 @@ public partial class GameHud
         if (!PointerIn(buildPalette, pointer)) return;
         PointerOverPalette = true;
 
-        float wheel = Mouse.current.scroll.ReadValue().y;
+        float wheel = ShipBuildMode.WheelIsTier ? 0f : Mouse.current.scroll.ReadValue().y; // Shift + wheel changes the tier instead
         if (Mathf.Abs(wheel) > 0.01f)
         {
             build.TurnPage(wheel > 0f ? -1 : 1);

@@ -81,6 +81,7 @@ public class BuilderDrones : MonoBehaviour
             local += new Vector3(Mathf.Sin(clock * 2.1f), Mathf.Sin(clock * 1.7f + 1f), Mathf.Cos(clock * 1.9f)) * bob;
         }
         tf.localPosition = local;
+        tf.localScale = Vector3.one * PartDef.DroneScaleAt(job.DroneTier); // a higher tier drone is 50% bigger per tier above the first
 
         // Face where it is going; hovering, face the part.
         Vector3 ahead = working ? job.Part.Center.ToVector3() - local : job.PathPoint(Mathf.Clamp01(eased + (job.Phase == BuildJobPhase.Returning ? -0.04f : 0.04f))).ToVector3() - local;

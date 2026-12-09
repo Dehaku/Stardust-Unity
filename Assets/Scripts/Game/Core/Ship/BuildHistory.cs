@@ -1,16 +1,17 @@
 using System.Collections.Generic;
 
-/// <summary>One part of a recorded step: what it is and where, enough to find it on the ship again or to put it back.</summary>
+/// <summary>One part of a recorded step: what it is (kind and tier) and where, enough to find it on the ship again or to put it back.</summary>
 public readonly struct StepPart
 {
     public readonly PartKind Kind;
+    public readonly int Tier;
     public readonly Rot24 Rotation;
     public readonly Int3 Origin;
 
-    public StepPart(ShipPart part) { Kind = part.Kind; Rotation = part.Rotation; Origin = part.Origin; }
+    public StepPart(ShipPart part) { Kind = part.Kind; Tier = part.Tier; Rotation = part.Rotation; Origin = part.Origin; }
 
-    /// <summary>Whether this part of the ship is the one recorded (the same kind, turn and place; parts put back get new ids).</summary>
-    public bool Matches(ShipPart part) => part != null && part.Kind == Kind && part.Origin == Origin && part.Rotation.Equals(Rotation);
+    /// <summary>Whether this part of the ship is the one recorded (the same kind, tier, turn and place; parts put back get new ids).</summary>
+    public bool Matches(ShipPart part) => part != null && part.Kind == Kind && part.Tier == Tier && part.Origin == Origin && part.Rotation.Equals(Rotation);
 }
 
 /// <summary>
@@ -145,10 +146,10 @@ public sealed class BuildHistory
             result.Kept.Add(there);
             return true;
         }
-        ShipPart part = builder.Place(spec.Kind, spec.Rotation, spec.Origin, out string why);
+        ShipPart part = builder.Place(spec.Kind, spec.Tier, spec.Rotation, spec.Origin, out string why);
         if (part == null)
         {
-            bool carried = builder.Supply != null && builder.Supply.Count(spec.Kind) < 1 && builder.Queue.IsCarrying(spec.Kind);
+            bool carried = builder.Supply != null && builder.Supply.Count(spec.Kind, spec.Tier) < 1 && builder.Queue.IsCarrying(spec.Kind, spec.Tier);
             skips.Add(carried ? "a drone is still carrying it home" : why, carried);
             return false;
         }
@@ -172,7 +173,7 @@ public sealed class BuildHistory
     {
         string verb = undoing ? "undo" : "redo";
         if (done.Count == 0) return $"Couldn't {verb} the {label}: {skips.Describe()}";
-        string what = done.Count == 1 ? PartDef.Of(done[0].Kind).Name : done.Count + " parts";
+        string what = done.Count == 1 ? PartDef.Of(done[0].Kind).NameAt(done[0].Tier) : done.Count + " parts";
         string text = $"{(undoing ? "Undid" : "Redid")} {label}: {what}";
         return skips.Count > 0 ? text + $" ({skips.Count} skipped: {skips.Describe()})" : text;
     }

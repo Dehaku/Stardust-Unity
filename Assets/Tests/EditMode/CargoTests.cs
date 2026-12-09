@@ -484,4 +484,30 @@ public class CargoTests
         foreach (Int3 c in p.Cells()) count++;
         Assert.AreEqual(PartDef.Of(PartKind.CargoBay).Cells, count);
     }
+
+    [Test]
+    public void DoorsOpenAndCloseInTheirOwnTimes_AndATurnBackKeepsTheSoundInStep()
+    {
+        var door = new CargoDoor();
+        door.SetTimes(6.3f, 2.3f); // the open and close sounds' lengths
+        door.Set(true);
+        for (int i = 0; i < 300; i++) door.Step(0.02f); // 6 s: not quite open
+        Assert.IsFalse(door.IsOpen);
+        Assert.AreEqual(6f / 6.3f, door.TravelDone, 1e-3f);
+        for (int i = 0; i < 20; i++) door.Step(0.02f);
+        Assert.IsTrue(door.IsOpen);
+
+        door.Set(false);
+        bool closed = false;
+        int steps = 0;
+        while (!closed && steps < 1000) { closed = door.Step(0.02f); steps++; }
+        Assert.AreEqual(2.3f, steps * 0.02f, 0.021f, "closes in the close sound's length");
+
+        // Turned back half way through opening: the close sound starts half way through, so it ends as the door shuts.
+        door.Set(true);
+        for (int i = 0; i < 158; i++) door.Step(0.02f); // about half of 6.3 s
+        door.Set(false);
+        Assert.AreEqual(1f - door.Open, door.TravelDone, 1e-6f);
+        Assert.AreEqual(0.5f, door.TravelDone, 0.01f);
+    }
 }

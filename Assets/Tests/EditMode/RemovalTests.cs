@@ -368,7 +368,7 @@ public class RemovalTests
         Assert.AreEqual(1, q.DronesBusy);
         Assert.AreEqual(50f, q.PowerDraw, 1e-3f);
 
-        // A bay with a drone out draws its 100 kW, however many of its two drones are out.
+        // Each drone out draws 50 kW (tiers: it was 100 kW a bay however many were out, until a bay could hold many more drones).
         ShipDesign e = new ShipDesign();
         e.Place(PartKind.Hull, Id, Int3.Zero);
         e.Place(PartKind.BuilderBay, Id, new Int3(1, 0, 0));
@@ -377,7 +377,12 @@ public class RemovalTests
         var q2 = new BuilderQueue(e);
         q2.QueueBuild(s);
         q2.Update(0.05f, true);
-        Assert.AreEqual(100f, q2.PowerDraw, 1e-3f);
+        Assert.AreEqual(50f, q2.PowerDraw, 1e-3f);
+        ShipPart s2 = e.Place(PartKind.Hull, Id, new Int3(3, 0, 0));
+        s2.Built = false;
+        q2.QueueBuild(s2);
+        q2.Update(0.05f, true);
+        Assert.AreEqual(100f, q2.PowerDraw, 1e-3f, "two drones out");
     }
 
     [Test]

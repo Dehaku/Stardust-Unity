@@ -13,7 +13,7 @@ public sealed class BodyWeld
     static readonly HashSet<AsteroidBody> held = new HashSet<AsteroidBody>();
     static readonly Dictionary<AsteroidBody, float> releasedAt = new Dictionary<AsteroidBody, float>();
 
-    readonly Rigidbody ship;
+    Rigidbody ship;
     readonly Rigidbody rb;
     readonly Transform oldParent;
     readonly RigidbodyInterpolation oldInterpolation;
@@ -69,6 +69,14 @@ public sealed class BodyWeld
         held.Add(body);
         releasedAt.Remove(body);
         return weld;
+    }
+
+    /// <summary>The weld moves to another ship (a fleet vessel the player has left, or back): the body is parented to it where it is, so it keeps its place on the ship (the ships are at the same pose).</summary>
+    public void Rebind(Rigidbody newShip)
+    {
+        if (newShip == null || Body == null) return;
+        ship = newShip;
+        Body.transform.SetParent(newShip.transform, true);
     }
 
     /// <summary>Lets the body go with the speed the ship has where the body is. If the body was destroyed there is nothing to let go.</summary>
