@@ -13,6 +13,19 @@ public sealed class BodyWeld
     static readonly HashSet<AsteroidBody> held = new HashSet<AsteroidBody>();
     static readonly Dictionary<AsteroidBody, float> releasedAt = new Dictionary<AsteroidBody, float>();
 
+    /// <summary>The game (or Play mode) is closing.</summary>
+    public static bool Quitting { get; private set; }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void WatchQuit()
+    {
+        Quitting = false;
+        Application.quitting -= OnQuit;
+        Application.quitting += OnQuit;
+    }
+
+    static void OnQuit() => Quitting = true;
+
     Rigidbody ship;
     readonly Rigidbody rb;
     readonly Transform oldParent;
@@ -56,7 +69,7 @@ public sealed class BodyWeld
         Rigidbody rb = body.GetComponent<Rigidbody>();
         if (rb == null || rb.isKinematic) return null;
 
-        TractorBeam tractor = ship.GetComponent<TractorBeam>();
+        TowingTether tractor = ship.GetComponent<TowingTether>();
         if (tractor != null && tractor.Latched && tractor.LatchedBody == body) tractor.Release("held");
 
         var weld = new BodyWeld(ship, body, rb);
@@ -69,6 +82,14 @@ public sealed class BodyWeld
         held.Add(body);
         releasedAt.Remove(body);
         return weld;
+    }
+
+    /// <summary>Where the body's transform is in the ship's frame (what a save keeps, so the body is welded back at the same place).</summary>
+    public void LocalPose(out Vector3 position, out Quaternion rotation)
+    {
+        Transform s = ship != null ? ship.transform : Body.transform.parent;
+        position = s.InverseTransformPoint(Body.transform.position);
+        rotation = Quaternion.Inverse(s.rotation) * Body.transform.rotation;
     }
 
     /// <summary>The weld moves to another ship (a fleet vessel the player has left, or back): the body is parented to it where it is, so it keeps its place on the ship (the ships are at the same pose).</summary>
@@ -84,6 +105,7 @@ public sealed class BodyWeld
     {
         held.Remove(Body);
         if (Body == null) return;
+        if (Quitting) return; // the game is closing: the ship is being switched off, and a body can't change parent while its parent is deactivating. It stays welded for the save.
         Vector3 velocity = ship != null ? ship.GetPointVelocity(rb.worldCenterOfMass) : Vector3.zero;
         Vector3 spin = ship != null ? ship.angularVelocity : Vector3.zero;
         Body.transform.SetParent(oldParent, true);

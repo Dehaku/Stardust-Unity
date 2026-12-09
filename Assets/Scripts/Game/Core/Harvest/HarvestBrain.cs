@@ -149,6 +149,8 @@ public struct HarvestInput
     /// <summary>What TransportRules.Decide says about a launch to the target from here (read when it has a bay).</summary>
     public LaunchDecision Launch;
     public float LaunchCostKJ, StoredKJ;
+    /// <summary>"Transport when Mass is above" for this vessel, already held to 1 .. its bays' load (TransportPlanner.Threshold); 0 when it has no bay.</summary>
+    public float TransportAt;
 }
 
 /// <summary>What the order wants done this step.</summary>
@@ -211,6 +213,7 @@ public sealed class HarvestBrain
         {
             case HarvestStage.Seeking:
                 if (i.CargoFull) { Enter(HarvestStage.ToUnload); goto case HarvestStage.ToUnload; }
+                ThresholdLaunch(i, ref cmd);
                 cmd.WantCandidate = true;
                 if (i.CandidateFound)
                 {
@@ -224,6 +227,7 @@ public sealed class HarvestBrain
 
             case HarvestStage.Approaching:
                 if (i.CargoFull) { Enter(HarvestStage.ToUnload); goto case HarvestStage.ToUnload; }
+                ThresholdLaunch(i, ref cmd);
                 approaching += i.Dt;
                 if (!i.TargetValid) { cmd.AbandonTarget = false; Enter(HarvestStage.Seeking); cmd.WantCandidate = true; cmd.Status = "Looking for an asteroid"; return cmd; }
                 if (approaching > ApproachSeconds) { cmd.AbandonTarget = true; Enter(HarvestStage.Seeking); cmd.WantCandidate = true; cmd.Status = "Couldn't reach " + i.TargetName; return cmd; }
@@ -234,6 +238,7 @@ public sealed class HarvestBrain
 
             case HarvestStage.Drilling:
                 if (i.CargoFull) { Enter(HarvestStage.ToUnload); goto case HarvestStage.ToUnload; }
+                ThresholdLaunch(i, ref cmd);
                 if (!i.TargetValid) { Enter(HarvestStage.Seeking); cmd.WantCandidate = true; cmd.Status = "Looking for an asteroid"; return cmd; }
                 cmd.Move = HarvestMove.PressAsteroid;
                 if (i.Touching)
@@ -281,6 +286,15 @@ public sealed class HarvestBrain
             default:
                 return cmd;
         }
+    }
+
+    /// <summary>
+    /// "Transport when Mass is above": a vessel with a Transport bay launches a drone as soon as its hold reaches the threshold, beside whatever it is doing (it keeps
+    /// flying and drilling; nothing changes stage). While the bay is busy or the charge too low it asks again every step. A full hold still goes to unload.
+    /// </summary>
+    static void ThresholdLaunch(in HarvestInput i, ref HarvestCommand cmd)
+    {
+        if (i.HasTransportBay && i.Unload != UnloadKind.None && i.UnloadExists && i.Launch == LaunchDecision.Launch && TransportPlanner.Due(i.CargoUsed, i.TransportAt)) cmd.Act = HarvestAct.Launch;
     }
 
     /// <summary>The unload target can't be used: none chosen, or gone. The vessel holds and says so.</summary>

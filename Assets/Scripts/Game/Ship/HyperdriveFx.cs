@@ -14,7 +14,7 @@ using UnityEngine;
 public class HyperdriveFx : MonoBehaviour
 {
     [Header("Streaks")]
-    [Tooltip("An unlit additive material (the tractor beam's) for the streaks.")]
+    [Tooltip("An unlit additive material (the tether beam's) for the streaks.")]
     [SerializeField] Material streakMaterial;
     [SerializeField] Color streakColor = new Color(0.55f, 0.85f, 1f, 0.8f);
     [Tooltip("Streaks born per second at full speed.")]

@@ -540,7 +540,7 @@ public class ShipBuilderTests
         Assert.IsTrue(q.HasBay);
         Assert.AreEqual(3, q.DroneCount, "the bay's two and the cockpit's one");
         ShipStats s = ShipStats.Compute(d);
-        Assert.AreEqual(1600f, s.Mass, 1e-2f);
+        Assert.AreEqual(1610f, s.Mass, 1e-2f);
         Assert.AreEqual(0, s.BlockedThrusters);
     }
 }
@@ -682,14 +682,14 @@ public class CopyPasteTests
     public void UniquePartsStayUnique()
     {
         var src = new ShipDesign();
-        ShipPart tractor = src.Place(PartKind.TractorBeam, Id, Int3.Zero);
+        ShipPart tractor = src.Place(PartKind.TowingTether, Id, Int3.Zero);
         ShipPart hull = src.Place(PartKind.Hull, Id, new Int3(1, 0, 0));
         PartGroup g = PartGroup.FromParts(new[] { tractor, hull });
 
         var ship = new ShipDesign();
         ship.Place(PartKind.Hull, Id, new Int3(0, 0, 0));
         Assert.IsTrue(g.CanPlace(ship, null, new Int3(0, 1, 0), out string why), why);
-        ship.Place(PartKind.TractorBeam, Id, new Int3(0, 0, 1));
+        ship.Place(PartKind.TowingTether, Id, new Int3(0, 0, 1));
         Assert.IsFalse(g.CanPlace(ship, null, new Int3(0, 1, 0), out why));
         StringAssert.Contains("Only one", why);
     }

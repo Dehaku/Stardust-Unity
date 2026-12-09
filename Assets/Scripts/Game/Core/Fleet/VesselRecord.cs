@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 /// <summary>Scaling a Quat4 (the rotation struct beside GeneratedAsteroid) to length 1.</summary>
 public static class Quat4Extensions
@@ -34,6 +35,10 @@ public sealed class VesselRecord
     public bool Frozen { get; set; }
     /// <summary>The HUD shows a marker for this vessel (the Fleet menu's Marker box). The piloted ship never has one.</summary>
     public bool ShowMarker { get; set; } = true;
+    /// <summary>Bodies welded in its cargo bays (milestone 16), at their pose in the ship's frame. Written at every save from the live ship; read to weld them back on load.</summary>
+    public List<WeldRecord> Welds { get; } = new List<WeldRecord>();
+    /// <summary>The battery charge in kJ; negative when not known (a new ship, or a save from before: the batteries start full).</summary>
+    public float ChargeKJ { get; set; } = -1f;
 
     public VesselRecord(int id, string name, ShipDesign design)
     {

@@ -78,7 +78,7 @@ public class Hyperdrive : MonoBehaviour
     ShipFlight pilot;
     ShipBuildMode build;
     PlayerShip player;
-    TractorBeam tractor;
+    TowingTether tractor;
     ShipControls actions;
     InputAction aToggle;
     readonly List<ShipPart> drives = new List<ShipPart>();
@@ -151,7 +151,7 @@ public class Hyperdrive : MonoBehaviour
         pilot = GetComponent<ShipFlight>();
         build = GetComponent<ShipBuildMode>();
         player = GetComponent<PlayerShip>();
-        tractor = GetComponent<TractorBeam>();
+        tractor = GetComponent<TowingTether>();
         direction = transform.forward;
         glide = GetComponent<HyperGlide>();
         if (glide == null) glide = gameObject.AddComponent<HyperGlide>();

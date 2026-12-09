@@ -27,6 +27,7 @@ public class HarvestRunner : MonoBehaviour, IStreamFocus
     readonly List<(StreamRock rock, ChipBody chip)> sources = new List<(StreamRock, ChipBody)>();
     readonly Dictionary<string, float> banned = new Dictionary<string, float>();
     readonly Dictionary<int, float> bayReadyAt = new Dictionary<int, float>();
+    readonly List<ShipPart> readyBays = new List<ShipPart>();
 
     FleetVessel vessel;
     DrillWork drill;
@@ -151,15 +152,16 @@ public class HarvestRunner : MonoBehaviour, IStreamFocus
         input.UnloadRange = range;
 
         // The Transport bay.
-        ShipPart bay = ReadyBay(out bool anyBay);
+        bool anyBay = TransportBays.Collect(assembly.Design, bayReadyAt, readyBays);
         input.HasTransportBay = anyBay && unload.Kind != UnloadKind.None;
+        if (input.HasTransportBay) input.TransportAt = TransportPlanner.Threshold(record.Order.TransportAbove, TransportPlanner.TotalLoad(assembly.Design.Parts));
         if (input.HasTransportBay && input.UnloadExists)
         {
             ShipPower power = v.GetComponent<ShipPower>();
             input.StoredKJ = power != null ? power.Stored : 0f;
             double metres = (unloadAt - here).Length;
             input.LaunchCostKJ = TransportRules.CostKJ(metres);
-            input.Launch = TransportRules.Decide(metres, input.StoredKJ, power != null ? power.Capacity : 0f, bay != null);
+            input.Launch = TransportRules.Decide(metres, input.StoredKJ, power != null ? power.Capacity : 0f, readyBays.Count > 0);
         }
 
         HarvestCommand cmd = brain.Step(input);
@@ -193,13 +195,13 @@ public class HarvestRunner : MonoBehaviour, IStreamFocus
                 break;
             }
             case HarvestAct.Launch:
-                if (bay != null && TransportDrones.Active != null)
+                if (readyBays.Count > 0 && TransportDrones.Active != null)
                 {
                     ShipPower power = v.GetComponent<ShipPower>();
                     if (power == null || power.TrySpend(input.LaunchCostKJ))
                     {
-                        TransportDrones.Active.Launch(record.Id, WorldOrigin.ToGalactic(v.Body.worldCenterOfMass), cargo, unload, TransportRules.LoadOf(bay), bay.Tier);
-                        bayReadyAt[bay.Id] = Time.time + TransportRules.CooldownSeconds;
+                        TransportDrones.Active.Launch(record.Id, WorldOrigin.ToGalactic(v.Body.worldCenterOfMass), cargo, unload, TransportBays.Load(readyBays, out int bayTier), bayTier);
+                        TransportBays.StartCooldown(readyBays, bayReadyAt);
                         v.Fleet.MarkDirty();
                     }
                 }
@@ -275,21 +277,6 @@ public class HarvestRunner : MonoBehaviour, IStreamFocus
         return null;
     }
 
-    /// <summary>The first built Transport bay that is ready to launch (or null), and whether the vessel has one at all.</summary>
-    ShipPart ReadyBay(out bool any)
-    {
-        any = false;
-        ShipPart best = null;
-        foreach (ShipPart part in assembly.Design.Parts)
-        {
-            if (!part.Built || part.Kind != PartKind.TransportBay) continue;
-            any = true;
-            if (bayReadyAt.TryGetValue(part.Id, out float at) && Time.time < at) continue;
-            if (best == null || TransportRules.LoadOf(part) > TransportRules.LoadOf(best)) best = part;
-        }
-        return best;
-    }
-
     void ClearTarget() { hasRock = hasChip = false; chip = null; foundOne = false; searched = false; pickedIndex = -1; lastApproach = null; lastApproachBody = null; }
 
     void Ban()
@@ -313,7 +300,7 @@ public class HarvestRunner : MonoBehaviour, IStreamFocus
             streamer.RocksNear(here, AsteroidPicker.SearchMetres + radius, found);
             foreach (StreamRock r in found)
             {
-                bool held = r.Body != null && (BodyWeld.IsHeld(r.Body) || (player != null && player.Tractor != null && player.Tractor.LatchedBody == r.Body));
+                bool held = r.Body != null && (BodyWeld.IsHeld(r.Body) || (player != null && player.Tether != null && player.Tether.LatchedBody == r.Body));
                 candidates.Add(new RockCandidate
                 {
                     Key = sources.Count, Kind = r.Piece ? RockKind.Piece : RockKind.Asteroid,
@@ -371,7 +358,7 @@ public class HarvestRunner : MonoBehaviour, IStreamFocus
         PlayerShip player = PlayerShip.Active;
         if (r.Body != null)
         {
-            if (BodyWeld.IsHeld(r.Body) || (player != null && player.Tractor != null && player.Tractor.LatchedBody == r.Body)) return; // the player has it
+            if (BodyWeld.IsHeld(r.Body) || (player != null && player.Tether != null && player.Tether.LatchedBody == r.Body)) return; // the player has it
             if (r.Mass >= 0f && r.Mass < AsteroidPicker.UsedUpMass) return;               // used up
             body = r.Body.GetComponentInParent<Rigidbody>() ?? r.Body.GetComponent<Rigidbody>();
         }

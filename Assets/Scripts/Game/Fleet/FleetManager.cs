@@ -58,19 +58,34 @@ public class FleetManager : MonoBehaviour
     bool relocate, pendingSwap, swapping;
     GalacticPosition relocateAt;
     Quat4 relocateRotation;
+    WeldRestorer restorer;
+    bool quitSaved;
+    readonly Dictionary<int, float> manualReadyAt = new Dictionary<int, float>();
+    readonly List<ShipPart> manualBays = new List<ShipPart>();
+    readonly List<(int bayPartId, BodyWeld weld)> heldScratch = new List<(int, BodyWeld)>();
 
     public event Action Changed;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics() => Active = null;
 
-    void OnEnable() => Active = this;
+    void OnEnable()
+    {
+        Active = this;
+        WebShell.PageHidden += SaveIfStarted;
+    }
+
+    /// <summary>The web page hid or is closing (a closed tab never quits): the fleet is written now.</summary>
+    void SaveIfStarted() { if (started) Save(); }
 
     void OnDisable()
     {
+        WebShell.PageHidden -= SaveIfStarted;
         if (hyper != null) hyper.StateChanged -= OnHyper;
         hyper = null;
-        if (started) Save();
+        if (started && !quitSaved && !BodyWeld.Quitting) Save(); // after a quit save the ship's bays have let go of what they held: don't write that over it
+        restorer?.Clear();
+        restorer = null;
         if (Active == this) Active = null;
         started = false;
     }
@@ -84,6 +99,9 @@ public class FleetManager : MonoBehaviour
         else if (!drillShipGiven) AddDrillVessel(player);
         drillShipGiven = true;
         PrepareFlownShip(player);
+        restorer = new WeldRestorer(this);
+        if (Roster.Piloted != null) restorer.Add(Roster.PilotedId, Roster.Piloted.Welds, Roster.Piloted.Position, Roster.Piloted.Rotation);
+        foreach (VesselRecord r in Roster.Vessels) restorer.Add(r.Id, r.Welds, r.Position, r.Rotation);
         drones = GetComponent<TransportDrones>();
         if (drones == null) drones = gameObject.AddComponent<TransportDrones>();
         drones.Restore(loadedData != null ? loadedData.drones : null);
@@ -94,7 +112,7 @@ public class FleetManager : MonoBehaviour
         nextSave = Time.unscaledTime + saveEvery;
     }
 
-    void OnApplicationQuit() { if (started) Save(); }
+    void OnApplicationQuit() { if (started) { Save(); quitSaved = true; } }
 
     // ------------------------------------------------------------------ the roster
 
@@ -108,6 +126,14 @@ public class FleetManager : MonoBehaviour
 
     /// <summary>The live vessel for an id, or null (frozen, carried or not a vessel).</summary>
     public FleetVessel LiveVessel(int id) => live.TryGetValue(id, out FleetVessel v) && v != null && v.gameObject.activeSelf ? v : null;
+
+    /// <summary>The physics body of a ship while it is live (the player's, or a vessel that is switched on), else null.</summary>
+    public Rigidbody LiveBody(int id)
+    {
+        if (Roster.Resolve(id) == Roster.PilotedId) return PlayerShip.Active != null ? PlayerShip.Active.Body : null;
+        FleetVessel v = LiveVessel(id);
+        return v != null ? v.Body : null;
+    }
 
     /// <summary>The hold of the player's ship or a vessel (for moving cargo between them).</summary>
     public ShipStorage Cargo(int id)
@@ -180,6 +206,7 @@ public class FleetManager : MonoBehaviour
         if (!started) return;
         if (relocate) PlaceAtSavedSpot();
         if (pilotTarget >= 0) { int id = pilotTarget; pilotTarget = -1; Pilot(id); }
+        if (!relocate) restorer?.Step(Time.fixedDeltaTime);
         Transform focus = WorldOrigin.CurrentFocus;
         if (focus == null) return;
         Vector3 at = focus.TryGetComponent(out Rigidbody fb) ? fb.position : focus.position;
@@ -284,16 +311,23 @@ public class FleetManager : MonoBehaviour
         FleetVessel xv = ObjectOf(id);
         if (xv != null && xv.gameObject.activeSelf) Store(x, xv); else x.Velocity = Vec3.Zero;
         var xWelds = new List<BodyWeld>();
-        if (xv != null) xv.TakeWelds(xWelds);
+        if (xv != null)
+        {
+            SyncVessel(x, xv); // its charge and the bodies it holds go into its record before the object goes
+            xv.TakeWelds(xWelds);
+        }
 
         // The ship that is left: nothing it holds stays hooked to the player's controls.
-        if (p.Tractor != null) p.Tractor.Release("switched ships");
+        if (p.Tether != null) p.Tether.Release("switched ships");
         if (p.TryGetComponent(out MooringClamps clamps)) clamps.LetGoOfEverything();
         if (p.TryGetComponent(out ShipTools tools)) tools.Select(ToolKind.None);
         if (p.Build != null && p.Build.Active) p.Build.Leave();
         var sWelds = new List<BodyWeld>();
         CargoBays bays = p.GetComponent<CargoBays>();
+        ShipPower power = p.GetComponent<ShipPower>();
+        SyncPiloted(s, p); // the ship that is left keeps its charge and the bodies in its bays
         if (bays != null) bays.TakeWelds(sWelds);
+        manualReadyAt.Clear();
 
         Rigidbody body = p.Body;
         GalacticPosition holdAt = WorldOrigin.ToGalactic(body.worldCenterOfMass);
@@ -319,6 +353,7 @@ public class FleetManager : MonoBehaviour
         s.Frozen = false;
         // The player's ship takes the other ship.
         p.State.Storage.CopyFrom(x.Cargo);
+        if (power != null) power.RestoreStored(x.ChargeKJ); // the charge goes with the ship: applied as the new design's batteries are measured
         p.Assembly.SwitchDesign(x.Design);
         x.Frozen = false;
         PlacePlayer(p, WorldOrigin.ToUnity(x.Position), RotationOf(x), new Vector3(x.Velocity.X, x.Velocity.Y, x.Velocity.Z));
@@ -366,6 +401,8 @@ public class FleetManager : MonoBehaviour
             return;
         }
         VesselRecord flown = Roster.Piloted;
+        ShipPower power = player.GetComponent<ShipPower>();
+        if (power != null) power.RestoreStored(flown.ChargeKJ);
         if (loadedData != null && loadedData.pendingSwap)
         {
             player.State.Storage.CopyFrom(flown.Cargo);
@@ -467,9 +504,12 @@ public class FleetManager : MonoBehaviour
             flown.Design = player.Assembly.Design;
             flown.Cargo.CopyFrom(player.State.Storage);
             flown.RefreshCapacity();
+            SyncPiloted(flown, player);
         }
         foreach (VesselRecord r in Roster.Vessels)
         {
+            FleetVessel obj = ObjectOf(r.Id);
+            if (obj != null) SyncVessel(r, obj); // live or switched off: its charge and welds are still on the object
             if (carried.TryGetValue(r.Id, out var c) && player != null)
             {
                 r.Position = WorldOrigin.ToGalactic(player.Body.position + player.Body.rotation * c.position);
@@ -478,6 +518,98 @@ public class FleetManager : MonoBehaviour
             FleetVessel v = LiveVessel(r.Id);
             if (v != null) Store(r, v);
         }
+    }
+
+    /// <summary>The player's ship's battery charge and welded bodies go into its record (what is still waiting to be welded back stays in it).</summary>
+    void SyncPiloted(VesselRecord record, PlayerShip player)
+    {
+        ShipPower power = player.GetComponent<ShipPower>();
+        if (power != null) record.ChargeKJ = power.Stored;
+        heldScratch.Clear();
+        CargoBays bays = player.GetComponent<CargoBays>();
+        if (bays != null) bays.CollectWelds(heldScratch);
+        WriteWelds(record);
+    }
+
+    /// <summary>A vessel's battery charge and welded bodies go into its record.</summary>
+    void SyncVessel(VesselRecord record, FleetVessel v)
+    {
+        if (v.TryGetComponent(out ShipPower power)) record.ChargeKJ = power.Stored;
+        heldScratch.Clear();
+        foreach (BodyWeld weld in v.Welds) heldScratch.Add((BayIdFor(v.Assembly.Design, weld), weld));
+        WriteWelds(record);
+    }
+
+    /// <summary>The record's welds become the bodies in heldScratch (those that can be saved: they have a streamed body) and the ones still waiting to be welded back.</summary>
+    void WriteWelds(VesselRecord record)
+    {
+        record.Welds.Clear();
+        foreach ((int bayPartId, BodyWeld weld) in heldScratch)
+        {
+            if (!weld.Alive || !weld.Body.TryGetComponent(out StreamedBody streamed) || !streamed.Registered) continue;
+            weld.LocalPose(out Vector3 position, out Quaternion rotation);
+            record.Welds.Add(new WeldRecord
+            {
+                BodyKey = streamed.Id.Key, BayPartId = bayPartId,
+                LocalPosition = new Vec3(position.x, position.y, position.z), LocalRotation = new Quat4(rotation.x, rotation.y, rotation.z, rotation.w),
+            });
+        }
+        heldScratch.Clear();
+        restorer?.AppendPending(record.Id, record.Welds);
+    }
+
+    /// <summary>The cargo bay part a weld of a vessel is in: the one whose inside holds the body, else the first.</summary>
+    static int BayIdFor(ShipDesign design, BodyWeld weld)
+    {
+        int first = -1;
+        foreach (ShipPart part in design.Parts)
+        {
+            if (part.Kind != PartKind.CargoBay || !part.Built) continue;
+            if (first < 0) first = part.Id;
+            if (CargoGeometry.InInner(part, new Vec3(weld.LocalCentre.x, weld.LocalCentre.y, weld.LocalCentre.z))) return part.Id;
+        }
+        return first;
+    }
+
+    // ------------------------------------------------------------------ the Transport bay by hand
+
+    /// <summary>
+    /// What a manual launch of the flown ship's Transport bay to this vessel would do now, or why it can't go (the Fleet menu's strip). Costs and
+    /// loads come from TransportRules and the ship's bays, the same numbers ManualLaunch charges.
+    /// </summary>
+    public ManualLaunchPlan PlanManualLaunch(int targetId)
+    {
+        PlayerShip player = PlayerShip.Active;
+        if (player == null || player.Assembly == null) return TransportPlanner.Manual(false, false, 0f, 0f, 0.0, 0f, 0f, 0f);
+        bool hasBay = TransportBays.Collect(player.Assembly.Design, manualReadyAt, manualBays);
+        float cooldown = hasBay && manualBays.Count == 0 ? TransportBays.CooldownLeft(player.Assembly.Design, manualReadyAt) : 0f;
+        float load = TransportBays.Load(manualBays, out int _);
+        bool hasTarget = targetId > 0 && Roster.Find(targetId) != null && Roster.Resolve(targetId) != Roster.PilotedId;
+        double metres = hasTarget ? Sample(targetId, player.Body.worldCenterOfMass).ToTarget.magnitude : 0.0;
+        ShipPower power = player.GetComponent<ShipPower>();
+        return TransportPlanner.Manual(hasBay, hasTarget, load, player.State.Storage.Used, metres,
+            power != null ? power.Stored : 0f, power != null ? power.Capacity : 0f, cooldown);
+    }
+
+    /// <summary>
+    /// The Launch button: spends the launch's electricity and sends a drone with the player's cargo (each matter's share, up to the bays' load) to the vessel.
+    /// False, with the reason, when it can't go. The bays used cool down.
+    /// </summary>
+    public bool ManualLaunch(int targetId, out string why)
+    {
+        ManualLaunchPlan plan = PlanManualLaunch(targetId);
+        why = plan.Why;
+        PlayerShip player = PlayerShip.Active;
+        if (!plan.CanLaunch || player == null) return false;
+        if (drones == null) { why = "No drone system"; return false; }
+        ShipPower power = player.GetComponent<ShipPower>();
+        if (power != null && !power.TrySpend(plan.CostKJ)) { why = "Not enough charge"; return false; }
+        float load = TransportBays.Load(manualBays, out int tier);
+        float sent = drones.Launch(Roster.PilotedId, WorldOrigin.ToGalactic(player.Body.worldCenterOfMass), player.State.Storage, UnloadTarget.Vessel(targetId), load, tier);
+        TransportBays.StartCooldown(manualBays, manualReadyAt);
+        player.Assembly.Announce($"Transport drone launched: {sent:0} Mass to {NameOf(targetId)}, {plan.CostKJ:0} kJ");
+        MarkDirty();
+        return true;
     }
 
     /// <summary>Loads fleet.json. True when there was no file at all (a new game: the test vessel starts). A broken file is set aside and the fleet starts empty.</summary>

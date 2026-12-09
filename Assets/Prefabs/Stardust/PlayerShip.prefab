@@ -302,6 +302,8 @@ GameObject:
   - component: {fileID: 871639324625171291}
   - component: {fileID: 8468923635947678113}
   - component: {fileID: 9194772266509285206}
+  - component: {fileID: 616989677715162835}
+  - component: {fileID: 1343545283197281811}
   m_Layer: 0
   m_Name: PlayerShip
   m_TagString: Untagged
@@ -467,7 +469,7 @@ MonoBehaviour:
   - {fileID: 1602440032181810445, guid: a6e2b6a12eae3544badc2439bc6281ef, type: 3}
   - {fileID: 4635432678784193648, guid: 9348b056b36002442a9631b756f75419, type: 3}
   - {fileID: 6832732626254444982, guid: 8f1154e9074f07444b246888e0ad9bd5, type: 3}
-  - {fileID: 3586617110432306463, guid: a356b59effbf7af47b2a725b10350d73, type: 3}
+  - {fileID: 2403177480622747624, guid: ff9d5da228b515e469213abc0b9e79a9, type: 3}
   - {fileID: 4032060279805937652, guid: d5dc291518b209f4daab502205f41144, type: 3}
   - {fileID: 4050876130948279768, guid: 1f17703532bff2d438a43058e6f649d4, type: 3}
   - {fileID: 5738956793008648932, guid: 80b8842008bfd174d8b169035a17d27a, type: 3}
@@ -487,6 +489,7 @@ MonoBehaviour:
   - {fileID: 7718433526875324339, guid: e2d51f2301a0a7441bb1bc0fe1706cba, type: 3}
   - {fileID: 2876438829822355228, guid: cca3d100218c86e4e888f3687a64976f, type: 3}
   - {fileID: 5890802942075729674, guid: 31d3679556a263b47945a4c87b64bc1a, type: 3}
+  - {fileID: 5019858681090061463, guid: ac89ea4744d597842962a1b5704d88e7, type: 3}
   scaffoldMaterial: {fileID: 2100000, guid: 3988ff3f3d6f97848842aac1d3f143aa, type: 2}
   ghostValidMaterial: {fileID: 2100000, guid: d6e775759ec5e9e42ba0b04f7d88445c, type: 2}
   ghostInvalidMaterial: {fileID: 2100000, guid: 48807791b1eb95149b659b5db1a3eff1, type: 2}
@@ -539,7 +542,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: c8e663dd65a5d794f9756235a0cff2ea, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::TractorBeam
+  m_EditorClassIdentifier: Assembly-CSharp::TowingTether
   controls: {fileID: -944628639613478452, guid: 975c1b83893a69b4fa0e0f37873b3b49, type: 3}
   actionMap: Ship
   range: 60
@@ -995,6 +998,30 @@ MonoBehaviour:
   loopVolume: 0.25
   biteVolume: 0.2
   hearingRange: 80
+--- !u!114 &616989677715162835
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4031264241305810853}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e6da9ef9b152abc47b204876506f877f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DrillDampener
+--- !u!114 &1343545283197281811
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4031264241305810853}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 203aef3740661ed4286be3518e507cc5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SensorArray
 --- !u!1 &5025710831164546344
 GameObject:
   m_ObjectHideFlags: 0

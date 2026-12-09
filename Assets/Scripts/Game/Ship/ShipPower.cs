@@ -14,7 +14,7 @@ using UnityEngine;
 /// It also decides the grinder's electricity: while a body is in the grinder's zone the grinder draws 100 kW, and without power it
 /// harvests nothing (Grinder.Powered). The grinder makes heat while it grinds (the ship's IShipHeat), and stops, like a solar generator
 /// or a battery, while its part is shut down for being too hot: a shut-down solar generator makes nothing, and a shut-down battery's
-/// capacity drops out of the grid until it starts again. Put it on the ship root; ShipFlight and TractorBeam find it there.
+/// capacity drops out of the grid until it starts again. Put it on the ship root; ShipFlight and TowingTether find it there.
 /// </summary>
 [RequireComponent(typeof(Rigidbody))]
 public class ShipPower : MonoBehaviour, IPowerSource
@@ -75,6 +75,18 @@ public class ShipPower : MonoBehaviour, IPowerSource
         return true;
     }
 
+    /// <summary>
+    /// Sets the charge (a save, or a Pilot swap: the charge goes with the ship). It applies at once to the capacity now and again when the parts next change, so a
+    /// design that is about to be put in (SwitchDesign, SetDesign) gets it too; a negative value is ignored (unknown: the batteries stay as they are).
+    /// </summary>
+    public void RestoreStored(float kJ)
+    {
+        if (!(kJ >= 0f) || float.IsInfinity(kJ)) return;
+        pendingStored = kJ;
+        if (grid.Capacity > 0f) grid.Stored = kJ;
+    }
+    float pendingStored = -1f;
+
     void Awake()
     {
         assembly = GetComponent<ShipAssembly>();
@@ -111,6 +123,7 @@ public class ShipPower : MonoBehaviour, IPowerSource
         }
         solarMax = stats.SolarOutput;
         SetCapacity();
+        if (pendingStored >= 0f) { grid.Stored = pendingStored; pendingStored = -1f; }
         dirty = true;
     }
 

@@ -8,6 +8,9 @@ public class DrillView : MonoBehaviour
 {
     [SerializeField] Transform bit;
     [SerializeField] Renderer glow;
+    [Tooltip("The faint dome of the dampener field ahead of the face (DrillDampener sets its level).")]
+    [SerializeField] Renderer field;
+    [SerializeField, ColorUsage(true, false)] Color fieldColor = new Color(0.45f, 0.8f, 1f, 0.1f);
     [Tooltip("Degrees a second the bit turns at full work.")]
     [SerializeField] float spinSpeed = 900f;
     [SerializeField, ColorUsage(false, true)] Color glowColor = new Color(1f, 0.55f, 0.15f) * 2.5f;
@@ -15,6 +18,21 @@ public class DrillView : MonoBehaviour
     MaterialPropertyBlock block;
     float spin;
     static readonly int Emission = Shader.PropertyToID("_EmissionColor");
+
+    /// <summary>Level 0 to 1: how strongly the dampener field is acting on a body now. Local to the part, so nothing here cares about the origin.</summary>
+    public void SetField(float level)
+    {
+        if (field == null) return;
+        bool show = level > 0.01f;
+        if (field.enabled != show) field.enabled = show;
+        if (!show) return;
+        block ??= new MaterialPropertyBlock();
+        field.GetPropertyBlock(block);
+        Color c = fieldColor; c.a *= level;
+        block.SetColor("_BaseColor", c);
+        block.SetColor("_Color", c);
+        field.SetPropertyBlock(block);
+    }
 
     /// <summary>Level 0 to 1: how hard the drill is working.</summary>
     public void SetWorking(float level, bool taking)

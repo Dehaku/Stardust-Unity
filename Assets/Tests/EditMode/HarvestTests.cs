@@ -14,7 +14,7 @@ public class HarvestTests
     {
         Assert.AreEqual((int)PartKind.Hyperdrive + 1, (int)PartKind.Drill, "saves store part counts by index: new kinds go last");
         Assert.AreEqual((int)PartKind.Drill + 1, (int)PartKind.TransportBay);
-        Assert.AreEqual(PartDef.All.Count - 1, (int)PartKind.TransportBay);
+        Assert.AreEqual(PartDef.All.Count - 2, (int)PartKind.TransportBay);
         Assert.AreEqual(new Int3(1, 1, 1), PartDef.Of(PartKind.Drill).Size);
         Assert.AreEqual(new Int3(1, 1, 1), PartDef.Of(PartKind.TransportBay).Size);
         Assert.AreEqual(2, PalettePages.PageOf(PartKind.Drill));
@@ -624,7 +624,7 @@ public class HarvestTests
     // ------------------------------------------------------------------ the drill ship and the fleet save
 
     [Test]
-    public void TheDrillShipIsTheTestVesselWithADrillAndStillFliesEveryWayOnItsOwnPower()
+    public void TheDrillShipIsThePlayersDrill1AndStillFliesEveryWayOnItsOwnPower()
     {
         ShipDesign d = StarterFleet.DrillVessel();
         Assert.AreEqual(1, d.CountOf(PartKind.Drill));
@@ -633,8 +633,10 @@ public class HarvestTests
         Assert.AreEqual(0, s.BlockedThrusters, "the drill must not block a thruster's exhaust");
         Assert.Greater(s.StorageCapacity, 0f);
         Assert.Greater(s.SolarOutput, 0f);
-        Assert.AreEqual(StarterFleet.TestVessel().Parts.Count + 1, d.Parts.Count, "a drill (the radiator is the Tender's own)");
+        Assert.AreEqual(17, d.Parts.Count, "the player's Drill 1");
         Assert.AreEqual(1, d.CountOf(PartKind.Radiator));
+        Assert.AreEqual(1, d.CountOf(PartKind.TransportBay));
+        Assert.AreEqual(PartKind.Drill, d.PartAt(StarterFleet.DrillCell)?.Kind);
     }
 
     [Test]

@@ -31,7 +31,7 @@ public class LaserCutter : MonoBehaviour
     [SerializeField, Range(10f, 300f)] float range = 80f;
     [Tooltip("Square metres of cross-section one block of laser burns through each second (BODIES.md: 5 at tier 1). A bigger part has more blocks.")]
     [SerializeField, Min(0.1f)] float areaPerBlockSecond = LaserCutting.AreaPerBlockSecond;
-    [Tooltip("Unlit additive material for the beam, the planes and the sparks (the tractor beam's, made by Stardust/Build Game Scene).")]
+    [Tooltip("Unlit additive material for the beam, the planes and the sparks (the tether beam's, made by Stardust/Build Game Scene).")]
     [SerializeField] Material glowMaterial;
 
     [Header("Splitting")]

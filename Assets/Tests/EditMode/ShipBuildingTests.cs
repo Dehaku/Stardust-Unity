@@ -165,8 +165,8 @@ public class ShipDesignTests
         Assert.IsNotNull(d.Place(PartKind.Grinder, Id, new Int3(1, -2, -2)));
         Assert.IsFalse(d.CanPlace(PartKind.Grinder, Id, new Int3(-6, -2, -2), out string why));
         StringAssert.Contains("Only one", why);
-        Assert.IsNotNull(d.Place(PartKind.TractorBeam, Id, new Int3(-1, 0, 0)));
-        Assert.IsFalse(d.CanPlace(PartKind.TractorBeam, Id, new Int3(0, -1, 0), out _));
+        Assert.IsNotNull(d.Place(PartKind.TowingTether, Id, new Int3(-1, 0, 0)));
+        Assert.IsFalse(d.CanPlace(PartKind.TowingTether, Id, new Int3(0, -1, 0), out _));
     }
 
     [Test]
@@ -579,7 +579,7 @@ public class StarterShipTests
         ShipDesign d = StarterShip.Create();
         Assert.IsTrue(d.IsConnected());
         Assert.AreEqual(1, d.CountOf(PartKind.Grinder));
-        Assert.AreEqual(1, d.CountOf(PartKind.TractorBeam));
+        Assert.AreEqual(1, d.CountOf(PartKind.TowingTether));
         Assert.AreEqual(1, d.CountOf(PartKind.StorageBay));
         Assert.AreEqual(1, d.CountOf(PartKind.Battery));
         Assert.AreEqual(1, d.CountOf(PartKind.SolarGenerator));
@@ -594,7 +594,7 @@ public class StarterShipTests
         // Every cell belongs to exactly one part (no overlap): the cell count is the sum of the sizes.
         int cells = 0;
         foreach (ShipPart p in d.Parts) cells += p.Def.Cells;
-        Assert.AreEqual(125 + 1 + 1 + 2 + 1 + 9 + 1 + 1 + 1 + 12 + 6, cells); // grinder, storage bay, gyro, 2 hull, battery, solar, tractor, builder bay, cockpit, 12 thrusters, the milestone 7 kit
+        Assert.AreEqual(125 + 1 + 1 + 2 + 1 + 9 + 1 + 1 + 1 + 1 + 12 + 6, cells); // grinder, storage bay, gyro, 2 hull, battery, solar, tractor, builder bay, cockpit, 12 thrusters, the milestone 7 kit
     }
 
     [Test]
@@ -613,9 +613,9 @@ public class StarterShipTests
     public void TheStarterShipFliesLikeTheOldRig()
     {
         ShipStats s = ShipStats.Compute(StarterShip.Create());
-        Assert.AreEqual(1600f, s.Mass, 1e-2f);
+        Assert.AreEqual(1610f, s.Mass, 1e-2f);
         Assert.IsTrue(s.HasGrinder);
-        Assert.IsTrue(s.HasTractor);
+        Assert.IsTrue(s.HasTether);
         Assert.AreEqual(0, s.BlockedThrusters);
         Assert.AreEqual(500f, s.StorageCapacity);
         Assert.AreEqual(15000f, s.GyroTorque);

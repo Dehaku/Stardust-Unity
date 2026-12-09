@@ -79,7 +79,7 @@ public sealed class ShipStats
     public float GyroTorque { get; private set; }
     public int GyroCount { get; private set; }
     public bool HasGrinder { get; private set; }
-    public bool HasTractor { get; private set; }
+    public bool HasTether { get; private set; }
     /// <summary>What the batteries store together, in kJ.</summary>
     public float EnergyCapacity { get; private set; }
     /// <summary>What the solar generators make together at full exposure facing the star, in kW.</summary>
@@ -126,7 +126,7 @@ public sealed class ShipStats
             s.StorageCapacity += p.Storage;
             if (def.Torque > 0f) { s.GyroTorque += p.Torque; s.GyroCount++; }
             if (p.Kind == PartKind.Grinder) s.HasGrinder = true;
-            if (p.Kind == PartKind.TractorBeam) s.HasTractor = true;
+            if (p.Kind == PartKind.TowingTether) s.HasTether = true;
             s.EnergyCapacity += p.EnergyCapacity;
             s.SolarOutput += p.PowerOutput;
             s.PeakPowerUse += p.PowerUse;

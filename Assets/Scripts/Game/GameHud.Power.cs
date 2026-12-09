@@ -20,7 +20,7 @@ public partial class GameHud
     [SerializeField] TMP_Text powerDetail;
 
     static readonly PowerUser[] PowerUsers = (PowerUser[])System.Enum.GetValues(typeof(PowerUser));
-    static readonly string[] PowerUserNames = { "gyroscopes", "tractor beam", "clamps", "cargo bays", "photon thrusters", "grinder", "drills", "builder bays", "machines", "laser cutter", "hyperdrive" };
+    static readonly string[] PowerUserNames = { "gyroscopes", "towing tether", "clamps", "cargo bays", "photon thrusters", "grinder", "drills", "sensors", "builder bays", "machines", "laser cutter", "hyperdrive" };
 
     readonly StringBuilder powerSb = new StringBuilder(160);
     readonly StringBuilder powerSb2 = new StringBuilder(256);

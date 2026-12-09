@@ -45,6 +45,12 @@ public sealed class VesselSaveData
     public bool orderGiven = true;
     /// <summary>The Marker box is off. Stored this way round so a save from before the box shows every marker.</summary>
     public bool hideMarker;
+    /// <summary>"Transport when Mass is above" of a Harvest order; 0 = the default.</summary>
+    public float transportAbove;
+    /// <summary>Battery charge in kJ; negative = not saved (a save from before: the batteries start full).</summary>
+    public float chargeKJ = -1f;
+    /// <summary>Bodies welded in this ship's cargo bays (their voxels are in the world save, as every streamed body's).</summary>
+    public List<WeldSaveData> welds = new List<WeldSaveData>();
 }
 
 /// <summary>Turns a roster into save data and back. A broken save never throws: it gives a null roster and says why.</summary>
@@ -73,7 +79,9 @@ public static class FleetSave
             holdRotation = new[] { o.HoldRotation.X, o.HoldRotation.Y, o.HoldRotation.Z, o.HoldRotation.W },
             unloadKind = o.Unload.Kind.ToString(), unloadVessel = o.Unload.VesselId, unloadStation = o.Unload.StationName,
             orderGiven = o.Given, hideMarker = !v.ShowMarker,
+            transportAbove = o.TransportAbove, chargeKJ = v.ChargeKJ,
         };
+        foreach (WeldRecord w in v.Welds) d.welds.Add(WeldSave.ToData(w));
         for (int i = 0; i < d.cargo.Length; i++) d.cargo[i] = v.Cargo.Amount((Matter)i);
         return d;
     }
@@ -118,12 +126,15 @@ public static class FleetSave
             Rotation = Quat(d.rotation).Normalized(),
             Velocity = Vector(d.velocity),
             ShowMarker = !d.hideMarker,
+            ChargeKJ = d.chargeKJ >= 0f && !float.IsInfinity(d.chargeKJ) ? d.chargeKJ : -1f,
         };
+        if (d.welds != null)
+            foreach (WeldSaveData w in d.welds) { WeldRecord r = WeldSave.FromData(w); if (r != null) v.Welds.Add(r); }
         LoadCargo(v, d.cargo);
         UnloadTarget unload = UnloadTarget.None;
         if (Enum.TryParse(d.unloadKind, out UnloadKind uk))
             unload = uk == UnloadKind.Vessel ? UnloadTarget.Vessel(d.unloadVessel) : uk == UnloadKind.Station ? UnloadTarget.Station(d.unloadStation) : UnloadTarget.None;
-        v.Order.Restore(OrderInfo.Parse(d.order), d.followTarget, d.minFollow, d.maxFollow, d.hasHold, d.hold.ToPosition(), Quat(d.holdRotation).Normalized(), unload, d.orderGiven);
+        v.Order.Restore(OrderInfo.Parse(d.order), d.followTarget, d.minFollow, d.maxFollow, d.hasHold, d.hold.ToPosition(), Quat(d.holdRotation).Normalized(), unload, d.orderGiven, d.transportAbove);
         return v;
     }
 

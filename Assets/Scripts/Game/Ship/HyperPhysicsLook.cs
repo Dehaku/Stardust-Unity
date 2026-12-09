@@ -34,7 +34,7 @@ public static class HyperPhysicsLook
     }
 
     /// <summary>The nearest solid ahead, as a verdict whose Distance is metres along the way to its zone's edge (0 if already inside).</summary>
-    public static LockVerdict Look(Rigidbody ship, ShipAssembly assembly, TractorBeam tractor, Vector3 direction, double lookahead)
+    public static LockVerdict Look(Rigidbody ship, ShipAssembly assembly, TowingTether tractor, Vector3 direction, double lookahead)
     {
         Vector3 origin = ship.worldCenterOfMass;
         float reach = (float)lookahead;

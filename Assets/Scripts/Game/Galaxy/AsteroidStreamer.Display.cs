@@ -160,7 +160,8 @@ public sealed partial class AsteroidStreamer
         sb.AppendLine($"Sector {at.Sector}  at {at.Offset}");
         sb.AppendLine($"Origin sector {WorldOrigin.Origin.Sector}, {WorldOrigin.ShiftCount} shifts (last {WorldOrigin.LastShiftMs:0.0} ms)");
         sb.AppendLine(field != null ? $"In: {field.Family.Name}{(field.IsHome ? " (home field)" : "")}" : "In: empty space");
-        sb.AppendLine($"Bodies: {live.Count} live ({ReadyBodies} showing), cap {maxLiveBodies}");
+        sb.AppendLine($"Bodies: {live.Count} live ({ReadyBodies} showing), cap {LiveCap}");
+        sb.AppendLine(WebShell.MemoryLine());
         sb.AppendLine($"Stand-ins: {StandInsDrawn} drawn of {StandInsKnown} in {sectors.Count} sectors ({sectorsDrawn} in view)");
         sb.AppendLine($"Moons and planets: {bigRocks.Count} known in {bigCells.Count} cells, {LiveBigBodies} live, {bigDrawn} drawn far; cells {bigMs:0.00} ms ({bigMsMax:0.0})");
         if (HomeParking.Active != null) sb.AppendLine($"Hand-placed: {HomeParking.Active.ParkedCount} parked of {HomeParking.Active.Tracked}, {HomeParking.Active.StandIns.Count} drawn far");

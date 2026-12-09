@@ -6,7 +6,7 @@ using UnityEngine.InputSystem;
 /// <summary>
 /// The ship's heat (IDEAS.md Heat): runs Stardust.Core's ShipThermal on the ship's built parts and is the ship's IShipHeat
 /// (ShipAssembly.Heat). Parts that work call Produce with the kW they make each physics step (the thrusters, the gyroscopes, the
-/// machines, and ShipPower for the grinder and TractorBeam for the tractor); this component makes the heat of the parts nobody
+/// machines, and ShipPower for the grinder and TowingTether for the tractor); this component makes the heat of the parts nobody
 /// else owns: the battery (by how much power the ship draws), the solar generators (by how much they make) and the builder bays and
 /// cockpit (by how much their drones draw). Heat spreads to neighbouring parts, leaks into space through exposed faces, and leaves
 /// through radiators while they are on (N). A part that reaches its shutdown temperature (PartHeat) stops working until it has cooled

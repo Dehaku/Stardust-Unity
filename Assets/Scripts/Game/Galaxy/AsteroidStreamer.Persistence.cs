@@ -121,7 +121,7 @@ public sealed partial class AsteroidStreamer
         Vector3 spin = rb != null && !rb.isKinematic ? rb.angularVelocity : Vector3.zero;
         bool moved = (at - streamed.GeneratedAt).Length > MovedMetres || velocity.sqrMagnitude > MovingSpeed * MovingSpeed;
         LaserCut[] cuts = LaserCutMemory.Snapshot(body); // Laser cuts held part-way: kept with the body, so a cut resumes when it comes back
-        bool changed = streamed.FromRecord || body.Edited || moved || cuts != null;
+        bool changed = streamed.FromRecord || body.Edited || moved || cuts != null || BodyWeld.IsHeld(body); // a body welded in a ship's hold is kept: the fleet save welds it back
 
         if (changed)
         {
@@ -200,8 +200,23 @@ public sealed partial class AsteroidStreamer
         if (saveAt < 0f) saveAt = Time.unscaledTime + SaveDelay;
     }
 
+    /// <summary>How often bodies held in a ship (welded in a cargo bay, clamped, towed) are written to the world, so a crash or a closed web tab keeps them.</summary>
+    const float HeldCheckpointSeconds = 30f;
+    float nextHeldCheckpoint;
+
+    /// <summary>Records every held body's current state (without unloading it). The fleet save welds them back by id, so each must be in the world.</summary>
+    void CheckpointHeld()
+    {
+        if (Time.unscaledTime < nextHeldCheckpoint) return;
+        nextHeldCheckpoint = Time.unscaledTime + HeldCheckpointSeconds;
+        foreach (Rock rock in live)
+            if (rock.IsLive && rock.Body != null && !rock.Big && BodyWeld.IsHeld(rock.Body) && (rock.Load == null || rock.Load.IsDone) && (!rock.Body.Edited || CanSave(rock.Body)))
+                Retire(rock, false); // a body whose voxels are mid-change waits for the next checkpoint
+    }
+
     void SaveWorldWhenDue()
     {
+        CheckpointHeld();
         if (saveAt < 0f || Time.unscaledTime < saveAt) return;
         saveAt = -1f;
         if (records.Dirty) store.Save(records);

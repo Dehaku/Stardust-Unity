@@ -28,7 +28,7 @@ public class MooringClamps : MonoBehaviour
     [SerializeField, Min(0f)] float lostPowerShownSeconds = 4f;
 
     [Header("Guide beam")]
-    [Tooltip("Unlit additive material for the guide beams and their hit markers (the tractor beam's). Empty: a plain unlit one is made at run time.")]
+    [Tooltip("Unlit additive material for the guide beams and their hit markers (the tether beam's). Empty: a plain unlit one is made at run time.")]
     [SerializeField] Material beamMaterial;
     [Tooltip("Width of a guide beam, in metres.")]
     [SerializeField, Min(0.005f)] float beamWidth = 0.05f;

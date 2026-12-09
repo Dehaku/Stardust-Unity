@@ -11,20 +11,40 @@ public static class StarterFleet
     /// <summary>The drill ship's name (the first one; later ones are named by the roster).</summary>
     public const string DrillName = "Drill 1";
 
-    /// <summary>The test vessel with a Mining Drill at the front, at the front, beside the gyroscope (the thruster behind the front face keeps its exhaust clear), and the solar panel moved back so that nothing else leads.</summary>
+    /// <summary>
+    /// The drill ship a game starts with: the player's own Drill 1, as designed on 2026-12-09 (the default driller). A Mining Drill leads the ship
+    /// with a Transport bay and a battery behind it, two solar panels at the back, a radiator, and photon thrusters for all six directions.
+    /// Parts: kind, tier, rotation index (Rot24), cell.
+    /// </summary>
     public static ShipDesign DrillVessel()
     {
-        ShipDesign d = TestVessel();
-        // The solar panel moves back so that nothing but the drill leads the ship (it would touch an asteroid first and keep the drill off it).
-        ShipPart panel = d.Find(PartKind.SolarGenerator);
-        d.RemoveParts(new[] { panel });
-        if (d.Place(PartKind.SolarGenerator, Rot24.About(Int3.Right, -1), new Int3(1, 1, -1), out string why) == null) throw new System.InvalidOperationException($"Drill vessel panel: {why}");
-        if (d.Place(PartKind.Drill, Rot24.Identity, DrillCell, out why) == null) throw new System.InvalidOperationException($"Drill vessel: {why}");
+        var d = new ShipDesign();
+        void Add(PartKind kind, int tier, int rot, int x, int y, int z)
+        {
+            if (d.Place(kind, tier, Rot24.FromIndex(rot), new Int3(x, y, z), out string why) == null) throw new System.InvalidOperationException($"Drill vessel: {kind} at ({x}, {y}, {z}): {why}");
+        }
+        Add(PartKind.Cockpit, 1, 0, 0, 0, 0);
+        Add(PartKind.PhotonThruster, 1, 4, -1, 0, 0);
+        Add(PartKind.PhotonThruster, 1, 5, 1, 0, 0);
+        Add(PartKind.PhotonThruster, 1, 8, 0, -1, 0);
+        Add(PartKind.PhotonThruster, 1, 9, 0, 1, 0);
+        Add(PartKind.Gyroscope, 1, 0, 1, 0, 1);
+        Add(PartKind.Battery, 1, 0, -1, 0, 1);
+        Add(PartKind.StorageBay, 1, 0, 1, 0, -1);
+        Add(PartKind.Radiator, 1, 0, -1, 1, 0);
+        Add(PartKind.SolarGenerator, 1, 14, -1, 1, -3);
+        Add(PartKind.SolarGenerator, 1, 12, -1, -1, -3);
+        Add(PartKind.PhotonThruster, 1, 23, -1, 0, 2);
+        Add(PartKind.PhotonThruster, 1, 23, 1, 0, 2);
+        Add(PartKind.TransportBay, 1, 23, 0, 0, 1);
+        Add(PartKind.Battery, 1, 22, 0, 0, 2);
+        Add(PartKind.Drill, 1, 22, 0, 0, 3);
+        Add(PartKind.PhotonThruster, 1, 22, 0, 0, -1);
         return d;
     }
 
     /// <summary>Where the drill sits, in cells.</summary>
-    public static readonly Int3 DrillCell = new Int3(1, 0, 2);
+    public static readonly Int3 DrillCell = new Int3(0, 0, 3);
 
     public static ShipDesign TestVessel()
     {

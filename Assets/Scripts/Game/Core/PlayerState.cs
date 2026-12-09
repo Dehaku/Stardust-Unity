@@ -16,6 +16,8 @@ public sealed class PlayerState
     public bool Creative { get; set; }
     /// <summary>The galaxy seed (see PlayerSaveData). 0 means none yet: the asteroid streamer makes one and saves it. A new game clears it, so the next one gets a new galaxy.</summary>
     public long GalaxySeed { get; set; }
+    /// <summary>The free Sensor Array has been given (see PlayerSaveData.sensorGiven).</summary>
+    public bool SensorGiven { get; private set; }
     /// <summary>The ship's own Mass (without cargo).</summary>
     public float HullMass { get; set; }
     /// <summary>Hull plus cargo: what the rank follows.</summary>
@@ -39,6 +41,7 @@ public sealed class PlayerState
         Parts.Load(null);
         Crafting.Reset();
         GalaxySeed = 0;
+        SensorGiven = false;
     }
 
     /// <summary>What a new game starts with in cargo: this much Propellant. The game adds it after NewGame, or when there is no saved game.</summary>
@@ -47,10 +50,19 @@ public sealed class PlayerState
     /// <summary>Puts the starting Propellant in cargo (as much as fits).</summary>
     public void GiveStarterMatter() => Storage.Add(Matter.Propellant, StarterPropellant);
 
+    /// <summary>Adds the one free Sensor Array (tier 1) to the part inventory, once.</summary>
+    public bool GiveStarterSensor()
+    {
+        if (SensorGiven) return false;
+        Parts.Give(PartKind.SensorArray);
+        SensorGiven = true;
+        return true;
+    }
+
     /// <summary>Credits, cargo, part inventory, creative mode and crafting settings as save data.</summary>
     public PlayerSaveData ToData()
     {
-        var data = new PlayerSaveData { credits = Credits, cargo = new float[ShipStorage.MatterCount], parts = Parts.ToArray(), tierParts = Parts.TierStock(), creative = Creative, crafting = Crafting.ToData(), galaxySeed = GalaxySeed };
+        var data = new PlayerSaveData { credits = Credits, cargo = new float[ShipStorage.MatterCount], parts = Parts.ToArray(), tierParts = Parts.TierStock(), creative = Creative, crafting = Crafting.ToData(), galaxySeed = GalaxySeed, sensorGiven = SensorGiven };
         for (int i = 0; i < data.cargo.Length; i++) data.cargo[i] = Storage.Amount((Matter)i);
         return data;
     }
@@ -74,6 +86,8 @@ public sealed class PlayerState
         Storage.Capacity = capacity;
         Parts.Load(data.parts, data.tierParts);
         Crafting.Apply(data.crafting);
+        SensorGiven = data.sensorGiven;
+        GiveStarterSensor();   // a save from before the Sensor Array gets one
     }
 
     /// <summary>Pays out a delivered body's receipt. A null receipt pays nothing.</summary>

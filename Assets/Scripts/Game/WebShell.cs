@@ -7,15 +7,53 @@ using System.Runtime.InteropServices;
 /// What a web build needs from the browser (Assets/Plugins/WebGL/StardustWeb.jslib): the pointer locked while the right or middle mouse
 /// button steers, so turning doesn't stop at the window's edge, and browser shortcuts kept from the browser while the game has focus (in
 /// fullscreen all of them, Ctrl+W included; in a window the ones a page may stop, which Ctrl+W, Ctrl+T and Ctrl+N are not). Does nothing
-/// anywhere else. It makes itself when the game starts.
+/// anywhere else. It makes itself when the game starts. It also reports memory: HeapMB (the F3 readout shows it) and a browser console
+/// line every minute, so an out-of-memory stop can be traced to what grew.
 /// </summary>
 public sealed class WebShell : MonoBehaviour
 {
+    /// <summary>
+    /// The web page was hidden or is closing (web builds only; never raised elsewhere). A closed tab never quits the game, so whatever is
+    /// written only at quit (the world's changed bodies) must be written here too.
+    /// </summary>
+    public static event System.Action PageHidden;
+
+    /// <summary>The web build's whole memory (WebAssembly heap) in MB; -1 anywhere else.</summary>
+    public static int HeapMB
+    {
+        get
+        {
 #if UNITY_WEBGL && !UNITY_EDITOR
+            return StardustWeb_HeapMB();
+#else
+            return -1;
+#endif
+        }
+    }
+
+    /// <summary>One line on memory: the web heap (web builds) and the managed (C#) heap, used and reserved.</summary>
+    public static string MemoryLine()
+    {
+        long used = UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong() >> 20, reserved = UnityEngine.Profiling.Profiler.GetMonoHeapSizeLong() >> 20;
+        int heap = HeapMB;
+        return (heap >= 0 ? $"Memory: heap {heap} MB, " : "Memory: ") + $"managed {used} of {reserved} MB";
+    }
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+    [DllImport("__Internal")] static extern int StardustWeb_HeapMB();
+    [DllImport("__Internal")] static extern void StardustWeb_OnHide(System.Action callback);
+
+    [AOT.MonoPInvokeCallback(typeof(System.Action))]
+    static void OnPageHidden()
+    {
+        try { PageHidden?.Invoke(); }
+        catch (System.Exception e) { Debug.LogWarning($"[Stardust] Saving as the page hid failed: {e.Message}"); }
+    }
     [DllImport("__Internal")] static extern void StardustWeb_Init();
     [DllImport("__Internal")] static extern void StardustWeb_SetSteer(bool allowed);
 
     bool steer = true;
+    float nextMemoryLog;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Create()
@@ -25,10 +63,20 @@ public sealed class WebShell : MonoBehaviour
         go.AddComponent<WebShell>();
     }
 
-    void Start() => StardustWeb_Init();
+    void Start()
+    {
+        StardustWeb_Init();
+        StardustWeb_OnHide(OnPageHidden);
+    }
 
     void Update()
     {
+        if (Time.unscaledTime >= nextMemoryLog)
+        {
+            nextMemoryLog = Time.unscaledTime + 60f;
+            AsteroidStreamer streamer = AsteroidStreamer.Active;
+            Debug.Log($"[Stardust] {MemoryLine()}; bodies {(streamer != null ? streamer.LiveBodies : 0)} live");
+        }
         // Not while the HUD is being arranged: the right button drags panels there.
         bool allowed = !HudArranger.Arranging;
         if (allowed == steer) return;

@@ -356,7 +356,7 @@ public static partial class StardustSceneBuilder
         Material beamMaterial = MakeBeamMaterial();
         beamLine.sharedMaterial = beamMaterial;
         beamLine.enabled = false;
-        TractorBeam tractor = ship.AddComponent<TractorBeam>();
+        TowingTether tractor = ship.AddComponent<TowingTether>();
         Set(tractor, "controls", p => p.objectReferenceValue = controls);
         Set(tractor, "line", p => p.objectReferenceValue = beamLine);
         Set(tractor, "beamMaterial", p => p.objectReferenceValue = beamMaterial);
@@ -628,7 +628,7 @@ public static partial class StardustSceneBuilder
         m.ByKind[(int)PartKind.Battery] = LitMaterial("PartBattery", new Color(0.55f, 1f, 0.6f), "floortile09.png", "floortile09_n.png", 0.4f, 0.4f);
         m.ByKind[(int)PartKind.SolarGenerator] = LitMaterial("PartSolar", new Color(0.35f, 0.45f, 0.62f), "floortile4.png", "floortile4_n.png", 0.5f, 0.45f);
         m.ByKind[(int)PartKind.Grinder] = LitMaterial("PartGrinder", new Color(0.85f, 0.6f, 0.35f), "floortile4.png", "floortile4_n.png", 0.5f, 0.45f);
-        m.ByKind[(int)PartKind.TractorBeam] = LitMaterial("PartTractor", new Color(0.4f, 0.9f, 1f), "pipe01.png", "pipe01_n.png", 0.6f, 0.5f);
+        m.ByKind[(int)PartKind.TowingTether] = LitMaterial("PartTractor", new Color(0.4f, 0.9f, 1f), "pipe01.png", "pipe01_n.png", 0.6f, 0.5f);
         m.ByKind[(int)PartKind.BuilderBay] = LitMaterial("PartBuilder", new Color(0.5f, 0.95f, 0.8f), "floortile09.png", "floortile09_n.png", 0.5f, 0.45f);
         m.ByKind[(int)PartKind.Cockpit] = LitMaterial("PartCockpit", new Color(0.78f, 0.82f, 0.9f), "floortile4.png", "floortile4_n.png", 0.5f, 0.5f);
         // Milestone 7 defaults: each feature's PartLook hook may draw its own kinds over these.
@@ -650,6 +650,7 @@ public static partial class StardustSceneBuilder
         m.ByKind[(int)PartKind.Hyperdrive] = LitMaterial("PartHyperdrive", new Color(0.22f, 0.3f, 0.46f), "floortile4.png", "floortile4_n.png", 0.85f, 0.7f);
         // Milestone 15: the Drill and the Transport bay.
         m.ByKind[(int)PartKind.Drill] = LitMaterial("PartDrill", new Color(0.85f, 0.62f, 0.2f), "pipe01.png", "pipe01_n.png", 0.8f, 0.5f);
+        m.ByKind[(int)PartKind.SensorArray] = LitMaterial("PartSensor", new Color(0.35f, 0.8f, 0.6f), "floortile4.png", "floortile4_n.png", 0.6f, 0.5f);
         m.ByKind[(int)PartKind.TransportBay] = LitMaterial("PartTransportBay", new Color(0.5f, 0.62f, 0.7f), "floortile4.png", "floortile4_n.png", 0.6f, 0.5f);
         m.Nozzle = LitMaterial("PartNozzle", new Color(1f, 0.55f, 0.2f), null, null, 0.2f, 0.4f, new Color(1f, 0.4f, 0.1f) * 1.5f);
         m.NozzleBlocked = LitMaterial("PartNozzleBlocked", new Color(0.9f, 0.1f, 0.08f), null, null, 0.2f, 0.4f, new Color(1f, 0.05f, 0.03f) * 2f);
@@ -731,7 +732,7 @@ public static partial class StardustSceneBuilder
                     // A flat panel on the +Z face of the 3 x 3 x 1 box.
                     Prim(PrimitiveType.Cube, t, "Panel", new Vector3(0f, 0f, 0.53f), Quaternion.identity, new Vector3(2.8f, 2.8f, 0.06f), m.Panel);
                     break;
-                case PartKind.TractorBeam:
+                case PartKind.TowingTether:
                 {
                     Prim(PrimitiveType.Cylinder, t, "Barrel", new Vector3(0f, 0f, 0.62f), alongZ, new Vector3(0.5f, 0.12f, 0.5f), m.Ring);
                     Prim(PrimitiveType.Cylinder, t, "Lens", new Vector3(0f, 0f, 0.75f), alongZ, new Vector3(0.34f, 0.02f, 0.34f), m.Lens);
@@ -1016,7 +1017,7 @@ public static partial class StardustSceneBuilder
         TMP_Text toast = Text("Toast", t, "", 40, QuestColor, TextAlignmentOptions.Top, new Vector2(0.5f, 1f), new Vector2(-40f, -100f), new Vector2(640f, 60f), FontStyles.Bold);
 
         // Bottom centre: a faint controls reminder.
-        TMP_Text controlsHint = Text("Controls hint", t, "W S A D move   Space / Ctrl up, down   Q E roll   Hold right mouse and move to steer   Shift boost   X brake   Z assist   F latch / release tractor   R G reel in / out   Tab camera   T sell or deliver   B build   J crafting   N radiators   M heat view   K cargo doors   L clamps   H hyperdrive   1 2 3 tools   Left mouse use tool",
+        TMP_Text controlsHint = Text("Controls hint", t, "W S A D move   Space / Ctrl up, down   Q E roll   Hold right mouse and move to steer   Shift boost   X brake   Z assist   F latch / release tether   R G reel in / out   Tab camera   T sell or deliver   B build   J crafting   N radiators   M heat view   K cargo doors   L clamps   H hyperdrive   1 2 3 tools   Left mouse use tool",
             18, new Color(0.6f, 0.7f, 0.78f, 0.55f), TextAlignmentOptions.Bottom, new Vector2(0.5f, 0f), new Vector2(0f, 10f), new Vector2(1700f, 28f));
 
         // Build mode (B): the part palette on the left, the ship's stats on the right, and under them what the ghost's colour means and the keys.
@@ -1029,7 +1030,7 @@ public static partial class StardustSceneBuilder
         TMP_Text statsText = Text("Stats", statsPanel, "", 24, Color.white, TextAlignmentOptions.TopLeft, new Vector2(0f, 1f), new Vector2(24f, -16f), new Vector2(512f, 556f));
         statsText.textWrappingMode = TextWrappingModes.Normal;
         TMP_Text buildReason = Text("Build reason", t, "", 30, Color.white, TextAlignmentOptions.Bottom, new Vector2(0.5f, 0f), new Vector2(0f, 76f), new Vector2(1500f, 44f), FontStyles.Bold);
-        TMP_Text buildHelp = Text("Build help", t, "1-0 part   , . page   [ ] tier (or Shift+wheel)   Click place   X remove   Hold X: selection, or part + attached   R / T turn   Ctrl+Z undo   Ctrl+Y redo   I creative   M heat view   P buy  O sell (docked)   B / Esc leave\n" +
+        TMP_Text buildHelp = Text("Build help", t, "1-0 part   , . page   [ ] tier (or Shift+wheel)   Arrows/PgUp/PgDn lock and nudge a part   Click place   X remove   Hold X: selection, or part + attached   R / T turn   Ctrl+Z undo   Ctrl+Y redo   I creative   M heat view   P buy  O sell (docked)   B / Esc leave\n" +
             "Ctrl+click parts: grow selection   Ctrl+C copy (aim at the grab part)   Ctrl+V paste   Arrows, PgUp / PgDn nudge   H mirror   Click a face: move there   Enter place   Backspace x2 new game",
             18, new Color(0.6f, 0.7f, 0.78f, 0.8f), TextAlignmentOptions.Bottom, new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(1800f, 50f));
 

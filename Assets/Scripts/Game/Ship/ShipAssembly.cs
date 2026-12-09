@@ -50,7 +50,7 @@ public class ShipAssembly : MonoBehaviour
 
     Rigidbody body;
     Grinder grinder;
-    TractorBeam tractor;
+    TowingTether tractor;
     ShipDesign design;
     ShipStats stats;
     float[] throttles = new float[0];
@@ -132,7 +132,7 @@ public class ShipAssembly : MonoBehaviour
     {
         body = GetComponent<Rigidbody>();
         grinder = GetComponent<Grinder>();
-        tractor = GetComponent<TractorBeam>();
+        tractor = GetComponent<TowingTether>();
         if (grinderBody != null)
         {
             grinderBodyNormal = grinderBody.sharedMaterial;
@@ -516,11 +516,20 @@ public class ShipAssembly : MonoBehaviour
         if (grinderPart != null && views.TryGetValue(grinderPart.Id, out PartView gv) && gv != null) gv.SetVisible(!hasGrinder); // the rig is its look once built
 
         // The tractor beam starts at its part.
-        ShipPart tractorPart = design.Find(PartKind.TractorBeam);
+        ShipPart tractorPart = design.Find(PartKind.TowingTether);
         if (tractor != null)
         {
             PartView tv = tractorPart != null && tractorPart.Built ? ViewOf(tractorPart) : null;
             tractor.SetEmitter(tv != null ? tv.Emitter : null);
+        }
+
+        // The Sensor Array (the first built one) reads bodies for the HUD.
+        if (TryGetComponent(out SensorArray sensor))
+        {
+            ShipPart sensorPart = null;
+            foreach (ShipPart sp in design.Parts) if (sp.Kind == PartKind.SensorArray && sp.Built) { sensorPart = sp; break; }
+            PartView sv = sensorPart != null ? ViewOf(sensorPart) : null;
+            sensor.SetPart(sensorPart, sv != null ? sv.transform : null);
         }
         Changed?.Invoke();
     }

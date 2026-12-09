@@ -31,20 +31,22 @@ public class SearchDropdown : MonoBehaviour
     public RectTransform Popup => popup;
 
     /// <summary>Makes a dropdown button of this size under a parent (top-left anchored at the position).</summary>
-    public static SearchDropdown Create(string name, Transform parent, Vector2 position, Vector2 size)
+    public static SearchDropdown Create(string name, Transform parent, Vector2 position, Vector2 size, bool openUp = false)
     {
         Button b = FleetUi.MakeButton(name, parent, "", position, size, out TMP_Text caption);
         var d = b.gameObject.AddComponent<SearchDropdown>();
         d.button = b; d.caption = caption; d.width = size.x;
-        d.BuildPopup(size);
+        d.BuildPopup(size, openUp);
         b.onClick.AddListener(d.Toggle);
         return d;
     }
 
-    void BuildPopup(Vector2 size)
+    void BuildPopup(Vector2 size, bool openUp)
     {
         float listHeight = ShownOptions * OptionHeight;
-        popup = FleetUi.At("Popup", transform, new Vector2(0f, -size.y - 2f), new Vector2(Mathf.Max(size.x, 300f), listHeight + 44f));
+        float popupHeight = listHeight + 44f;
+        // Open down (the usual), or up for a dropdown at the bottom of a panel: the popup's bottom edge sits just above the button.
+        popup = FleetUi.At("Popup", transform, new Vector2(0f, openUp ? popupHeight + 2f : -size.y - 2f), new Vector2(Mathf.Max(size.x, 300f), popupHeight));
         FleetUi.Box(popup, new Color(0.05f, 0.09f, 0.13f, 0.98f), true);
         var canvas = popup.gameObject.AddComponent<Canvas>();
         canvas.overrideSorting = true;

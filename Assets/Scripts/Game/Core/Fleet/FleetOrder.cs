@@ -84,6 +84,9 @@ public sealed class VesselOrder
     public UnloadTarget Unload { get; private set; } = UnloadTarget.None;
     /// <summary>Goes up every time an order is given (even the same one again).</summary>
     public int Revision { get; private set; }
+    /// <summary>"Transport when Mass is above": a Harvest order's Transport bay launch threshold, in Mass. 0 = not set (TransportPlanner.Threshold gives the default).
+    /// Not an order given again: changing it never bumps Revision.</summary>
+    public float TransportAbove { get; private set; }
 
     /// <summary>Maintain Position: hold this point, facing this way.</summary>
     public void SetMaintain(GalacticPosition at, Quat4 facing)
@@ -124,10 +127,14 @@ public sealed class VesselOrder
 
     public void SetUnload(UnloadTarget target) => Unload = target;
 
+    /// <summary>Sets "Transport when Mass is above" (0 or less: back to the default). The load it is held to is the design's, so the menu and the brain clamp it (TransportPlanner.Threshold).</summary>
+    public void SetTransportAbove(float mass) => TransportAbove = mass > 0f && !float.IsNaN(mass) && !float.IsInfinity(mass) ? mass : 0f;
+
     /// <summary>Restores a saved order exactly (no Revision change that matters: a load is a fresh start anyway).</summary>
-    public void Restore(OrderKind kind, int followTarget, float min, float max, bool hasHold, GalacticPosition hold, Quat4 holdRotation, UnloadTarget unload, bool given = true)
+    public void Restore(OrderKind kind, int followTarget, float min, float max, bool hasHold, GalacticPosition hold, Quat4 holdRotation, UnloadTarget unload, bool given = true, float transportAbove = 0f)
     {
         Given = given;
+        SetTransportAbove(transportAbove);
         Kind = kind; FollowTargetId = followTarget;
         FollowRules.NormalizeBand(ref min, ref max);
         MinFollow = min; MaxFollow = max;

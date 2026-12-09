@@ -17,7 +17,7 @@ public interface IPartSupply
 public enum PowerUser
 {
     Gyroscopes,
-    TractorBeam,
+    TowingTether,
     /// <summary>Mooring clamps holding a body.</summary>
     Clamps,
     /// <summary>Cargo bays: their doors and the weld on a body inside.</summary>
@@ -25,6 +25,8 @@ public enum PowerUser
     PhotonThrusters,
     Grinder,
     Drill,
+    /// <summary>Sensor arrays while they read a body.</summary>
+    Sensor,
     BuilderBays,
     /// <summary>Refinery, Electrolysis, Fabricator and Assembler while they work.</summary>
     Machines,

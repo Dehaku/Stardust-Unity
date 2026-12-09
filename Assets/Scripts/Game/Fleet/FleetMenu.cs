@@ -28,6 +28,9 @@ public class FleetMenu : MonoBehaviour
         public TMP_Text Status, Cargo, MinLabel, MaxLabel, UnloadLabel;
         public SearchDropdown Order, Target, Unload;
         public TMP_InputField Min, Max;
+        public TMP_Text SendLabel, SendHint;
+        public TMP_InputField Send;
+        public bool SendShown;
         public Toggle Marker;
         public Button Pilot;
     }
@@ -40,6 +43,11 @@ public class FleetMenu : MonoBehaviour
     int builtRevision = -1;
     bool open;
     float blockedUntil;
+    // The manual Transport bay strip at the bottom: the vessel to send to, the Launch button and the estimate.
+    SearchDropdown manualTarget;
+    Button manualLaunch;
+    TMP_Text manualLine;
+    int manualTargetId = -1;
     static readonly CultureInfo Culture = CultureInfo.InvariantCulture;
 
     public bool IsOpen => open;
@@ -79,13 +87,13 @@ public class FleetMenu : MonoBehaviour
         scaler.referenceResolution = new Vector2(1920f, 1080f);
         scaler.matchWidthOrHeight = 0.5f;
 
-        panel = FleetUi.Rect("Panel", root.transform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-32f, -90f), new Vector2(1180f, 760f), new Vector2(1f, 1f));
+        panel = FleetUi.Rect("Panel", root.transform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-32f, -90f), new Vector2(1180f, 820f), new Vector2(1f, 1f));
         FleetUi.Box(panel, FleetUi.PanelColor, true);
         FleetUi.Box(FleetUi.Rect("Accent line", panel, new Vector2(0f, 1f), new Vector2(1f, 1f), Vector2.zero, new Vector2(0f, 3f)), FleetUi.Accent, false);
         FleetUi.Label("Title", panel, "FLEET", 30, Color.white, new Vector2(24f, -12f), new Vector2(300f, 40f), TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
         FleetUi.Label("Hint", panel, "U closes   Click a name to rename   Pilot flies a ship   Marker shows it on the HUD", 20, FleetUi.Dim, new Vector2(240f, -12f), new Vector2(900f, 40f));
 
-        RectTransform view = FleetUi.At("List", panel, new Vector2(12f, -64f), new Vector2(1156f, 684f));
+        RectTransform view = FleetUi.At("List", panel, new Vector2(12f, -64f), new Vector2(1156f, 600f));
         view.gameObject.AddComponent<RectMask2D>();
         content = FleetUi.Rect("Content", view, new Vector2(0f, 1f), new Vector2(1f, 1f), Vector2.zero, Vector2.zero);
         var layout = content.gameObject.AddComponent<VerticalLayoutGroup>();
@@ -94,7 +102,43 @@ public class FleetMenu : MonoBehaviour
         FleetUi.Box(view, new Color(0f, 0f, 0f, 0.01f), true); // lets the wheel scroll over the gaps too
         var scroll = view.gameObject.AddComponent<ScrollRect>();
         scroll.viewport = view; scroll.content = content; scroll.horizontal = false; scroll.scrollSensitivity = 40f;
+        BuildStrip();
         panel.gameObject.SetActive(false);
+    }
+
+    /// <summary>The strip for the ship the player flies: pick a vessel and send a drone with the cargo by hand (the bay's own rules: its cooldown, the launch's electricity).</summary>
+    void BuildStrip()
+    {
+        RectTransform strip = FleetUi.At("Transport strip", panel, new Vector2(12f, -672f), new Vector2(1156f, 140f));
+        FleetUi.Box(strip, new Color(1f, 1f, 1f, 0.05f), false);
+        FleetUi.Label("Transport title", strip, "TRANSPORT BAY (your ship)   sends your cargo to another vessel by drone", 22, FleetUi.Accent, new Vector2(12f, -6f), new Vector2(1100f, 32f), TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
+        manualTarget = SearchDropdown.Create("Transport target", strip, new Vector2(12f, -44f), new Vector2(460f, 40f), true);
+        manualLaunch = FleetUi.MakeButton("Launch", strip, "Launch", new Vector2(484f, -44f), new Vector2(140f, 40f), out _);
+        manualLaunch.onClick.AddListener(() =>
+        {
+            FleetManager fleet = FleetManager.Active;
+            if (fleet != null && !fleet.ManualLaunch(manualTargetId, out string why) && why != null) UnityEngine.Debug.Log("[Stardust] " + why);
+        });
+        manualLine = FleetUi.Label("Transport line", strip, "", 22, Color.white, new Vector2(12f, -92f), new Vector2(1130f, 40f));
+    }
+
+    /// <summary>The strip's vessel choices (every vessel, not the ship that is flown).</summary>
+    void RefreshStrip(FleetManager fleet)
+    {
+        var ids = new List<int>();
+        var names = new List<string>();
+        foreach (VesselRecord v in fleet.Roster.Vessels) { ids.Add(v.Id); names.Add(v.Name); }
+        if (!ids.Contains(manualTargetId)) manualTargetId = -1;
+        manualTarget.Set(names, ids.IndexOf(manualTargetId), index => { manualTargetId = ids[index]; RefreshStrip(fleet); }, "Choose a vessel...");
+    }
+
+    /// <summary>Every frame: the estimate, or why it can't go; Launch is live only when it can.</summary>
+    void UpdateStrip(FleetManager fleet)
+    {
+        ManualLaunchPlan plan = fleet.PlanManualLaunch(manualTargetId);
+        manualLaunch.interactable = plan.CanLaunch;
+        manualLine.text = plan.CanLaunch ? plan.Line : plan.Why;
+        manualLine.color = plan.CanLaunch ? Color.white : new Color(1f, 0.72f, 0.45f);
     }
 
     // ------------------------------------------------------------------ rows
@@ -105,6 +149,7 @@ public class FleetMenu : MonoBehaviour
         rows.Clear();
         MakeRow(fleet, fleet.Roster.PilotedId);
         foreach (VesselRecord v in fleet.Roster.Vessels) MakeRow(fleet, v.Id);
+        RefreshStrip(fleet);
         builtRevision = fleet.Roster.Revision;
     }
 
@@ -141,6 +186,10 @@ public class FleetMenu : MonoBehaviour
             row.Unload = SearchDropdown.Create("Unload target", rt, new Vector2(440f, -56f), new Vector2(360f, 40f));
             row.Min.onEndEdit.AddListener(_ => ApplyBand(fleet, row));
             row.Max.onEndEdit.AddListener(_ => ApplyBand(fleet, row));
+            row.SendLabel = FleetUi.Label("Send label", rt, "Transport when Mass is above", 20, FleetUi.Dim, new Vector2(326f, -104f), new Vector2(290f, 40f));
+            row.Send = FleetUi.MakeInput("Send at", rt, new Vector2(620f, -104f), new Vector2(110f, 40f), "100", TMP_InputField.ContentType.DecimalNumber);
+            row.SendHint = FleetUi.Label("Send hint", rt, "", 20, FleetUi.Dim, new Vector2(740f, -104f), new Vector2(400f, 40f));
+            row.Send.onEndEdit.AddListener(_ => ApplySend(fleet, row));
         }
         rows.Add(row);
         Refresh(fleet, row);
@@ -155,6 +204,29 @@ public class FleetMenu : MonoBehaviour
         r.Order.SetBand(Parse(row.Min.text, r.Order.MinFollow), Parse(row.Max.text, r.Order.MaxFollow));
         fleet.MarkDirty();
         Refresh(fleet, row);
+    }
+
+    /// <summary>"Transport when Mass is above": the number typed is kept between 1 and the bays' load (empty: back to the default).</summary>
+    void ApplySend(FleetManager fleet, Row row)
+    {
+        VesselRecord r = fleet.Roster.Find(row.Id);
+        if (r == null || r.Order.Kind != OrderKind.HarvestNearestAsteroids) return;
+        float load = TransportPlanner.TotalLoad(r.Design.Parts);
+        if (!(load > 0f)) return;
+        float typed = string.IsNullOrWhiteSpace(row.Send.text) ? 0f : Parse(row.Send.text, 0f);
+        r.Order.SetTransportAbove(typed > 0f ? TransportPlanner.Threshold(typed, load) : 0f);
+        fleet.MarkDirty();
+        Refresh(fleet, row);
+    }
+
+    /// <summary>The Harvest row has a third line for the threshold only while the vessel has a built Transport bay; the row grows to hold it.</summary>
+    static void ShowSend(Row row, bool on)
+    {
+        row.SendShown = on;
+        row.SendLabel.gameObject.SetActive(on); row.Send.gameObject.SetActive(on); row.SendHint.gameObject.SetActive(on);
+        float height = on ? 152f : 104f;
+        ((RectTransform)row.Root.transform).sizeDelta = new Vector2(0f, height);
+        row.Root.GetComponent<LayoutElement>().preferredHeight = height;
     }
 
     /// <summary>Sets what a row shows and what its dropdowns offer, from the roster.</summary>
@@ -173,6 +245,15 @@ public class FleetMenu : MonoBehaviour
         row.MinLabel.gameObject.SetActive(follow); row.MaxLabel.gameObject.SetActive(follow);
         row.Min.gameObject.SetActive(follow); row.Max.gameObject.SetActive(follow);
         row.UnloadLabel.gameObject.SetActive(harvest); row.Unload.gameObject.SetActive(harvest);
+        float bayLoad = harvest ? TransportPlanner.TotalLoad(r.Design.Parts) : 0f;
+        ShowSend(row, bayLoad > 0f);
+        if (bayLoad > 0f)
+        {
+            float at = TransportPlanner.Threshold(r.Order.TransportAbove, bayLoad);
+            row.Send.placeholder.GetComponent<TMP_Text>().text = at.ToString("0.#", Culture);
+            if (!row.Send.isFocused) row.Send.SetTextWithoutNotify(at.ToString("0.#", Culture));
+            row.SendHint.text = $"1 to {bayLoad:0.#} (a launch carries up to {bayLoad:0.#})";
+        }
         if (follow)
         {
             List<int> ids = fleet.Roster.FollowChoices(r.Id);
@@ -220,6 +301,7 @@ public class FleetMenu : MonoBehaviour
         VesselRecord r = fleet.Roster.Find(row.Id);
         if (r == null) return;
         if (row.Pilot != null) row.Pilot.interactable = fleet.PilotRefusal(r.Id) == null;
+        if (row.Send != null && r.Order.Kind == OrderKind.HarvestNearestAsteroids && row.SendShown != (TransportPlanner.TotalLoad(r.Design.Parts) > 0f)) Refresh(fleet, row); // a bay was built or taken off
         FleetVessel v = fleet.LiveVessel(r.Id);
         string status;
         if (v != null) status = v.Status();
@@ -247,6 +329,7 @@ public class FleetMenu : MonoBehaviour
         {
             if (fleet.Roster.Revision != builtRevision) RebuildRows(fleet);
             foreach (Row row in rows) UpdateStatus(fleet, row);
+            UpdateStrip(fleet);
         }
 
         bool block = open && (typing || PointerOverMenu() || AnyDropdownOpen());
@@ -269,7 +352,7 @@ public class FleetMenu : MonoBehaviour
     bool AnyDropdownOpen()
     {
         foreach (Row r in rows) if ((r.Order != null && r.Order.IsOpen) || (r.Target != null && r.Target.IsOpen) || (r.Unload != null && r.Unload.IsOpen)) return true;
-        return false;
+        return manualTarget != null && manualTarget.IsOpen;
     }
 
     void SetOpen(bool on)

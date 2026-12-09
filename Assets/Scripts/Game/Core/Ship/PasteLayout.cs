@@ -54,6 +54,10 @@ public static class PasteLayout
     public static Int3 Nudge(Int3 origin, PasteAxes axes, int right, int forward, int up) =>
         origin + axes.Right * right + axes.Forward * forward + axes.Up * up;
 
+    /// <summary>The origin of a box that changed size (turned, another tier or part) so that its middle stays on the same spot (cells, rounded toward the old origin).</summary>
+    public static Int3 OriginKeepingCentre(Int3 origin, Int3 oldSize, Int3 newSize) =>
+        new Int3(origin.X + (oldSize.X - newSize.X) / 2, origin.Y + (oldSize.Y - newSize.Y) / 2, origin.Z + (oldSize.Z - newSize.Z) / 2);
+
     /// <summary>The ship's extent along X in cells: Min is its lowest cell, Max one past its highest (both 0 for an empty design).</summary>
     public static void RangeX(ShipDesign design, out int min, out int max)
     {

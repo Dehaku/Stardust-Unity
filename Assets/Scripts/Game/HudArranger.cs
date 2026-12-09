@@ -207,7 +207,7 @@ public class HudArranger : MonoBehaviour
 
     void ResetPanel(PanelView view)
     {
-        layout.Reset(view.name);
+        layout.Set(view.name, HudDefaults.For(view.name)); // back to the default layout's place (HudDefaults)
         Place(view);
         Save();
     }
@@ -295,6 +295,7 @@ public class HudArranger : MonoBehaviour
         try
         {
             if (File.Exists(SavePath)) layout.Apply(JsonUtility.FromJson<HudLayoutData>(File.ReadAllText(SavePath)));
+            else layout.Apply(HudDefaults.Layout()); // no layout of the player's own yet: the default one
         }
         catch (Exception e) { Debug.LogWarning($"[Stardust] Couldn't read the HUD layout ({SavePath}): {e.Message}"); }
     }

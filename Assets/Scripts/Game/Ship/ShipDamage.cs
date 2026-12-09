@@ -17,13 +17,13 @@ public class ShipDamage : MonoBehaviour
     [SerializeField, Min(0.5f)] float destroySpeed = 6f;
     [Tooltip("Seconds after a piece breaks off, or a body is let go by a cargo bay or clamp, in which its contacts with the ship are ignored.")]
     [SerializeField, Min(0f)] float looseGraceSeconds = 1f;
-    [Tooltip("Ignore the body the tractor beam is towing (it is reeled into the grinder on purpose).")]
+    [Tooltip("Ignore the body the towing tether is towing (it is reeled into the grinder on purpose).")]
     [SerializeField] bool ignoreTowedBody = true;
     [Tooltip("The sparks and debris shown where a part is destroyed (made by Stardust/Build Game Scene).")]
     [SerializeField] BurstEffect burstPrefab;
 
     ShipAssembly assembly;
-    TractorBeam tractor;
+    TowingTether tractor;
     readonly List<ShipPart> hit = new List<ShipPart>();
     readonly List<LooseBody> made = new List<LooseBody>();
 
@@ -33,7 +33,7 @@ public class ShipDamage : MonoBehaviour
     void Awake()
     {
         assembly = GetComponent<ShipAssembly>();
-        tractor = GetComponent<TractorBeam>();
+        tractor = GetComponent<TowingTether>();
     }
 
     void OnCollisionEnter(Collision collision)

@@ -52,7 +52,7 @@ public class OriginShiftProbe : MonoBehaviour
         shipStart = WorldOrigin.ToGalactic(ship.position);
         Add("ship", ship.transform, ship);
         if (Camera.main != null) Add("camera", Camera.main.transform, null);
-        TractorBeam beam = PlayerShip.Active.GetComponentInChildren<TractorBeam>();
+        TowingTether beam = PlayerShip.Active.GetComponentInChildren<TowingTether>();
         if (beam != null && beam.Latched && beam.LatchedBody.TryGetComponent(out Rigidbody towed))
             Add("towed " + beam.LatchedBody.name, beam.LatchedBody.transform, towed);
         int asteroids = 0;

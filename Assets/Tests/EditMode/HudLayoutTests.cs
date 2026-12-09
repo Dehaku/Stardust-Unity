@@ -176,4 +176,15 @@ public class HudLayoutTests
         Assert.IsTrue(layout.Apply(new HudLayoutData { version = HudArrangement.SaveVersion }));
         Assert.AreEqual(0, layout.Count);
     }
+
+    [Test]
+    public void TheDefaultLayoutAppliesAndPutsEachPanelInItsDefaultPlace()
+    {
+        var layout = new HudArrangement();
+        Assert.IsTrue(layout.Apply(HudDefaults.Layout()));
+        Assert.AreEqual(8, layout.Count);
+        Assert.AreEqual(0.6f, layout.Get("Credits and rank").Scale, 1e-4f);
+        Assert.AreEqual(-816.83f, HudDefaults.For("Power").X, 1e-3f);
+        Assert.IsTrue(HudDefaults.For("No such panel").IsDefault);
+    }
 }

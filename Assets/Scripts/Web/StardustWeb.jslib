@@ -42,6 +42,20 @@ mergeInto(LibraryManager.library, {
     }, true);
   },
 
+  // The game's whole memory (the WebAssembly heap) in MB: it only grows, and the game stops with "OOM" when it can't grow past the
+  // Maximum Memory Size (Player settings, Publishing) or the browser refuses.
+  StardustWeb_HeapMB: function () {
+    return Math.round(HEAPU8.length / 1048576);
+  },
+
+  // Calls back into the game when the page is hidden (another tab, minimised) or closed: a closing tab never tells the game it is quitting,
+  // so this is the last chance to write the save. The files reach the browser's storage on their own (autoSyncPersistentDataPath).
+  StardustWeb_OnHide: function (callback) {
+    var fire = function () { {{{ makeDynCall('v', 'callback') }}}(); };
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') fire(); });
+    window.addEventListener('pagehide', fire);
+  },
+
   StardustWeb_SetSteer: function (allowed) {
     if (window.stardustWeb) window.stardustWeb.steer = !!allowed;
     if (!allowed && document.pointerLockElement === Module.canvas) document.exitPointerLock();

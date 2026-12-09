@@ -48,6 +48,7 @@ public class FleetVessel : MonoBehaviour, IFlightCommander
         Fleet = fleet;
         name = record.Name;
         Assembly.Changed += OnPartsChanged;
+        if (TryGetComponent(out ShipPower power)) power.RestoreStored(record.ChargeKJ); // before the design: its batteries are measured then
         Assembly.SetDesign(record.Design);
         Flight.PropellantSource = record.Cargo;
         Flight.Commander = this;
@@ -64,6 +65,16 @@ public class FleetVessel : MonoBehaviour, IFlightCommander
             Assembly.SetCarried(weld, weld.Mass, weld.LocalCentre, weld.Radius);
             Welds.Add(weld);
         }
+    }
+
+    /// <summary>Welds a body to this ship again (a load: it was held when the game was saved), at the pose it already has. False when it can't be held.</summary>
+    public bool WeldBody(AsteroidBody found)
+    {
+        BodyWeld weld = BodyWeld.Create(Body, found);
+        if (weld == null) return false;
+        Assembly.SetCarried(weld, weld.Mass, weld.LocalCentre, weld.Radius);
+        Welds.Add(weld);
+        return true;
     }
 
     /// <summary>Hands the welds over (the player flies this ship now): their Mass stops counting here.</summary>

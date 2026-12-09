@@ -52,7 +52,7 @@ public class ShipAudio : MonoBehaviour
     [SerializeField, Range(0f, 1f)] float oneShotVolume = 0.8f;
 
     PlayerShip ship;
-    TractorBeam tractor;
+    TowingTether tractor;
     AudioSource grinderSource, thrusterSource, tractorSource, reelSource, effectSource;
     float grinderLevel, thrusterLevel, tractorLevel, reelLevel, lastBite = -100f;
     bool grinding;
@@ -60,7 +60,7 @@ public class ShipAudio : MonoBehaviour
     void Awake()
     {
         ship = GetComponent<PlayerShip>();
-        tractor = GetComponent<TractorBeam>();
+        tractor = GetComponent<TowingTether>();
         grinderSource = MakeSource("Grinder loop", true);
         thrusterSource = MakeSource("Thruster loop", true);
         tractorSource = MakeSource("Tractor hum", true);
@@ -83,7 +83,7 @@ public class ShipAudio : MonoBehaviour
     void OnEnable()
     {
         ship = ship != null ? ship : GetComponent<PlayerShip>();
-        tractor = tractor != null ? tractor : GetComponent<TractorBeam>();
+        tractor = tractor != null ? tractor : GetComponent<TowingTether>();
         ship.Sold += OnSold;
         ship.BodyDelivered += OnBodyDelivered;
         ship.QuestCompleted += OnQuestCompleted;

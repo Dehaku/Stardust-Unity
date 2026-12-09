@@ -36,9 +36,9 @@ public static class PartHeat
     {
         switch (kind)
         {
-            case PartKind.Gyroscope: case PartKind.Battery: case PartKind.TractorBeam: case PartKind.BuilderBay: case PartKind.Cockpit:
+            case PartKind.Gyroscope: case PartKind.Battery: case PartKind.TowingTether: case PartKind.BuilderBay: case PartKind.Cockpit:
             case PartKind.PhotonThruster: case PartKind.Fabricator: case PartKind.Assembler: case PartKind.Electrolysis:
-            case PartKind.LaserCutter: case PartKind.Hyperdrive: case PartKind.TransportBay:
+            case PartKind.LaserCutter: case PartKind.Hyperdrive: case PartKind.TransportBay: case PartKind.SensorArray:
                 return HeatGroup.Electronics;
             case PartKind.SolarGenerator: case PartKind.Grinder: case PartKind.Refinery: case PartKind.CargoBay: case PartKind.MooringClamp:
             case PartKind.MassCannon: case PartKind.ChargeLauncher: case PartKind.Drill:
@@ -98,7 +98,7 @@ public static class PartHeat
             case PartKind.Hyperdrive: return HyperKW;
             case PartKind.MassCannon: case PartKind.ChargeLauncher: return LowKW;
             case PartKind.PhotonThruster: case PartKind.Fabricator: case PartKind.Assembler: case PartKind.Refinery: case PartKind.Drill: return MediumKW;
-            case PartKind.TractorBeam: case PartKind.BuilderBay: case PartKind.Cockpit: case PartKind.Electrolysis: case PartKind.Battery:
+            case PartKind.TowingTether: case PartKind.BuilderBay: case PartKind.Cockpit: case PartKind.Electrolysis: case PartKind.Battery: case PartKind.SensorArray:
             case PartKind.SolarGenerator: case PartKind.Gyroscope:
                 return LowKW;
             default: return 0f;

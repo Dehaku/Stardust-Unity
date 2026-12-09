@@ -30,9 +30,10 @@ public static class StarterShip
         Add(PartKind.Battery, id, 2, 2, -3);
         // A 3 x 3 panel lying flat as a roof over the cluster, its face up.
         Add(PartKind.SolarGenerator, Rot24.About(Int3.Right, -1), 1, 3, -3);
-        Add(PartKind.TractorBeam, id, 2, 4, -2);
+        Add(PartKind.TowingTether, id, 2, 4, -2);
         Add(PartKind.BuilderBay, id, 2, 1, -2);
         Add(PartKind.Cockpit, id, 2, 5, -2);
+        Add(PartKind.SensorArray, id, 2, 5, -1);   // reads bodies under the reticle (the Towing Tether no longer does)
 
         // Two main thrusters at the back, pushing forward.
         Add(PartKind.Thruster, face(0, 0, 1), 1, 2, -3);

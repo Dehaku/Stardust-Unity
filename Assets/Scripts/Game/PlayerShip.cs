@@ -44,7 +44,9 @@ public class PlayerShip : MonoBehaviour
     public ShipFlight Pilot { get; private set; }
     public ShipAssembly Assembly { get; private set; }
     public ShipBuildMode Build { get; private set; }
-    public TractorBeam Tractor { get; private set; }
+    public TowingTether Tether { get; private set; }
+    /// <summary>The Sensor Array that reads bodies for the HUD (null on a ship without the component).</summary>
+    public SensorArray Sensor { get; private set; }
 
     /// <summary>The nearest station, its distance, and whether the ship can do business there.</summary>
     public Station Station { get; private set; }
@@ -99,14 +101,15 @@ public class PlayerShip : MonoBehaviour
         Pilot = GetComponent<ShipFlight>();
         Assembly = GetComponent<ShipAssembly>();
         Build = GetComponent<ShipBuildMode>();
-        Tractor = GetComponent<TractorBeam>();
+        Tether = GetComponent<TowingTether>();
+        Sensor = GetComponent<SensorArray>();
         clamps = GetComponent<MooringClamps>();
         bays = GetComponent<CargoBays>();
         State = new PlayerState(storageCapacity, startingCredits, Body.mass);
         if (Grinder != null) Grinder.Sink = State.Storage;
         if (TryGetComponent(out DrillWork drill)) drill.Sink = State.Storage;
         State.Creative = creative;
-        if (!Load()) State.GiveStarterMatter();
+        if (!Load()) { State.GiveStarterMatter(); State.GiveStarterSensor(); }
         ApplyCreative();
         ApplyParts();
     }
@@ -139,7 +142,8 @@ public class PlayerShip : MonoBehaviour
     void OnEnable()
     {
         Active = this;
-        if (Tractor != null) Tractor.Notice += OnTractorNotice;
+        WebShell.PageHidden += Save; // a closed web tab never quits: the player's save is written as the page hides
+        if (Tether != null) Tether.Notice += OnTractorNotice;
         if (Assembly != null) { Assembly.Changed += ApplyParts; Assembly.WasReset += OnShipReset; }
         State.Parts.Changed += Save;
         State.Crafting.Changed += Save;
@@ -157,8 +161,9 @@ public class PlayerShip : MonoBehaviour
 
     void OnDisable()
     {
+        WebShell.PageHidden -= Save;
         if (Active == this) Active = null;
-        if (Tractor != null) Tractor.Notice -= OnTractorNotice;
+        if (Tether != null) Tether.Notice -= OnTractorNotice;
         if (Assembly != null) { Assembly.Changed -= ApplyParts; Assembly.WasReset -= OnShipReset; }
         State.Parts.Changed -= Save;
         State.Crafting.Changed -= Save;
@@ -182,6 +187,7 @@ public class PlayerShip : MonoBehaviour
     {
         State.NewGame();
         State.GiveStarterMatter();
+        State.GiveStarterSensor();
         Save();
     }
 
@@ -355,7 +361,7 @@ public class PlayerShip : MonoBehaviour
     }
 
     /// <summary>The ship holds this body: the tractor has it latched, a clamp holds it, or it is welded in a cargo bay.</summary>
-    bool Holds(AsteroidBody body) => (Tractor != null && Tractor.LatchedBody == body) || BodyWeld.IsHeld(body);
+    bool Holds(AsteroidBody body) => (Tether != null && Tether.LatchedBody == body) || BodyWeld.IsHeld(body);
 
     /// <summary>Lists the bodies whose centre of mass is inside the station's dock radius, and the nearest held body that isn't.</summary>
     void FindBodiesInRange()
@@ -384,7 +390,7 @@ public class PlayerShip : MonoBehaviour
     /// <summary>Lets a body go cleanly before it is handed in: the tractor, the clamps or the bay let go of it and its Mass leaves the ship.</summary>
     void LetGo(AsteroidBody body)
     {
-        if (Tractor != null && Tractor.LatchedBody == body) Tractor.Release("delivered");
+        if (Tether != null && Tether.LatchedBody == body) Tether.Release("delivered");
         if (clamps != null) clamps.LetGo(body);
         if (bays != null) bays.LetGo(body);
     }

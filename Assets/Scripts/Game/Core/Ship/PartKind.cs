@@ -11,7 +11,7 @@ public enum PartKind
     Battery,
     SolarGenerator,
     Grinder,
-    TractorBeam,
+    TowingTether,
     BuilderBay,
     Cockpit,
     PhotonThruster,
@@ -31,6 +31,7 @@ public enum PartKind
     Hyperdrive,
     Drill,
     TransportBay,
+    SensorArray,
 }
 
 /// <summary>
@@ -214,7 +215,7 @@ public sealed class PartDef
         new PartDef(PartKind.Battery, "Battery", "Stores electricity for the ship.", new Int3(1, 1, 1), 31.2f, energyCapacity: BatteryCapacity),
         new PartDef(PartKind.SolarGenerator, "Solar generator", "Makes electricity from the star. Its face needs a clear view of it.", new Int3(3, 3, 1), 252.4f, buildSeconds: 15f, powerOutput: SolarOutput, flat: true),
         new PartDef(PartKind.Grinder, "Grinder", "Melts the rock in front of it. One per ship. Uses 100 kW while grinding.", new Int3(5, 5, 5), 1980f, unique: true, buildSeconds: 30f, powerUse: 100f),
-        new PartDef(PartKind.TractorBeam, "Tractor beam", "Latches bodies and tows them. One per ship. Uses 100 kW while latched.", new Int3(1, 1, 1), 336f, unique: true, powerUse: 100f),
+        new PartDef(PartKind.TowingTether, "Towing tether", "Latches bodies and tows them. One per ship. Uses 100 kW while latched.", new Int3(1, 1, 1), 336f, unique: true, powerUse: 100f),
         new PartDef(PartKind.BuilderBay, "Builder bay", "Holds 2 Builder drones that build and remove parts. Uses 100 kW while its drones are out.", new Int3(1, 1, 1), 35.6f, powerUse: 100f, drones: BuilderBayDrones),
         new PartDef(PartKind.Cockpit, "Cockpit", "The starter block. Holds 1 Builder drone. One per ship. Uses 50 kW while its drone is out.", new Int3(1, 1, 1), 120f, unique: true, powerUse: CockpitPowerUse, drones: CockpitDrones, maxTier: 1),
         new PartDef(PartKind.PhotonThruster, "Photon thruster", "Pushes with light: no propellant, a twentieth of a Thruster's push. Uses 100 kW while pushing.", new Int3(1, 1, 1), 36.1f, thrust: PhotonThrust, powerUse: PhotonPowerUse),
@@ -234,6 +235,7 @@ public sealed class PartDef
         new PartDef(PartKind.Hyperdrive, "Hyperdrive", "Press H to spool it up, then the ship flies at kilometres a second along its facing. Mass lock stops it near stations, asteroids, moons and planets. Uses 1 MW while on.", new Int3(1, 1, 1), 196.9f, powerUse: HyperdrivePowerUse),
         new PartDef(PartKind.Drill, "Drill", "Mining tool. Pressed against a body it drills the nearest rock, 1 Mass a second per block, into the cargo. Uses 1 kW per block while drilling.", new Int3(1, 1, 1), 25.2f, powerUse: DrillPowerUse),
         new PartDef(PartKind.TransportBay, "Transport bay", "Launches a drone with the vessel's cargo to another vessel you own or a station. The launch costs electricity that rises with distance. Its load grows with its tier.", new Int3(1, 1, 1), 35.6f),
+        new PartDef(PartKind.SensorArray, "Sensor array", "Reads the Mass and makeup of the body under your reticle, within 60 m. Uses 10 kW while reading.", new Int3(1, 1, 1), 28.1f, powerUse: SensorRules.PowerKW),
     };
 
     /// <summary>Every part, in palette order.</summary>
@@ -245,4 +247,15 @@ public sealed class PartDef
     public string NameAt(int tier) => tier > 1 ? Name + " T" + tier : Name;
 
     public override string ToString() => $"{Name} {Size.X}x{Size.Y}x{Size.Z}";
+}
+
+/// <summary>Part kinds by their saved name. A kind renamed later keeps loading under its old name.</summary>
+public static class PartKindNames
+{
+    /// <summary>Parses a saved kind. "TractorBeam" is the old name of the Towing Tether.</summary>
+    public static bool TryParse(string name, out PartKind kind)
+    {
+        if (name == "TractorBeam") { kind = PartKind.TowingTether; return true; }
+        return Enum.TryParse(name, out kind) && Enum.IsDefined(typeof(PartKind), kind);
+    }
 }

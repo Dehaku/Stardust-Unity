@@ -127,7 +127,7 @@ public class ShipPowerTests
     {
         var grid = new PowerGrid();
         grid.SetSources(1000f, 20f);
-        RunSteps(grid, 5, 1f, (PowerUser.TractorBeam, 100f));
+        RunSteps(grid, 5, 1f, (PowerUser.TowingTether, 100f));
         Assert.AreEqual(1000f - 5 * 80f, grid.Stored, 1e-2f);
 
         var dry = new PowerGrid();
@@ -136,14 +136,14 @@ public class ShipPowerTests
         bool powered = true;
         while (powered && steps < 1000)
         {
-            powered = dry.Draw(PowerUser.TractorBeam, 100f);
+            powered = dry.Draw(PowerUser.TowingTether, 100f);
             dry.Step(0.1f);
             if (powered) steps++;
         }
         Assert.AreEqual(100, steps, 2, "1,000 kJ at 100 kW lasts 10 s");
         Assert.AreEqual(0f, dry.Stored, 1e-2f);
-        Assert.IsFalse(dry.Draw(PowerUser.TractorBeam, 100f));
-        Assert.AreEqual(PowerState.Short, dry.StateOf(PowerUser.TractorBeam));
+        Assert.IsFalse(dry.Draw(PowerUser.TowingTether, 100f));
+        Assert.AreEqual(PowerState.Short, dry.StateOf(PowerUser.TowingTether));
     }
 
     [TestCase(false)]
@@ -153,8 +153,8 @@ public class ShipPowerTests
         var grid = new PowerGrid();
         grid.SetSources(0f, 120f); // no batteries: only the generation
         PowerUser[] order = lowestFirst
-            ? new[] { PowerUser.BuilderBays, PowerUser.Grinder, PowerUser.TractorBeam, PowerUser.Gyroscopes }
-            : new[] { PowerUser.Gyroscopes, PowerUser.TractorBeam, PowerUser.Grinder, PowerUser.BuilderBays };
+            ? new[] { PowerUser.BuilderBays, PowerUser.Grinder, PowerUser.TowingTether, PowerUser.Gyroscopes }
+            : new[] { PowerUser.Gyroscopes, PowerUser.TowingTether, PowerUser.Grinder, PowerUser.BuilderBays };
         float Kw(PowerUser u) => u == PowerUser.Gyroscopes ? 10f : 100f;
         var result = new System.Collections.Generic.Dictionary<PowerUser, bool>();
         for (int step = 0; step < 4; step++)
@@ -163,10 +163,10 @@ public class ShipPowerTests
             grid.Step(0.02f);
         }
         Assert.IsTrue(result[PowerUser.Gyroscopes]);
-        Assert.IsTrue(result[PowerUser.TractorBeam], "10 + 100 fits in 120 kW");
+        Assert.IsTrue(result[PowerUser.TowingTether], "10 + 100 fits in 120 kW");
         Assert.IsFalse(result[PowerUser.Grinder]);
         Assert.IsFalse(result[PowerUser.BuilderBays]);
-        Assert.AreEqual(PowerState.On, grid.StateOf(PowerUser.TractorBeam));
+        Assert.AreEqual(PowerState.On, grid.StateOf(PowerUser.TowingTether));
         Assert.AreEqual(PowerState.Short, grid.StateOf(PowerUser.Grinder));
         Assert.AreEqual(310f, grid.Demand, 1e-3f);
         Assert.AreEqual(110f, grid.Consumption, 1e-3f);
@@ -178,7 +178,7 @@ public class ShipPowerTests
         var grid = new PowerGrid();
         grid.SetSources(10000f, 50f);
         Assert.IsTrue(grid.Draw(PowerUser.Grinder, 100f));
-        Assert.IsTrue(grid.Draw(PowerUser.TractorBeam, 100f), "the battery covers what the generation can't");
+        Assert.IsTrue(grid.Draw(PowerUser.TowingTether, 100f), "the battery covers what the generation can't");
         grid.Step(0.02f);
         Assert.AreEqual(PowerState.Idle, grid.StateOf(PowerUser.Gyroscopes));
         Assert.AreEqual(PowerState.On, grid.StateOf(PowerUser.Grinder));
@@ -230,7 +230,7 @@ public class ShipPowerTests
         const float dt = 0.02f;
         for (int i = 0; i < 3000; i++) // 60 s
         {
-            Assert.IsTrue(grid.Draw(PowerUser.TractorBeam, 100f), "tractor at " + i * dt + " s");
+            Assert.IsTrue(grid.Draw(PowerUser.TowingTether, 100f), "tractor at " + i * dt + " s");
             Assert.IsTrue(grid.Draw(PowerUser.Grinder, 100f), "grinder at " + i * dt + " s");
             grid.Step(dt);
         }

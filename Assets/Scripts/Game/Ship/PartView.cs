@@ -16,7 +16,7 @@ public class PartView : MonoBehaviour
     [SerializeField] Material blockedMaterial;
     [Tooltip("The thruster's flame, scaled by how hard it fires.")]
     [SerializeField] Transform flame;
-    [Tooltip("The tractor beam's emitter: the beam starts here and points along its +Z.")]
+    [Tooltip("The towing tether's emitter: the beam starts here and points along its +Z.")]
     [SerializeField] Transform emitter;
     [Tooltip("A see-through shell just outside the part's box, lit by its heat (made by Stardust/Build Game Scene). Hidden while the part is cool.")]
     [SerializeField] Renderer heatGlow;

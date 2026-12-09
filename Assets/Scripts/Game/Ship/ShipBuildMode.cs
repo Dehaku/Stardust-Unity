@@ -70,7 +70,7 @@ public class ShipBuildMode : MonoBehaviour
     ShipAssembly assembly;
     ShipFlight flight;
     Rigidbody body;
-    TractorBeam tractor;
+    TowingTether tractor;
     OrbitCamera orbit;
     ShipControls shipActions, buildActions;
     InputAction aPagePrev, aPageNext, aTierPrev, aTierNext;
@@ -95,6 +95,9 @@ public class ShipBuildMode : MonoBehaviour
     Int3 copyOrigin;
     PasteAxes pasteAxes = PasteAxes.Identity;
     bool pasting, selectionDirty;
+    readonly PlacementLock fine = new PlacementLock(); // a single part's ghost locked for fine-tuning
+    float rightDownAt;
+    Vector2 rightDownPos;
     bool hasHit;
     Vector3 hitPoint;
     Int3 hitCell;
@@ -114,6 +117,8 @@ public class ShipBuildMode : MonoBehaviour
 
     /// <summary>A copied group is being laid out as a ghost (Ctrl+V); Enter pastes it, Esc cancels.</summary>
     public bool Pasting => pasting;
+    /// <summary>A single part's ghost is locked in place (a nudge key locked it): arrows and Page Up / Page Down nudge it, Enter or a click on it places it, Esc unlocks.</summary>
+    public bool Locked => fine.Locked;
     /// <summary>Parts inside the selection box.</summary>
     public int SelectedCount => selection.Count;
     /// <summary>Parts in the copied group (0 when nothing is copied).</summary>
@@ -162,7 +167,7 @@ public class ShipBuildMode : MonoBehaviour
         assembly = GetComponent<ShipAssembly>();
         flight = GetComponent<ShipFlight>();
         body = GetComponent<Rigidbody>();
-        tractor = GetComponent<TractorBeam>();
+        tractor = GetComponent<TowingTether>();
         orbit = GetComponent<OrbitCamera>();
     }
 
@@ -217,6 +222,7 @@ public class ShipBuildMode : MonoBehaviour
         buildActions?.Disable();
         HideGhost();
         StopPaste();
+        fine.Unlock();
         ClearSelection();
         StopRemoveHold();
         hoverPart = null;
@@ -231,6 +237,8 @@ public class ShipBuildMode : MonoBehaviour
     /// <summary>Picks a part and shows its palette page. Stops a paste in progress, as the keys do.</summary>
     public void Select(PartKind kind)
     {
+        if (kind != Selected && fine.Locked)
+            fine.Resize(Rotation.Footprint(PartDef.Of(Selected).SizeAt(Tier)), Rotation.Footprint(PartDef.Of(kind).SizeAt(TierOf(kind)))); // the lock stays, the middle too
         Selected = kind;
         Page = PalettePages.PageOf(kind);
         StopPaste();
@@ -245,7 +253,9 @@ public class ShipBuildMode : MonoBehaviour
         PartDef def = PartDef.Of(Selected);
         tier = def.ClampTier(tier);
         if (tier == Tier) { if (def.MaxTier == 1) Say($"The {def.Name.ToLowerInvariant()} has only tier 1"); return; }
+        Int3 before = Rotation.Footprint(def.SizeAt(Tier));
         tiers[(int)Selected] = tier;
+        fine.Resize(before, Rotation.Footprint(def.SizeAt(tier)));
         StopPaste();
         Int3 size = def.SizeAt(tier);
         Say($"{def.NameAt(tier)}: {size.X}x{size.Y}x{size.Z}, {def.CellsAt(tier):N0} blocks");
@@ -286,11 +296,14 @@ public class ShipBuildMode : MonoBehaviour
         if (aCopy.WasPressedThisFrame()) Copy();
         if (aPaste.WasPressedThisFrame()) StartPaste();
         if (pasting) UpdatePasteKeys();
+        else if (fine.Locked) UpdateLockKeys();
         else
         {
+            TryLock();
             if (aRotate.WasPressedThisFrame()) Turn(normal);
             if (aTip.WasPressedThisFrame()) Turn(PerpendicularTo(normal));
         }
+        UpdateUnlockTap();
 
         PruneSelection();
         ShowEdges(!pasting && !box.IsEmpty);
@@ -300,11 +313,8 @@ public class ShipBuildMode : MonoBehaviour
         {
             if (aModifier.IsPressed()) GrowSelection();
             else if (pasting) PlaceByAnchor();
-            else if (GhostShown && GhostValid)
-            {
-                ShipPart part = assembly.Place(Selected, Tier, Rotation, ghostOrigin, out string why);
-                if (part == null) Say(why);
-            }
+            else if (fine.Locked) ClickWhileLocked();
+            else if (GhostShown && GhostValid) PlaceSelected();
         }
         UpdateRemove();
     }
@@ -318,6 +328,74 @@ public class ShipBuildMode : MonoBehaviour
         if (shipActions == null || !active) return;
         UpdateTarget();
         UpdateAnchorPreview();
+    }
+
+    /// <summary>Places the selected part at the ghost (the same validation, stock and build queue as a click always used); says why when it can't. The lock ends.</summary>
+    void PlaceSelected()
+    {
+        if (!GhostShown || !GhostValid) { if (!string.IsNullOrEmpty(Reason)) Say(Reason); return; }
+        ShipPart part = assembly.Place(Selected, Tier, Rotation, ghostOrigin, out string why);
+        if (part == null) Say(why);
+        else fine.Unlock(); // placed: the ghost follows the mouse again
+    }
+
+    /// <summary>A nudge key pressed over a shown ghost locks it where it is (the press only locks).</summary>
+    void TryLock()
+    {
+        if (!GhostShown) return;
+        for (int i = 0; i < aNudge.Length; i++)
+        {
+            if (!aNudge[i].WasPressedThisFrame()) continue;
+            fine.Lock(ghostOrigin);
+            nextNudge[i] = Time.unscaledTime + nudgeDelay;
+            Say("Placement locked: arrows and PgUp/PgDn nudge it, Enter places, Esc unlocks");
+            return;
+        }
+    }
+
+    void UpdateLockKeys()
+    {
+        pasteAxes = CameraAxes();
+        NudgeKeys((r, f, u) => fine.Nudge(pasteAxes, r, f, u));
+        // As for a paste: R spins it about the axis that is up on screen, T tips it about the one that is right on screen.
+        if (aRotate.WasPressedThisFrame()) TurnLocked(pasteAxes.Up);
+        if (aTip.WasPressedThisFrame()) TurnLocked(pasteAxes.Right);
+        if (aConfirm.WasPressedThisFrame()) PlaceSelected();
+    }
+
+    void TurnLocked(Int3 axis)
+    {
+        Int3 before = Rotation.Footprint(PartDef.Of(Selected).SizeAt(Tier));
+        Rotation = Rotation.Turned(axis);
+        fine.Resize(before, Rotation.Footprint(PartDef.Of(Selected).SizeAt(Tier))); // the middle stays put
+    }
+
+    /// <summary>A right-button tap (released within a quarter second, hardly moved) unlocks; holding it still steers the camera.</summary>
+    void UpdateUnlockTap()
+    {
+        Mouse m = Mouse.current;
+        if (m == null || !fine.Locked) return;
+        if (m.rightButton.wasPressedThisFrame) { rightDownAt = Time.unscaledTime; rightDownPos = m.position.ReadValue(); }
+        if (m.rightButton.wasReleasedThisFrame && Time.unscaledTime - rightDownAt < 0.25f && (m.position.ReadValue() - rightDownPos).sqrMagnitude < 25f)
+        {
+            fine.Unlock();
+            Say("Placement unlocked");
+        }
+    }
+
+    /// <summary>Locked: a click on the ghost places it; a click on a part's face in front of or beside it moves the ghost there (still locked).</summary>
+    void ClickWhileLocked()
+    {
+        Camera cam = Camera.main;
+        if (cam == null) return;
+        Ray seen = cam.ScreenPointToRay(aPoint.ReadValue<Vector2>());
+        Matrix4x4 toShip = transform.worldToLocalMatrix; // the ghost is drawn at the interpolated pose, like the ray
+        Vector3 o = toShip.MultiplyPoint3x4(seen.origin), d = toShip.MultiplyVector(seen.direction).normalized;
+        Int3 size = Rotation.Footprint(PartDef.Of(Selected).SizeAt(Tier));
+        bool onGhost = PlacementLock.RayHitsBox(ToVec3(o), ToVec3(d), ghostOrigin, size, out float tGhost);
+        float tPart = hasHit ? Vector3.Dot(hitPoint - o, d) : float.MaxValue;
+        if (onGhost && tGhost <= tPart) PlaceSelected();
+        else if (hoverPart != null) fine.MoveTo(ShipDesign.OriginOnFace(size, hitCell, normal));
     }
 
     /// <summary>Turns the ghost a quarter turn about a ship axis.</summary>
@@ -419,6 +497,7 @@ public class ShipBuildMode : MonoBehaviour
     bool CancelPending()
     {
         if (removeHolding) { StopRemoveHold(); return true; }
+        if (fine.Locked) { fine.Unlock(); Say("Placement unlocked"); return true; }
         if (pasting) { StopPaste(); Say("Paste cancelled"); return true; }
         if (!box.IsEmpty) { ClearSelection(); Say("Selection cleared"); return true; }
         return false;
@@ -461,6 +540,7 @@ public class ShipBuildMode : MonoBehaviour
     void StartPaste()
     {
         if (clipboard == null) { Say("Nothing copied: Ctrl+click parts, then Ctrl+C"); return; }
+        fine.Unlock();
         pasting = true;
         pasteGroup = clipboard;
         pasteAxes = CameraAxes();
@@ -479,22 +559,28 @@ public class ShipBuildMode : MonoBehaviour
     void UpdatePasteKeys()
     {
         pasteAxes = CameraAxes();
-        for (int i = 0; i < aNudge.Length; i++)
-        {
-            bool step = aNudge[i].WasPressedThisFrame();
-            if (step) nextNudge[i] = Time.unscaledTime + nudgeDelay;
-            else if (aNudge[i].IsPressed() && Time.unscaledTime >= nextNudge[i])
-            {
-                step = true;
-                nextNudge[i] = Time.unscaledTime + 1f / nudgeRate;
-            }
-            if (step) ghostOrigin = PasteLayout.Nudge(ghostOrigin, pasteAxes, NudgeSteps[i].X, NudgeSteps[i].Y, NudgeSteps[i].Z);
-        }
+        NudgeKeys((r, f, u) => ghostOrigin = PasteLayout.Nudge(ghostOrigin, pasteAxes, r, f, u));
         // R spins it about the axis that is up on screen, T tips it about the one that is right on screen.
         if (aRotate.WasPressedThisFrame()) TurnPaste(pasteAxes.Up);
         if (aTip.WasPressedThisFrame()) TurnPaste(pasteAxes.Right);
         if (aMirror.WasPressedThisFrame()) MirrorPaste();
         if (aConfirm.WasPressedThisFrame()) Paste();
+    }
+
+    /// <summary>Calls step with (right, forward, up) cells for each nudge key pressed (a held key repeats after nudgeDelay at nudgeRate); a paste and a locked ghost share it.</summary>
+    void NudgeKeys(System.Action<int, int, int> step)
+    {
+        for (int i = 0; i < aNudge.Length; i++)
+        {
+            bool pressed = aNudge[i].WasPressedThisFrame();
+            if (pressed) nextNudge[i] = Time.unscaledTime + nudgeDelay;
+            else if (aNudge[i].IsPressed() && Time.unscaledTime >= nextNudge[i])
+            {
+                pressed = true;
+                nextNudge[i] = Time.unscaledTime + 1f / nudgeRate;
+            }
+            if (pressed) step(NudgeSteps[i].X, NudgeSteps[i].Y, NudgeSteps[i].Z);
+        }
     }
 
     /// <summary>Turns the paste group a quarter turn about a ship axis, keeping the grab point's cell where it is.</summary>
@@ -669,6 +755,7 @@ public class ShipBuildMode : MonoBehaviour
         bool pointing = cam != null && !PointerOverUi;
         if (pointing) Probe(cam);
         if (pasting) { UpdatePasteGhost(); return; } // the paste ghost stays where the keys put it, whatever the cursor does
+        if (fine.Locked) { UpdateLockedGhost(); return; } // so does a locked single ghost
         if (!pointing) { HideGhost(); Reason = ""; return; }
         if (hoverPart == null) { HideGhost(); Reason = "Point at a part's face to build on it"; return; }
 
@@ -682,14 +769,29 @@ public class ShipBuildMode : MonoBehaviour
         PartDef def = PartDef.Of(Selected);
         Int3 footprint = Rotation.Footprint(def.SizeAt(Tier));
         ghostOrigin = ShipDesign.OriginOnFace(footprint, hitCell, normal);
+        EvaluateGhost(footprint, "Click to place");
+    }
+
+    /// <summary>The locked ghost where the nudges have put it, shown valid, warned or invalid exactly like one following the mouse.</summary>
+    void UpdateLockedGhost()
+    {
+        ghostOrigin = fine.Origin;
+        EvaluateGhost(Rotation.Footprint(PartDef.Of(Selected).SizeAt(Tier)), "[Enter] or click the ghost: place   arrows PgUp/PgDn: nudge   R/T: turn   click a face: move   [Esc] or right click: unlock");
+    }
+
+    /// <summary>Checks the ghost at ghostOrigin (CanPlace, then Warning), sets Reason and shows it.</summary>
+    void EvaluateGhost(Int3 footprint, string validHint)
+    {
         GhostValid = assembly.CanPlace(Selected, Tier, Rotation, ghostOrigin, out string reason);
         GhostWarning = false;
         if (GhostValid)
         {
             string warn = Warning();
             GhostWarning = warn != null;
-            reason = warn ?? "Click to place";
+            reason = warn ?? validHint;
+            if (warn != null && fine.Locked) reason += "   (arrows nudge, Esc unlocks)";
         }
+        else if (fine.Locked) reason += "   (arrows nudge, Esc unlocks)";
         Reason = reason;
         ShowGhost(footprint);
         GhostShown = true; // after: ShowGhost hides the old ghost (and clears this) when the part changes

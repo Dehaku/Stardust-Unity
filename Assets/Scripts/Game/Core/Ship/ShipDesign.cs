@@ -297,7 +297,7 @@ public sealed class ShipDesign
             for (int i = 0; i < left.Count; i++)
             {
                 ShipPartData d = left[i];
-                if (!Enum.TryParse(d.kind, out PartKind kind) || !Enum.IsDefined(typeof(PartKind), kind)) { error = $"Unknown part '{d.kind}'"; return null; }
+                if (!PartKindNames.TryParse(d.kind, out PartKind kind) || !Enum.IsDefined(typeof(PartKind), kind)) { error = $"Unknown part '{d.kind}'"; return null; }
                 if (d.rot < 0 || d.rot >= Rot24.Count) { error = $"Bad orientation {d.rot}"; return null; }
                 var origin = new Int3(d.x, d.y, d.z);
                 Rot24 rot = Rot24.FromIndex(d.rot);

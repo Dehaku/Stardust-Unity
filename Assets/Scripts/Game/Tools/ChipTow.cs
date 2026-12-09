@@ -7,7 +7,7 @@ using UnityEngine.InputSystem;
 /// go. The aim is the tractor's (the camera's centre when orbiting, the tractor part's facing otherwise), and the chip is found with a sphere cast
 /// over a small radius, so a chip does not need to be hit dead centre. If a body is closer to the aim than the chip, the tractor has the body.
 ///
-/// It runs right after TractorBeam. When a chip is nearer than the body the tractor has just latched this very press, the tractor is let go
+/// It runs right after TowingTether. When a chip is nearer than the body the tractor has just latched this very press, the tractor is let go
 /// and the chip taken instead; a press while a chip is held lets the chip go, and lets go of what the tractor latched in that press too.
 ///
 /// The tether is a rope like the tractor's: slack until the chip is further than the rest length, then a spring and damper that pull the two
@@ -50,7 +50,7 @@ public class ChipTow : MonoBehaviour
     const float MaxOmega = 25f; // rad/s: the stiffest the spring may be for the chip's mass
     const int BeamPoints = 8;
 
-    TractorBeam tractor;
+    TowingTether tractor;
     ShipPower power;
     ShipAssembly assembly;
     Rigidbody shipBody;
@@ -68,7 +68,7 @@ public class ChipTow : MonoBehaviour
 
     void Awake()
     {
-        tractor = GetComponent<TractorBeam>();
+        tractor = GetComponent<TowingTether>();
         power = GetComponent<ShipPower>();
         assembly = GetComponent<ShipAssembly>();
         shipBody = GetComponent<Rigidbody>();
@@ -176,7 +176,7 @@ public class ChipTow : MonoBehaviour
         float dt = Time.fixedDeltaTime;
 
         // Electricity: the tractor's. Without it the tether is slack, and after a second it lets go.
-        if (power != null && !power.Draw(PowerUser.TractorBeam, tractor.PowerKW))
+        if (power != null && !power.Draw(PowerUser.TowingTether, tractor.PowerKW))
         {
             unpoweredFor += dt;
             strain = 0f;
@@ -184,7 +184,7 @@ public class ChipTow : MonoBehaviour
             return;
         }
         unpoweredFor = 0f;
-        ShipPart tractorPart = assembly != null && assembly.Design != null ? assembly.Design.Find(PartKind.TractorBeam) : null;
+        ShipPart tractorPart = assembly != null && assembly.Design != null ? assembly.Design.Find(PartKind.TowingTether) : null;
         if (tractorPart != null) assembly.Heat?.Produce(tractorPart, PartHeat.WorkKW(tractorPart));
 
         Rigidbody chip = held.Body;

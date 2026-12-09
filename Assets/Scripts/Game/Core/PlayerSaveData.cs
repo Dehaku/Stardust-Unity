@@ -17,4 +17,6 @@ public sealed class PlayerSaveData
     public CraftingSaveData crafting;
     /// <summary>The galaxy seed: made once for a new game, it fixes where every asteroid field is and what it is made of. Saves from before it was added load as 0, and the game makes one.</summary>
     public long galaxySeed;
+    /// <summary>The one free Sensor Array (milestone 16) has been added to the part inventory. A save without it gets one on load, and the flag is set.</summary>
+    public bool sensorGiven;
 }

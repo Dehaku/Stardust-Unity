@@ -251,6 +251,35 @@ public class CargoBays : MonoBehaviour
         return true;
     }
 
+    /// <summary>Every body welded in the bays, with the Id of the bay part that holds it (what a save keeps).</summary>
+    public void CollectWelds(List<(int bayPartId, BodyWeld weld)> into)
+    {
+        foreach (CargoBay bay in bays)
+            foreach (BodyWeld weld in bay.Welds) if (weld.Alive) into.Add((bay.Part.Id, weld));
+    }
+
+    /// <summary>
+    /// Welds a body into a bay again (a load: the body was held when the game was saved). The bay is the one with this part Id, else the one whose inside holds the body,
+    /// else the first. Null, and nothing done, when the ship has no bay or the body can't be held.
+    /// </summary>
+    public BodyWeld WeldBody(AsteroidBody found, int bayPartId)
+    {
+        if (found == null || bays.Count == 0) return null;
+        BodyWeld weld = BodyWeld.Create(body, found);
+        if (weld == null) return null;
+        CargoBay target = null;
+        foreach (CargoBay bay in bays) if (bay.Part.Id == bayPartId) { target = bay; break; }
+        if (target == null)
+            foreach (CargoBay bay in bays)
+            {
+                target ??= bay;
+                if (CargoGeometry.InInner(bay.Part, new Vec3(weld.LocalCentre.x, weld.LocalCentre.y, weld.LocalCentre.z))) { target = bay; break; }
+            }
+        target.Welds.Add(weld);
+        assembly.SetCarried(weld, weld.Mass, weld.LocalCentre, weld.Radius);
+        return weld;
+    }
+
     /// <summary>Opens every bay's doors, or closes them all if any is open or opening.</summary>
     public void Toggle()
     {

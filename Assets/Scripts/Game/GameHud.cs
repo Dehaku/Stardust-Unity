@@ -35,7 +35,7 @@ public partial class GameHud : MonoBehaviour
     [SerializeField] RectTransform marker;
     [SerializeField] RectTransform markerPointer;
     [SerializeField] TMP_Text markerLabel;
-    [Tooltip("The tractor's reticle and readout: follows the targeted body, or where the nose points.")]
+    [Tooltip("The tether's reticle and readout: follows the targeted body, or where the nose points.")]
     [SerializeField] RectTransform targetRoot;
     [SerializeField] TMP_Text reticleText;
     [SerializeField] TMP_Text targetText;
@@ -372,7 +372,7 @@ public partial class GameHud : MonoBehaviour
                 break;
             case DeliveryState.BodyFar:
                 main = "BRING THE BODY INSIDE THE DOCK RADIUS";
-                sub = $"{quote.BodyName} is still outside {station.StationName.ToLowerInvariant()}'s range     tractor [F] or clamp [L] it in";
+                sub = $"{quote.BodyName} is still outside {station.StationName.ToLowerInvariant()}'s range     tether [F] or clamp [L] it in";
                 break;
             default:
                 BodyRequest request = quest ? (station as QuestStation)?.Request : null;
@@ -513,15 +513,22 @@ public partial class GameHud : MonoBehaviour
     void UpdateTractor()
     {
         if (targetRoot == null) return;
-        TractorBeam beam = ship.Tractor;
+        TowingTether beam = ship.Tether;
+        SensorArray sensor = ship.Sensor;
         Camera cam = Camera.main;
-        if (beam == null || !beam.Installed || cam == null || canvas == null || (build != null && build.Active)) { targetRoot.gameObject.SetActive(false); return; }
+        bool tetherOn = beam != null && beam.Installed, sensorOn = sensor != null && sensor.Installed;
+        if ((!tetherOn && !sensorOn) || cam == null || canvas == null || (build != null && build.Active)) { targetRoot.gameObject.SetActive(false); return; }
 
-        AsteroidBody body = beam.Latched ? beam.LatchedBody : beam.Target;
+        // The body: on the tether, else under the tether's aim, else under the Sensor Array's.
+        AsteroidBody body = tetherOn ? (beam.Latched ? beam.LatchedBody : beam.Target) : null;
+        bool latched = tetherOn && beam.Latched;
+        bool bySensor = false;
+        if (body == null && sensorOn && sensor.Target != null) { body = sensor.Target; bySensor = true; }
+        float aimRange = tetherOn ? beam.Range : SensorRules.Range;
         Vector3 aim;
-        if (body != null) aim = beam.Latched ? body.transform.position : beam.TargetPoint;
-        else if (orbit != null && orbit.Active) aim = cam.transform.position + cam.transform.forward * beam.Range;
-        else aim = beam.EmitterPosition + beam.AimForward * beam.Range;
+        if (body != null) aim = latched ? body.transform.position : bySensor ? sensor.TargetPoint : beam.TargetPoint;
+        else if (orbit != null && orbit.Active) aim = cam.transform.position + cam.transform.forward * aimRange;
+        else aim = (tetherOn ? beam.EmitterPosition : ship.transform.position) + (tetherOn ? beam.AimForward : ship.transform.forward) * aimRange;
 
         Vector3 view = cam.WorldToScreenPoint(aim);
         if (view.z <= 0f) { targetRoot.gameObject.SetActive(false); return; }
@@ -532,8 +539,8 @@ public partial class GameHud : MonoBehaviour
 
         if (reticleText != null)
         {
-            reticleText.color = beam.Latched ? Color.Lerp(good, alert, beam.Tension) : body != null ? accent : new Color(1f, 1f, 1f, 0.45f);
-            string mark = beam.Latched ? "<b>( + )</b>" : body != null ? "<b>[ + ]</b>" : "+";
+            reticleText.color = latched ? Color.Lerp(good, alert, beam.Tension) : body != null ? accent : new Color(1f, 1f, 1f, 0.45f);
+            string mark = latched ? "<b>( + )</b>" : body != null ? "<b>[ + ]</b>" : "+";
             if (reticleText.text != mark) reticleText.text = mark;
         }
         if (targetText == null) return;
@@ -547,24 +554,32 @@ public partial class GameHud : MonoBehaviour
         // The text changes slowly: a few times a second is plenty.
         if (Time.unscaledTime - shownTextStamp < 0.1f) return;
         shownTextStamp = Time.unscaledTime;
-        bool ready = BodyLedger.Read(body, targetContents);
+        // Mass, value and makeup need a Sensor Array that can read this body; sensorWhy says why not.
+        string sensorWhy = SensorWhy(sensor, body, latched ? beam.Distance : bySensor ? sensor.TargetDistance : tetherOn ? Vector3.Distance(beam.EmitterPosition, beam.TargetPoint) : 0f);
+        bool known = sensorWhy == null;
+        bool ready = known && BodyLedger.Read(body, targetContents);
         sb.Clear();
         sb.Append("<b>").Append(body.name).Append("</b>");
-        if (beam.Latched) sb.Append("  <size=70%><color=#").Append(Hex(good)).Append(">LATCHED</color></size>");
+        if (latched) sb.Append("  <size=70%><color=#").Append(Hex(good)).Append(">LATCHED</color></size>");
         sb.Append('\n');
-        if (!body.HasComposition) sb.Append("<color=#7B8794>scanning...</color>");
+        if (!known) sb.Append("<color=#7B8794>").Append(sensorWhy).Append("</color>");
+        else if (!body.HasComposition) sb.Append("<color=#7B8794>scanning...</color>");
         else sb.Append(targetContents.TotalMass.ToString("N0", Culture)).Append(" Mass   <color=#").Append(Hex(good)).Append(">~")
                .Append(Economy.Credits(targetContents.Value).ToString("N0", Culture)).Append(" cr</color>").Append(ready ? "" : " <size=70%>(recounting)</size>");
-        if (beam.Latched)
+        if (latched)
         {
             sb.Append("\n<size=70%>tether ").Append(beam.TetherLength.ToString("0", Culture)).Append(" m, ends ").Append(beam.Distance.ToString("0", Culture))
               .Append(" m, tension ").Append(Mathf.RoundToInt(beam.Tension * 100f)).Append("%");
             sb.Append(beam.Held > 0.5f ? "  (held to the grinder)" : "").Append("\n[R] reel in   [G] reel out   [F] release</size>");
         }
-        else sb.Append("\n<size=70%>").Append(Vector3.Distance(beam.EmitterPosition, beam.TargetPoint).ToString("0", Culture)).Append(" m   [F] latch</size>");
+        else
+        {
+            float shown = bySensor ? sensor.TargetDistance : tetherOn ? Vector3.Distance(beam.EmitterPosition, beam.TargetPoint) : 0f;
+            sb.Append("\n<size=70%>").Append(shown.ToString("0", Culture)).Append(" m").Append(tetherOn ? "   [F] latch" : "").Append("</size>");
+        }
 
         // What it's made of: one compact table, the biggest kinds first.
-        if (body.HasComposition && targetContents.TotalMass > 0f)
+        if (known && body.HasComposition && targetContents.TotalMass > 0f)
         {
             targetContents.Lines(bodyLines);
             bodyLines.Sort((a, b) => b.Value.CompareTo(a.Value));
@@ -583,13 +598,17 @@ public partial class GameHud : MonoBehaviour
 
         // Does it meet the quest?
         QuestStation quest = QuestStation.Active;
-        if (quest != null && quest.Request != null && body.HasComposition)
+        if (known && quest != null && quest.Request != null && body.HasComposition)
         {
             string why = quest.Request.WhyNot(targetContents);
             if (why == null) sb.Append("\n<size=75%><color=#").Append(Hex(questColor)).Append(">meets the quest: ").Append(Economy.QuestPayout(targetContents).ToString("N0", Culture)).Append(" cr</color></size>");
         }
         Put(targetText, sb);
     }
+
+    /// <summary>Why the ship can't read this body (SensorRules texts), or null when it can.</summary>
+    static string SensorWhy(SensorArray sensor, AsteroidBody body, float distance) =>
+        sensor == null ? SensorRules.Unknown : sensor.Why(body, distance);
 
     void UpdateQuest()
     {
@@ -606,9 +625,10 @@ public partial class GameHud : MonoBehaviour
         {
             sb.Append("Deliver a body of at least <b>").Append(request.MinMass.ToString("N0", Culture)).Append(" Mass</b> containing <b><color=#")
               .Append(Hex(AsteroidOres.UiColor(request.Wanted))).Append('>').Append(MatterInfo.DisplayName(request.Wanted)).Append("</color></b>\n");
-            TractorBeam beam = ship.Tractor;
+            TowingTether beam = ship.Tether;
             AsteroidBody body = beam != null ? (beam.Latched ? beam.LatchedBody : beam.Target) : null;
-            if (body != null && body.HasComposition)
+            if (body == null && ship.Sensor != null) body = ship.Sensor.Target;
+            if (body != null && body.HasComposition && ship.Sensor != null && ship.Sensor.Why(body) == null)
             {
                 BodyLedger.Read(body, targetContents);
                 string why = request.WhyNot(targetContents);
@@ -651,8 +671,13 @@ public partial class GameHud : MonoBehaviour
         if (build != null && build.Active) sb.Append("\n<size=70%><color=#").Append(Hex(accent)).Append(">BUILD MODE</color></size>");
         else if (ship.Pilot != null)
             sb.Append("\n<size=70%>ASSIST ").Append(ship.Pilot.FlightAssist ? "ON" : "OFF").Append("</size>");
-        if (ship.Tractor != null && ship.Tractor.Latched)
-            sb.Append("\n<size=70%>TOWING ").Append(ship.Tractor.LatchedBody.VisibleMass.ToString("N0", Culture)).Append(" Mass</size>");
+        if (ship.Tether != null && ship.Tether.Latched)
+        {
+            bool readable = ship.Sensor != null && ship.Sensor.Why(ship.Tether.LatchedBody) == null;
+            sb.Append("\n<size=70%>TOWING");
+            if (readable) sb.Append(' ').Append(ship.Tether.LatchedBody.VisibleMass.ToString("N0", Culture)).Append(" Mass");
+            sb.Append("</size>");
+        }
         Put(flightText, sb);
     }
 
@@ -781,7 +806,7 @@ public partial class GameHud : MonoBehaviour
         sb.Append("\n<size=75%>");
         if (!stats.HasGrinder) sb.Append('\n').Append(warn).Append("No grinder: nothing to mine with</color>");
         if (stats.StorageCapacity <= 0f) sb.Append('\n').Append(warn).Append("No storage bay: the grinder can't harvest</color>");
-        if (!stats.HasTractor) sb.Append('\n').Append(warn).Append("No tractor beam: nothing to tow with</color>");
+        if (!stats.HasTether) sb.Append('\n').Append(warn).Append("No towing tether: nothing to tow with</color>");
         if (stats.GyroCount == 0) sb.Append('\n').Append(warn).Append("No gyroscope: the ship can't turn</color>");
         if (stats.BlockedThrusters > 0) sb.Append('\n').Append(warn).Append(stats.BlockedThrusters).Append(" thruster(s) blocked: clear the cell behind the nozzle</color>");
         for (int dir = 0; dir < ShipDirs.Count; dir++)

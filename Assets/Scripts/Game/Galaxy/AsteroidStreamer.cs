@@ -52,6 +52,8 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
     [SerializeField, Range(0.5f, 20f)] float loadBudgetMs = 4f;
     [Tooltip("The most real bodies at once. Past this nothing more loads until one is removed.")]
     [SerializeField, Range(4, 400)] int maxLiveBodies = 120;
+    [Tooltip("The most real bodies at once in a web build, which has far less memory (each body holds voxels, meshes and colliders).")]
+    [SerializeField, Range(4, 400)] int webMaxLiveBodies = 50;
     [Tooltip("The most bodies generating or meshing at once. A body's voxels and meshes are made over several frames; starting few at a time keeps the frame time steady.")]
     [SerializeField, Range(1, 16)] int maxGenerating = 3;
     [Tooltip("Sectors generated at the same time, on worker threads.")]
@@ -207,12 +209,14 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
     {
         WorldOrigin.Shifted += OnShifted;
         StreamedBody.Gone += OnBodyGone;
+        WebShell.PageHidden += SaveAll;
     }
 
     void OnDisable()
     {
         WorldOrigin.Shifted -= OnShifted;
         StreamedBody.Gone -= OnBodyGone;
+        WebShell.PageHidden -= SaveAll;
     }
 
     void OnDestroy()
@@ -384,6 +388,7 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
             double gap = (WorldOrigin.ToGalactic(t.position) - focusAt).Length - rock.Radius;
             if (gap > (rock.Big ? bigUnloadRadius : unloadRadius) && !Pinned(rock) && (rock.Big || GapToExtraFoci(WorldOrigin.ToGalactic(t.position), rock.Radius) > unloadRadius)) unloadQueue.Add(rock);
         }
+        MakeRoomAtCap();
 
         scanMs = (float)clock.Elapsed.TotalMilliseconds;
         workThisFrame += scanMs;
@@ -397,7 +402,7 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
         if (body.transform.parent != container) return true;
         if (BodyWeld.IsHeld(body)) return true;
         PlayerShip ship = PlayerShip.Active;
-        return ship != null && ship.Tractor != null && ship.Tractor.LatchedBody == body;
+        return ship != null && ship.Tether != null && ship.Tether.LatchedBody == body;
     }
 
     void PollSectors()
@@ -526,6 +531,35 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
 
     // ------------------------------------------------------------------ bodies
 
+    /// <summary>The most real bodies at once: lower in a web build (webMaxLiveBodies), which has far less memory.</summary>
+    public int LiveCap => Application.platform == RuntimePlatform.WebGLPlayer ? Mathf.Min(maxLiveBodies, webMaxLiveBodies) : maxLiveBodies;
+
+    /// <summary>
+    /// At the cap, a body due to load that is nearer than the farthest live one takes its place: that one is removed (saved first if it changed,
+    /// as any unload). So the cap never keeps a rock right ahead of the ship a stand-in while one far behind stays real. Moons, planets, held
+    /// bodies and bodies near a harvesting vessel are never removed for this. One per scan.
+    /// </summary>
+    void MakeRoomAtCap()
+    {
+        if (loadQueue.Count == 0 || live.Count - unloadQueue.Count < LiveCap) return;
+        Rock wanted = loadQueue[0];
+        if (wanted.Big) return;
+        double wantedGap = (wanted.Position - focusAt).Length - wanted.Radius;
+        if (wantedGap >= 1e6) return; // only the player's own nearby rocks push others out
+        Rock farthest = null;
+        double farthestGap = wantedGap + 40.0;
+        foreach (Rock rock in live)
+        {
+            if (rock.Big || rock.Body == null || unloadQueue.Contains(rock) || Pinned(rock)) continue;
+            GalacticPosition at = WorldOrigin.ToGalactic(rock.Body.transform.position);
+            double gap = (at - focusAt).Length - rock.Radius;
+            if (gap <= farthestGap || GapToExtraFoci(at, rock.Radius) < unloadRadius) continue;
+            farthest = rock;
+            farthestGap = gap;
+        }
+        if (farthest != null) unloadQueue.Add(farthest);
+    }
+
     static bool BodySettled(AsteroidBody body)
     {
         foreach (Fraktalia.VoxelGen.VoxelGenerator g in body.Chunks)
@@ -541,7 +575,7 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
         using var marker = SpawnMarker.Auto();
         var clock = Stopwatch.StartNew();
         int made = 0;
-        while (loadQueue.Count > 0 && made < maxLoadsPerFrame && live.Count < maxLiveBodies && generating < maxGenerating)
+        while (loadQueue.Count > 0 && made < maxLoadsPerFrame && live.Count < LiveCap && generating < maxGenerating)
         {
             if (made > 0 && clock.Elapsed.TotalMilliseconds >= loadBudgetMs) break;
             Rock rock = loadQueue[0];

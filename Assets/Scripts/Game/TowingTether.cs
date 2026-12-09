@@ -28,7 +28,7 @@ using UnityEngine.InputSystem;
 /// body is split under the attach point. Everything is called by the player's key, or from code (TryLatch, LatchTo, Release).
 /// </summary>
 [RequireComponent(typeof(Rigidbody))]
-public class TractorBeam : MonoBehaviour
+public class TowingTether : MonoBehaviour
 {
     [Header("Input")]
     [Tooltip("Input Actions asset (StardustControls): Tractor latches and releases, Reel winds the tether in and out. Empty: F, R and G by raw polling.")]
@@ -64,7 +64,7 @@ public class TractorBeam : MonoBehaviour
     float heldGap = float.PositiveInfinity, heldGapTimer;
 
     [Header("Power")]
-    [Tooltip("Seconds the tractor may go without power before it lets go of the body.")]
+    [Tooltip("Seconds the tether may go without power before it lets go of the body.")]
     [SerializeField, Min(0.5f)] float unpoweredReleaseSeconds = 3f;
 
     [Header("Beam")]
@@ -116,7 +116,7 @@ public class TractorBeam : MonoBehaviour
     /// <summary>What the tractor part's tier multiplies the pull by (its blocks times the size bonus; 1 at tier 1): a bigger beam pulls harder and so tows more Mass. Its range stays.</summary>
     public float Strength => tractorPart != null ? tractorPart.OutputScale : 1f;
     /// <summary>What the beam draws while latched, in kW (100 kW a block of its part).</summary>
-    public float PowerKW => tractorPart != null ? tractorPart.PowerUse : PartDef.Of(PartKind.TractorBeam).PowerUse;
+    public float PowerKW => tractorPart != null ? tractorPart.PowerUse : PartDef.Of(PartKind.TowingTether).PowerUse;
     /// <summary>0 when the tether anchors at the nose, 1 when fully reeled in and anchored at the ship's centre (pressing the body to the grinder).</summary>
     public float Held => Latched ? HoldBlend() : 0f;
     /// <summary>True while the reel is actually winding (a reel key is down and the tether can still move that way).</summary>
@@ -154,8 +154,8 @@ public class TractorBeam : MonoBehaviour
         hasEmitterSetting = true;
         emitter = part;
         if (assembly == null) assembly = GetComponent<ShipAssembly>();
-        tractorPart = part != null && assembly != null && assembly.Design != null ? assembly.Design.Find(PartKind.TractorBeam) : null;
-        if (part == null) { Release("no tractor beam"); Target = null; }
+        tractorPart = part != null && assembly != null && assembly.Design != null ? assembly.Design.Find(PartKind.TowingTether) : null;
+        if (part == null) { Release("no towing tether"); Target = null; }
     }
 
     void Awake()
@@ -219,11 +219,11 @@ public class TractorBeam : MonoBehaviour
     /// <summary>Latches onto whatever is under the aim, if it's a counted body within range. Returns whether it did.</summary>
     public bool TryLatch()
     {
-        if (!Installed) { Notice?.Invoke("No tractor beam fitted"); return false; }
+        if (!Installed) { Notice?.Invoke("No Towing Tether fitted"); return false; }
         if (Latched) return false;
-        if (Overheated) { Notice?.Invoke("Tractor beam too hot: it can't latch until it cools"); return false; }
+        if (Overheated) { Notice?.Invoke("Towing Tether too hot: it can't latch until it cools"); return false; }
         ScanNow();
-        if (Target == null) { Notice?.Invoke("Nothing in tractor range"); return false; }
+        if (Target == null) { Notice?.Invoke("Nothing in tether range"); return false; }
         return LatchTo(Target, TargetPoint, targetNormal);
     }
 
@@ -233,7 +233,7 @@ public class TractorBeam : MonoBehaviour
     public bool LatchTo(AsteroidBody body, Vector3 worldPoint, Vector3 worldNormal)
     {
         if (body == null || !body.isActiveAndEnabled) return false;
-        if (Overheated) { Notice?.Invoke("Tractor beam too hot: it can't latch until it cools"); return false; }
+        if (Overheated) { Notice?.Invoke("Towing Tether too hot: it can't latch until it cools"); return false; }
         Rigidbody rb = body.GetComponent<Rigidbody>();
         if (rb == null || rb.isKinematic) return false;
         if (!IsFinite(worldPoint)) return false;
@@ -300,7 +300,7 @@ public class TractorBeam : MonoBehaviour
 
     // ------------------------------------------------------------------ per frame
 
-    static readonly Unity.Profiling.ProfilerMarker ProfileUpdate = new Unity.Profiling.ProfilerMarker("Stardust.TractorBeam.Update");
+    static readonly Unity.Profiling.ProfilerMarker ProfileUpdate = new Unity.Profiling.ProfilerMarker("Stardust.TowingTether.Update");
     void Update()
     {
         using var profileUpdate = ProfileUpdate.Auto();
@@ -372,7 +372,7 @@ public class TractorBeam : MonoBehaviour
 
     float HoldBlend() => 1f - Mathf.Clamp01(restLength / Mathf.Max(0.5f, holdBlendLength));
 
-    static readonly Unity.Profiling.ProfilerMarker ProfileFixedUpdate = new Unity.Profiling.ProfilerMarker("Stardust.TractorBeam.FixedUpdate");
+    static readonly Unity.Profiling.ProfilerMarker ProfileFixedUpdate = new Unity.Profiling.ProfilerMarker("Stardust.TowingTether.FixedUpdate");
     void FixedUpdate()
     {
         using var profileFixedUpdate = ProfileFixedUpdate.Auto();
@@ -385,7 +385,7 @@ public class TractorBeam : MonoBehaviour
         float dt = Time.fixedDeltaTime;
         if (Overheated)
         {
-            Notice?.Invoke("Tractor released: the beam overheated");
+            Notice?.Invoke("Tether released: it overheated");
             Release("overheated");
             return;
         }
@@ -402,7 +402,7 @@ public class TractorBeam : MonoBehaviour
         if (distance > breakDistance) { Release("tether snapped"); return; }
 
         // Electricity: without it the tether goes slack (no pull, no reel), and after a few seconds the body is let go.
-        if (power != null && !power.Draw(PowerUser.TractorBeam, PowerKW))
+        if (power != null && !power.Draw(PowerUser.TowingTether, PowerKW))
         {
             unpoweredFor += dt;
             reelMoving = false;
@@ -410,7 +410,7 @@ public class TractorBeam : MonoBehaviour
             tension = Mathf.Lerp(tension, 0f, 1f - Mathf.Exp(-12f * dt));
             if (unpoweredFor >= unpoweredReleaseSeconds)
             {
-                Notice?.Invoke("Tractor released: no power");
+                Notice?.Invoke("Tether released: no power");
                 Release("no power");
             }
             return;
@@ -519,7 +519,7 @@ public class TractorBeam : MonoBehaviour
 
     // ------------------------------------------------------------------ beam
 
-    static readonly Unity.Profiling.ProfilerMarker ProfileLateUpdate = new Unity.Profiling.ProfilerMarker("Stardust.TractorBeam.LateUpdate");
+    static readonly Unity.Profiling.ProfilerMarker ProfileLateUpdate = new Unity.Profiling.ProfilerMarker("Stardust.TowingTether.LateUpdate");
     void LateUpdate()
     {
         using var profileLateUpdate = ProfileLateUpdate.Auto();

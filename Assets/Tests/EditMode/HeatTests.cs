@@ -364,7 +364,7 @@ public class HeatTests
             float kw = 0f;
             switch (p.Kind)
             {
-                case PartKind.Grinder: case PartKind.TractorBeam: if (grind) kw = PartHeat.WorkKW(p.Kind); break;
+                case PartKind.Grinder: case PartKind.TowingTether: if (grind) kw = PartHeat.WorkKW(p.Kind); break;
                 case PartKind.Thruster: if (thrust && p.Facing.Z == 1) kw = PartHeat.WorkKW(p.Kind); break;      // the two main thrusters push forward
                 case PartKind.PhotonThruster: if (thrust) kw = PartHeat.WorkKW(p.Kind); break;
                 case PartKind.Gyroscope: if (thrust) kw = PartHeat.WorkKW(p.Kind) * 0.5f; break;
