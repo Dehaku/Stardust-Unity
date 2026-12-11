@@ -33,7 +33,9 @@ public class PaletteTests
     {
         Assert.IsTrue(PalettePages.TryKindAt(0, 0, out PartKind first));
         Assert.AreEqual(PartKind.Hull, first);
-        Assert.IsFalse(PalettePages.TryKindAt(0, 9, out _));
+        Assert.IsTrue(PalettePages.TryKindAt(0, 9, out PartKind last));
+        Assert.AreEqual(PartKind.DockingArm, last, "the Structure page is full: ten parts");
+        Assert.IsFalse(PalettePages.TryKindAt(0, 10, out _));
         Assert.IsFalse(PalettePages.TryKindAt(0, -1, out _));
     }
 

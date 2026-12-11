@@ -43,7 +43,7 @@ public sealed class ShipThermal
 
     ShipPart[] parts = new ShipPart[0];
     Dictionary<int, int> index = new Dictionary<int, int>();
-    float[] capacity = new float[0], temp = new float[0], pending = new float[0], spaceG = new float[0], radiatorG = new float[0], flow = new float[0], made = new float[0];
+    float[] capacity = new float[0], temp = new float[0], pending = new float[0], spaceG = new float[0], radiatorG = new float[0], flow = new float[0], made = new float[0], extracted = new float[0], extractedKW = new float[0];
     bool[] down = new bool[0];
     int[] edgeA = new int[0], edgeB = new int[0];
     float[] edgeG = new float[0], edgePlainG = new float[0];
@@ -88,6 +88,20 @@ public sealed class ShipThermal
 
     /// <summary>The heat the part is making, in kW: what it added over the last few steps, smoothed over <see cref="ReadoutSeconds"/> (0 for a part that isn't tracked).</summary>
     public float MadeKW(ShipPart part) => part != null && index.TryGetValue(part.Id, out int i) ? made[i] : 0f;
+
+    /// <summary>Takes heat out of a part at once (a Thermal generator turns it into electricity), in kJ; never below ambient. Returns what it took.</summary>
+    public float Extract(ShipPart part, float kJ)
+    {
+        if (!(kJ > 0f) || part == null || !index.TryGetValue(part.Id, out int i) || capacity[i] <= 0f) return 0f;
+        float take = Math.Min(kJ, capacity[i] * (temp[i] - PartHeat.AmbientC));
+        if (take <= 0f) return 0f;
+        temp[i] -= take / capacity[i];
+        extracted[i] += take;
+        return take;
+    }
+
+    /// <summary>The heat taken out of the part now, in kW, smoothed over <see cref="ReadoutSeconds"/> like <see cref="MadeKW"/> (0 for a part that isn't tracked).</summary>
+    public float ExtractedKW(ShipPart part) => part != null && index.TryGetValue(part.Id, out int i) ? extractedKW[i] : 0f;
 
     /// <summary>The heat the part's faces onto empty space lose now, in kW (0 for a part that isn't tracked).</summary>
     public float SpaceKW(ShipPart part) => part != null && index.TryGetValue(part.Id, out int i) ? spaceG[i] * (temp[i] - PartHeat.AmbientC) : 0f;
@@ -150,7 +164,7 @@ public sealed class ShipThermal
     {
         parts = new ShipPart[0];
         index = new Dictionary<int, int>();
-        capacity = temp = pending = spaceG = radiatorG = flow = made = new float[0];
+        capacity = temp = pending = spaceG = radiatorG = flow = made = extracted = extractedKW = new float[0];
         down = new bool[0];
         edgeA = edgeB = new int[0];
         edgeG = edgePlainG = new float[0];
@@ -166,21 +180,21 @@ public sealed class ShipThermal
     /// </summary>
     public void Rebuild(ShipDesign design)
     {
-        var kept = new Dictionary<int, (float temp, bool down, float pending, float made)>(parts.Length);
-        for (int i = 0; i < parts.Length; i++) kept[parts[i].Id] = (temp[i], down[i], pending[i], made[i]);
+        var kept = new Dictionary<int, (float temp, bool down, float pending, float made, float extractedKW)>(parts.Length);
+        for (int i = 0; i < parts.Length; i++) kept[parts[i].Id] = (temp[i], down[i], pending[i], made[i], extractedKW[i]);
 
         var list = new List<ShipPart>(design.Count);
         foreach (ShipPart p in design.Parts) if (p.Built) list.Add(p);
         int n = list.Count;
         parts = list.ToArray();
         index = new Dictionary<int, int>(n);
-        capacity = new float[n]; temp = new float[n]; pending = new float[n]; spaceG = new float[n]; radiatorG = new float[n]; flow = new float[n]; made = new float[n]; down = new bool[n];
+        capacity = new float[n]; temp = new float[n]; pending = new float[n]; spaceG = new float[n]; radiatorG = new float[n]; flow = new float[n]; made = new float[n]; extracted = new float[n]; extractedKW = new float[n]; down = new bool[n];
         for (int i = 0; i < n; i++)
         {
             ShipPart p = parts[i];
             index[p.Id] = i;
             capacity[i] = PartHeat.Capacity(p);
-            if (kept.TryGetValue(p.Id, out var old)) { temp[i] = old.temp; down[i] = old.down; pending[i] = old.pending; made[i] = old.made; }
+            if (kept.TryGetValue(p.Id, out var old)) { temp[i] = old.temp; down[i] = old.down; pending[i] = old.pending; made[i] = old.made; extractedKW[i] = old.extractedKW; }
             else temp[i] = PartHeat.AmbientC;
         }
 
@@ -273,8 +287,9 @@ public sealed class ShipThermal
         }
         radiatedKW = shed / substeps;
         float follow = 1f - (float)Math.Exp(-dt / ReadoutSeconds);
-        for (int i = 0; i < n; i++) made[i] += (pending[i] / dt - made[i]) * follow;
+        for (int i = 0; i < n; i++) { made[i] += (pending[i] / dt - made[i]) * follow; extractedKW[i] += (extracted[i] / dt - extractedKW[i]) * follow; }
         Array.Clear(pending, 0, n);
+        Array.Clear(extracted, 0, n);
         for (int i = 0; i < n; i++) UpdateShutdown(i);
         Summarise();
     }

@@ -33,6 +33,7 @@ public class FleetMenu : MonoBehaviour
         public bool SendShown;
         public Toggle Marker;
         public Button Pilot;
+        public Button Undock;
     }
 
     ShipControls actions;
@@ -168,8 +169,11 @@ public class FleetMenu : MonoBehaviour
             row.Name.SetTextWithoutNotify(now);
             fleet.MarkDirty();
         });
-        row.Status = FleetUi.Label("Status", rt, "", 22, Color.white, new Vector2(326f, -8f), new Vector2(620f, 40f));
+        row.Status = FleetUi.Label("Status", rt, "", 22, Color.white, new Vector2(326f, -8f), new Vector2(480f, 40f));
         row.Cargo = FleetUi.Label("Cargo", rt, "", 20, FleetUi.Dim, new Vector2(950f, -8f), new Vector2(196f, 40f), TextAlignmentOptions.MidlineRight);
+        row.Undock = FleetUi.MakeButton("Undock", rt, "Undock", new Vector2(812f, -8f), new Vector2(130f, 40f), out _);
+        row.Undock.onClick.AddListener(() => fleet.Undock(id));
+        row.Undock.gameObject.SetActive(false);
         if (id != fleet.Roster.PilotedId)
         {
             row.Marker = FleetUi.MakeToggle("Marker", rt, "Marker", new Vector2(944f, -56f), new Vector2(112f, 40f));
@@ -193,6 +197,13 @@ public class FleetMenu : MonoBehaviour
         }
         rows.Add(row);
         Refresh(fleet, row);
+    }
+
+    /// <summary>A line on the ship's notice board (why a Dock order can't be given).</summary>
+    static void Announce(string message)
+    {
+        if (PlayerShip.Active != null && PlayerShip.Active.Assembly != null) PlayerShip.Active.Assembly.Announce(message);
+        UnityEngine.Debug.Log("[Stardust] " + message);
     }
 
     static float Parse(string text, float fallback) => float.TryParse(text, NumberStyles.Float, Culture, out float f) ? f : fallback;
@@ -240,10 +251,21 @@ public class FleetMenu : MonoBehaviour
         foreach (OrderKind k in OrderInfo.All) orderNames.Add(OrderInfo.Name(k));
         row.Order.Set(orderNames, System.Array.IndexOf(OrderInfo.All, r.Order.Kind), index => ChooseOrder(fleet, row.Id, OrderInfo.All[index]));
 
-        bool follow = r.Order.Kind == OrderKind.Follow, harvest = r.Order.Kind == OrderKind.HarvestNearestAsteroids;
-        row.Target.gameObject.SetActive(follow);
+        bool follow = r.Order.Kind == OrderKind.Follow, harvest = r.Order.Kind == OrderKind.HarvestNearestAsteroids, dock = r.Order.Kind == OrderKind.DockWith;
+        row.Target.gameObject.SetActive(follow || dock);
         row.MinLabel.gameObject.SetActive(follow); row.MaxLabel.gameObject.SetActive(follow);
         row.Min.gameObject.SetActive(follow); row.Max.gameObject.SetActive(follow);
+        if (dock)
+        {
+            List<int> dockIds = fleet.Roster.FollowChoices(r.Id);
+            var dockNames = new List<string>();
+            foreach (int i in dockIds) dockNames.Add(ShipLabel(fleet.Roster, i));
+            row.Target.Set(dockNames, dockIds.IndexOf(r.Order.FollowTargetId), index =>
+            {
+                if (!fleet.OrderDock(r, dockIds[index], out string why)) Announce(why);
+                Refresh(fleet, row);
+            });
+        }
         row.UnloadLabel.gameObject.SetActive(harvest); row.Unload.gameObject.SetActive(harvest);
         float bayLoad = harvest ? TransportPlanner.TotalLoad(r.Design.Parts) : 0f;
         ShowSend(row, bayLoad > 0f);
@@ -280,6 +302,24 @@ public class FleetMenu : MonoBehaviour
         if (r == null) return;
         if (kind == OrderKind.MaintainPosition) fleet.OrderMaintain(r);
         else if (kind == OrderKind.HarvestNearestAsteroids) fleet.OrderHarvest(r);
+        else if (kind == OrderKind.DockWith)
+        {
+            // The first ship it can dock with (the last target, if that still works).
+            List<int> choices = fleet.Roster.FollowChoices(id);
+            int target = -1;
+            if (r.Order.Kind == OrderKind.DockWith && choices.Contains(r.Order.FollowTargetId)) target = r.Order.FollowTargetId;
+            string why = "No ship to dock with";
+            foreach (int c in choices)
+            {
+                if (target >= 0) break;
+                if (fleet.Roster.Resolve(c) == id) continue;
+                why = null;
+                if (!fleet.OrderDock(r, c, out why)) continue;
+                target = c;
+            }
+            if (target >= 0 && r.Order.Kind != OrderKind.DockWith) fleet.OrderDock(r, target, out why);
+            else if (target < 0 && why != null) Announce(why);
+        }
         else
         {
             List<int> choices = fleet.Roster.FollowChoices(id);
@@ -292,9 +332,11 @@ public class FleetMenu : MonoBehaviour
     void UpdateStatus(FleetManager fleet, Row row)
     {
         PlayerShip player = PlayerShip.Active;
+        string dockLine = fleet.DockLabel(row.Id);
+        if (row.Undock != null && row.Undock.gameObject.activeSelf != (dockLine != null)) row.Undock.gameObject.SetActive(dockLine != null);
         if (row.Id == fleet.Roster.PilotedId)
         {
-            row.Status.text = "You are flying this ship";
+            row.Status.text = dockLine != null ? "You are flying this ship. " + dockLine : "You are flying this ship";
             row.Cargo.text = player != null ? CargoText(player.State.Storage) : "";
             return;
         }

@@ -297,7 +297,9 @@ public partial class GameHud : MonoBehaviour
 
     void UpdatePrompts(PlayerState state)
     {
-        bool full = state.Storage.IsFull;
+        // Only a ship with a grinder has a grinder to go offline (a tug or a clamp ship with no storage isn't warned).
+        bool grinds = ship.Assembly == null || ship.Assembly.Stats == null || ship.Assembly.Stats.HasGrinder;
+        bool full = grinds && state.Storage.IsFull;
         if (warning != null)
         {
             warning.gameObject.SetActive(full);

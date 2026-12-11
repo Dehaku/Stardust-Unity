@@ -42,8 +42,9 @@ public static class PartHeat
                 return HeatGroup.Electronics;
             case PartKind.SolarGenerator: case PartKind.Grinder: case PartKind.Refinery: case PartKind.CargoBay: case PartKind.MooringClamp:
             case PartKind.MassCannon: case PartKind.ChargeLauncher: case PartKind.Drill:
+            case PartKind.ThermalGenerator: case PartKind.RadioisotopeHeater:
                 return HeatGroup.Machinery;
-            case PartKind.Thruster: case PartKind.ReinforcedHull:
+            case PartKind.Thruster: case PartKind.ReinforcedHull: case PartKind.CombustionHeater:
                 return HeatGroup.HotParts;
             default:
                 return HeatGroup.Structure;

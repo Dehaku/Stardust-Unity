@@ -1,7 +1,7 @@
 using System;
 
 /// <summary>
-/// The drill dampener (milestone 16): a faint field in front of a built drill's face that pulls a body's velocity and spin, both relative to the ship,
+/// The drill dampener (milestone 16): a faint field in front of a built drill's face that pulls a body's velocity and spin, both through space (not relative to the ship),
 /// toward zero with a CAPPED force and torque. a = F / m, so chips and small pieces settle at once and a big body barely notices. The reaction goes to the ship.
 /// Pure numbers: positions never come in (CLAUDE.md rules 3 and 4); the caller feeds Rigidbody velocities.
 /// </summary>
@@ -39,7 +39,7 @@ public static class DampenerRules
         return t >= 1f ? 0f : 1f - t;
     }
 
-    /// <summary>The force on a body of this Mass moving at relativeVelocity to the ship: toward zero, at most maxForce times the weight, never above what Tau asks for.</summary>
+    /// <summary>The force on a body of this Mass moving at this velocity through space: toward zero, at most maxForce times the weight, never above what Tau asks for.</summary>
     public static Vec3 Pull(Vec3 relativeVelocity, float mass, float maxForce, float weight)
     {
         float speed = relativeVelocity.Magnitude;

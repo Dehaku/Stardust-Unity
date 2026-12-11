@@ -84,6 +84,8 @@ public sealed class ShipStats
     public float EnergyCapacity { get; private set; }
     /// <summary>What the solar generators make together at full exposure facing the star, in kW.</summary>
     public float SolarOutput { get; private set; }
+    /// <summary>What the Thermal generators make together at their caps (with enough heat), in kW of electricity.</summary>
+    public float ThermalOutput { get; private set; }
     /// <summary>What every part that uses electricity would draw if all ran at once, in kW.</summary>
     public float PeakPowerUse { get; private set; }
 
@@ -128,7 +130,8 @@ public sealed class ShipStats
             if (p.Kind == PartKind.Grinder) s.HasGrinder = true;
             if (p.Kind == PartKind.TowingTether) s.HasTether = true;
             s.EnergyCapacity += p.EnergyCapacity;
-            s.SolarOutput += p.PowerOutput;
+            if (p.Kind == PartKind.SolarGenerator) s.SolarOutput += p.PowerOutput;
+            else if (p.Kind == PartKind.ThermalGenerator) s.ThermalOutput += p.PowerOutput;
             s.PeakPowerUse += p.PowerUse;
             min = Int3.Min(min, p.Origin);
             max = Int3.Max(max, p.End);

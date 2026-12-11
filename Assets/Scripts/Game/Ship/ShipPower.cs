@@ -30,6 +30,8 @@ public class ShipPower : MonoBehaviour, IPowerSource
     readonly PowerGrid grid = new PowerGrid();
     readonly List<ShipPart> panels = new List<ShipPart>();
     readonly List<ShipPart> batteries = new List<ShipPart>();
+    readonly List<ShipPart> thermals = new List<ShipPart>();
+    float solarKW, thermalKW, thermalMax;
     ShipAssembly assembly;
     ShipPart grinderPart;
     Grinder grinder;
@@ -45,6 +47,12 @@ public class ShipPower : MonoBehaviour, IPowerSource
     public float Fraction => grid.Fraction;
     /// <summary>What the solar generators make now, in kW.</summary>
     public float Generation => grid.Generation;
+    /// <summary>What the Thermal generators make now, in kW of electricity (they need heat in their part).</summary>
+    public float ThermalKW => thermalKW;
+    /// <summary>What the Thermal generators would make at their caps, in kW.</summary>
+    public float ThermalMax => thermalMax;
+    /// <summary>The ship's Thermal generators.</summary>
+    public int ThermalGenerators => thermals.Count;
     /// <summary>What the users drew in the last physics step, in kW.</summary>
     public float Consumption => grid.Consumption;
     /// <summary>What the users asked for in the last physics step, in kW (more than Consumption while some are refused).</summary>
@@ -54,7 +62,7 @@ public class ShipPower : MonoBehaviour, IPowerSource
     /// <summary>0 to 1: the share of the panels' rays that get out toward the star (average over the panels; 0 with none).</summary>
     public float SolarExposure => panels.Count > 0 ? exposureSum / panels.Count : 0f;
     /// <summary>0 to 1: what the panels make now as a share of their full output (exposure and angle together).</summary>
-    public float SolarFraction => solarMax > 0f ? Mathf.Clamp01(grid.Generation / solarMax) : 0f;
+    public float SolarFraction => solarMax > 0f ? Mathf.Clamp01(solarKW / solarMax) : 0f;
     /// <summary>The ship's solar generators.</summary>
     public int SolarPanels => panels.Count;
 
@@ -112,6 +120,7 @@ public class ShipPower : MonoBehaviour, IPowerSource
     {
         panels.Clear();
         batteries.Clear();
+        thermals.Clear();
         ShipStats stats = assembly.Stats;
         if (stats == null) return;
         grinderPart = assembly.Design.Find(PartKind.Grinder);
@@ -120,8 +129,10 @@ public class ShipPower : MonoBehaviour, IPowerSource
             if (!p.Built) continue;
             if (p.Kind == PartKind.SolarGenerator) panels.Add(p);
             else if (p.Kind == PartKind.Battery) batteries.Add(p);
+            else if (p.Kind == PartKind.ThermalGenerator) thermals.Add(p);
         }
         solarMax = stats.SolarOutput;
+        thermalMax = stats.ThermalOutput;
         SetCapacity();
         if (pendingStored >= 0f) { grid.Stored = pendingStored; pendingStored = -1f; }
         dirty = true;
@@ -160,7 +171,8 @@ public class ShipPower : MonoBehaviour, IPowerSource
             if (!IsShutdown(p)) output += ShipExposure.SolarOutput(assembly.Design, p, star);
             exposureSum += ShipExposure.Star(assembly.Design, p, star);
         }
-        grid.Generation = output;
+        solarKW = output;
+        grid.Generation = solarKW + thermalKW;
     }
 
     static readonly Unity.Profiling.ProfilerMarker ProfileFixedUpdate = new Unity.Profiling.ProfilerMarker("Stardust.Power.FixedUpdate");
@@ -189,6 +201,27 @@ public class ShipPower : MonoBehaviour, IPowerSource
             if (wants && grinder.Powered && grinderPart != null) assembly.Heat?.Produce(grinderPart, PartHeat.WorkKW(grinderPart));
         }
 
+        MakeThermal(dt);
         grid.Step(dt);
+    }
+
+    /// <summary>
+    /// The Thermal generators: each takes heat out of its own part (ThermalRules.Convert) and half of it becomes electricity this step. A shut-down
+    /// generator, or one with no heat in it, makes nothing. Runs on every ship with its own heat and battery (docked members too, like solar).
+    /// </summary>
+    void MakeThermal(float dt)
+    {
+        float kw = 0f;
+        ShipHeat heat = assembly.Heat as ShipHeat;
+        if (heat != null && thermals.Count > 0 && dt > 0f)
+            foreach (ShipPart g in thermals)
+            {
+                if (heat.IsShutdown(g)) continue;
+                ThermalRules.Convert(heat.Temperature(g), ThermalRules.GenCapKW * g.OutputScale, dt, heat.Thermal.StoredKJ(g), out float take, out _, out _);
+                float got = heat.Extract(g, take);
+                kw += got * ThermalRules.ConversionEfficiency / dt;
+            }
+        thermalKW = kw;
+        grid.Generation = solarKW + thermalKW;
     }
 }

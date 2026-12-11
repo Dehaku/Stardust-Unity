@@ -21,7 +21,8 @@ public class M16ToolsTests
     [Test] public void SensorArrayIsAppendedLastAndSized()
     {
         PartKind[] all = (PartKind[])System.Enum.GetValues(typeof(PartKind));
-        Assert.AreEqual(PartKind.SensorArray, all[all.Length - 1]);
+        Assert.AreEqual((int)PartKind.SensorArray + 1, (int)PartKind.DockingArm, "new kinds go last: the Docking arm came after it");
+        Assert.AreEqual(all.Length - 1, System.Array.IndexOf(all, all[all.Length - 1]));
         PartDef def = PartDef.Of(PartKind.SensorArray);
         Assert.AreEqual(new Int3(1, 1, 1), def.Size);
         Assert.AreEqual(10f, def.PowerUse);

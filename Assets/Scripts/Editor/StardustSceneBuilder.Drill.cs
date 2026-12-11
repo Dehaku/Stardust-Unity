@@ -5,7 +5,7 @@ using UnityEngine.InputSystem;
 public static partial class StardustSceneBuilder
 {
     /// <summary>The Mining Drill's work on the player's ship (every ship with drills gets one: see AddDrillWork).</summary>
-    static partial void ShipDrill(GameObject ship, InputActionAsset controls) { AddDrillWork(ship); AddSensorArray(ship); }
+    static partial void ShipDrill(GameObject ship, InputActionAsset controls) { AddDrillWork(ship); AddSensorArray(ship); AddHeatGenerators(ship); }
 
     /// <summary>DrillWork on a ship (the player's or a fleet vessel's): the grinder's motor and bite sounds, quieter.</summary>
     static void AddDrillWork(GameObject ship)
@@ -51,6 +51,7 @@ public static partial class StardustSceneBuilder
             Set(dv, "glow", p => p.objectReferenceValue = glow.GetComponent<MeshRenderer>());
         }
         else if (def.Kind == PartKind.SensorArray) PartLookSensorBody(def, root, m, ref drawn);
+        else if (def.Kind == PartKind.ThermalGenerator || def.Kind == PartKind.CombustionHeater || def.Kind == PartKind.RadioisotopeHeater) PartLookThermalBody(def, root, m, ref drawn);
         else if (def.Kind == PartKind.TransportBay)
         {
             drawn = true;

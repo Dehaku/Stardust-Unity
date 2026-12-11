@@ -31,6 +31,10 @@ public class FleetVessel : MonoBehaviour, IFlightCommander
     /// <summary>Bodies welded in this ship's cargo bays or clamps when the player left it. Vessels run no cargo doors, so they stay welded (moving with the ship, their Mass counted in its) until the player flies it again.</summary>
     public List<BodyWeld> Welds { get; } = new List<BodyWeld>();
 
+    /// <summary>Held in a docked group as a member (not the root): its body is kinematic under the root, and its thrusters, gyroscopes and autopilot are dormant. Set by DockGroups.</summary>
+    public bool Docked { get; private set; }
+    /// <summary>What a Dock order says it is doing (set every step while the order is Dock with).</summary>
+    public string DockStatus { get; private set; }
     int appliedRevision = -1;
     OrderKind appliedKind;
 
@@ -53,6 +57,7 @@ public class FleetVessel : MonoBehaviour, IFlightCommander
         Flight.PropellantSource = record.Cargo;
         Flight.Commander = this;
         if (TryGetComponent(out DrillWork drill)) drill.Sink = record.Cargo;
+        if (TryGetComponent(out Grinder grinder)) grinder.Sink = record.Cargo; // a grinder works on a vessel, piloted or not, into the vessel's own hold
     }
 
     /// <summary>Takes over welds the player's ship carried when the player left it: they move to this body where they are, and their Mass joins its.</summary>
@@ -68,10 +73,11 @@ public class FleetVessel : MonoBehaviour, IFlightCommander
     }
 
     /// <summary>Welds a body to this ship again (a load: it was held when the game was saved), at the pose it already has. False when it can't be held.</summary>
-    public bool WeldBody(AsteroidBody found)
+    public bool WeldBody(AsteroidBody found, bool clamped = false)
     {
         BodyWeld weld = BodyWeld.Create(Body, found);
         if (weld == null) return false;
+        weld.Clamped = clamped;
         Assembly.SetCarried(weld, weld.Mass, weld.LocalCentre, weld.Radius);
         Welds.Add(weld);
         return true;
@@ -86,6 +92,36 @@ public class FleetVessel : MonoBehaviour, IFlightCommander
             if (weld.Alive) into.Add(weld);
         }
         Welds.Clear();
+    }
+
+    /// <summary>Held rocks of a vessel: one that was ground away is forgotten; the clamps' rocks draw their power from the vessel's battery and are let go when it runs dry (as on the player's ship).</summary>
+    void FixedUpdate()
+    {
+        if (Welds.Count == 0 || Assembly == null) return;
+        for (int i = Welds.Count - 1; i >= 0; i--)
+            if (!Welds[i].Alive) { Assembly.ClearCarried(Welds[i]); Welds.RemoveAt(i); }
+        float kw = 0f;
+        foreach (BodyWeld weld in Welds) if (weld.Clamped) kw += weld.Grips * PartDef.Of(PartKind.MooringClamp).PowerUse;
+        if (kw <= 0f || Assembly.Power == null || Assembly.Power.Draw(PowerUser.Clamps, kw)) return;
+        for (int i = Welds.Count - 1; i >= 0; i--)
+        {
+            if (!Welds[i].Clamped) continue;
+            Assembly.ClearCarried(Welds[i]);
+            Welds[i].Release();
+            Welds.RemoveAt(i);
+        }
+        ClampsLostPowerAt = Time.time;
+    }
+
+    /// <summary>When the vessel's clamps last let go because its battery ran dry.</summary>
+    public float ClampsLostPowerAt { get; private set; } = -100f;
+
+    /// <summary>DockGroups holds this ship in a group (or lets it go): the flight system stops (or starts) with it.</summary>
+    public void SetDocked(bool docked)
+    {
+        Docked = docked;
+        if (Flight != null) Flight.enabled = !docked;
+        if (!docked) Pilot.Reset();
     }
 
     void OnDestroy() { if (Assembly != null) Assembly.Changed -= OnPartsChanged; }
@@ -114,6 +150,21 @@ public class FleetVessel : MonoBehaviour, IFlightCommander
     void ApplyOrder()
     {
         VesselOrder o = Record.Order;
+        if (o.Kind == OrderKind.DockWith && DockGroups.Active != null)
+        {
+            if (DockGroups.Active.PlanStandOff(this, o.FollowTargetId, out GalacticPosition point, out Quaternion facing, out bool hasFacing, out Rigidbody targetBody, out bool close, out string dockStatus))
+            {
+                DockStatus = dockStatus;
+                if (hasFacing) { Pilot.Goal = AutopilotGoal.Dock(point, facing, targetBody, close); appliedRevision = -1; }
+                else { Pilot.Goal = AutopilotGoal.FlyTo(point); appliedRevision = -1; }
+                return;
+            }
+            DockStatus = dockStatus;
+            if (Pilot.Goal == null || Pilot.Goal.Kind != GoalKind.Hold) Pilot.Goal = AutopilotGoal.Hold(WorldOrigin.ToGalactic(Body.worldCenterOfMass), Body.rotation);
+            appliedRevision = -1;
+            return;
+        }
+        DockStatus = null;
         if (o.Kind == OrderKind.HarvestNearestAsteroids && HarvestGoal != null)
         {
             AutopilotGoal g = HarvestGoal(this);
@@ -133,6 +184,8 @@ public class FleetVessel : MonoBehaviour, IFlightCommander
     public string Status()
     {
         if (Carried) return "Jumping with you";
+        if (Docked && DockGroups.Active != null) return DockGroups.Active.Label(Record.Id) ?? "Docked";
+        if (Record.Order.Kind == OrderKind.DockWith && !string.IsNullOrEmpty(DockStatus)) return DockStatus;
         VesselOrder o = Record.Order;
         float d = Pilot.Distance;
         if (o.Kind == OrderKind.HarvestNearestAsteroids && !string.IsNullOrEmpty(HarvestStatus)) return HarvestStatus;

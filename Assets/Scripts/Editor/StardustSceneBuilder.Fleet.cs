@@ -42,6 +42,53 @@ public static partial class StardustSceneBuilder
         Debug.Log($"[Stardust] Added the fleet and {PrefabFolder}/FleetVessel.prefab to {scene.name}. Save the scene.");
     }
 
+    /// <summary>
+    /// The player's Grinder Rig (body with its collider, trim, harvest zone) and a Grinder on the vessel, so a Grinder part is drawn, solid and grinds on a
+    /// vessel just as on the player's ship: ShipAssembly poses and shows the rig, FleetVessel gives the Grinder the vessel's own hold, ShipPower
+    /// powers it. VesselGrinder is its (quiet) sound.
+    /// </summary>
+    static void AddVesselGrinder(GameObject vessel, GameObject playerPrefab, ShipAssembly assembly)
+    {
+        Transform sourceRig = playerPrefab.transform.Find("Grinder Rig");
+        Grinder sourceGrinder = playerPrefab.GetComponent<Grinder>();
+        if (sourceRig == null || sourceGrinder == null) return;
+        GameObject rigObject = Object.Instantiate(sourceRig.gameObject, vessel.transform);
+        rigObject.name = "Grinder Rig";
+        foreach (string debug in new[] { "Readout", "Composition Readout" })
+        {
+            Transform t = rigObject.transform.Find(debug);
+            if (t != null) Object.DestroyImmediate(t.gameObject);
+        }
+        rigObject.SetActive(false);
+        Transform rig = rigObject.transform;
+        Transform front = rig.Find("Front Trim");
+
+        Grinder grinder = vessel.AddComponent<Grinder>();
+        var source = new SerializedObject(sourceGrinder);
+        foreach (string field in new[] { "tier", "stepInterval", "zoneDepth", "nearestFallback", "workReach", "zoneIdleColor", "zoneGrindingColor" })
+        {
+            string f = field;
+            SerializedProperty from = source.FindProperty(f);
+            if (from != null) Set(grinder, f, p => p.boxedValue = from.boxedValue);
+        }
+        Set(grinder, "setsMass", p => p.boolValue = false);
+        Set(grinder, "harvestZone", p => p.objectReferenceValue = rig.Find("Harvest Zone"));
+        Set(grinder, "body", p => p.objectReferenceValue = rig.Find("Body"));
+        Set(grinder, "zoneRenderer", p => p.objectReferenceValue = rig.Find("Body/Glow Strip") != null ? rig.Find("Body/Glow Strip").GetComponent<Renderer>() : null);
+        if (front != null)
+        {
+            Set(grinder, "trimTop", p => p.objectReferenceValue = front.Find("Top"));
+            Set(grinder, "trimBottom", p => p.objectReferenceValue = front.Find("Bottom"));
+            Set(grinder, "trimLeft", p => p.objectReferenceValue = front.Find("Left"));
+            Set(grinder, "trimRight", p => p.objectReferenceValue = front.Find("Right"));
+        }
+        Set(assembly, "grinderRig", p => p.objectReferenceValue = rig);
+        Set(assembly, "grinderBody", p => p.objectReferenceValue = rig.Find("Body") != null ? rig.Find("Body").GetComponent<MeshRenderer>() : null);
+
+        var sound = vessel.AddComponent<VesselGrinder>();
+        Set(sound, "loop", p => p.objectReferenceValue = LoadClip("Mechanisms&Machinery/Electric_Motor_Run_Loop_v1.wav"));
+    }
+
     static GameObject MakeVesselPrefab(GameObject playerPrefab)
     {
         var vessel = new GameObject("FleetVessel");
@@ -65,12 +112,14 @@ public static partial class StardustSceneBuilder
         }
         Set(assembly, "externalDesign", p => p.boolValue = true);
         Set(assembly, "persist", p => p.boolValue = false);
+        AddVesselGrinder(vessel, playerPrefab, assembly);
 
         vessel.AddComponent<ShipPower>();
         var heat = vessel.AddComponent<ShipHeat>();
         Set(heat, "readKeys", p => p.boolValue = false);
         vessel.AddComponent<FleetVessel>();
         AddDrillWork(vessel);
+        AddHeatGenerators(vessel);
         vessel.AddComponent<HarvestRunner>();
         return SavePrefab(vessel, "FleetVessel");
     }

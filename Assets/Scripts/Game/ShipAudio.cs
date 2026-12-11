@@ -142,6 +142,7 @@ public class ShipAudio : MonoBehaviour
             thrustTarget = Mathf.Clamp01(ship.Pilot.MoveInput.magnitude);
             if (ship.Pilot.Boosting && thrustTarget > 0f) thrustTarget = 1f; else thrustTarget *= 0.7f;
             if (ship.Pilot.PropellantOut) thrustTarget *= 0.15f; // only the quiet photon thrusters push
+            if (ship.Pilot.ThrustDelivered < 0.005f) thrustTarget = 0f; // nothing fired (no propellant, no power, all too hot): silence
         }
         thrusterLevel = Mathf.Lerp(thrusterLevel, thrustTarget, t);
         Drive(thrusterSource, thrusterLoop, thrusterLevel, thrusterVolume, thrusterPitch);

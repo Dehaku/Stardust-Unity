@@ -11,6 +11,9 @@ using UnityEngine;
 /// </summary>
 public sealed class WeldRestorer
 {
+    /// <summary>The BayPartId of a weld held by mooring clamps (a cargo bay's is a part Id, 0 or more).</summary>
+    public const int ClampedBay = -2;
+
     /// <summary>Seconds a live ship waits for a body before the entry is dropped.</summary>
     public const float GiveUpSeconds = 120f;
 
@@ -137,13 +140,21 @@ public sealed class WeldRestorer
         bool ok;
         if (shipId == fleet.Roster.PilotedId)
         {
-            CargoBays bays = PlayerShip.Active != null ? PlayerShip.Active.GetComponent<CargoBays>() : null;
-            ok = bays != null && bays.WeldBody(found, p.Record.BayPartId) != null;
+            if (p.Record.BayPartId == ClampedBay)
+            {
+                MooringClamps clamps = PlayerShip.Active != null ? PlayerShip.Active.GetComponent<MooringClamps>() : null;
+                ok = clamps != null && clamps.WeldBody(found) != null;
+            }
+            else
+            {
+                CargoBays bays = PlayerShip.Active != null ? PlayerShip.Active.GetComponent<CargoBays>() : null;
+                ok = bays != null && bays.WeldBody(found, p.Record.BayPartId) != null;
+            }
         }
         else
         {
             FleetVessel v = fleet.LiveVessel(shipId);
-            ok = v != null && v.WeldBody(found);
+            ok = v != null && v.WeldBody(found, p.Record.BayPartId == ClampedBay);
         }
         if (!ok) Debug.LogWarning($"[Stardust] A welded body ({p.Record.BodyKey}) couldn't be welded back: the ship has no cargo bay for it.");
         return true;

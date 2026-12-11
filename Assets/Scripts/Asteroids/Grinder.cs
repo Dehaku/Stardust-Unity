@@ -757,7 +757,7 @@ public class Grinder : MonoBehaviour
             zoneBlock ??= new MaterialPropertyBlock();
             zoneRenderer.GetPropertyBlock(zoneBlock);
             Color c = Color.Lerp(zoneIdleColor, zoneGrindingColor, glow * (0.8f + 0.2f * Mathf.Sin(Time.time * 12f)));
-            zoneBlock.SetColor("_BaseColor", c);
+            zoneBlock.SetColor("_EmissionColor", c); // the face strip glows (emission on an opaque, lit surface): dim when idle, bright while grinding
             zoneRenderer.SetPropertyBlock(zoneBlock);
         }
 

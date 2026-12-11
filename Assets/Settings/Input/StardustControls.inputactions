@@ -186,6 +186,15 @@
                     "initialStateCheck": false
                 },
                 {
+                    "name": "Dock",
+                    "type": "Button",
+                    "id": "a3d1c0de-5a1b-4c7e-9a42-6d0c5e1f7b01",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                },
+                {
                     "name": "HeatOverlay",
                     "type": "Button",
                     "id": "b536b726-622a-401f-ac1d-ce0653f98960",
@@ -656,6 +665,17 @@
                     "processors": "",
                     "groups": "",
                     "action": "Clamp",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "b7e2d4aa-3c19-4e55-8f60-1a9d2c3e4f02",
+                    "path": "<Keyboard>/y",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "Dock",
                     "isComposite": false,
                     "isPartOfComposite": false
                 },

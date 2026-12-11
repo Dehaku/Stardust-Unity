@@ -9,12 +9,14 @@ public enum OrderKind
     MaintainPosition,
     /// <summary>Mine the nearest asteroids and unload at a target. The behaviour is the Harvest milestone's; until then it holds position.</summary>
     HarvestNearestAsteroids,
+    /// <summary>Dock with another ship: line a free docking arm up with a free arm of the target, approach slowly and let the arms lock (FollowTargetId is the target; the hold point is where it stays if it can't).</summary>
+    DockWith,
 }
 
 /// <summary>The words the Fleet menu shows for the orders.</summary>
 public static class OrderInfo
 {
-    public static readonly OrderKind[] All = { OrderKind.Follow, OrderKind.MaintainPosition, OrderKind.HarvestNearestAsteroids };
+    public static readonly OrderKind[] All = { OrderKind.Follow, OrderKind.MaintainPosition, OrderKind.HarvestNearestAsteroids, OrderKind.DockWith };
 
     public static string Name(OrderKind kind)
     {
@@ -22,6 +24,7 @@ public static class OrderInfo
         {
             case OrderKind.Follow: return "Follow";
             case OrderKind.MaintainPosition: return "Maintain Position";
+            case OrderKind.DockWith: return "Dock with";
             default: return "Harvest Nearest Asteroids";
         }
     }
@@ -101,6 +104,16 @@ public sealed class VesselOrder
     public void SetHarvest(GalacticPosition at, Quat4 facing)
     {
         Kind = OrderKind.HarvestNearestAsteroids;
+        HoldPosition = at; HoldRotation = facing; HasHold = true;
+        Given = true;
+        Revision++;
+    }
+
+    /// <summary>Dock with this ship (the roster has checked it exists); the hold point is where to stay if it can't.</summary>
+    public void SetDock(int targetId, GalacticPosition at, Quat4 facing)
+    {
+        Kind = OrderKind.DockWith;
+        FollowTargetId = targetId;
         HoldPosition = at; HoldRotation = facing; HasHold = true;
         Given = true;
         Revision++;

@@ -59,4 +59,6 @@ public interface IShipHeat
     bool IsShutdown(ShipPart part);
     /// <summary>The part's temperature, in °C.</summary>
     float Temperature(ShipPart part);
+    /// <summary>Takes heat out of the part at once (a Thermal generator), in kJ; returns what it took. Nothing by default.</summary>
+    float Extract(ShipPart part, float kJ) => 0f;
 }

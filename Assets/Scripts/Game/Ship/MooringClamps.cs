@@ -57,6 +57,8 @@ public class MooringClamps : MonoBehaviour
     /// <summary>The clamps are engaged (L): they grip any body that touches them.</summary>
     public bool Engaged => engaged;
     /// <summary>How many clamps are holding a body.</summary>
+    /// <summary>The Input Actions asset (other ship systems, such as the docking arms, read their key from it).</summary>
+    public InputActionAsset Controls => controls;
     public int Holding => grips.Count;
     /// <summary>How many bodies are held.</summary>
     public int HeldBodies => welds.Count;
@@ -293,9 +295,11 @@ public class MooringClamps : MonoBehaviour
             weld = BodyWeld.Create(body, found);
             if (weld == null) return;
             welds[found] = weld;
+            weld.Clamped = true;
             assembly.SetCarried(weld, weld.Mass, weld.LocalCentre, weld.Radius);
         }
         grips[clamp] = found;
+        CountGrips(found);
     }
 
     /// <summary>A clamp lets go; the body is released when no other clamp still holds it.</summary>
@@ -317,6 +321,77 @@ public class MooringClamps : MonoBehaviour
 
     /// <summary>Lets go of every body the clamps hold (the player flies another ship).</summary>
     public void LetGoOfEverything() => ReleaseAll();
+
+    void CountGrips(AsteroidBody held)
+    {
+        if (!welds.TryGetValue(held, out BodyWeld weld)) return;
+        int n = 0;
+        foreach (AsteroidBody b in grips.Values) if (b == held) n++;
+        weld.Grips = Mathf.Max(1, n);
+    }
+
+    /// <summary>
+    /// The player flies another ship: the bodies the clamps hold stay held, and go with this ship (the caller moves them to it with BodyWeld.Rebind); their Mass
+    /// stops counting here. The clamps go off; the ship keeps holding until the player flies it and lets go.
+    /// </summary>
+    public void TakeWelds(List<BodyWeld> into)
+    {
+        foreach (BodyWeld weld in welds.Values)
+        {
+            assembly.ClearCarried(weld);
+            if (weld.Alive) into.Add(weld);
+        }
+        welds.Clear();
+        grips.Clear();
+        engaged = false;
+    }
+
+    /// <summary>A body held by clamps of this ship comes back (the player flies the ship again): held by the clamps nearest it, and the clamps are engaged, so L lets go.</summary>
+    public bool Adopt(BodyWeld weld)
+    {
+        if (weld == null || !weld.Alive) return false;
+        Sync();
+        if (clamps.Count == 0 || welds.ContainsKey(weld.Body)) { weld.Release(); return false; }
+        weld.Rebind(body);
+        weld.Clamped = true;
+        welds[weld.Body] = weld;
+        assembly.SetCarried(weld, weld.Mass, weld.LocalCentre, weld.Radius);
+        AssignGrips(weld);
+        engaged = true;
+        return true;
+    }
+
+    /// <summary>Holds a body with the clamps again (a load: it was held when the game was saved). Null when the ship has no clamp or the body can't be held.</summary>
+    public BodyWeld WeldBody(AsteroidBody found)
+    {
+        Sync();
+        if (found == null || clamps.Count == 0) return null;
+        BodyWeld weld = BodyWeld.Create(body, found);
+        if (weld == null) return null;
+        weld.Clamped = true;
+        welds[found] = weld;
+        assembly.SetCarried(weld, weld.Mass, weld.LocalCentre, weld.Radius);
+        AssignGrips(weld);
+        engaged = true;
+        return weld;
+    }
+
+    /// <summary>The clamps nearest a body (as many as held it, at least one) hold it.</summary>
+    void AssignGrips(BodyWeld weld)
+    {
+        var free = new List<ShipPart>();
+        foreach (ShipPart clamp in clamps) if (!grips.ContainsKey(clamp)) free.Add(clamp);
+        Vec3 c = new Vec3(weld.LocalCentre.x, weld.LocalCentre.y, weld.LocalCentre.z);
+        free.Sort((a, b) => (a.Center - c).Magnitude.CompareTo((b.Center - c).Magnitude));
+        for (int i = 0; i < Mathf.Max(1, weld.Grips) && i < free.Count; i++) grips[free[i]] = weld.Body;
+        CountGrips(weld.Body);
+    }
+
+    /// <summary>The bodies the clamps hold, for a save.</summary>
+    public void CollectWelds(List<BodyWeld> into)
+    {
+        foreach (BodyWeld weld in welds.Values) if (weld.Alive) into.Add(weld);
+    }
 
     void Release(BodyWeld weld, AsteroidBody held)
     {

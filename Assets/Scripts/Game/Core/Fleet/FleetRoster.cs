@@ -271,7 +271,7 @@ public sealed class FleetRoster
         foreach (VesselRecord v in vessels)
         {
             VesselOrder o = v.Order;
-            if (o.Kind == OrderKind.Follow && (!Exists(o.FollowTargetId) || Resolve(o.FollowTargetId) == v.Id || InLoop(v.Id)))
+            if ((o.Kind == OrderKind.Follow || o.Kind == OrderKind.DockWith) && (!Exists(o.FollowTargetId) || Resolve(o.FollowTargetId) == v.Id || InLoop(v.Id)))
             {
                 o.SetMaintain(v.Position, v.Rotation);
                 changed++;

@@ -57,6 +57,15 @@ public static partial class StardustSceneBuilder
                 }
                 break;
             }
+            case PartKind.DockingArm:
+            {
+                // A square collar on the +Z face with a short guide post and a ring round it: two arms meet collar to collar.
+                Quaternion alongZ = Quaternion.Euler(90f, 0f, 0f);
+                Prim(PrimitiveType.Cube, root, "Collar", new Vector3(0f, 0f, 0.44f), Quaternion.identity, new Vector3(0.92f, 0.92f, 0.12f), m.Dark);
+                Prim(PrimitiveType.Cylinder, root, "Ring", new Vector3(0f, 0f, 0.52f), alongZ, new Vector3(0.7f, 0.03f, 0.7f), m.Ring);
+                Prim(PrimitiveType.Cylinder, root, "Post", new Vector3(0f, 0f, 0.6f), alongZ, new Vector3(0.18f, 0.08f, 0.18f), m.Terminal);
+                break;
+            }
             case PartKind.ReinforcedHull:
             {
                 // Darker plates on all six faces and a bolt in each corner.

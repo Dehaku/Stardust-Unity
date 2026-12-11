@@ -226,6 +226,15 @@ public partial class GameHud
         else
             sb.Append("\nRunning   <size=80%><color=#7B8794>if it shuts down it restarts at ").Append(Mathf.RoundToInt(ShipThermal.RestartC)).Append(" °C</color></size>");
         sb.Append("\nMaking ").Append(HeatKw(thermal.MadeKW(part))).Append(" kW   <size=80%>sheds ").Append(HeatKw(thermal.SpaceKW(part))).Append(" kW to space</size>");
+        if (part.Kind == PartKind.ThermalGenerator)
+            sb.Append("\nTaking ").Append(HeatKw(thermal.ExtractedKW(part))).Append(" kW of heat, ").Append(HeatKw(thermal.ExtractedKW(part) * ThermalRules.ConversionEfficiency))
+              .Append(" kW electricity   <size=80%>starts at ").Append(Mathf.RoundToInt(ThermalRules.GenStartC)).Append(" °C, full at ").Append(Mathf.RoundToInt(ThermalRules.GenFullC)).Append(" °C</size>");
+        else if (part.Kind == PartKind.CombustionHeater)
+        {
+            HeatGenerators hg = ship != null ? ship.GetComponent<HeatGenerators>() : null;
+            sb.Append("\nBurning ").Append((hg != null ? hg.BurnPerSecond : 0f).ToString("0.00", Culture)).Append(" Propellant/s   <size=80%>holds near 350 °C, only beside a Thermal generator</size>");
+        }
+        else if (part.Kind == PartKind.RadioisotopeHeater) sb.Append("\nSteady ").Append(HeatKw(ThermalRules.RadioKW * part.OutputScale)).Append(" kW, always on");
         if (part.Kind == PartKind.Radiator)
         {
             sb.Append("\nRadiator sheds ");

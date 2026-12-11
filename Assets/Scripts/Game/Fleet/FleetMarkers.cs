@@ -16,6 +16,7 @@ public class FleetMarkers : MonoBehaviour
     sealed class Marker { public RectTransform Root; public TMP_Text Label; public int Id; }
 
     readonly List<Marker> markers = new List<Marker>();
+    readonly List<int> dockedWithMe = new List<int>();
     RectTransform canvasRect;
     Canvas canvas;
     Camera cam;
@@ -40,13 +41,16 @@ public class FleetMarkers : MonoBehaviour
         IReadOnlyList<VesselRecord> vessels = fleet.Roster.Vessels;
         while (markers.Count < vessels.Count) markers.Add(Make());
         GalacticPosition eye = WorldOrigin.ToGalactic(cam.transform.position);
+        // Ships docked in the same group as the one the player flies are part of it: no marker on them.
+        dockedWithMe.Clear();
+        if (DockGroups.Active != null) DockGroups.Active.GroupOf(fleet.Roster.PilotedId, dockedWithMe);
         float scale = Mathf.Max(0.01f, canvas.scaleFactor);
         for (int i = 0; i < markers.Count; i++)
         {
             Marker m = markers[i];
             if (i >= vessels.Count) { m.Root.gameObject.SetActive(false); continue; }
             VesselRecord r = vessels[i];
-            if (!r.ShowMarker) { m.Root.gameObject.SetActive(false); continue; }
+            if (!r.ShowMarker || dockedWithMe.Contains(r.Id)) { m.Root.gameObject.SetActive(false); continue; }
             FleetVessel live = fleet.LiveVessel(r.Id);
             GalacticPosition at = live != null ? WorldOrigin.ToGalactic(live.Body.worldCenterOfMass) : r.Position;
             Double3 offset = at - eye;

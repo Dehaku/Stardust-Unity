@@ -17,6 +17,10 @@ public sealed class FleetSaveData
     public bool pendingSwap;
     /// <summary>The drill ship (milestone 15) has been given to this fleet: a save from before it gets one added, once.</summary>
     public bool drillShipGiven;
+    /// <summary>The three docking ships (Grinder 1, Clamp 1, Tug 1, milestone 17) have been given to this fleet: a save from before gets them added, once, already docked.</summary>
+    public bool dockShipsGiven;
+    /// <summary>Docking arms linked ship to ship: the ships are held together, each at an exact pose in the other's frame. Older saves have none.</summary>
+    public List<DockLinkData> links = new List<DockLinkData>();
     /// <summary>Transport bay drones in flight.</summary>
     public List<TransportDroneData> drones = new List<TransportDroneData>();
 }

@@ -513,7 +513,7 @@ public class ShipAssembly : MonoBehaviour
             grinder.enabled = hasGrinder;
             if (hasGrinder && grinder.Tier != grinderPart.Tier) grinder.Tier = grinderPart.Tier; // the part's tier sets the rig's width and the melt speed
         }
-        if (grinderPart != null && views.TryGetValue(grinderPart.Id, out PartView gv) && gv != null) gv.SetVisible(!hasGrinder); // the rig is its look once built
+        if (grinderPart != null && views.TryGetValue(grinderPart.Id, out PartView gv) && gv != null) gv.SetVisible(!(hasGrinder && grinderRig != null)); // the rig is its look once built
 
         // The tractor beam starts at its part.
         ShipPart tractorPart = design.Find(PartKind.TowingTether);

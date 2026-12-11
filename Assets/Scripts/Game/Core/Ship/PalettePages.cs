@@ -20,11 +20,12 @@ public static class PalettePages
     static readonly Page[] pages =
     {
         new Page("Structure", PartKind.Hull, PartKind.ReinforcedHull, PartKind.Cockpit, PartKind.StorageBay, PartKind.CargoBay,
-            PartKind.MooringClamp, PartKind.BuilderBay, PartKind.TransportBay, PartKind.SensorArray),
+            PartKind.MooringClamp, PartKind.BuilderBay, PartKind.TransportBay, PartKind.SensorArray, PartKind.DockingArm),
         new Page("Flight and power", PartKind.Thruster, PartKind.PhotonThruster, PartKind.Gyroscope, PartKind.Battery,
             PartKind.SolarGenerator, PartKind.Radiator, PartKind.HeatSink, PartKind.Insulation, PartKind.Hyperdrive),
         new Page("Industry", PartKind.Grinder, PartKind.TowingTether, PartKind.MassCannon, PartKind.LaserCutter, PartKind.ChargeLauncher,
             PartKind.Fabricator, PartKind.Assembler, PartKind.Refinery, PartKind.Electrolysis, PartKind.Drill),
+        new Page("Thermal", PartKind.ThermalGenerator, PartKind.CombustionHeater, PartKind.RadioisotopeHeater),
     };
 
     public static int Count => pages.Length;

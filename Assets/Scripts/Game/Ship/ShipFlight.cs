@@ -99,6 +99,11 @@ public class ShipFlight : MonoBehaviour
     readonly float[] usableThrust = new float[ShipDirs.Count];
     /// <summary>The ship's photon thrusters were refused electricity in the last physics step: they gave no thrust.</summary>
     public bool PhotonsUnpowered { get; private set; }
+    /// <summary>
+    /// How much of the force asked for the thrusters really gave in the last physics step, 0..1: 0 with no propellant, no power or every
+    /// thruster too hot (and when nothing was asked for). The thruster sound follows it, so pressing a key with nothing to burn is silent.
+    /// </summary>
+    public float ThrustDelivered { get; private set; }
     /// <summary>How many thrusters (chemical or photon) are shut down by heat and giving nothing.</summary>
     public int ThrustersShutDown { get; private set; }
 
@@ -182,7 +187,7 @@ public class ShipFlight : MonoBehaviour
     {
         using var profileFixedUpdate = ProfileFixedUpdate.Auto();
         ShipStats stats = assembly != null ? assembly.Stats : null;
-        if (stats == null || stats.PartCount == 0) return;
+        if (stats == null || stats.PartCount == 0) { ThrustDelivered = 0f; return; }
         float dt = Time.fixedDeltaTime;
         Quaternion rotation = body.rotation;
         Quaternion inverse = Quaternion.Inverse(rotation);
@@ -290,12 +295,16 @@ public class ShipFlight : MonoBehaviour
             photonsWerePowered = false;
         }
         System.Array.Clear(usableThrust, 0, usableThrust.Length);
+        float delivered = 0f;
         for (int i = 0; i < stats.Thrusters.Count; i++)
         {
             ThrusterSpec t = stats.Thrusters[i];
             bool canFire = t.Active && !shutdown[i] && (t.Photon ? photonsWerePowered : hasPropellant);
             if (canFire) usableThrust[ShipDirs.Index(t.Direction)] += t.MaxForce;
+            if (canFire) delivered += throttles[i] * t.MaxForce;
         }
+        float asked = wanted.Magnitude;
+        ThrustDelivered = asked > 1e-3f ? Mathf.Clamp01(delivered / asked) : 0f;
 
         PropellantBurn = tank != null ? ShipFuel.Spend(tank, stats, throttles, dt) / dt : 0f;
         PropellantOut = !hasPropellant && stats.ChemicalCount > 0;

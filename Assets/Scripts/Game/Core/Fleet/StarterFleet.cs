@@ -46,6 +46,138 @@ public static class StarterFleet
     /// <summary>Where the drill sits, in cells.</summary>
     public static readonly Int3 DrillCell = new Int3(0, 0, 3);
 
+    // ---------------------------------------------------------------- milestone 17: the three docking ships
+
+    public const string GrinderName = "Grinder 1", ClampName = "Clamp 1", TugName = "Tug 1";
+
+    /// <summary>Where each ship's docking arms are, in cells. The Grinder's rear arm takes the Tug, its right-hand flank arm the Clamp ship; the left flank arm is spare.</summary>
+    public static readonly Int3 GrinderRearArm = new Int3(2, 2, -4), GrinderFlankArm = new Int3(5, 2, 3), GrinderSpareArm = new Int3(-1, 2, 3);
+    public static readonly Int3 ClampArmCell = new Int3(0, 1, 2), TugArmCell = new Int3(2, 2, 0);
+
+    static ShipDesign Build(string label, System.Action<System.Action<PartKind, int, int, int, int>> fill)
+    {
+        var d = new ShipDesign();
+        // rot: 0 identity, otherwise the Rot24 index
+        fill((kind, rot, x, y, z) =>
+        {
+            if (d.Place(kind, 1, Rot24.FromIndex(rot), new Int3(x, y, z), out string why) == null) throw new System.InvalidOperationException($"{label}: {kind} at ({x}, {y}, {z}): {why}");
+        });
+        return d;
+    }
+
+    static int Face(int x, int y, int z) => Rot24.Facing(new Int3(x, y, z)).Index;
+    static int Flat => Rot24.About(Int3.Right, -1).Index;
+
+    /// <summary>
+    /// Grinder 1: the 5 x 5 x 5 Grinder at the front (its zone along +Z), a cluster behind on the centre line (two storage bays, a gyroscope, three batteries,
+    /// a solar roof and two radiators), the cockpit on top, photon thrusters for all six directions on its flanks (every exhaust runs clear of the grinder and of
+    /// the docked ships) and three docking arms: rear (the Tug), right flank near the front (the Clamp ship) and a spare on the left flank.
+    /// </summary>
+    public static ShipDesign GrinderVessel() => Build("Grinder 1", add =>
+    {
+        add(PartKind.Grinder, 0, 0, 0, 0);
+        add(PartKind.StorageBay, 0, 2, 2, -1);
+        add(PartKind.StorageBay, 0, 2, 1, -1);
+        add(PartKind.Gyroscope, 0, 2, 2, -2);
+        add(PartKind.Battery, 0, 2, 2, -3);
+        add(PartKind.Battery, 0, 1, 2, -3);
+        add(PartKind.Battery, 0, 3, 2, -3);
+        add(PartKind.SolarGenerator, Flat, 1, 3, -3);
+        add(PartKind.Radiator, Face(-1, 0, 0), 1, 2, -2);
+        add(PartKind.Radiator, Face(1, 0, 0), 3, 2, -2);
+        add(PartKind.Cockpit, 0, 2, 5, 2);
+        add(PartKind.DockingArm, Face(0, 0, -1), 2, 2, -4);
+        add(PartKind.DockingArm, Face(1, 0, 0), 5, 2, 3);
+        add(PartKind.DockingArm, Face(-1, 0, 0), -1, 2, 3);
+        add(PartKind.PhotonThruster, Face(0, 0, 1), -1, 4, 0);   // forward, out the back along the flanks (the Tug sits behind the rear arm)
+        add(PartKind.PhotonThruster, Face(0, 0, 1), 5, 4, 0);
+        add(PartKind.PhotonThruster, Face(0, 0, -1), 1, 5, 4);   // back, over and under the grinder
+        add(PartKind.PhotonThruster, Face(0, 0, -1), 3, 5, 4);
+        add(PartKind.PhotonThruster, Face(0, 0, -1), 1, -1, 4);
+        add(PartKind.PhotonThruster, Face(0, 0, -1), 3, -1, 4);
+        add(PartKind.PhotonThruster, Face(0, 1, 0), 1, -1, 2);   // up, under the grinder
+        add(PartKind.PhotonThruster, Face(0, 1, 0), 3, -1, 2);
+        add(PartKind.PhotonThruster, Face(0, -1, 0), 1, 5, 1);   // down, on top
+        add(PartKind.PhotonThruster, Face(0, -1, 0), 3, 5, 1);
+        add(PartKind.PhotonThruster, Face(1, 0, 0), -1, 1, 2);   // right, on the left flank
+        add(PartKind.PhotonThruster, Face(1, 0, 0), -1, 3, 2);
+        add(PartKind.PhotonThruster, Face(-1, 0, 0), 5, 0, 2);   // left, on the right flank, off the Clamp ship's rows
+        add(PartKind.PhotonThruster, Face(-1, 0, 0), 5, 4, 2);
+    });
+
+    /// <summary>
+    /// Clamp 1: a small ship with two Mooring clamps and a docking arm on its left side (so docked on the Grinder's right flank, the clamps sit ahead of the
+    /// grinder's face and hold a rock there), a cockpit, gyroscope, battery, a solar roof and photon thrusters for all six directions.
+    /// </summary>
+    public static ShipDesign ClampVessel() => Build("Clamp 1", add =>
+    {
+        add(PartKind.Cockpit, 0, 1, 1, 4);
+        add(PartKind.Hull, 0, 1, 1, 5);
+        add(PartKind.Gyroscope, 0, 1, 1, 3);
+        add(PartKind.Battery, 0, 1, 1, 2);
+        add(PartKind.MooringClamp, Face(-1, 0, 0), 0, 1, 5);
+        add(PartKind.Hull, 0, 1, 1, 6);
+        add(PartKind.MooringClamp, Face(-1, 0, 0), 0, 1, 6);
+        add(PartKind.DockingArm, Face(-1, 0, 0), 0, 1, 2);
+        add(PartKind.SolarGenerator, Flat, 0, 2, 1);
+        add(PartKind.PhotonThruster, Face(0, 0, 1), 1, 1, 1);    // forward
+        add(PartKind.PhotonThruster, Face(0, 0, -1), 1, 0, 5);   // back
+        add(PartKind.PhotonThruster, Face(0, 1, 0), 1, 0, 3);    // up
+        add(PartKind.PhotonThruster, Face(0, -1, 0), 1, 2, 5);   // down
+        add(PartKind.PhotonThruster, Face(1, 0, 0), 0, 1, 4);    // right
+        add(PartKind.PhotonThruster, Face(-1, 0, 0), 2, 1, 3);   // left
+    });
+
+    /// <summary>Tug 1: nine forward photon thrusters, a Hyperdrive, three batteries, a solar roof, four radiators and two gyroscopes, the cockpit, and a docking arm at the front. Reverse thrusters hang below so their exhaust clears the Grinder ship it pushes.</summary>
+    public static ShipDesign TugVessel() => Build("Tug 1", add =>
+    {
+        add(PartKind.DockingArm, Face(0, 0, 1), 2, 2, 0);
+        add(PartKind.Cockpit, 0, 2, 2, -1);
+        add(PartKind.Gyroscope, 0, 2, 3, -1);
+        add(PartKind.Gyroscope, 0, 2, 1, -1);
+        add(PartKind.Hyperdrive, 0, 2, 2, -2);
+        add(PartKind.Battery, 0, 1, 2, -2);
+        add(PartKind.Battery, 0, 3, 2, -2);
+        add(PartKind.Battery, 0, 2, 2, -3);
+        add(PartKind.SolarGenerator, Flat, 1, 4, -3);
+        add(PartKind.Radiator, Face(-1, 0, 0), 1, 2, -1);
+        add(PartKind.Radiator, Face(1, 0, 0), 3, 2, -1);
+        add(PartKind.Radiator, Face(-1, 0, 0), 1, 2, -3);
+        add(PartKind.Radiator, Face(1, 0, 0), 3, 2, -3);
+        foreach (int y in new[] { 2, 1, 3 }) foreach (int x in new[] { 2, 1, 3 }) add(PartKind.PhotonThruster, Face(0, 0, 1), x, y, -4); // forward, out the back
+        add(PartKind.PhotonThruster, Face(0, 1, 0), 0, 2, -4);   // up
+        add(PartKind.PhotonThruster, Face(0, 1, 0), 4, 2, -4);
+        add(PartKind.PhotonThruster, Face(0, -1, 0), 0, 3, -4);  // down
+        add(PartKind.PhotonThruster, Face(0, -1, 0), 4, 3, -4);
+        add(PartKind.PhotonThruster, Face(1, 0, 0), -1, 2, -4);  // right
+        add(PartKind.PhotonThruster, Face(-1, 0, 0), 5, 2, -4);  // left
+        add(PartKind.Hull, 0, 2, 0, -1);                          // a column down to the reverse thrusters
+        add(PartKind.Hull, 0, 2, -1, -1);
+        add(PartKind.Hull, 0, 2, -2, -1);
+        add(PartKind.PhotonThruster, Face(0, 0, -1), 1, -2, -1); // back
+        add(PartKind.PhotonThruster, Face(0, 0, -1), 3, -2, -1);
+    });
+
+    /// <summary>
+    /// The three ships docked, in the Grinder's frame: the Tug behind it on its rear arm, the Clamp ship on its right flank arm (parallel, noses level, so the Clamp ship's
+    /// jaws are ahead of the grinder's face). Fills both links' poses (ship B in ship A's frame) and the arm part ids.
+    /// </summary>
+    public static void DockedArrangement(ShipDesign grinder, ShipDesign clamp, ShipDesign tug, out DockLinkData tugLink, out DockLinkData clampLink)
+    {
+        tugLink = LinkOf(grinder, GrinderRearArm, tug, TugArmCell);
+        clampLink = LinkOf(grinder, GrinderFlankArm, clamp, ClampArmCell);
+    }
+
+    static DockLinkData LinkOf(ShipDesign a, Int3 cellA, ShipDesign b, Int3 cellB)
+    {
+        ShipPart armA = a.PartAt(cellA), armB = b.PartAt(cellB);
+        Rot24 r = DockRules.Candidates(armA.Facing, armB.Facing)[0];
+        // the first candidate is the turn about the arm axis that keeps the ships parallel (index order: identity comes first when it is one)
+        foreach (Rot24 c in DockRules.Candidates(armA.Facing, armB.Facing)) if (c == Rot24.Identity) r = c;
+        Vec3 t = DockRules.Offset(armA, armB, r);
+        return new DockLinkData { ax = cellA.X, ay = cellA.Y, az = cellA.Z, bx = cellB.X, by = cellB.Y, bz = cellB.Z, rot = r.Index, tx = t.X, ty = t.Y, tz = t.Z };
+    }
+
     public static ShipDesign TestVessel()
     {
         var d = new ShipDesign();

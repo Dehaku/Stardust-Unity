@@ -32,6 +32,10 @@ public enum PartKind
     Drill,
     TransportBay,
     SensorArray,
+    DockingArm,
+    ThermalGenerator,
+    CombustionHeater,
+    RadioisotopeHeater,
 }
 
 /// <summary>
@@ -236,6 +240,10 @@ public sealed class PartDef
         new PartDef(PartKind.Drill, "Drill", "Mining tool. Pressed against a body it drills the nearest rock, 1 Mass a second per block, into the cargo. Uses 1 kW per block while drilling.", new Int3(1, 1, 1), 25.2f, powerUse: DrillPowerUse),
         new PartDef(PartKind.TransportBay, "Transport bay", "Launches a drone with the vessel's cargo to another vessel you own or a station. The launch costs electricity that rises with distance. Its load grows with its tier.", new Int3(1, 1, 1), 35.6f),
         new PartDef(PartKind.SensorArray, "Sensor array", "Reads the Mass and makeup of the body under your reticle, within 60 m. Uses 10 kW while reading.", new Int3(1, 1, 1), 28.1f, powerUse: SensorRules.PowerKW),
+        new PartDef(PartKind.DockingArm, "Docking arm", "Links your ship to another ship with a docking arm: face to face, grids lined up, held as one body. Press Y near another arm. Uses 10 kW while engaged or linked. Its reach grows with its tier.", new Int3(1, 1, 1), 30f, powerUse: DockRules.ArmPowerKW),
+        new PartDef(PartKind.ThermalGenerator, "Thermal generator", "Turns heat into electricity: it takes heat out of its own part, faster the hotter it is (nothing under 60 C, up to 50 kW of heat at 300 C), and half of it becomes electricity. Put it against a heater or hot machinery.", new Int3(1, 1, 1), 140f, powerOutput: ThermalRules.GenElectricKW, massPerBlock: 20f),
+        new PartDef(PartKind.CombustionHeater, "Combustion heater", "Burns Propellant for up to 150 kW of heat, only while a Thermal generator touches it, and holds itself near 350 C. Leaves 10 Propellant for the thrusters.", new Int3(1, 1, 1), 90f, massPerBlock: 40f),
+        new PartDef(PartKind.RadioisotopeHeater, "Radioisotope heater", "A steady 15 kW of heat, always on, no fuel. Put a Thermal generator against it for a quiet trickle of power.", new Int3(1, 1, 1), 600f, massPerBlock: 40f),
     };
 
     /// <summary>Every part, in palette order.</summary>

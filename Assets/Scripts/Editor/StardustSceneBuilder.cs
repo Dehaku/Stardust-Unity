@@ -284,6 +284,40 @@ public static partial class StardustSceneBuilder
 
     // ------------------------------------------------------------------ ship
 
+    /// <summary>
+    /// The grinder rig drawn like any part: the body and trim in the Grinder part's material, the harvest zone box not drawn at all, and a glow strip on the
+    /// front face (opaque, with emission) that Grinder lights dim when idle and bright while it grinds.
+    /// </summary>
+    static void OpaqueGrinderRig(Transform rig, PartMaterials materials, Grinder grinder)
+    {
+        Material partMaterial = materials.ByKind[(int)PartKind.Grinder];
+        foreach (MeshRenderer r in rig.GetComponentsInChildren<MeshRenderer>(true))
+        {
+            if (r.transform.name == "Harvest Zone") { r.enabled = false; continue; }
+            if (r.GetComponent<TMPro.TMP_Text>() != null) continue;
+            r.sharedMaterial = partMaterial;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+        }
+        Transform body = rig.Find("Body");
+        if (body == null) return;
+        Transform strip = body.Find("Glow Strip");
+        if (strip == null)
+        {
+            GameObject cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            cube.name = "Glow Strip";
+            Object.DestroyImmediate(cube.GetComponent<Collider>());
+            strip = cube.transform;
+            strip.SetParent(body, false);
+        }
+        strip.localPosition = new Vector3(0f, 0f, 0.5f);
+        strip.localScale = new Vector3(0.84f, 0.84f, 0.012f);
+        var glow = strip.GetComponent<MeshRenderer>();
+        glow.sharedMaterial = LitMaterial("GrinderGlow", new Color(0.28f, 0.15f, 0.07f), null, null, 0.1f, 0.35f, new Color(0.3f, 0.12f, 0.02f));
+        Set(grinder, "zoneRenderer", p => p.objectReferenceValue = glow);
+        Set(grinder, "zoneIdleColor", p => p.colorValue = new Color(0.3f, 0.12f, 0.02f));
+        Set(grinder, "zoneGrindingColor", p => p.colorValue = new Color(1.3f, 0.52f, 0.08f));
+    }
+
     static GameObject MakeShipPrefab(GameObject sourceGrinder, Transform holder, InputActionAsset controls)
     {
         GameObject ship = Clone(sourceGrinder, holder);
@@ -344,7 +378,8 @@ public static partial class StardustSceneBuilder
         Set(assembly, "ghostWarnMaterial", p => p.objectReferenceValue = partMaterials.GhostWarn);
         Set(assembly, "grinderRig", p => p.objectReferenceValue = rig);
         Set(assembly, "grinderBody", p => p.objectReferenceValue = rigBody);
-        Set(assembly, "seeThroughMaterial", p => p.objectReferenceValue = seeThrough);
+        Set(assembly, "seeThroughMaterial", p => p.objectReferenceValue = null); // the grinder is solid and lit like every other part (no see-through)
+        OpaqueGrinderRig(rig, partMaterials, grinderComponent);
         ShipBuildMode buildMode = ship.AddComponent<ShipBuildMode>();
         Set(buildMode, "controls", p => p.objectReferenceValue = controls);
         Set(buildMode, "anchorMaterial", p => p.objectReferenceValue = partMaterials.Anchor);
@@ -642,6 +677,7 @@ public static partial class StardustSceneBuilder
         m.ByKind[(int)PartKind.Electrolysis] = LitMaterial("PartElectrolysis", new Color(0.45f, 0.85f, 0.95f), "pipe01.png", "pipe01_n.png", 0.6f, 0.55f);
         m.ByKind[(int)PartKind.CargoBay] = LitMaterial("PartCargoBay", new Color(0.6f, 0.62f, 0.58f), "floortile4.png", "floortile4_n.png", 0.5f, 0.4f);
         m.ByKind[(int)PartKind.MooringClamp] = LitMaterial("PartClamp", new Color(0.95f, 0.75f, 0.2f), "pipe01.png", "pipe01_n.png", 0.7f, 0.5f);
+        m.ByKind[(int)PartKind.DockingArm] = LitMaterial("PartDockingArm", new Color(0.35f, 0.78f, 0.95f), "pipe01.png", "pipe01_n.png", 0.75f, 0.55f);
         m.ByKind[(int)PartKind.ReinforcedHull] = LitMaterial("PartReinforced", new Color(0.5f, 0.55f, 0.62f), "floortile4.png", "floortile4_n.png", 0.8f, 0.55f);
         // Milestone 9 defaults: the mining tools' PartLook hooks draw over these.
         m.ByKind[(int)PartKind.MassCannon] = LitMaterial("PartMassCannon", new Color(0.62f, 0.6f, 0.56f), "pipe01.png", "pipe01_n.png", 0.8f, 0.5f);
@@ -650,6 +686,9 @@ public static partial class StardustSceneBuilder
         m.ByKind[(int)PartKind.Hyperdrive] = LitMaterial("PartHyperdrive", new Color(0.22f, 0.3f, 0.46f), "floortile4.png", "floortile4_n.png", 0.85f, 0.7f);
         // Milestone 15: the Drill and the Transport bay.
         m.ByKind[(int)PartKind.Drill] = LitMaterial("PartDrill", new Color(0.85f, 0.62f, 0.2f), "pipe01.png", "pipe01_n.png", 0.8f, 0.5f);
+        m.ByKind[(int)PartKind.ThermalGenerator] = LitMaterial("PartThermalGen", new Color(0.75f, 0.45f, 0.2f), "pipe01.png", "pipe01_n.png", 0.7f, 0.6f);
+        m.ByKind[(int)PartKind.CombustionHeater] = LitMaterial("PartHeater", new Color(0.55f, 0.2f, 0.15f), "floortile4.png", "floortile4_n.png", 0.7f, 0.5f);
+        m.ByKind[(int)PartKind.RadioisotopeHeater] = LitMaterial("PartIsotope", new Color(0.4f, 0.55f, 0.3f), "floortile4.png", "floortile4_n.png", 0.6f, 0.5f);
         m.ByKind[(int)PartKind.SensorArray] = LitMaterial("PartSensor", new Color(0.35f, 0.8f, 0.6f), "floortile4.png", "floortile4_n.png", 0.6f, 0.5f);
         m.ByKind[(int)PartKind.TransportBay] = LitMaterial("PartTransportBay", new Color(0.5f, 0.62f, 0.7f), "floortile4.png", "floortile4_n.png", 0.6f, 0.5f);
         m.Nozzle = LitMaterial("PartNozzle", new Color(1f, 0.55f, 0.2f), null, null, 0.2f, 0.4f, new Color(1f, 0.4f, 0.1f) * 1.5f);

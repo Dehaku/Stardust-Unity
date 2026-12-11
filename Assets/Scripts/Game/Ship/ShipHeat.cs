@@ -110,6 +110,7 @@ public class ShipHeat : MonoBehaviour, IShipHeat
 
     public bool IsShutdown(ShipPart part) => thermal.IsShutdown(part);
     public float Temperature(ShipPart part) => thermal.Temperature(part);
+    public float Extract(ShipPart part, float kJ) => thermal.Extract(part, kJ);
 
     // ------------------------------------------------------------------ radiators
 

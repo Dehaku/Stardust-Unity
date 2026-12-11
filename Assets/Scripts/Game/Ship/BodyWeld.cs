@@ -41,6 +41,10 @@ public sealed class BodyWeld
     public float Radius { get; }
     /// <summary>The body is still there (it hasn't been destroyed).</summary>
     public bool Alive => Body != null;
+    /// <summary>Held by mooring clamps (not a cargo bay): it stays held when the player flies another ship, and is let go by the clamp key.</summary>
+    public bool Clamped { get; set; }
+    /// <summary>How many clamps hold it (each draws power).</summary>
+    public int Grips { get; set; } = 1;
 
     BodyWeld(Rigidbody ship, AsteroidBody body, Rigidbody rb)
     {

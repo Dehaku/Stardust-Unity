@@ -51,7 +51,9 @@ public class FleetManager : MonoBehaviour
     bool started, dirty;
     FleetSaveData loadedData;
     TransportDrones drones;
-    bool drillShipGiven;
+    bool drillShipGiven, dockShipsGiven;
+    DockGroups docks;
+    readonly Dictionary<int, bool> wantedFrozen = new Dictionary<int, bool>();
     float nextSave, lastSave;
     int savedRevision = -1;
     int pilotTarget = -1;
@@ -95,9 +97,15 @@ public class FleetManager : MonoBehaviour
         PlayerShip player = PlayerShip.Active;
         if (player == null) { enabled = false; return; }
         bool fresh = Load();
+        docks = GetComponent<DockGroups>();
+        if (docks == null) docks = gameObject.AddComponent<DockGroups>();
+        MooringClamps clampSet = player.GetComponent<MooringClamps>();
+        docks.Init(this, clampSet != null ? clampSet.Controls : null, loadedData != null ? loadedData.links : null);
         if (fresh) AddTestVessel(player);
         else if (!drillShipGiven) AddDrillVessel(player);
         drillShipGiven = true;
+        if (!dockShipsGiven) AddDockShips(player);
+        dockShipsGiven = true;
         PrepareFlownShip(player);
         restorer = new WeldRestorer(this);
         if (Roster.Piloted != null) restorer.Add(Roster.PilotedId, Roster.Piloted.Welds, Roster.Piloted.Position, Roster.Piloted.Rotation);
@@ -165,6 +173,26 @@ public class FleetManager : MonoBehaviour
         return ok;
     }
 
+    /// <summary>Dock with: false, with the reason, when it can't (a ship with no free docking arm, itself, or one it is already docked to).</summary>
+    public bool OrderDock(VesselRecord record, int targetId, out string why)
+    {
+        why = docks != null ? docks.CanDock(record.Id, targetId) : "No docking system";
+        if (why != null) return false;
+        Pose here = CurrentPose(record, out Vector3 centre);
+        record.Order.SetDock(targetId, WorldOrigin.ToGalactic(centre), ToQuat4(here.rotation));
+        MarkDirty();
+        return true;
+    }
+
+    /// <summary>The Fleet menu's Undock button for a ship's row.</summary>
+    public bool Undock(int id) => docks != null && docks.Undock(id);
+
+    /// <summary>The ship is held together with another by docking arms.</summary>
+    public bool IsDocked(int id) => docks != null && docks.IsDocked(id);
+
+    /// <summary>"Docked with ..." for a ship's row (null when it is not docked).</summary>
+    public string DockLabel(int id) => docks != null ? docks.Label(id) : null;
+
     Pose CurrentPose(VesselRecord record, out Vector3 centre)
     {
         FleetVessel v = LiveVessel(record.Id);
@@ -211,13 +239,28 @@ public class FleetManager : MonoBehaviour
         if (focus == null) return;
         Vector3 at = focus.TryGetComponent(out Rigidbody fb) ? fb.position : focus.position;
         GalacticPosition focusAt = WorldOrigin.ToGalactic(at);
+        // Ships held together by docking arms freeze and thaw as one: only when every one of them wants to.
+        wantedFrozen.Clear();
+        foreach (VesselRecord r in Roster.Vessels)
+        {
+            FleetVessel wv = live.TryGetValue(r.Id, out FleetVessel lv2) ? lv2 : null;
+            bool wLive = wv != null && wv.gameObject.activeSelf;
+            GalacticPosition wAt = wLive ? WorldOrigin.ToGalactic(wv.Body.position) : r.Position;
+            wantedFrozen[r.Id] = FarRules.IsFrozen(!wLive, (wAt - focusAt).Length, (wAt - WorldOrigin.Origin).Length);
+        }
+        var dockGroup = new List<int>();
         foreach (VesselRecord r in Roster.Vessels)
         {
             if (carried.ContainsKey(r.Id)) continue;
             FleetVessel v = live.TryGetValue(r.Id, out FleetVessel lv) ? lv : null;
             bool isLive = v != null && v.gameObject.activeSelf;
-            GalacticPosition vesselAt = isLive ? WorldOrigin.ToGalactic(v.Body.position) : r.Position;
-            bool frozen = FarRules.IsFrozen(!isLive, (vesselAt - focusAt).Length, (vesselAt - WorldOrigin.Origin).Length);
+            bool frozen = wantedFrozen[r.Id];
+            if (docks != null && docks.IsDocked(r.Id))
+            {
+                docks.GroupOf(r.Id, dockGroup);
+                foreach (int g in dockGroup) if (g == Roster.PilotedId || !wantedFrozen.TryGetValue(g, out bool w) || !w) frozen = false;
+            }
+            if (frozen && isLive && docks != null && docks.IsDocked(r.Id)) docks.UnformAll(); // members must be free of the root before it is switched off
             if (frozen && isLive) Freeze(r, v);
             else if (!frozen && !isLive) Thaw(r);
             r.Frozen = frozen;
@@ -307,6 +350,9 @@ public class FleetManager : MonoBehaviour
         string why = p == null || x == null || s == null || vesselPrefab == null ? "Can't switch ships" : PilotRules.Refusal(Roster, id, hyper != null && hyper.Running);
         if (why != null) { if (p != null) p.Assembly.Announce(why); return; }
 
+        // Ships held together by docking arms are let go for the swap (each keeps the group's speed); DockGroups holds them again, with the new root, right after.
+        if (docks != null) docks.UnformAll();
+
         // The ship to fly, as it is now.
         FleetVessel xv = ObjectOf(id);
         if (xv != null && xv.gameObject.activeSelf) Store(x, xv); else x.Velocity = Vec3.Zero;
@@ -319,7 +365,7 @@ public class FleetManager : MonoBehaviour
 
         // The ship that is left: nothing it holds stays hooked to the player's controls.
         if (p.Tether != null) p.Tether.Release("switched ships");
-        if (p.TryGetComponent(out MooringClamps clamps)) clamps.LetGoOfEverything();
+        MooringClamps clamps = p.GetComponent<MooringClamps>();
         if (p.TryGetComponent(out ShipTools tools)) tools.Select(ToolKind.None);
         if (p.Build != null && p.Build.Active) p.Build.Leave();
         var sWelds = new List<BodyWeld>();
@@ -327,6 +373,7 @@ public class FleetManager : MonoBehaviour
         ShipPower power = p.GetComponent<ShipPower>();
         SyncPiloted(s, p); // the ship that is left keeps its charge and the bodies in its bays
         if (bays != null) bays.TakeWelds(sWelds);
+        if (clamps != null) clamps.TakeWelds(sWelds); // what the clamps hold stays held, on the ship that is left
         manualReadyAt.Clear();
 
         Rigidbody body = p.Body;
@@ -357,8 +404,12 @@ public class FleetManager : MonoBehaviour
         p.Assembly.SwitchDesign(x.Design);
         x.Frozen = false;
         PlacePlayer(p, WorldOrigin.ToUnity(x.Position), RotationOf(x), new Vector3(x.Velocity.X, x.Velocity.Y, x.Velocity.Z));
-        if (bays != null) foreach (BodyWeld weld in xWelds) bays.Adopt(weld);
-        else foreach (BodyWeld weld in xWelds) weld.Release();
+        foreach (BodyWeld weld in xWelds)
+        {
+            if (weld.Clamped && clamps != null) clamps.Adopt(weld);
+            else if (!weld.Clamped && bays != null) bays.Adopt(weld);
+            else weld.Release();
+        }
         if (xv != null) { live.Remove(id); xv.gameObject.SetActive(false); Destroy(xv.gameObject); } // only now: a body still parented to it would be switched off with it
 
         p.Save();
@@ -440,7 +491,8 @@ public class FleetManager : MonoBehaviour
             {
                 FleetVessel v = LiveVessel(id);
                 if (v == null) continue;
-                carried[id] = (ship.InverseTransformPoint(v.Body.position), Quaternion.Inverse(ship.rotation) * v.Body.rotation);
+                if (docks != null && docks.IsDocked(id)) continue; // a ship docked to the player's rides on its body: it comes along as part of it
+                carried[id] =(ship.InverseTransformPoint(v.Body.position), Quaternion.Inverse(ship.rotation) * v.Body.rotation);
                 v.Carried = true;
                 v.gameObject.SetActive(false);
             }
@@ -477,6 +529,8 @@ public class FleetManager : MonoBehaviour
             SyncRecords();
             FleetSaveData data = FleetSave.ToData(Roster);
             data.drillShipGiven = drillShipGiven;
+            data.dockShipsGiven = dockShipsGiven;
+            if (docks != null) data.links = docks.Graph.ToData();
             data.pendingSwap = pendingSwap;
             if (drones != null) data.drones = drones.ToData();
             string json = JsonUtility.ToJson(data, true);
@@ -528,6 +582,13 @@ public class FleetManager : MonoBehaviour
         heldScratch.Clear();
         CargoBays bays = player.GetComponent<CargoBays>();
         if (bays != null) bays.CollectWelds(heldScratch);
+        MooringClamps held = player.GetComponent<MooringClamps>();
+        if (held != null)
+        {
+            var clamped = new List<BodyWeld>();
+            held.CollectWelds(clamped);
+            foreach (BodyWeld weld in clamped) heldScratch.Add((WeldRestorer.ClampedBay, weld));
+        }
         WriteWelds(record);
     }
 
@@ -536,7 +597,7 @@ public class FleetManager : MonoBehaviour
     {
         if (v.TryGetComponent(out ShipPower power)) record.ChargeKJ = power.Stored;
         heldScratch.Clear();
-        foreach (BodyWeld weld in v.Welds) heldScratch.Add((BayIdFor(v.Assembly.Design, weld), weld));
+        foreach (BodyWeld weld in v.Welds) heldScratch.Add((weld.Clamped ? WeldRestorer.ClampedBay : BayIdFor(v.Assembly.Design, weld), weld));
         WriteWelds(record);
     }
 
@@ -620,6 +681,7 @@ public class FleetManager : MonoBehaviour
         {
             loadedData = JsonUtility.FromJson<FleetSaveData>(File.ReadAllText(SavePath));
             drillShipGiven = loadedData != null && loadedData.drillShipGiven;
+            dockShipsGiven = loadedData != null && loadedData.dockShipsGiven;
             FleetRoster loaded = FleetSave.FromData(loadedData, out string note);
             if (loaded == null) throw new InvalidDataException(note);
             if (note != null) Debug.LogWarning($"[Stardust] Fleet save: {note}");
@@ -649,6 +711,70 @@ public class FleetManager : MonoBehaviour
     {
         Roster.Add(StarterFleet.Name, StarterFleet.TestVessel(), FreeSpotBeside(player), ToQuat4(player.transform.rotation));
         AddDrillVessel(player);
+    }
+
+    /// <summary>
+    /// Grinder 1, Clamp 1 and Tug 1 (a game with a fleet save from before them gets them once): already docked together as one group beside the player, the
+    /// Tug behind the Grinder ship and the Clamp ship on its right flank, all pointing the way the player's ship does.
+    /// </summary>
+    void AddDockShips(PlayerShip player)
+    {
+        ShipDesign grinder = StarterFleet.GrinderVessel(), clamp = StarterFleet.ClampVessel(), tug = StarterFleet.TugVessel();
+        StarterFleet.DockedArrangement(grinder, clamp, tug, out DockLinkData tugLink, out DockLinkData clampLink);
+        Quaternion rotation = player.transform.rotation;
+        GalacticPosition origin;
+        if (Roster.Piloted != null) { rotation = RotationOf(Roster.Piloted); origin = SpotBeside(Roster.Piloted.Position, rotation, 45f); } // a loaded game: beside where the ship was left (the player is put there next)
+        else origin = FreeSpotFor(player, 45f);
+        Quat4 q4 = ToQuat4(rotation);
+        VesselRecord g = Roster.Add(StarterFleet.GrinderName, grinder, origin, q4);
+        VesselRecord t = AddDocked(StarterFleet.TugName, tug, origin, rotation, tugLink);
+        VesselRecord c = AddDocked(StarterFleet.ClampName, clamp, origin, rotation, clampLink);
+        docks.Graph.Add(g.Id, new Int3(tugLink.ax, tugLink.ay, tugLink.az), t.Id, new Int3(tugLink.bx, tugLink.by, tugLink.bz), PoseOf(tugLink));
+        docks.Graph.Add(g.Id, new Int3(clampLink.ax, clampLink.ay, clampLink.az), c.Id, new Int3(clampLink.bx, clampLink.by, clampLink.bz), PoseOf(clampLink));
+        dirty = true;
+    }
+
+    static DockPose PoseOf(DockLinkData d) => new DockPose(Rot24.FromIndex(d.rot), new Vec3(d.tx, d.ty, d.tz));
+
+    VesselRecord AddDocked(string name, ShipDesign design, GalacticPosition baseOrigin, Quaternion baseRotation, DockLinkData link)
+    {
+        DockPose pose = PoseOf(link);
+        Quaternion q = baseRotation * Quaternion.LookRotation(new Vector3(pose.Rotation.ColumnZ.X, pose.Rotation.ColumnZ.Y, pose.Rotation.ColumnZ.Z), new Vector3(pose.Rotation.ColumnY.X, pose.Rotation.ColumnY.Y, pose.Rotation.ColumnY.Z));
+        Vector3 offset = baseRotation * new Vector3(pose.Translation.X, pose.Translation.Y, pose.Translation.Z);
+        return Roster.Add(name, design, baseOrigin + new Double3(offset.x, offset.y, offset.z), ToQuat4(q));
+    }
+
+    /// <summary>A spot 80 m to the right, left, above, below or behind a ship at a galactic point, with no vessel nearer than the clearance.</summary>
+    GalacticPosition SpotBeside(GalacticPosition at, Quaternion rotation, float clearance)
+    {
+        Vector3[] sides = { rotation * Vector3.right, rotation * Vector3.left, rotation * Vector3.up, rotation * Vector3.down, rotation * Vector3.back };
+        foreach (float distance in new[] { 80f, 120f, 170f })
+            foreach (Vector3 side in sides)
+            {
+                Vector3 d = side * distance;
+                GalacticPosition g = at + new Double3(d.x, d.y, d.z);
+                bool free = true;
+                foreach (VesselRecord r in Roster.Vessels) if ((r.Position - g).Length < clearance) free = false;
+                if (free) return g;
+            }
+        return at + new Double3(0, 220, 0);
+    }
+
+    /// <summary>A spot beside the player with this much room on every side (no vessel nearer than the clearance, nothing solid within a third of it).</summary>
+    GalacticPosition FreeSpotFor(PlayerShip player, float clearance)
+    {
+        Transform ship = player.transform;
+        Vector3[] sides = { ship.right, -ship.right, ship.up, -ship.up, -ship.forward };
+        foreach (float distance in new[] { 70f, 100f, 140f })
+            foreach (Vector3 side in sides)
+            {
+                Vector3 p = player.Body.worldCenterOfMass + side * distance;
+                GalacticPosition g = WorldOrigin.ToGalactic(p);
+                bool free = !Physics.CheckSphere(p, clearance * 0.4f, ~0, QueryTriggerInteraction.Ignore);
+                foreach (VesselRecord r in Roster.Vessels) if ((r.Position - g).Length < clearance) free = false;
+                if (free) return g;
+            }
+        return WorldOrigin.ToGalactic(player.Body.worldCenterOfMass + ship.up * 180f);
     }
 
     GalacticPosition FreeSpotBeside(PlayerShip player)

@@ -51,9 +51,13 @@ public partial class GameHud
         powerSb2.Append("<color=#").Append(Hex(good)).Append(">+").Append(power.Generation.ToString("0", Culture)).Append(" kW</color> made   <color=#")
                 .Append(Hex(power.Consumption > power.Generation ? alert : accent)).Append(power.Consumption >= 0.5f ? ">-" : ">").Append(power.Consumption.ToString("0", Culture))
                 .Append(" kW</color> used   <size=80%>net ").Append(net >= 0f ? "+" : "").Append(net.ToString("0", Culture)).Append("</size>\n");
-        if (power.SolarPanels == 0) powerSb2.Append("<color=#").Append(Hex(alert)).Append(">No solar generator</color>");
+        if (power.SolarPanels == 0 && power.ThermalGenerators == 0) powerSb2.Append("<color=#").Append(Hex(alert)).Append(">No solar or thermal generator</color>");
+        else if (power.SolarPanels == 0) { }
         else powerSb2.Append("Solar  <b>").Append(Mathf.RoundToInt(power.SolarExposure * 100f)).Append("%</b> clear of the ship, <b>")
                      .Append(Mathf.RoundToInt(power.SolarFraction * 100f)).Append("%</b> of ").Append(power.SolarMax.ToString("0", Culture)).Append(" kW");
+        if (power.ThermalGenerators > 0)
+            powerSb2.Append(power.SolarPanels > 0 ? "\n" : "").Append("Thermal  <b>").Append(power.ThermalKW.ToString("0", Culture)).Append("</b> kW <size=80%>of up to ")
+                    .Append(power.ThermalMax.ToString("0", Culture)).Append(" (needs heat)</size>");
 
         bool anyShort = false;
         foreach (PowerUser user in PowerUsers)

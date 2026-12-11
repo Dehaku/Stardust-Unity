@@ -26,7 +26,7 @@ public class HyperdriveTests
     public void ThePartIsAppendedAfterTheChargeLauncher_AndIsOnTheFlightPage()
     {
         Assert.AreEqual((int)PartKind.ChargeLauncher + 1, (int)PartKind.Hyperdrive, "saves store part counts by index: new kinds go last");
-        Assert.AreEqual(PartDef.All.Count - 4, (int)PartKind.Hyperdrive, "the Drill and the Transport bay were appended after it");
+        Assert.AreEqual((int)PartKind.Hyperdrive + 1, (int)PartKind.Drill, "the Drill and the Transport bay were appended after it");
         Assert.AreEqual(1, PalettePages.PageOf(PartKind.Hyperdrive));
         Assert.LessOrEqual(PalettePages.Get(1).Kinds.Count, PalettePages.PageSize);
     }

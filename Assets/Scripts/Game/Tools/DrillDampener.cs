@@ -2,7 +2,8 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// The drill dampener (DampenerRules): a short field ahead of every built drill that eases a body's velocity and spin, relative to the ship, toward zero.
+/// The drill dampener (DampenerRules): a short field ahead of every built drill that eases a body's velocity and spin through space toward zero
+/// (not toward the ship's: a ship flying at a still rock leaves it still, and a drifting rock is brought to rest where it is).
 /// Runs in FixedUpdate on the ship root (player's or a vessel's). Only Rigidbody velocities are read (CLAUDE.md rule 3); nothing world-positional is kept,
 /// so an origin shift changes nothing. The equal and opposite force and torque go to the ship. The field is drawn by the drill's DrillView.
 /// </summary>
@@ -61,8 +62,8 @@ public class DrillDampener : MonoBehaviour
 
             float depth = Mathf.Max(0f, Vector3.Dot(rb.worldCenterOfMass - faceCentre, rot * Vector3.forward) - DampenerRules.BodyRadius(rb.mass)); // from the body's near side
             float weight = DampenerRules.Falloff(Mathf.Min(depth, reach * 0.99f), reach);   // a body already touching the face gets the full pull
-            Vector3 relV = rb.linearVelocity - shipBody.GetPointVelocity(rb.worldCenterOfMass);
-            Vector3 relW = rb.angularVelocity - shipBody.angularVelocity;
+            Vector3 relV = rb.linearVelocity;   // through space (an origin shift moves positions, never velocities)
+            Vector3 relW = rb.angularVelocity;
             Vec3 f = DampenerRules.Pull(new Vec3(relV.x, relV.y, relV.z), rb.mass, DampenerRules.ForceN * scale, weight);
             Vector3 inertia = rb.inertiaTensor;
             Vec3 t = DampenerRules.Twist(new Vec3(relW.x, relW.y, relW.z), (inertia.x + inertia.y + inertia.z) / 3f, DampenerRules.TorqueNm * scale, weight);

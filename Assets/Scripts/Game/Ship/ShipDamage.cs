@@ -24,7 +24,7 @@ public class ShipDamage : MonoBehaviour
 
     ShipAssembly assembly;
     TowingTether tractor;
-    readonly List<ShipPart> hit = new List<ShipPart>();
+    readonly List<(ShipAssembly ship, ShipPart part)> hit = new List<(ShipAssembly, ShipPart)>();
     readonly List<LooseBody> made = new List<LooseBody>();
 
     /// <summary>The closing speed along the contact normal that destroys a part, in m/s.</summary>
@@ -53,20 +53,28 @@ public class ShipDamage : MonoBehaviour
         {
             ContactPoint contact = collision.GetContact(i);
             if (Mathf.Abs(Vector3.Dot(collision.relativeVelocity, contact.normal)) < destroySpeed) continue;
-            ShipPart part = PartAt(contact);
-            if (part != null && ShipDamageRules.CanBeDestroyed(part.Kind) && !hit.Contains(part)) hit.Add(part);
+            // A stand-in collider of a docked ship (DockGroups) reports the hit to that ship, with the same rules as a direct hit.
+            ShipAssembly owner = assembly;
+            ShipPart part;
+            if (contact.thisCollider != null && contact.thisCollider.TryGetComponent(out DockStandIn standIn))
+            {
+                owner = standIn.Owner;
+                part = owner != null && standIn.View != null && standIn.View.Part != null && owner.ViewOf(standIn.View.Part) == standIn.View ? standIn.View.Part : null;
+            }
+            else part = PartAt(contact);
+            if (owner != null && part != null && ShipDamageRules.CanBeDestroyed(part.Kind) && !hit.Contains((owner, part))) hit.Add((owner, part));
         }
         if (hit.Count == 0) return;
 
         Vector3 velocity = other != null ? other.linearVelocity : Vector3.zero;
-        foreach (ShipPart part in hit)
+        foreach ((ShipAssembly owner, ShipPart part) in hit)
         {
-            Vector3 where = transform.TransformPoint(part.Center.ToVector3());
+            Vector3 where = owner.transform.TransformPoint(part.Center.ToVector3());
             Vector3 size = part.Footprint.ToVector3();
-            if (!assembly.DestroyPart(part, made)) continue;
+            if (!owner.DestroyPart(part, made)) continue;
             if (burstPrefab != null) BurstEffect.Spawn(burstPrefab, where, Mathf.Max(size.x, Mathf.Max(size.y, size.z)), velocity);
+            made.Clear();
         }
-        made.Clear();
     }
 
     /// <summary>The part a contact is on: the one whose collider it is, or else the one in the grid cell just inside the contact point.</summary>
@@ -77,4 +85,11 @@ public class ShipDamage : MonoBehaviour
         Vector3 local = transform.InverseTransformPoint(contact.point - contact.normal * 0.05f);
         return assembly.Design.PartAt(new Int3(Mathf.FloorToInt(local.x), Mathf.FloorToInt(local.y), Mathf.FloorToInt(local.z)));
     }
+}
+
+/// <summary>On the stand-in colliders DockGroups puts on a group's root body for a docked ship: which ship and which part view it stands for.</summary>
+public class DockStandIn : MonoBehaviour
+{
+    public ShipAssembly Owner;
+    public PartView View;
 }

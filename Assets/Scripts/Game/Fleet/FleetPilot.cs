@@ -1,7 +1,7 @@
 using UnityEngine;
 
 /// <summary>What an autopilot is asked to do. Built by FleetVessel from the order, or set by the Harvest behaviour (FleetVessel.HarvestGoal).</summary>
-public enum GoalKind { None, Hold, FlyTo, Follow, Approach }
+public enum GoalKind { None, Hold, FlyTo, Follow, Approach, Dock }
 
 /// <summary>
 /// A goal for FleetPilot. Points are galactic (a shift of the floating origin can't move them); a body or a followed vessel is read afresh
@@ -20,6 +20,8 @@ public sealed class AutopilotGoal
     /// <summary>Approach: the tool (a drill) that should touch the body, as a point on the ship in its own space; the ship turns to point +Z of it at the body.</summary>
     public bool HasAim;
     public Vector3 AimLocal;
+    /// <summary>Dock: the arms are pulling the ships together, so the ship only matches the target's speed and keeps its facing.</summary>
+    public bool Settle;
 
     /// <summary>Stay at this point (flight assist), face this way if given; fly back if pushed more than 10 m off.</summary>
     public static AutopilotGoal Hold(GalacticPosition at, Quaternion? facing = null) =>
@@ -30,6 +32,9 @@ public sealed class AutopilotGoal
     public static AutopilotGoal Follow(int targetId, float min, float max) => new AutopilotGoal { Kind = GoalKind.Follow, TargetId = targetId, Min = min, Max = max };
     /// <summary>Fly up to a body and stop StandOff metres off its surface (0: until touching, at a gentle speed).</summary>
     public static AutopilotGoal Approach(Rigidbody body, float standOff = 0f) => new AutopilotGoal { Kind = GoalKind.Approach, Body = body, StandOff = standOff };
+    /// <summary>Fly to a stand-off point in front of another ship's docking arm (re-read every step), turned to Facing; Settle: the arms are pulling, so just match the target's speed.</summary>
+    public static AutopilotGoal Dock(GalacticPosition at, Quaternion facing, Rigidbody target, bool settle) =>
+        new AutopilotGoal { Kind = GoalKind.Dock, Point = at, HasFacing = true, Facing = facing, Body = target, Settle = settle };
 }
 
 /// <summary>What the pilot is doing, for the status line.</summary>
@@ -80,6 +85,7 @@ public sealed class FleetPilot
         Rigidbody ignore = null;
         Quaternion? faceRotation = null;
         bool moving = false; // the goal wants the ship to travel (so it faces its travel)
+        bool facingFixed = false;
 
         AutopilotGoal goal = Goal;
         if (goal == null || goal.Kind == GoalKind.None) Phase = PilotPhase.Idle;
@@ -123,6 +129,25 @@ public sealed class FleetPilot
                 desired = Vector3.ClampMagnitude(desired, AutopilotMath.MaxSpeed);
                 break;
             }
+            case GoalKind.Dock:
+            {
+                Vector3 to = ToPoint(goal.Point, here);
+                Distance = to.magnitude;
+                ignore = goal.Body;
+                Vector3 targetVelocity = goal.Body != null ? goal.Body.linearVelocity : Vector3.zero;
+                if (goal.Settle) { desired = targetVelocity; Phase = PilotPhase.Approaching; }
+                else
+                {
+                    float accel = AccelToward(to, pos, neg, inverse);
+                    float speed = Mathf.Min(AutopilotMath.ApproachSpeed(Distance, accel), 4f);
+                    desired = targetVelocity + (Distance > 1e-3f ? to * (speed / Distance) : Vector3.zero);
+                    Phase = PilotPhase.Flying;
+                }
+                if (goal.HasFacing) faceRotation = goal.Facing;
+                facingFixed = true;
+                moving = Distance > 12f; // near the other ship the way is the goal's own
+                break;
+            }
             case GoalKind.Approach:
             {
                 if (goal.Body == null) { Phase = PilotPhase.LostTarget; break; }
@@ -157,7 +182,7 @@ public sealed class FleetPilot
 
         // Facing: toward the travel when it is moving at speed, else the remembered facing, else as it is.
         Quaternion target = rotation;
-        if (moving && desired.magnitude > AutopilotMath.FaceSpeed) target = Quaternion.LookRotation(desired.normalized, rotation * Vector3.up);
+        if (!facingFixed && moving && desired.magnitude > AutopilotMath.FaceSpeed) target = Quaternion.LookRotation(desired.normalized, rotation * Vector3.up);
         else if (faceRotation.HasValue) target = faceRotation.Value;
         Quaternion error = inverse * target;
         error.ToAngleAxis(out float degrees, out Vector3 axis);

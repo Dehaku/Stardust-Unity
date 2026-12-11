@@ -14,7 +14,7 @@ public class HarvestTests
     {
         Assert.AreEqual((int)PartKind.Hyperdrive + 1, (int)PartKind.Drill, "saves store part counts by index: new kinds go last");
         Assert.AreEqual((int)PartKind.Drill + 1, (int)PartKind.TransportBay);
-        Assert.AreEqual(PartDef.All.Count - 2, (int)PartKind.TransportBay);
+        Assert.AreEqual((int)PartKind.TransportBay + 1, (int)PartKind.SensorArray);
         Assert.AreEqual(new Int3(1, 1, 1), PartDef.Of(PartKind.Drill).Size);
         Assert.AreEqual(new Int3(1, 1, 1), PartDef.Of(PartKind.TransportBay).Size);
         Assert.AreEqual(2, PalettePages.PageOf(PartKind.Drill));
