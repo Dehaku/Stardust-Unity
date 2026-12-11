@@ -1679,6 +1679,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 4470032271463046040}
+  - component: {fileID: 5862764897728546543}
   m_Layer: 0
   m_Name: Grinder Rig
   m_TagString: Untagged
@@ -1706,6 +1707,31 @@ Transform:
   - {fileID: 8013302575745655739}
   m_Father: {fileID: 3421009459317635679}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &5862764897728546543
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8600884950617524688}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 44e7111a062e0b9419680df29f952f19, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::GrinderShredder
+  rotorModule: {fileID: -5593923779188508378, guid: e0e9e41b4c148ab4694183ff70975fda, type: 3}
+  bearing: {fileID: -8522193338796721632, guid: e0e9e41b4c148ab4694183ff70975fda, type: 3}
+  cheek: {fileID: -1223164719643176829, guid: e0e9e41b4c148ab4694183ff70975fda, type: 3}
+  steel: {fileID: 2100000, guid: d9ae902402b06124cbf32c42dd01715f, type: 2}
+  edge: {fileID: 2100000, guid: d0588f8f7319c354fb0bfb0b0a176ffb, type: 2}
+  shaftSpacing: 2
+  faceGap: 1.05
+  fullSpeed: 160
+  biteShare: 0.35
+  spinUp: 1.2
+  coastDown: 2.5
+  fullRate: 8
+  hotEdge: {r: 1.4, g: 0.5, b: 0.08, a: 1}
 --- !u!1 &8622570571703674219
 GameObject:
   m_ObjectHideFlags: 0

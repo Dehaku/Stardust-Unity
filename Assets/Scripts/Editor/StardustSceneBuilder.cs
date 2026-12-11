@@ -316,6 +316,37 @@ public static partial class StardustSceneBuilder
         Set(grinder, "zoneRenderer", p => p.objectReferenceValue = glow);
         Set(grinder, "zoneIdleColor", p => p.colorValue = new Color(0.3f, 0.12f, 0.02f));
         Set(grinder, "zoneGrindingColor", p => p.colorValue = new Color(1.3f, 0.52f, 0.08f));
+        AddShredder(rig);
+    }
+
+    const string ShredderModelPath = "Assets/Prefabs/Stardust/Models/ShredderRotor.fbx"; // made by Blender/shredder_rotor.py
+
+    /// <summary>The spinning cutter shafts in the grinder's harvest zone (GrinderShredder): visual only. Fleet vessels copy the rig, so they get it too.</summary>
+    static void AddShredder(Transform rig)
+    {
+        if (AssetImporter.GetAtPath(ShredderModelPath) is ModelImporter importer
+            && (!importer.isReadable || importer.materialImportMode != ModelImporterMaterialImportMode.None))
+        {
+            importer.isReadable = true;                                        // the shafts are combined from the module at run time
+            importer.materialImportMode = ModelImporterMaterialImportMode.None; // the materials are made here
+            importer.SaveAndReimport();
+        }
+        Mesh module = null, bearing = null, cheek = null;
+        foreach (Object o in AssetDatabase.LoadAllAssetsAtPath(ShredderModelPath))
+        {
+            if (o is Mesh m && m.name == "RotorModule") module = m;
+            if (o is Mesh b && b.name == "Bearing") bearing = b;
+            if (o is Mesh c && c.name == "Cheek") cheek = c;
+        }
+        if (module == null) { Debug.LogError("[Stardust] " + ShredderModelPath + " is missing; run Blender/shredder_rotor.py."); return; }
+        GrinderShredder shredder = rig.GetComponent<GrinderShredder>();
+        if (shredder == null) shredder = rig.gameObject.AddComponent<GrinderShredder>();
+        Set(shredder, "rotorModule", p => p.objectReferenceValue = module);
+        Set(shredder, "bearing", p => p.objectReferenceValue = bearing);
+        Set(shredder, "cheek", p => p.objectReferenceValue = cheek);
+        Set(shredder, "steel", p => p.objectReferenceValue = LitMaterial("ShredderSteel", new Color(0.34f, 0.35f, 0.37f), null, null, 0.85f, 0.5f));
+        // The hook tips: brighter steel, with emission on (near black) so GrinderShredder can make them glow hot while they bite.
+        Set(shredder, "edge", p => p.objectReferenceValue = LitMaterial("ShredderEdge", new Color(0.72f, 0.72f, 0.74f), null, null, 1f, 0.7f, new Color(0.002f, 0.002f, 0.002f)));
     }
 
     static GameObject MakeShipPrefab(GameObject sourceGrinder, Transform holder, InputActionAsset controls)
