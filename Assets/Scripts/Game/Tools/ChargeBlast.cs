@@ -34,6 +34,7 @@ public static class ChargeBlast
     public static bool TryDetonate(Charge start)
     {
         if (start == null || start.State != Charge.Stage.Stuck) return true;
+        if (start.Kind != ChargeKind.Blast) return VeinBlast.TryDetonate(start); // each goes off on its own
         CollectGroup(start);
         if (group.Count == 0) return true;
 
@@ -94,6 +95,7 @@ public static class ChargeBlast
         {
             Charge c = armed[i];
             if (c == start) index = i;
+            if (c.Kind != ChargeKind.Blast && c != start) { nodes.Add(new ChainNode(-1 - i, Vec3.Zero, 0f)); continue; } // never chained
             Transform host = c.Host;
             Vector3 where = host != null ? host.InverseTransformPoint(c.transform.position) : c.transform.position;
             nodes.Add(new ChainNode(host != null ? host.GetEntityId().GetHashCode() : 0, where.ToVec3(), c.NominalRadius));
@@ -118,7 +120,8 @@ public static class ChargeBlast
         return Color.Lerp(new Color(rock.r, rock.g, rock.b), grey, 0.45f); // the rock's colour, dulled
     }
 
-    static void Explode(Vector3 point, Vector3 normal, float radius, Color dust)
+    /// <summary>The flash, shockwave, dust, sparks, boom and shake of a blast of this radius at Point, blowing out along Normal.</summary>
+    public static void Explode(Vector3 point, Vector3 normal, float radius, Color dust)
     {
         float scale = Tuning.effectScale;
         float r = radius * scale;
@@ -163,6 +166,42 @@ public static class ChargeBlast
         hurtShips.Clear();
         hurtShips.AddRange(Ship.All);
         foreach (Ship ship in hurtShips) HurtShip(ship, charges, host);
+        hurtShips.Clear();
+    }
+
+    /// <summary>
+    /// A round blast (the Vein and Seam charges): every ship part within PartReach of the sphere is destroyed, and every ship shoved away from
+    /// it by how far it is from its edge.
+    /// </summary>
+    public static void HurtSphere(Vector3 centre, float radius)
+    {
+        hurtShips.Clear();
+        hurtShips.AddRange(Ship.All);
+        float reach = Tuning.partReach;
+        foreach (Ship ship in hurtShips)
+        {
+            if (ship == null || ship.Assembly == null || ship.Body == null) continue;
+            ShipAssembly assembly = ship.Assembly;
+            doomed.Clear();
+            foreach (ShipPart part in assembly.Design.Parts)
+            {
+                if (!part.Built || !ShipDamageRules.CanBeDestroyed(part.Kind)) continue;
+                Vector3 at = assembly.transform.TransformPoint(part.Center.ToVector3());
+                Vector3 size = part.Footprint.ToVector3();
+                float half = 0.5f * Mathf.Max(size.x, Mathf.Max(size.y, size.z));
+                if ((at - centre).magnitude - radius - half <= reach) doomed.Add(part);
+            }
+            foreach (ShipPart part in doomed)
+            {
+                loose.Clear();
+                assembly.DestroyPart(part, loose);
+            }
+            Rigidbody body = ship.Body;
+            Vector3 com = body.worldCenterOfMass;
+            float distance = Mathf.Max(0f, (com - centre).magnitude - radius);
+            float speed = ChargeRules.KnockSpeed(distance, radius) * Tuning.knockScale;
+            if (speed > 0f && !body.isKinematic) body.AddForce((com - centre).normalized * speed, ForceMode.VelocityChange);
+        }
         hurtShips.Clear();
     }
 

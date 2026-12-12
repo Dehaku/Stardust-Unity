@@ -451,6 +451,7 @@ public static partial class StardustSceneBuilder
         ShipCharge(ship, controls);
         ShipHyper(ship, controls);
         ShipDrill(ship, controls);
+        ShipOoze(ship, controls);
         // Every system on every ship: the autopilot's harvest behaviour (the grinder's sound is ShipAudio's, 3D, on every ship).
         if (ship.GetComponent<Ship>() == null) ship.AddComponent<Ship>(); // (ShipAudio already added it)
         ship.AddComponent<HarvestRunner>();
@@ -483,6 +484,7 @@ public static partial class StardustSceneBuilder
     static partial void ShipCharge(GameObject ship, InputActionAsset controls);
     static partial void ShipHyper(GameObject ship, InputActionAsset controls);
     static partial void ShipDrill(GameObject ship, InputActionAsset controls);
+    static partial void ShipOoze(GameObject ship, InputActionAsset controls);
     static partial void HudTools(Transform canvas, SerializedObject hud, List<Object> avoidPanels);
     static partial void HudHyper(Transform canvas, SerializedObject hud, List<Object> avoidPanels);
     /// <summary>
@@ -499,6 +501,7 @@ public static partial class StardustSceneBuilder
     static partial void PartLookCharge(PartDef def, Transform root, PartView view, PartMaterials m, ref bool drawn);
     static partial void PartLookHyper(PartDef def, Transform root, PartView view, PartMaterials m, ref bool drawn);
     static partial void PartLookDrill(PartDef def, Transform root, PartView view, PartMaterials m, ref bool drawn);
+    static partial void PartLookOoze(PartDef def, Transform root, PartView view, PartMaterials m, ref bool drawn);
     /// <summary>Hook for the HUD layout (Tab to arrange): Panels is every panel the player may move and scale.</summary>
     static partial void HudLayout(Transform canvas, SerializedObject hud, List<Object> panels);
 
@@ -714,6 +717,7 @@ public static partial class StardustSceneBuilder
         m.ByKind[(int)PartKind.ChargeLauncher] = LitMaterial("PartChargeLauncher", new Color(0.95f, 0.55f, 0.15f), "crate2.png", "crate2_n.png", 0.4f, 0.4f);
         m.ByKind[(int)PartKind.Hyperdrive] = LitMaterial("PartHyperdrive", new Color(0.22f, 0.3f, 0.46f), "floortile4.png", "floortile4_n.png", 0.85f, 0.7f);
         // Milestone 15: the Drill and the Transport bay.
+        m.ByKind[(int)PartKind.OozeBeam] = LitMaterial("PartOozeBeam", new Color(0.35f, 0.75f, 0.45f), "floortile09.png", "floortile09_n.png", 0.6f, 0.6f);
         m.ByKind[(int)PartKind.Drill] = LitMaterial("PartDrill", new Color(0.85f, 0.62f, 0.2f), "pipe01.png", "pipe01_n.png", 0.8f, 0.5f);
         m.ByKind[(int)PartKind.ThermalGenerator] = LitMaterial("PartThermalGen", new Color(0.75f, 0.45f, 0.2f), "pipe01.png", "pipe01_n.png", 0.7f, 0.6f);
         m.ByKind[(int)PartKind.CombustionHeater] = LitMaterial("PartHeater", new Color(0.55f, 0.2f, 0.15f), "floortile4.png", "floortile4_n.png", 0.7f, 0.5f);
@@ -765,6 +769,7 @@ public static partial class StardustSceneBuilder
             PartLookCharge(def, t, view, m, ref drawn);
             PartLookHyper(def, t, view, m, ref drawn);
             PartLookDrill(def, t, view, m, ref drawn);
+            PartLookOoze(def, t, view, m, ref drawn);
             if (!drawn) Prim(PrimitiveType.Cube, t, "Body", Vector3.zero, Quaternion.identity, size, body);
             if (!drawn) switch (def.Kind)
             {
@@ -1085,7 +1090,7 @@ public static partial class StardustSceneBuilder
         TMP_Text toast = Text("Toast", t, "", 40, QuestColor, TextAlignmentOptions.Top, new Vector2(0.5f, 1f), new Vector2(-40f, -100f), new Vector2(640f, 60f), FontStyles.Bold);
 
         // Bottom centre: a faint controls reminder.
-        TMP_Text controlsHint = Text("Controls hint", t, "W S A D move   Space / Ctrl up, down   Q E roll   Hold right mouse and move to steer   Shift boost   X brake   Z assist   F latch / release tether   R G reel in / out   Tab camera   T sell or deliver   B build   J crafting   N radiators   M heat view   K cargo doors   L clamps   H hyperdrive   1 2 3 tools   Left mouse use tool",
+        TMP_Text controlsHint = Text("Controls hint", t, "W S A D move   Space / Ctrl up, down   Q E roll   Hold right mouse and move to steer   Shift boost   X brake   Z assist   F latch / release tether   R G reel in / out   Tab camera   T sell or deliver   B build   J crafting   N radiators   M heat view   K cargo doors   L clamps   H hyperdrive   1 to 6 tools   Left mouse use tool",
             18, new Color(0.6f, 0.7f, 0.78f, 0.55f), TextAlignmentOptions.Bottom, new Vector2(0.5f, 0f), new Vector2(0f, 10f), new Vector2(1700f, 28f));
 
         // Build mode (B): the part palette on the left, the ship's stats on the right, and under them what the ghost's colour means and the keys.

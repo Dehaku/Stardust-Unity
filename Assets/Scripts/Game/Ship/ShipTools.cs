@@ -8,11 +8,16 @@ public enum ToolKind
     MassCannon,
     LaserCutter,
     ChargeLauncher,
+    OozeBeam,
+    /// <summary>The Charge launcher with Vein charges (key 5).</summary>
+    VeinCharge,
+    /// <summary>The Charge launcher with Seam charges (key 6).</summary>
+    SeamCharge,
 }
 
 /// <summary>
-/// The player's mining tool selector, on the ship. Keys 1, 2 and 3 pick the Mass cannon, Laser cutter or Charge launcher; pressing the same key
-/// again puts it away. The left mouse button uses the tool in hand. Each tool's own component reads Selected and the fire state here, works
+/// The player's mining tool selector, on the ship. Keys 1 to 6 pick the Mass cannon, Laser cutter, Charge launcher, Ooze beam, and the Charge
+/// launcher with Vein or Seam charges; pressing the same key again puts it away. The left mouse button uses the tool in hand. Each tool's own component reads Selected and the fire state here, works
 /// every one of its parts on the ship (they all fire along their facing, so the ship aims), and sets Status: a line or two for the HUD's tool
 /// panel (ammo, charge, cut progress, what is wrong).
 ///
@@ -45,7 +50,7 @@ public class ShipTools : MonoBehaviour
     public event System.Action<ToolKind, ToolKind> SelectionChanged;
 
     ShipControls actions;
-    InputAction aTool1, aTool2, aTool3, aFire;
+    InputAction aTool1, aTool2, aTool3, aTool4, aTool5, aTool6, aFire;
     ShipAssembly assembly;
     Ship ship;
     ShipBuildMode build;
@@ -54,9 +59,16 @@ public class ShipTools : MonoBehaviour
 
     /// <summary>The part kind each tool is made of.</summary>
     public static PartKind PartOf(ToolKind tool) =>
-        tool == ToolKind.LaserCutter ? PartKind.LaserCutter : tool == ToolKind.ChargeLauncher ? PartKind.ChargeLauncher : PartKind.MassCannon;
+        tool == ToolKind.LaserCutter ? PartKind.LaserCutter : IsCharge(tool) ? PartKind.ChargeLauncher : tool == ToolKind.OozeBeam ? PartKind.OozeBeam : PartKind.MassCannon;
 
-    public static string NameOf(ToolKind tool) => tool == ToolKind.None ? "" : PartDef.Of(PartOf(tool)).Name;
+    /// <summary>The tool is the Charge launcher, with any kind of charge.</summary>
+    public static bool IsCharge(ToolKind tool) => tool == ToolKind.ChargeLauncher || tool == ToolKind.VeinCharge || tool == ToolKind.SeamCharge;
+
+    /// <summary>The kind of charge a Charge launcher tool throws.</summary>
+    public static ChargeKind ChargeOf(ToolKind tool) => tool == ToolKind.VeinCharge ? ChargeKind.Vein : tool == ToolKind.SeamCharge ? ChargeKind.Seam : ChargeKind.Blast;
+
+    public static string NameOf(ToolKind tool) =>
+        tool == ToolKind.None ? "" : tool == ToolKind.VeinCharge ? "Vein charge" : tool == ToolKind.SeamCharge ? "Seam charge" : PartDef.Of(PartOf(tool)).Name;
 
     /// <summary>How many built parts of the tool the ship has.</summary>
     public int Count(ToolKind tool)
@@ -83,6 +95,9 @@ public class ShipTools : MonoBehaviour
         aTool1 = actions.FindAction("Tool1");
         aTool2 = actions.FindAction("Tool2");
         aTool3 = actions.FindAction("Tool3");
+        aTool4 = actions.FindAction("Tool4");
+        aTool5 = actions.FindAction("Tool5");
+        aTool6 = actions.FindAction("Tool6");
         aFire = actions.FindAction("Fire");
         actions.Enable();
     }
@@ -91,7 +106,7 @@ public class ShipTools : MonoBehaviour
     {
         actions?.Dispose();
         actions = null;
-        aTool1 = aTool2 = aTool3 = aFire = null;
+        aTool1 = aTool2 = aTool3 = aTool4 = aTool5 = aTool6 = aFire = null;
         FireHeld = FirePressed = false;
         FireReleased = wasHeld;
         wasHeld = false;
@@ -118,6 +133,9 @@ public class ShipTools : MonoBehaviour
             if (Pressed(aTool1)) Select(Selected == ToolKind.MassCannon ? ToolKind.None : ToolKind.MassCannon);
             if (Pressed(aTool2)) Select(Selected == ToolKind.LaserCutter ? ToolKind.None : ToolKind.LaserCutter);
             if (Pressed(aTool3)) Select(Selected == ToolKind.ChargeLauncher ? ToolKind.None : ToolKind.ChargeLauncher);
+            if (Pressed(aTool4)) Select(Selected == ToolKind.OozeBeam ? ToolKind.None : ToolKind.OozeBeam);
+            if (Pressed(aTool5)) Select(Selected == ToolKind.VeinCharge ? ToolKind.None : ToolKind.VeinCharge);
+            if (Pressed(aTool6)) Select(Selected == ToolKind.SeamCharge ? ToolKind.None : ToolKind.SeamCharge);
         }
 
         bool blocked = building || HudArranger.Arranging || (crafting != null && crafting.PanelOpen) || GameHud.PointerOverPalette ||

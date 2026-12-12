@@ -692,6 +692,7 @@ GameObject:
   - component: {fileID: 639402447799944695}
   - component: {fileID: 7271949431861344636}
   - component: {fileID: 2517600207777822616}
+  - component: {fileID: 2456050759011588521}
   - component: {fileID: 7667038565693302749}
   m_Layer: 0
   m_Name: Ship
@@ -862,6 +863,7 @@ MonoBehaviour:
   - {fileID: 1213681890210757136, guid: 20c65e1c59787a044be7c7549ae46e9b, type: 3}
   - {fileID: 8179484530913467003, guid: 35f96f499aba9614f9cf884906ef6838, type: 3}
   - {fileID: 944503690872351456, guid: 04cd92120fbd44549a5e6c768d6de96b, type: 3}
+  - {fileID: 3037877255391996509, guid: 43d990a78bd34014c9e94c58f3b90628, type: 3}
   scaffoldMaterial: {fileID: 2100000, guid: 3988ff3f3d6f97848842aac1d3f143aa, type: 2}
   ghostValidMaterial: {fileID: 2100000, guid: d6e775759ec5e9e42ba0b04f7d88445c, type: 2}
   ghostInvalidMaterial: {fileID: 2100000, guid: 48807791b1eb95149b659b5db1a3eff1, type: 2}
@@ -1415,6 +1417,20 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 56eba68cede8b314cb3d36a806ebd35e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::HeatGenerators
+--- !u!114 &2456050759011588521
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3078198473628436941}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 551990fd6464e984c89a40b4014caa19, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::OozeBeam
+  glow: {r: 0.45, g: 1, b: 0.55, a: 1}
+  width: 0.26
 --- !u!114 &7667038565693302749
 MonoBehaviour:
   m_ObjectHideFlags: 0

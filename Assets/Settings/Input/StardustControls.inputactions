@@ -231,6 +231,33 @@
                     "initialStateCheck": false
                 },
                 {
+                    "name": "Tool4",
+                    "type": "Button",
+                    "id": "167a9bf4-9ab7-4d41-b74d-f376d193bada",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                },
+                {
+                    "name": "Tool5",
+                    "type": "Button",
+                    "id": "bd2c7e10-0463-4d7b-9de0-40c700e8f687",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                },
+                {
+                    "name": "Tool6",
+                    "type": "Button",
+                    "id": "7ddf3141-d994-4455-9ec0-fec5480512dc",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                },
+                {
                     "name": "Fire",
                     "type": "Button",
                     "id": "995e5e74-6868-43fa-b187-087d646ebb06",
@@ -720,6 +747,39 @@
                     "processors": "",
                     "groups": "",
                     "action": "Tool3",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "44d2ae90-e20d-4f97-8b6e-6b1dc9db4ae0",
+                    "path": "<Keyboard>/4",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "Tool4",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "963c8ab9-7154-4c7c-a430-ffc3cd1ef037",
+                    "path": "<Keyboard>/5",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "Tool5",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "4f77b1ec-2237-4100-bd76-6cacb1840d54",
+                    "path": "<Keyboard>/6",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "Tool6",
                     "isComposite": false,
                     "isPartOfComposite": false
                 },

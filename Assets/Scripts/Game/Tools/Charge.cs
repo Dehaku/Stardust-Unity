@@ -83,6 +83,8 @@ public class Charge : MonoBehaviour
     public int Blocks { get; private set; } = 1;
     /// <summary>The seed of the blast's shape (the same seed is the preview's).</summary>
     public ulong Seed { get; private set; }
+    /// <summary>What it does when it goes off: a plain blast, a Vein charge or a Seam charge (VeinBlast).</summary>
+    public ChargeKind Kind { get; private set; }
     /// <summary>The blast's radius before the body's voxels widen it, in metres.</summary>
     public float NominalRadius => ChargeRules.RadiusFor(Blocks);
     /// <summary>The body it stuck to, when that is an asteroid or other voxel body.</summary>
@@ -98,7 +100,7 @@ public class Charge : MonoBehaviour
     /// Launches a charge from a muzzle: Velocity is its full speed in the world (the ship's own plus the launch speed), Shooter the ship's body
     /// (the flight looks through it). Prefab may be null (then a plain ball is made).
     /// </summary>
-    public static Charge Launch(Charge prefab, Vector3 position, Vector3 velocity, Rigidbody shooter, int blocks, ulong seed)
+    public static Charge Launch(Charge prefab, Vector3 position, Vector3 velocity, Rigidbody shooter, int blocks, ulong seed, ChargeKind kind = ChargeKind.Blast)
     {
         // The canister's long axis is its Y: it flies point first, and stands on the surface it sticks to.
         Quaternion facing = Quaternion.FromToRotation(Vector3.up, velocity.sqrMagnitude > 1e-6f ? velocity.normalized : Vector3.forward);
@@ -107,6 +109,8 @@ public class Charge : MonoBehaviour
         charge.shooter = shooter;
         charge.Blocks = Mathf.Max(1, blocks);
         charge.Seed = seed;
+        charge.Kind = kind;
+        if (kind != ChargeKind.Blast) charge.Tint(kind == ChargeKind.Vein ? new Color(0.35f, 0.85f, 0.45f) : new Color(0.55f, 0.45f, 1f));
         charge.fuse = ChargeRules.FuseSeconds;
         charge.transform.localScale = Vector3.one * Mathf.Pow(charge.Blocks, 1f / 3f);
         if (charge.trail != null) { charge.trail.Clear(); charge.trail.widthMultiplier *= Mathf.Pow(charge.Blocks, 1f / 3f); }
@@ -226,6 +230,16 @@ public class Charge : MonoBehaviour
         lamp.GetPropertyBlock(block);
         block.SetColor("_EmissionColor", on ? lampColour : Color.black);
         lamp.SetPropertyBlock(block);
+    }
+
+    /// <summary>Paints the canister (a Vein charge is green, a Seam charge violet), leaving the lamp alone.</summary>
+    void Tint(Color colour)
+    {
+        var tint = new MaterialPropertyBlock();
+        tint.SetColor("_BaseColor", colour);
+        tint.SetColor("_Color", colour);
+        foreach (Renderer r in GetComponentsInChildren<Renderer>(true))
+            if (r != lamp && !(r is TrailRenderer) && r.name == "Canister") r.SetPropertyBlock(tint);
     }
 
     /// <summary>Removes the charge (its blast has happened, or it fizzled).</summary>

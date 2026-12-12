@@ -146,6 +146,54 @@ public sealed class ChunkFill
         return fill;
     }
 
+    /// <summary>
+    /// A chunk of exactly these voxels of the parent, at the parent's spacing, made wholly of one palette slot (the Vein and Seam charges'
+    /// bodies: one element, isolated). Each voxel keeps its density; every other voxel of the cube is empty, so the surface runs round them.
+    /// Empty (Mass 0) when no voxel holds rock.
+    /// </summary>
+    public static ChunkFill FromVoxels(VoxelBlock parent, IReadOnlyList<int> voxels, int slot)
+    {
+        float s = parent.Spacing;
+        var fill = new ChunkFill { Spacing = s };
+        int lx = int.MaxValue, ly = int.MaxValue, lz = int.MaxValue, hx = int.MinValue, hy = int.MinValue, hz = int.MinValue;
+        foreach (int i in voxels)
+        {
+            int x = i % parent.Nx, y = i / parent.Nx % parent.Ny, z = i / (parent.Nx * parent.Ny);
+            lx = Math.Min(lx, x); ly = Math.Min(ly, y); lz = Math.Min(lz, z);
+            hx = Math.Max(hx, x); hy = Math.Max(hy, y); hz = Math.Max(hz, z);
+        }
+        if (voxels.Count == 0) { fill.Across = BodyResolution.MinVoxelsAcross; fill.Density = new byte[0]; fill.Shares = new byte[0][]; return fill; }
+        // Two empty voxels on every side, so the surface closes round the edge voxels.
+        int extent = Math.Max(hx - lx, Math.Max(hy - ly, hz - lz)) + 1 + 4;
+        int across = BodyResolution.MinVoxelsAcross;
+        while (across < extent && across < (1 << 12)) across *= 2;
+        int ox = lx - (across - (hx - lx + 1)) / 2, oy = ly - (across - (hy - ly + 1)) / 2, oz = lz - (across - (hz - lz + 1)) / 2;
+        fill.Across = across;
+        fill.Origin = parent.Position(ox, oy, oz);
+        fill.Density = new byte[across * across * across];
+        int slots = Math.Max(parent.SlotCount, slot + 1);
+        fill.Shares = new byte[slots][];
+        for (int k = 0; k < slots; k++) fill.Shares[k] = new byte[fill.Density.Length];
+
+        double unit = VoxelBlock.FullVoxelMass(s), units = 0, cx = 0, cy = 0, cz = 0;
+        foreach (int i in voxels)
+        {
+            int x = i % parent.Nx, y = i / parent.Nx % parent.Ny, z = i / (parent.Nx * parent.Ny);
+            int j = ((z - oz) * across + (y - oy)) * across + (x - ox);
+            byte d = parent.Density[i];
+            fill.Density[j] = d;
+            fill.Shares[slot][j] = 255;
+            if (d <= VoxelBlock.SurfaceLevel) continue;
+            double u = d - VoxelBlock.SurfaceLevel;
+            Vec3 q = parent.Position(x, y, z);
+            units += u;
+            cx += u * q.X; cy += u * q.Y; cz += u * q.Z;
+        }
+        fill.Mass = fill.TargetMass = units / VoxelBlock.VisibleRange * unit;
+        fill.CentreOfMass = units > 0 ? new Vec3((float)(cx / units), (float)(cy / units), (float)(cz / units)) : fill.Centre;
+        return fill;
+    }
+
     /// <summary>Where voxel (x, y, z) sits, in the parent's frame.</summary>
     public Vec3 Position(int x, int y, int z) => Origin + new Vec3(x, y, z) * Spacing;
 

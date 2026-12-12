@@ -23,8 +23,9 @@ public static class PalettePages
             PartKind.MooringClamp, PartKind.BuilderBay, PartKind.TransportBay, PartKind.SensorArray, PartKind.DockingArm),
         new Page("Flight and power", PartKind.Thruster, PartKind.PhotonThruster, PartKind.Gyroscope, PartKind.Battery,
             PartKind.SolarGenerator, PartKind.Radiator, PartKind.HeatSink, PartKind.Insulation, PartKind.Hyperdrive),
-        new Page("Industry", PartKind.Grinder, PartKind.TowingTether, PartKind.MassCannon, PartKind.LaserCutter, PartKind.ChargeLauncher,
-            PartKind.Fabricator, PartKind.Assembler, PartKind.Refinery, PartKind.Electrolysis, PartKind.Drill),
+        new Page("Mining", PartKind.Grinder, PartKind.TowingTether, PartKind.MassCannon, PartKind.LaserCutter, PartKind.ChargeLauncher,
+            PartKind.Drill, PartKind.OozeBeam),
+        new Page("Industry", PartKind.Fabricator, PartKind.Assembler, PartKind.Refinery, PartKind.Electrolysis),
         new Page("Thermal", PartKind.ThermalGenerator, PartKind.CombustionHeater, PartKind.RadioisotopeHeater),
     };
 

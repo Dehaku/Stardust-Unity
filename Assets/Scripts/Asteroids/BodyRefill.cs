@@ -72,7 +72,7 @@ public sealed class BodyRead
 /// shift or a moving, spinning body changes nothing (CLAUDE.md, rules 2 and 6): the only world positions here are the ones the caller hands in
 /// for this frame's chips and push.
 /// </summary>
-public static class BodyRefill
+public static partial class BodyRefill
 {
     /// <summary>The most voxels a blast reads at once (a block this size reads in a few hundred milliseconds).</summary>
     public const int MaxReadVoxels = 12000000;

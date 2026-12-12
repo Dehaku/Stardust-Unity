@@ -6,7 +6,7 @@ using UnityEngine.InputSystem;
 
 public static partial class StardustSceneBuilder
 {
-    /// <summary>The mining tool selector (keys 1 2 3, left mouse fires). Each tool's own hook adds that tool's component.</summary>
+    /// <summary>The mining tool selector (keys 1 to 6, left mouse fires). Each tool's own hook adds that tool's component.</summary>
     static partial void ShipToolSelector(GameObject ship, InputActionAsset controls)
     {
         ShipTools tools = ship.AddComponent<ShipTools>();

@@ -36,6 +36,7 @@ public enum PartKind
     ThermalGenerator,
     CombustionHeater,
     RadioisotopeHeater,
+    OozeBeam,
 }
 
 /// <summary>
@@ -244,6 +245,7 @@ public sealed class PartDef
         new PartDef(PartKind.ThermalGenerator, "Thermal generator", "Turns heat into electricity: it takes heat out of its own part, faster the hotter it is (nothing under 60 C, up to 50 kW of heat at 300 C), and half of it becomes electricity. Put it against a heater or hot machinery.", new Int3(1, 1, 1), 140f, powerOutput: ThermalRules.GenElectricKW, massPerBlock: 20f),
         new PartDef(PartKind.CombustionHeater, "Combustion heater", "Burns Propellant for up to 150 kW of heat, only while a Thermal generator touches it, and holds itself near 350 C. Leaves 10 Propellant for the thrusters.", new Int3(1, 1, 1), 90f, massPerBlock: 40f),
         new PartDef(PartKind.RadioisotopeHeater, "Radioisotope heater", "A steady 15 kW of heat, always on, no fuel. Put a Thermal generator against it for a quiet trickle of power.", new Int3(1, 1, 1), 600f, massPerBlock: 40f),
+        new PartDef(PartKind.OozeBeam, "Ooze beam", "Mining tool. Click a body: the beam locks on, follows the vein of the element it hit and melts just that element into the cargo, wherever you turn. Uses 500 kW while melting.", new Int3(1, 1, 1), 64f, powerUse: OozeRules.PowerPerBlockKW),
     };
 
     /// <summary>Every part, in palette order.</summary>

@@ -104,7 +104,38 @@ public static class ChargeRules
 
     /// <summary>The most camera shake a blast gives (metres), by its radius.</summary>
     public static float ShakeFor(float radius) => Math.Min(0.6f, 0.12f * radius);
+
+    // ------------------------------------------------------------------ the Vein and Seam charges
+
+    /// <summary>How far from a Vein charge its vein is followed, in metres, for a launcher of this many blocks (6 at tier 1).</summary>
+    public static float VeinReach(int blocks) => 6f * (float)Math.Pow(Math.Max(1, blocks), 1.0 / 3.0);
+
+    /// <summary>What a charge of this kind costs in Explosive charge: a Vein charge twice a blast's, a Seam charge four times.</summary>
+    public static float CostFor(int blocks, ChargeKind kind) => CostFor(blocks) * (kind == ChargeKind.Seam ? 4f : kind == ChargeKind.Vein ? 2f : 1f);
+
+    /// <summary>Most chips a Vein or Seam charge throws: one per destroyed voxel up to this many.</summary>
+    public const int MaxBlastChips = 100;
+    /// <summary>The most a chip of a Vein or Seam charge weighs (a destroyed voxel of a coarse body holds far more), in Mass.</summary>
+    public const float BlastChipMaxMass = 2.5f;
+    /// <summary>Most bodies a Seam charge makes; smaller clusters past these go as chips.</summary>
+    public const int MaxSeamBodies = 16;
+
+    /// <summary>A Seam charge works on anything smaller than a planet.</summary>
+    public static bool SeamWorksOn(double bodyMass) => bodyMass < BigBodyLayout.PlanetMinMass;
+
+    /// <summary>
+    /// How many chips Destroyed voxels make (one each, up to MaxBlastChips), and what each weighs: a voxel's Mass, but no more than
+    /// BlastChipMaxMass and no less than a chip's least. Mass is not kept: the blast destroys the rest.
+    /// </summary>
+    public static int BlastChips(int destroyed, double voxelMass, out float chipMass)
+    {
+        chipMass = (float)Math.Max(CannonChips.MinMass, Math.Min(BlastChipMaxMass, voxelMass));
+        return Math.Max(0, Math.Min(MaxBlastChips, destroyed));
+    }
 }
+
+/// <summary>What a charge does: a plain blast (a crater and a chunk), a Vein charge (one vein cut free) or a Seam charge (a body split into its elements).</summary>
+public enum ChargeKind { Blast, Vein, Seam }
 
 /// <summary>A charge for the chain check: which body it is on, where (any shared frame, metres) and how far its blast reaches.</summary>
 public readonly struct ChainNode

@@ -3,7 +3,7 @@ using System.Text;
 using UnityEngine;
 
 /// <summary>
-/// The Charge launcher tool (key 3). Every built Charge launcher on the ship works at once, each firing along its own +Z facing, so the ship
+/// The Charge launcher tool (key 3; keys 5 and 6 throw Vein and Seam charges, see VeinBlast). Every built Charge launcher on the ship works at once, each firing along its own +Z facing, so the ship
 /// aims. Click and each launcher throws a charge (Charge): a canister that flies straight until it meets a body, sticks to it, beeps and blinks
 /// for ten seconds (faster and faster), then blasts a rough crater out of the body and throws the blasted rock out as a chunk of its own
 /// (BodyRefill, ChargeBlast). While the tool is in hand a translucent cluster shows where each launcher's charge would blast: the shape is the
@@ -81,6 +81,9 @@ public class ChargeLauncher : MonoBehaviour, IPartPanelSource
         public BlastShape Shape;
         public float ShapeRadius;
         public ulong ShapeSeed;
+        /// <summary>What the aim is on (the Vein and Seam charges' readout), read a few times a second.</summary>
+        public Matter AimMatter;
+        public float AimReadAt;
     }
 
     ShipTools tools;
@@ -198,7 +201,8 @@ public class ChargeLauncher : MonoBehaviour, IPartPanelSource
     {
         if (dirty) Refresh();
         float dt = Time.deltaTime;
-        bool selected = tools != null && tools.Selected == ToolKind.ChargeLauncher;
+        bool selected = tools != null && ShipTools.IsCharge(tools.Selected);
+        ChargeKind kind = tools != null ? ShipTools.ChargeOf(tools.Selected) : ChargeKind.Blast;
         IMatterStore storage = ship != null ? ship.Storage : null;
         bool creative = ship != null && ship.Creative;
 
@@ -211,9 +215,9 @@ public class ChargeLauncher : MonoBehaviour, IPartPanelSource
         }
 
         bool want = selected && tools != null && (holdToRepeat ? tools.FireHeld : tools.FirePressed);
-        if (want) Fire(storage, creative);
+        if (want) Fire(storage, creative, kind);
 
-        if (selected && tools != null) tools.Status = Describe(storage, creative, hot);
+        if (selected && tools != null) tools.Status = Describe(storage, creative, hot, kind);
     }
 
     bool IsHot(Unit u) => assembly != null && assembly.Heat != null && assembly.Heat.IsShutdown(u.Part);
@@ -232,14 +236,14 @@ public class ChargeLauncher : MonoBehaviour, IPartPanelSource
 
     // ------------------------------------------------------------------ firing
 
-    void Fire(IMatterStore storage, bool creative, Unit only = null)
+    void Fire(IMatterStore storage, bool creative, ChargeKind kind, Unit only = null)
     {
         if (assembly == null || body == null) return;
         bool any = false, dry = false;
         foreach (Unit u in list)
         {
             if ((only != null && u != only) || u.Cooldown > 0f || u.View == null) continue;
-            float cost = ChargeRules.CostFor(u.Blocks);
+            float cost = ChargeRules.CostFor(u.Blocks, kind);
             if (IsHot(u)) { dry = true; Say("<color=#FF6B5B>Too hot</color>"); continue; }
             if (!creative && (storage == null || storage.Amount(Matter.ExplosiveCharge) < cost - 1e-4f))
             {
@@ -248,7 +252,7 @@ public class ChargeLauncher : MonoBehaviour, IPartPanelSource
                 continue;
             }
             if (!creative) storage.Take(Matter.ExplosiveCharge, cost, u.Part.Center); // from the bays nearest this launcher
-            Launch(u, cost);
+            Launch(u, cost, kind);
             any = true;
         }
         if (any) Play(tuning.launch, tuning.launchVolume, Random.Range(0.85f, 1f));
@@ -264,7 +268,7 @@ public class ChargeLauncher : MonoBehaviour, IPartPanelSource
     }
 
     /// <summary>Why this launcher can't throw a charge now (a panel button's text), or null when it can.</summary>
-    public string FireRefusal(ShipPart part)
+    public string FireRefusal(ShipPart part, ChargeKind kind = ChargeKind.Blast)
     {
         Unit u = UnitOf(part);
         if (u == null || !part.Built || u.View == null) return "Not built yet";
@@ -272,15 +276,15 @@ public class ChargeLauncher : MonoBehaviour, IPartPanelSource
         if (u.Cooldown > 0f) return "Reloading";
         bool creative = ship != null && ship.Creative;
         IMatterStore storage = ship != null ? ship.Storage : null;
-        if (!creative && (storage == null || storage.Amount(Matter.ExplosiveCharge) < ChargeRules.CostFor(u.Blocks) - 1e-4f)) return "Not enough Explosive charge";
+        if (!creative && (storage == null || storage.Amount(Matter.ExplosiveCharge) < ChargeRules.CostFor(u.Blocks, kind) - 1e-4f)) return "Not enough Explosive charge";
         return null;
     }
 
     /// <summary>Launches one charge from this launcher along its own facing (any ship, flown or not), taking its Explosive charge from the ship's bays.</summary>
-    public bool FireFromPanel(ShipPart part)
+    public bool FireFromPanel(ShipPart part, ChargeKind kind = ChargeKind.Blast)
     {
-        if (FireRefusal(part) != null) return false;
-        Fire(ship != null ? ship.Storage : null, ship != null && ship.Creative, UnitOf(part));
+        if (FireRefusal(part, kind) != null) return false;
+        Fire(ship != null ? ship.Storage : null, ship != null && ship.Creative, kind, UnitOf(part));
         return true;
     }
 
@@ -299,16 +303,18 @@ public class ChargeLauncher : MonoBehaviour, IPartPanelSource
         });
         panel.Readout("Armed charges", () => Charge.Armed.Count.ToString());
         panel.Button(() => FireRefusal(part) ?? "Launch a charge", () => FireFromPanel(part), () => FireRefusal(part) == null);
+        panel.Button(() => FireRefusal(part, ChargeKind.Vein) ?? "Launch a Vein charge", () => FireFromPanel(part, ChargeKind.Vein), () => FireRefusal(part, ChargeKind.Vein) == null);
+        panel.Button(() => FireRefusal(part, ChargeKind.Seam) ?? "Launch a Seam charge", () => FireFromPanel(part, ChargeKind.Seam), () => FireRefusal(part, ChargeKind.Seam) == null);
     }
 
-    void Launch(Unit u, float cost)
+    void Launch(Unit u, float cost, ChargeKind kind)
     {
         Transform part = u.View.transform;
         Transform emitter = u.View.Emitter;
         Vector3 muzzle = emitter != null ? emitter.position : part.TransformPoint(0f, 0f, 0.7f);
         Vector3 forward = part.forward;
         Vector3 velocity = body.GetPointVelocity(muzzle) + forward * launchSpeed;
-        Charge.Launch(chargePrefab, muzzle, velocity, body, u.Blocks, u.NextSeed);
+        Charge.Launch(chargePrefab, muzzle, velocity, body, u.Blocks, u.NextSeed, kind);
         u.NextSeed = NewSeed(u.Part.Id);
         u.Cooldown = cooldownSeconds;
         u.Hot = 0.6f;
@@ -339,7 +345,8 @@ public class ChargeLauncher : MonoBehaviour, IPartPanelSource
     /// <summary>Casts each launcher's line from the ship's physics pose (not its interpolated transform, which is a step behind).</summary>
     void Aim()
     {
-        bool selected = tools != null && tools.Selected == ToolKind.ChargeLauncher && (build == null || !build.Active);
+        bool selected = tools != null && ShipTools.IsCharge(tools.Selected) && (build == null || !build.Active);
+        bool readMatter = selected && ShipTools.ChargeOf(tools.Selected) != ChargeKind.Blast;
         foreach (Unit u in list)
         {
             u.HasHit = false;
@@ -355,6 +362,12 @@ public class ChargeLauncher : MonoBehaviour, IPartPanelSource
             u.HitNormal = hit.normal.sqrMagnitude > 1e-6f ? hit.normal.normalized : -direction;
             if (Vector3.Dot(u.HitNormal, direction) > 0f) u.HitNormal = -u.HitNormal;
             u.HitBody = hit.body;
+            if (readMatter && hit.body != null && Time.time >= u.AimReadAt)
+            {
+                u.AimReadAt = Time.time + 0.25f;
+                CannonMakeup under = CannonSampling.Makeup(hit.body, hit.point - u.HitNormal * 0.3f, 0.35f);
+                u.AimMatter = under != null ? under.Dominant : Matter.Regolith;
+            }
             float nominal = ChargeRules.RadiusFor(u.Blocks);
             u.Coarse = false;
             u.HitRadius = nominal;
@@ -380,7 +393,7 @@ public class ChargeLauncher : MonoBehaviour, IPartPanelSource
         for (int k = 0; k < list.Count; k++)
         {
             Unit u = list[k];
-            bool show = u.HasHit && tools != null && tools.Selected == ToolKind.ChargeLauncher && previewMaterial != null && sphereMesh != null;
+            bool show = u.HasHit && tools != null && ShipTools.IsCharge(tools.Selected) && previewMaterial != null && sphereMesh != null;
             // Launchers side by side aim at nearly the same spot: one preview for them (stacked, their see-through lobes add up to a glow).
             for (int j = 0; j < k && show; j++)
                 if (list[j].HasHit && (list[j].HitPoint - u.HitPoint).sqrMagnitude < 0.0625f * u.HitRadius * u.HitRadius) show = false;
@@ -421,11 +434,13 @@ public class ChargeLauncher : MonoBehaviour, IPartPanelSource
 
         Pose3 pose = Pose3.Facing(u.HitPoint.ToVec3(), u.HitNormal.ToVec3());
         float pulse = 0.85f + 0.15f * Mathf.Sin(Time.time * 6f);
+        ChargeKind kind = tools != null ? ShipTools.ChargeOf(tools.Selected) : ChargeKind.Blast;
+        bool lobes = kind == ChargeKind.Blast; // a Vein or Seam charge's blast is shaped by the rock: only the ring shows
         Color colour = u.Coarse ? previewTooCoarse : previewColour;
         colour.a *= pulse;
         for (int i = 0; i < u.Lobes.Count; i++)
         {
-            bool used = i < u.Shape.Lobes.Count;
+            bool used = lobes && i < u.Shape.Lobes.Count;
             u.Lobes[i].gameObject.SetActive(used);
             if (!used) continue;
             BlastLobe lobe = u.Shape.Lobes[i];
@@ -438,18 +453,20 @@ public class ChargeLauncher : MonoBehaviour, IPartPanelSource
 
         if (u.Ring != null)
         {
-            Color ring = ringColour;
+            Color ring = kind == ChargeKind.Vein ? new Color(0.4f, 1f, 0.5f, ringColour.a) : kind == ChargeKind.Seam ? new Color(0.7f, 0.55f, 1f, ringColour.a) : ringColour;
             ring.a *= pulse;
+            // A Vein charge's ring is how far its vein is followed; a Seam charge's is the blast's own.
+            float ringRadius = kind == ChargeKind.Vein ? ChargeRules.VeinReach(u.Blocks) : u.HitRadius;
             u.Ring.startColor = ring;
             u.Ring.endColor = ring;
-            u.Ring.widthMultiplier = Mathf.Max(0.08f, u.HitRadius * ringWidth);
-            if (!Mathf.Approximately(u.RingRadius, u.HitRadius))
+            u.Ring.widthMultiplier = Mathf.Max(0.08f, ringRadius * ringWidth);
+            if (!Mathf.Approximately(u.RingRadius, ringRadius))
             {
-                u.RingRadius = u.HitRadius;
+                u.RingRadius = ringRadius;
                 for (int i = 0; i < RingPoints; i++)
                 {
                     float a = i * Mathf.PI * 2f / RingPoints;
-                    u.Ring.SetPosition(i, new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f) * u.HitRadius);
+                    u.Ring.SetPosition(i, new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f) * ringRadius);
                 }
             }
         }
@@ -487,7 +504,7 @@ public class ChargeLauncher : MonoBehaviour, IPartPanelSource
     // ------------------------------------------------------------------ the tool panel
 
     /// <summary>The tool panel's lines: the charges left, then what the launchers are doing or what is wrong.</summary>
-    string Describe(IMatterStore storage, bool creative, int hot)
+    string Describe(IMatterStore storage, bool creative, int hot, ChargeKind kind)
     {
         text.Clear();
         if (list.Count == 0)
@@ -496,7 +513,7 @@ public class ChargeLauncher : MonoBehaviour, IPartPanelSource
             return text.ToString();
         }
         float cost = 0f;
-        foreach (Unit u in list) cost += ChargeRules.CostFor(u.Blocks);
+        foreach (Unit u in list) cost += ChargeRules.CostFor(u.Blocks, kind);
         float have = storage != null ? storage.Amount(Matter.ExplosiveCharge) : 0f;
 
         if (creative) text.Append("<color=#80E3FF>Creative:</color> no explosive used");
@@ -520,7 +537,18 @@ public class ChargeLauncher : MonoBehaviour, IPartPanelSource
             bool cooling = false, aimed = false;
             Unit coarse = null;
             foreach (Unit u in list) { if (u.Cooldown > 0f) cooling = true; if (u.HasHit) aimed = true; if (u.HasHit && u.Coarse && coarse == null) coarse = u; }
-            if (coarse != null)
+            Unit aim = null;
+            foreach (Unit u in list) if (u.HasHit && u.HitBody != null) { aim = u; break; }
+            if (kind != ChargeKind.Blast && aim != null)
+            {
+                string matter = "<color=#" + ColorUtility.ToHtmlStringRGB(AsteroidOres.UiColor(aim.AimMatter)) + ">" + MatterInfo.DisplayName(aim.AimMatter) + "</color>";
+                if (kind == ChargeKind.Vein) text.Append("<color=#C9D1D9>Cuts free the ").Append(matter).Append(" vein it lands on</color>");
+                else if (!ChargeRules.SeamWorksOn(aim.HitBody.VisibleMass)) text.Append("<color=#FF6B5B>Too big: a Seam charge can't split a planet</color>");
+                else text.Append("<color=#C9D1D9>Splits the body into its elements, the cover rock blown away</color>");
+            }
+            else if (kind != ChargeKind.Blast)
+                text.Append("<size=80%><color=#7B8794>").Append(kind == ChargeKind.Vein ? "Aim at an element's vein and click" : "Aim at a body and click").Append("</color></size>");
+            else if (coarse != null)
                 text.Append("<color=#C9D1D9>Coarse body: ").Append(coarse.HitRadius.ToString("0")).Append(" m crater, a ~").Append(Mathf.RoundToInt(coarse.ChunkMass / 10f) * 10)
                     .Append(" Mass chunk breaks off</color>");
             else if (cooling) text.Append("<size=80%><color=#7B8794>Reloading</color></size>");
