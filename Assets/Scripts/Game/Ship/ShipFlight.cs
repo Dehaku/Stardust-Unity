@@ -9,7 +9,7 @@ using UnityEngine.InputSystem;
 /// - Thrusters push along their facing, at their own position (AddForceAtPosition), so off-centre thrust spins the ship. Each fires
 ///   at max(0, dot(its direction, the wanted direction)) scaled toward the wanted force (ThrustAllocator). Nothing facing the wanted
 ///   way, nothing happens: there is no baseline thrust.
-/// - Chemical Thrusters burn Propellant from the player's cargo in proportion to throttle (ShipFuel); with none they give no thrust
+/// - Chemical Thrusters burn Propellant from the ship's own cargo in proportion to throttle (ShipFuel); with none they give no thrust
 ///   (creative mode burns none). Photon thrusters push on electricity instead (100 kW x throttle each, PowerUser.PhotonThrusters) and take
 ///   the first share of the push, so the ship still moves with no propellant; with no power they give none. A thruster shut down by heat
 ///   gives nothing until it recovers. The allocator is told which thrusters can fire, so what is asked of the rest is never lost.
@@ -43,9 +43,6 @@ public class ShipFlight : MonoBehaviour
     [SerializeField, Range(0f, 3f)] float height = 0.9f;
     [SerializeField, Range(1f, 30f)] float followSharpness = 8f;
 
-    [Header("Fleet")]
-    [Tooltip("True for the player's ship: it drives the chase camera. A fleet vessel's flight doesn't.")]
-    [SerializeField] bool drivesCamera = true;
 
     [Header("Input")]
     [Tooltip("Input Actions asset (StardustControls).")]
@@ -55,7 +52,7 @@ public class ShipFlight : MonoBehaviour
     Rigidbody body;
     ShipAssembly assembly;
     Grinder grinder;
-    PlayerShip player;
+    Ship ship;
     Hyperdrive hyper;
     Camera cam;
     ShipControls actions;
@@ -90,10 +87,8 @@ public class ShipFlight : MonoBehaviour
     public float PropellantBurn { get; private set; }
     /// <summary>The ship has chemical thrusters but no propellant to burn (and isn't in creative mode): they give no thrust.</summary>
     public bool PropellantOut { get; private set; }
-    /// <summary>An autopilot that flies the ship instead of the keys (a fleet vessel). Null for the player's ship.</summary>
+    /// <summary>An autopilot that flies the ship instead of the keys (the Ship, while nobody pilots it). Null for the ship the player flies.</summary>
     public IFlightCommander Commander { get; set; }
-    /// <summary>Where the chemical thrusters burn Propellant from, when the ship has no PlayerShip (a fleet vessel's own hold).</summary>
-    public ShipStorage PropellantSource { get; set; }
     /// <summary>The acceleration the thrusters that can fire right now give along a direction (ShipDirs index), in m/s2.</summary>
     public float UsableAcceleration(int dirIndex) => body != null && body.mass > 0f ? usableThrust[dirIndex] / body.mass : 0f;
     readonly float[] usableThrust = new float[ShipDirs.Count];
@@ -112,7 +107,7 @@ public class ShipFlight : MonoBehaviour
         body = GetComponent<Rigidbody>();
         assembly = GetComponent<ShipAssembly>();
         grinder = GetComponent<Grinder>();
-        player = GetComponent<PlayerShip>();
+        ship = GetComponent<Ship>();
         hyper = GetComponent<Hyperdrive>();
         body.useGravity = false;
         body.interpolation = RigidbodyInterpolation.Interpolate;
@@ -127,7 +122,7 @@ public class ShipFlight : MonoBehaviour
     {
         if (assembly != null) assembly.Changed += OnPartsChanged;
         if (controls == null) return;
-        actions = new ShipControls(controls, actionMap);
+        actions = ShipControls.Shared(controls, actionMap);
         aMove = actions["Move"]; aVertical = actions["Vertical"]; aRoll = actions["Roll"]; aTurn = actions["Turn"];
         aLook = actions["Look"]; aLookHold = actions["LookHold"]; aLookAround = actions["LookAround"]; aZoom = actions["Zoom"];
         aBoost = actions["Boost"]; aBrake = actions["Brake"]; aAssist = actions["FlightAssist"]; aReset = actions["ResetView"];
@@ -146,7 +141,7 @@ public class ShipFlight : MonoBehaviour
     {
         using var profileUpdate = ProfileUpdate.Auto();
         if (actions == null) return;
-        if (!inputEnabled) { moveInput = turnInput = Vector3.zero; boosting = brake = false; return; }
+        if (!inputEnabled || (ship != null && !ship.IsPiloted)) { moveInput = turnInput = Vector3.zero; boosting = brake = false; return; } // only the ship the player flies reads the keys
 
         if (aAssist.WasPressedThisFrame()) flightAssist = !flightAssist;
         if (aReset.WasPressedThisFrame()) { orbitYaw = orbitPitch = 0f; zoom = 1f; }
@@ -158,7 +153,7 @@ public class ShipFlight : MonoBehaviour
 
         // Turning: hold the look button (right mouse) and move the mouse to pitch and yaw, arrows too, roll on its own axis.
         Vector3 turn = Vector3.zero;
-        if (!externalCamera && aLookHold.IsPressed())
+        if (!externalCamera && aLookHold.IsPressed() && !PartPanels.LookBlocked)
         {
             Vector2 delta = aLook.ReadValue<Vector2>() / mouseFullTurn;
             turn.x = Mathf.Clamp(-delta.y, -1f, 1f);
@@ -172,9 +167,9 @@ public class ShipFlight : MonoBehaviour
 
         // Chase camera: scroll to zoom, middle-drag to look around the ship.
         if (externalCamera) return;
-        float scroll = aZoom.ReadValue<Vector2>().y;
+        float scroll = PartPanels.PointerOver ? 0f : aZoom.ReadValue<Vector2>().y;
         if (Mathf.Abs(scroll) > 0.01f) zoom = Mathf.Clamp(zoom * (scroll > 0f ? 1f / 1.12f : 1.12f), 0.35f, 6f);
-        if (aLookAround.IsPressed())
+        if (aLookAround.IsPressed() && !PartPanels.LookBlocked)
         {
             Vector2 delta = aLook.ReadValue<Vector2>() * 0.2f;
             orbitYaw += delta.x;
@@ -273,7 +268,7 @@ public class ShipFlight : MonoBehaviour
     /// </summary>
     void FireThrusters(ShipStats stats, IShipHeat heat, float[] throttles, Vec3 wanted, float dt)
     {
-        ShipStorage tank = PropellantSource ?? (player != null && player.State != null && !player.Creative ? player.State.Storage : null);
+        IMatterStore tank = ship != null ? ship.FuelTank : null; // the ship's own hold (null: free fuel in creative mode)
         bool hasPropellant = tank == null || tank.Amount(Matter.Propellant) > 0f;
         ThrustersShutDown = 0;
         for (int i = 0; i < stats.Thrusters.Count; i++)
@@ -350,7 +345,7 @@ public class ShipFlight : MonoBehaviour
     void LateUpdate()
     {
         using var profileLateUpdate = ProfileLateUpdate.Auto();
-        if (externalCamera || !drivesCamera) return;
+        if (externalCamera || (ship != null && !ship.IsPiloted)) return; // the chase camera follows the ship the player flies
         if (cam == null) { cam = Camera.main; if (cam == null) return; }
 
         float w = Width;

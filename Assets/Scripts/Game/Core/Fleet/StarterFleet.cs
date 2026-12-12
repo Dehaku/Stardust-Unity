@@ -107,7 +107,7 @@ public static class StarterFleet
 
     /// <summary>
     /// Clamp 1: a small ship with two Mooring clamps and a docking arm on its left side (so docked on the Grinder's right flank, the clamps sit ahead of the
-    /// grinder's face and hold a rock there), a cockpit, gyroscope, battery, a solar roof and photon thrusters for all six directions.
+    /// grinder's face and hold a rock there), a cockpit, gyroscope, battery, a solar roof, a radiator on its right side and photon thrusters for all six directions.
     /// </summary>
     public static ShipDesign ClampVessel() => Build("Clamp 1", add =>
     {
@@ -120,6 +120,7 @@ public static class StarterFleet
         add(PartKind.MooringClamp, Face(-1, 0, 0), 0, 1, 6);
         add(PartKind.DockingArm, Face(-1, 0, 0), 0, 1, 2);
         add(PartKind.SolarGenerator, Flat, 0, 2, 1);
+        add(PartKind.Radiator, Face(1, 0, 0), 2, 1, 2);          // on the right side, away from the Grinder it docks to
         add(PartKind.PhotonThruster, Face(0, 0, 1), 1, 1, 1);    // forward
         add(PartKind.PhotonThruster, Face(0, 0, -1), 1, 0, 5);   // back
         add(PartKind.PhotonThruster, Face(0, 1, 0), 1, 0, 3);    // up

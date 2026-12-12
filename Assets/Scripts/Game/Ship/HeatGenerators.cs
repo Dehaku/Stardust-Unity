@@ -12,16 +12,16 @@ using UnityEngine;
 public class HeatGenerators : MonoBehaviour
 {
     ShipAssembly assembly;
-    PlayerShip player;
+
     ShipFlight flight;
-    FleetVessel vessel;
+    Ship vessel;
     readonly List<ShipPart> heaters = new List<ShipPart>();
     readonly List<ShipPart> isotopes = new List<ShipPart>();
     readonly Dictionary<int, bool> touches = new Dictionary<int, bool>();
 
     /// <summary>Propellant the heaters burn now, per second (the HUD's fuel panel may add it to the thrusters' burn).</summary>
     public float BurnPerSecond { get; private set; }
-    void Awake() { assembly = GetComponent<ShipAssembly>(); player = GetComponent<PlayerShip>(); flight = GetComponent<ShipFlight>(); vessel = GetComponent<FleetVessel>(); }
+    void Awake() { assembly = GetComponent<ShipAssembly>(); flight = GetComponent<ShipFlight>(); vessel = GetComponent<Ship>(); }
     void OnEnable() { if (assembly != null) { assembly.Changed += Rescan; Rescan(); } }
     void OnDisable() { if (assembly != null) assembly.Changed -= Rescan; }
 
@@ -37,20 +37,21 @@ public class HeatGenerators : MonoBehaviour
         }
     }
 
+    static readonly Unity.Profiling.ProfilerMarker ProfileFixedUpdate = new Unity.Profiling.ProfilerMarker("Stardust.HeatGenerators.FixedUpdate");
     void FixedUpdate()
     {
+        using var profileFixedUpdate = ProfileFixedUpdate.Auto();
         BurnPerSecond = 0f;
         IShipHeat heat = assembly != null ? assembly.Heat : null;
         if (heat == null) return;
         float dt = Time.fixedDeltaTime;
         foreach (ShipPart p in isotopes)
-            if (!heat.IsShutdown(p)) heat.Produce(p, ThermalRules.RadioKW * p.OutputScale);
+            if (!heat.IsShutdown(p) && (vessel == null || vessel.IsOn(p))) heat.Produce(p, ThermalRules.RadioKW * p.OutputScale); // an Off heater makes none
         if (heaters.Count == 0) return;
-        // A ship docked as a member of a group has its systems dormant (DockGroups): its heaters wait. The isotope above is not a system; it always decays.
-        if (vessel != null && vessel.Docked) return;
-        ShipStorage tank = flight?.PropellantSource ?? (player != null && player.State != null && !player.Creative ? player.State.Storage : null);
+        IMatterStore tank = vessel != null ? vessel.FuelTank : null;
         foreach (ShipPart p in heaters)
         {
+            if (vessel != null && vessel.IsOff(p)) continue; // switched off: no burn, no heat
             float burnable = tank == null ? float.MaxValue : ThermalRules.Burnable(tank.Amount(Matter.Propellant));   // the last 10 stay for the thrusters
             bool hasFuel = burnable > 0f;
             float throttle = ThermalRules.HeaterThrottle(heat.Temperature(p), hasFuel, heat.IsShutdown(p), touches[p.Id]);

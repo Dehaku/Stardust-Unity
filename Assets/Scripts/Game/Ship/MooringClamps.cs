@@ -14,7 +14,7 @@ using UnityEngine.InputSystem;
 /// hits (never the ship's own parts) and is coloured by whether it touches a body the clamp could grab. Put it on the ship root.
 /// </summary>
 [RequireComponent(typeof(ShipAssembly))]
-public class MooringClamps : MonoBehaviour
+public class MooringClamps : MonoBehaviour, IPartPanelSource
 {
     [Header("Input")]
     [Tooltip("Input Actions asset (StardustControls). Its Ship map's Clamp action engages and lets go of the clamps.")]
@@ -40,13 +40,17 @@ public class MooringClamps : MonoBehaviour
     ShipAssembly assembly;
     Rigidbody body;
     ShipControls actions;
+    Ship ship;
     InputAction aClamp;
     readonly List<ShipPart> clamps = new List<ShipPart>();
     readonly Dictionary<ShipPart, AsteroidBody> grips = new Dictionary<ShipPart, AsteroidBody>();
     readonly Dictionary<AsteroidBody, BodyWeld> welds = new Dictionary<AsteroidBody, BodyWeld>();
     readonly List<ShipPart> scratch = new List<ShipPart>();
     readonly Collider[] overlaps = new Collider[32];
-    bool engaged, powered = true, syncing;
+    /// <summary>The clamps that are engaged (each one on its own: the panel engages one, the L key all of them).</summary>
+    readonly HashSet<ShipPart> armed = new HashSet<ShipPart>();
+    bool engaged => armed.Count > 0;
+    bool powered = true, syncing;
     float probeTimer, lostPowerAt = -100f;
     readonly Dictionary<ShipPart, ClampGuide> beams = new Dictionary<ShipPart, ClampGuide>();
     int castCursor;
@@ -57,8 +61,6 @@ public class MooringClamps : MonoBehaviour
     /// <summary>The clamps are engaged (L): they grip any body that touches them.</summary>
     public bool Engaged => engaged;
     /// <summary>How many clamps are holding a body.</summary>
-    /// <summary>The Input Actions asset (other ship systems, such as the docking arms, read their key from it).</summary>
-    public InputActionAsset Controls => controls;
     public int Holding => grips.Count;
     /// <summary>How many bodies are held.</summary>
     public int HeldBodies => welds.Count;
@@ -80,13 +82,14 @@ public class MooringClamps : MonoBehaviour
     {
         assembly = GetComponent<ShipAssembly>();
         body = GetComponent<Rigidbody>();
+        ship = GetComponent<Ship>();
     }
 
     void OnEnable()
     {
         if (controls != null)
         {
-            actions = new ShipControls(controls, actionMap);
+            actions = ShipControls.Shared(controls, actionMap);
             aClamp = actions["Clamp"];
             actions.Enable();
         }
@@ -97,13 +100,11 @@ public class MooringClamps : MonoBehaviour
     void OnDisable()
     {
         assembly.Changed -= Sync;
-        ReleaseAll();
+        // The welds stay: a ship that is switched off (frozen, carried) keeps what it holds, which is hidden with it.
         foreach (ClampGuide guide in beams.Values) guide.Destroy();
         beams.Clear();
         beamsVisible = false;
         clamps.Clear();
-        actions?.Dispose();
-        actions = null;
     }
 
     bool IsShutDown(ShipPart part) => assembly.Heat != null && assembly.Heat.IsShutdown(part);
@@ -117,6 +118,7 @@ public class MooringClamps : MonoBehaviour
         {
             if (clamps[i].Built && InDesign(clamps[i])) continue;
             ReleaseGrip(clamps[i]);
+            armed.Remove(clamps[i]);
             DropBeam(clamps[i]);
             clamps.RemoveAt(i);
         }
@@ -133,7 +135,7 @@ public class MooringClamps : MonoBehaviour
 
     void Update()
     {
-        if (aClamp != null && aClamp.WasPressedThisFrame()) Toggle();
+        if (aClamp != null && (ship == null || ship.IsPiloted) && aClamp.WasPressedThisFrame()) Toggle();
     }
 
     /// <summary>Draws the guide beams of the clamps that are free while the clamps are engaged, and hides them otherwise (clamps off, build mode, a clamp that is holding or too hot).</summary>
@@ -149,7 +151,7 @@ public class MooringClamps : MonoBehaviour
         foreach (ShipPart clamp in clamps)
         {
             if (!beams.TryGetValue(clamp, out ClampGuide guide)) continue;
-            if (grips.ContainsKey(clamp) || IsShutDown(clamp)) guide.Hide();
+            if (!armed.Contains(clamp) || grips.ContainsKey(clamp) || IsShutDown(clamp)) guide.Hide();
             else if (guide.Valid) guide.Draw(transform);
         }
     }
@@ -168,7 +170,7 @@ public class MooringClamps : MonoBehaviour
         {
             castCursor = (castCursor + 1) % count;
             ShipPart clamp = clamps[castCursor];
-            if (grips.ContainsKey(clamp) || IsShutDown(clamp)) continue;
+            if (!armed.Contains(clamp) || grips.ContainsKey(clamp) || IsShutDown(clamp)) continue;
             ClampGuide guide = GuideFor(clamp);
             if (guide == null) return;
             Cast(guide);
@@ -221,12 +223,59 @@ public class MooringClamps : MonoBehaviour
         return true;
     }
 
-    /// <summary>Engages the clamps, or lets go of everything if they are engaged.</summary>
+    /// <summary>The L key: engages every clamp, or lets go of everything if any is engaged.</summary>
     public void Toggle()
     {
-        engaged = !engaged && clamps.Count > 0;
+        if (engaged) ReleaseEveryClamp();
+        else EngageAll();
+    }
+
+    /// <summary>Engages every clamp of the ship (they grip any body that touches them).</summary>
+    public void EngageAll()
+    {
+        foreach (ShipPart clamp in clamps) armed.Add(clamp);
         if (engaged) probeTimer = 0f;
-        else ReleaseAll();
+    }
+
+    /// <summary>Disengages every clamp and lets go of every body they hold.</summary>
+    public void ReleaseEveryClamp()
+    {
+        armed.Clear();
+        ReleaseAll();
+    }
+
+    /// <summary>One clamp is engaged.</summary>
+    public bool IsEngaged(ShipPart clamp) => clamp != null && armed.Contains(clamp);
+
+    /// <summary>The clamp is holding a body.</summary>
+    public bool IsHolding(ShipPart clamp) => clamp != null && grips.ContainsKey(clamp);
+
+    /// <summary>Engages or disengages one clamp. Disengaging lets go of what it held (the body is released when no other clamp still has it).</summary>
+    public bool SetEngaged(ShipPart clamp, bool on)
+    {
+        if (clamp == null || !clamps.Contains(clamp)) return false;
+        if (on) { armed.Add(clamp); probeTimer = 0f; }
+        else { armed.Remove(clamp); ReleaseGrip(clamp); }
+        return true;
+    }
+
+    /// <summary>A mooring clamp's panel: engaged, what it holds, and Engage / Release for this clamp and for all of the ship's.</summary>
+    public void Describe(ShipPart part, PartPanel panel)
+    {
+        if (part.Kind != PartKind.MooringClamp) return;
+        panel.Section("Mooring clamp");
+        panel.Readout("State", () => !part.Built ? "Not built yet" : IsHolding(part) ? "Holding " + HeldName(part) : IsEngaged(part) ? "Engaged, nothing in reach" : "Released");
+        panel.Readout("Ship's clamps", () => Holding + " holding, " + armed.Count + " of " + clamps.Count + " engaged");
+        panel.Button("Engage this clamp", () => SetEngaged(part, true), () => part.Built && clamps.Contains(part) && !IsEngaged(part));
+        panel.Button("Release this clamp", () => SetEngaged(part, false), () => IsEngaged(part));
+        panel.Button("All clamps: Engage", EngageAll, () => clamps.Count > 0);
+        panel.Button("All clamps: Release", ReleaseEveryClamp, () => armed.Count > 0 || welds.Count > 0);
+    }
+
+    string HeldName(ShipPart clamp)
+    {
+        if (!grips.TryGetValue(clamp, out AsteroidBody held) || held == null) return "a body";
+        return held.name + (welds.TryGetValue(held, out BodyWeld weld) && weld.Alive ? " (" + weld.Mass.ToString("0") + " Mass)" : "");
     }
 
     static readonly Unity.Profiling.ProfilerMarker ProfileFixedUpdate = new Unity.Profiling.ProfilerMarker("Stardust.MooringClamps.FixedUpdate");
@@ -234,7 +283,7 @@ public class MooringClamps : MonoBehaviour
     {
         using var profileFixedUpdate = ProfileFixedUpdate.Auto();
         if (!engaged) return;
-        if (clamps.Count == 0) { engaged = false; return; }
+        if (clamps.Count == 0) { armed.Clear(); return; }
 
         DropDeadBodies();
         scratch.Clear();
@@ -247,7 +296,7 @@ public class MooringClamps : MonoBehaviour
         powered = draw <= 0f || assembly.Power == null || assembly.Power.Draw(PowerUser.Clamps, draw);
         if (!powered)
         {
-            engaged = false;
+            armed.Clear();
             lostPowerAt = Time.time;
             ReleaseAll();
             return;
@@ -258,7 +307,7 @@ public class MooringClamps : MonoBehaviour
         probeTimer = probeInterval;
         foreach (ShipPart clamp in clamps)
         {
-            if (grips.ContainsKey(clamp) || IsShutDown(clamp)) continue;
+            if (!armed.Contains(clamp) || grips.ContainsKey(clamp) || IsShutDown(clamp)) continue;
             AsteroidBody found = FindBody(clamp);
             if (found != null) Grip(clamp, found);
         }
@@ -330,36 +379,6 @@ public class MooringClamps : MonoBehaviour
         weld.Grips = Mathf.Max(1, n);
     }
 
-    /// <summary>
-    /// The player flies another ship: the bodies the clamps hold stay held, and go with this ship (the caller moves them to it with BodyWeld.Rebind); their Mass
-    /// stops counting here. The clamps go off; the ship keeps holding until the player flies it and lets go.
-    /// </summary>
-    public void TakeWelds(List<BodyWeld> into)
-    {
-        foreach (BodyWeld weld in welds.Values)
-        {
-            assembly.ClearCarried(weld);
-            if (weld.Alive) into.Add(weld);
-        }
-        welds.Clear();
-        grips.Clear();
-        engaged = false;
-    }
-
-    /// <summary>A body held by clamps of this ship comes back (the player flies the ship again): held by the clamps nearest it, and the clamps are engaged, so L lets go.</summary>
-    public bool Adopt(BodyWeld weld)
-    {
-        if (weld == null || !weld.Alive) return false;
-        Sync();
-        if (clamps.Count == 0 || welds.ContainsKey(weld.Body)) { weld.Release(); return false; }
-        weld.Rebind(body);
-        weld.Clamped = true;
-        welds[weld.Body] = weld;
-        assembly.SetCarried(weld, weld.Mass, weld.LocalCentre, weld.Radius);
-        AssignGrips(weld);
-        engaged = true;
-        return true;
-    }
 
     /// <summary>Holds a body with the clamps again (a load: it was held when the game was saved). Null when the ship has no clamp or the body can't be held.</summary>
     public BodyWeld WeldBody(AsteroidBody found)
@@ -372,7 +391,7 @@ public class MooringClamps : MonoBehaviour
         welds[found] = weld;
         assembly.SetCarried(weld, weld.Mass, weld.LocalCentre, weld.Radius);
         AssignGrips(weld);
-        engaged = true;
+        foreach (ShipPart clamp in clamps) armed.Add(clamp); // a load: the clamps are engaged as they were
         return weld;
     }
 

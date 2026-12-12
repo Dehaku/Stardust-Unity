@@ -50,6 +50,9 @@ public sealed class CargoDoor
     /// <summary>They block bodies: fully closed and asked to stay so.</summary>
     public bool Collides => IsClosed && !WantsOpen;
 
+    /// <summary>Puts them at once fully open or fully closed (a load: the door was open when the game was saved).</summary>
+    public void Snap(bool open) { WantsOpen = open; Open = open ? 1f : 0f; }
+
     /// <summary>Asks them to open or close from wherever they are.</summary>
     public void Set(bool open) => WantsOpen = open;
 

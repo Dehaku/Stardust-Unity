@@ -7,7 +7,7 @@ using UnityEngine;
 /// action, the storage filling up and coming into dock range. Every clip is optional: a slot left empty just stays silent.
 /// Put it on the ship.
 /// </summary>
-[RequireComponent(typeof(PlayerShip))]
+[RequireComponent(typeof(Ship))]
 public class ShipAudio : MonoBehaviour
 {
     [Header("Loops")]
@@ -51,58 +51,62 @@ public class ShipAudio : MonoBehaviour
     [SerializeField, Range(1f, 30f)] float followSharpness = 8f;
     [SerializeField, Range(0f, 1f)] float oneShotVolume = 0.8f;
 
-    PlayerShip ship;
+    Ship ship;
+    Player player;
     TowingTether tractor;
-    AudioSource grinderSource, thrusterSource, tractorSource, reelSource, effectSource;
+    AudioSource grinderSource, thrusterSource, tractorSource, reelSource, effectSource, uiSource;
     float grinderLevel, thrusterLevel, tractorLevel, reelLevel, lastBite = -100f;
     bool grinding;
 
     void Awake()
     {
-        ship = GetComponent<PlayerShip>();
+        ship = GetComponent<Ship>();
         tractor = GetComponent<TowingTether>();
         grinderSource = MakeSource("Grinder loop", true);
         thrusterSource = MakeSource("Thruster loop", true);
         tractorSource = MakeSource("Tractor hum", true);
         reelSource = MakeSource("Tractor reel", true);
         effectSource = MakeSource("Effects", false);
+        uiSource = MakeSource("Interface chimes", false, false); // the player's own feedback (a sale, a refusal): not a sound in the world
     }
 
-    AudioSource MakeSource(string name, bool loop)
+    AudioSource MakeSource(string name, bool loop, bool world = true)
     {
         var go = new GameObject(name);
         go.transform.SetParent(transform, false);
         AudioSource source = go.AddComponent<AudioSource>();
         source.playOnAwake = false;
         source.loop = loop;
-        source.spatialBlend = 0f; // the ship's own sounds: heard in the cockpit, whatever the camera does
+        if (world) ShipSound.Make3D(source); // every ship's sounds are 3D and fade with distance (the chase camera is inside the full-volume range)
+        else source.spatialBlend = 0f;
         source.volume = 0f;
         return source;
     }
 
     void OnEnable()
     {
-        ship = ship != null ? ship : GetComponent<PlayerShip>();
+        ship = ship != null ? ship : GetComponent<Ship>();
+        player = Player.Active;
         tractor = tractor != null ? tractor : GetComponent<TowingTether>();
-        ship.Sold += OnSold;
-        ship.BodyDelivered += OnBodyDelivered;
-        ship.QuestCompleted += OnQuestCompleted;
-        ship.StorageFilled += OnStorageFilled;
-        ship.DockReady += OnDockReady;
-        ship.Refused += OnRefused;
+        if (player != null) player.Sold += OnSold;
+        if (player != null) player.BodyDelivered += OnBodyDelivered;
+        if (player != null) player.QuestCompleted += OnQuestCompleted;
+        if (player != null) player.StorageFilled += OnStorageFilled;
+        if (player != null) player.DockReady += OnDockReady;
+        if (player != null) player.Refused += OnRefused;
         if (tractor != null) { tractor.Attached += OnAttached; tractor.Detached += OnDetached; }
     }
 
     void OnDisable()
     {
-        if (ship != null)
+        if (player != null)
         {
-            ship.Sold -= OnSold;
-            ship.BodyDelivered -= OnBodyDelivered;
-            ship.QuestCompleted -= OnQuestCompleted;
-            ship.StorageFilled -= OnStorageFilled;
-            ship.DockReady -= OnDockReady;
-            ship.Refused -= OnRefused;
+            player.Sold -= OnSold;
+            player.BodyDelivered -= OnBodyDelivered;
+            player.QuestCompleted -= OnQuestCompleted;
+            player.StorageFilled -= OnStorageFilled;
+            player.DockReady -= OnDockReady;
+            player.Refused -= OnRefused;
         }
         if (tractor != null) { tractor.Attached -= OnAttached; tractor.Detached -= OnDetached; }
     }
@@ -113,10 +117,17 @@ public class ShipAudio : MonoBehaviour
     void OnStorageFilled() => PlayOnce(storageFullBlip);
     void OnDockReady() => PlayOnce(dockBlip);
     void OnRefused() => PlayOnce(errorBlip);
-    void OnAttached(AsteroidBody body) => PlayOnce(latchClick);
-    void OnDetached(string reason) => PlayOnce(releaseHiss);
+    void OnAttached(AsteroidBody body) => PlayWorld(latchClick);
+    void OnDetached(string reason) => PlayWorld(releaseHiss);
 
+    /// <summary>A chime for the player (only the ship they fly plays it).</summary>
     void PlayOnce(AudioClip clip)
+    {
+        if (clip != null && uiSource != null && ship != null && ship.IsPiloted) uiSource.PlayOneShot(clip, oneShotVolume);
+    }
+
+    /// <summary>A sound of this ship in the world: any ship plays its own, heard where it is.</summary>
+    void PlayWorld(AudioClip clip)
     {
         if (clip != null && effectSource != null) effectSource.PlayOneShot(clip, oneShotVolume);
     }
@@ -127,22 +138,31 @@ public class ShipAudio : MonoBehaviour
         using var profileUpdate = ProfileUpdate.Auto();
         float t = 1f - Mathf.Exp(-followSharpness * Time.deltaTime);
 
-        float rate = ship.Grinder != null && ship.Grinder.Working ? ship.Grinder.Rate : 0f;
+        bool piloted = ship.IsPiloted;
+        float rate = ship.Grinder != null && ship.Grinder.Working ? ship.Grinder.Rate : 0f; // every ship's grinder is heard where it is
         float grindTarget = Mathf.Clamp01(rate / grinderFullRate);
         grinderLevel = Mathf.Lerp(grinderLevel, grindTarget, t);
         Drive(grinderSource, grinderLoop, grinderLevel, grinderVolume, grinderPitch);
         // A bite when grinding starts after being idle (the rate is averaged over a couple of seconds, so "idle" lasts at least that).
         bool biting = rate > biteRate;
-        if (biting && !grinding && Time.time - lastBite >= biteCooldown) { PlayOnce(grinderBite); lastBite = Time.time; }
+        if (biting && !grinding && Time.time - lastBite >= biteCooldown) { PlayWorld(grinderBite); lastBite = Time.time; }
         grinding = biting;
 
         float thrustTarget = 0f;
-        if (ship.Pilot != null)
+        if (!piloted && ship.Flight != null && ship.Assembly != null && !ship.Docked)
         {
-            thrustTarget = Mathf.Clamp01(ship.Pilot.MoveInput.magnitude);
-            if (ship.Pilot.Boosting && thrustTarget > 0f) thrustTarget = 1f; else thrustTarget *= 0.7f;
-            if (ship.Pilot.PropellantOut) thrustTarget *= 0.15f; // only the quiet photon thrusters push
-            if (ship.Pilot.ThrustDelivered < 0.005f) thrustTarget = 0f; // nothing fired (no propellant, no power, all too hot): silence
+            // Flown by its order: the thrusters it really fires.
+            float[] throttles = ship.Assembly.Throttles;
+            for (int i = 0; i < throttles.Length; i++) thrustTarget = Mathf.Max(thrustTarget, throttles[i]);
+            thrustTarget *= 0.7f;
+            if (ship.Flight.ThrustDelivered < 0.005f) thrustTarget = 0f;
+        }
+        else if (piloted && ship.Flight != null)
+        {
+            thrustTarget = Mathf.Clamp01(ship.Flight.MoveInput.magnitude);
+            if (ship.Flight.Boosting && thrustTarget > 0f) thrustTarget = 1f; else thrustTarget *= 0.7f;
+            if (ship.Flight.PropellantOut) thrustTarget *= 0.15f; // only the quiet photon thrusters push
+            if (ship.Flight.ThrustDelivered < 0.005f) thrustTarget = 0f; // nothing fired (no propellant, no power, all too hot): silence
         }
         thrusterLevel = Mathf.Lerp(thrusterLevel, thrustTarget, t);
         Drive(thrusterSource, thrusterLoop, thrusterLevel, thrusterVolume, thrusterPitch);

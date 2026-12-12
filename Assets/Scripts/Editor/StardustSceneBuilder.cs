@@ -149,9 +149,6 @@ public static partial class StardustSceneBuilder
         GameObject questPrefab = MakeStationPrefab<QuestStation>("QuestStation", "Quest Station", "Arcade_SpaceStation8.prefab", QuestColor);
         GameObject hudPrefab = MakeHudPrefab();
 
-        var ship = (GameObject)PrefabUtility.InstantiatePrefab(shipPrefab, scene);
-        // The starter ship's grinder fills cells 0 to 4 of the ship's grid: put its middle where the old rig was (the origin).
-        ship.transform.SetPositionAndRotation(new Vector3(-2.5f, -2.5f, -2.5f), Quaternion.identity);
         PlaceStation(tradePrefab, scene, "Trade Station", TradePosition, 200f);
         PlaceStation(cargoPrefab, scene, "Cargo Station", CargoPosition, 70f);
         PlaceStation(questPrefab, scene, "Quest Station", QuestPosition, 320f);
@@ -352,7 +349,7 @@ public static partial class StardustSceneBuilder
     static GameObject MakeShipPrefab(GameObject sourceGrinder, Transform holder, InputActionAsset controls)
     {
         GameObject ship = Clone(sourceGrinder, holder);
-        ship.name = "PlayerShip";
+        ship.name = "Ship";
 
         // The world-space harvest readout and composition readout are debug panels (they wrapped badly and sat over the reticle);
         // the HUD shows the cargo and, next to the reticle, what the targeted or latched body is made of.
@@ -388,8 +385,6 @@ public static partial class StardustSceneBuilder
         ShipFlight flight = ship.AddComponent<ShipFlight>();
         Set(flight, "controls", p => p.objectReferenceValue = controls);
 
-        PlayerShip player = ship.AddComponent<PlayerShip>();
-        Set(player, "controls", p => p.objectReferenceValue = controls);
 
         OrbitCamera orbit = ship.AddComponent<OrbitCamera>();
         Set(orbit, "controls", p => p.objectReferenceValue = controls);
@@ -456,7 +451,10 @@ public static partial class StardustSceneBuilder
         ShipCharge(ship, controls);
         ShipHyper(ship, controls);
         ShipDrill(ship, controls);
-        return SavePrefab(ship, "PlayerShip");
+        // Every system on every ship: the autopilot's harvest behaviour (the grinder's sound is ShipAudio's, 3D, on every ship).
+        if (ship.GetComponent<Ship>() == null) ship.AddComponent<Ship>(); // (ShipAudio already added it)
+        ship.AddComponent<HarvestRunner>();
+        return SavePrefab(ship, "Ship");
     }
 
     // Extension points, each implemented in its own file (StardustSceneBuilder.Economy.cs, .Power.cs, .Builders.cs).

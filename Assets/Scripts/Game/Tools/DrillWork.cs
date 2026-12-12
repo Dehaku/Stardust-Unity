@@ -18,7 +18,7 @@ using UnityEngine;
 /// shift (which happens first in a physics step) cannot fall in between.
 /// </summary>
 [RequireComponent(typeof(ShipAssembly))]
-public class DrillWork : MonoBehaviour
+public class DrillWork : MonoBehaviour, IPartPanelSource
 {
     [Header("Drill")]
     [Tooltip("Seconds between drilling steps. Each step takes what the time since the last one allows, so this only changes how smooth it looks.")]
@@ -48,6 +48,15 @@ public class DrillWork : MonoBehaviour
     /// <summary>Total Mass drilled since play started.</summary>
     public float TotalDrilled { get; private set; }
     public int DrillCount => units.Count;
+
+    /// <summary>A drill part's panel: whether the ship's drills are working and their Mass a second (all of a ship's drills together).</summary>
+    public void Describe(ShipPart part, PartPanel panel)
+    {
+        if (part.Kind != PartKind.Drill) return;
+        panel.Section("Drill");
+        panel.Readout("Status", () => !part.Built ? "Not built yet" : player != null && player.IsOff(part) ? "Off" : Working ? "Drilling" : Touching ? "Touching, not drilling" : "Idle");
+        panel.Readout(DrillCount > 1 ? "Rate (all drills)" : "Rate", () => Rate.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " Mass/s");
+    }
 
     /// <summary>The first built drill's centre in the ship's own space (what the autopilot points at the body), or false when there is none.</summary>
     public bool TryGetAim(out Vector3 local)
@@ -89,7 +98,7 @@ public class DrillWork : MonoBehaviour
     readonly Queue<(float time, float mass)> recent = new Queue<(float, float)>();
     ShipAssembly assembly;
     Rigidbody shipBody;
-    PlayerShip player;
+    Ship player;
     AudioSource loopSource, oneShot;
     float soundLevel, lastBite = -10f;
 
@@ -97,7 +106,7 @@ public class DrillWork : MonoBehaviour
     {
         assembly = GetComponent<ShipAssembly>();
         shipBody = GetComponent<Rigidbody>();
-        player = GetComponent<PlayerShip>();
+        player = GetComponent<Ship>();
         loopSource = MakeSource("Drill loop", true);
         oneShot = MakeSource("Drill bite", false);
     }
@@ -110,9 +119,7 @@ public class DrillWork : MonoBehaviour
         s.playOnAwake = false;
         s.loop = looped;
         s.volume = 0f;
-        s.spatialBlend = player != null ? 0f : 1f;     // a vessel's drill is heard where it is
-        s.maxDistance = hearingRange;
-        s.rolloffMode = AudioRolloffMode.Linear;
+        ShipSound.Make3D(s); // every ship's sound is 3D and fades with distance
         return s;
     }
 
@@ -141,8 +148,10 @@ public class DrillWork : MonoBehaviour
 
     // ------------------------------------------------------------------ per physics step
 
+    static readonly Unity.Profiling.ProfilerMarker ProfileFixedUpdate = new Unity.Profiling.ProfilerMarker("Stardust.DrillWork.FixedUpdate");
     void FixedUpdate()
     {
+        using var profileFixedUpdate = ProfileFixedUpdate.Auto();
         bool anyTouch = false, anyWork = false;
         foreach (Unit u in units)
         {
@@ -154,8 +163,9 @@ public class DrillWork : MonoBehaviour
             bool room = Sink != null && !Sink.IsFull;
 
             // It asks for power while it is (or would be) drilling; no power, a hot part or a full cargo: nothing, and no banked time.
-            bool wants = u.TouchingNow && room && !hot;
-            bool powered = wants && (assembly.Power == null || assembly.Power.Draw(PowerUser.Drill, u.Part.PowerUse));
+            bool on = player == null || player.IsOn(u.Part); // an Off drill does nothing
+            bool wants = on && u.TouchingNow && room && !hot;
+            bool powered = wants && assembly.DrawPower(PowerUser.Drill, u.Part.Id, u.Part.PowerUse); // each drill asks under its own id
             if (!powered) { u.Budget.Clear(); u.Timer = 0f; }
             else
             {
@@ -341,6 +351,13 @@ public class DrillWork : MonoBehaviour
         return Vector3Int.Max(Vector3Int.zero, Vector3Int.Min(i, Vector3Int.one * (width - 1)));
     }
 
+    /// <summary>Stores matter in the ship's hold, in the bay nearest this drill that has room.</summary>
+    void Put(Matter matter, float amount, Unit u)
+    {
+        if (Sink is IMatterStore store) store.Deposit(matter, amount, u.Part.Center);
+        else Sink.Deposit(matter, amount);
+    }
+
     /// <summary>Takes Units of Remove from the voxel (the edit), gives its Mass to the cargo by the voxel's ore shares and the body's ledger.</summary>
     void Remove(VoxelGenerator g, Vector3 centre, int depth, int removeDensity, float mass, float extraMass, float unitMass, Vector3 partCentre, Unit u)
     {
@@ -361,7 +378,7 @@ public class DrillWork : MonoBehaviour
         System.Array.Clear(takenPerSlot, 0, takenPerSlot.Length);
         if (sum <= 0f) takenPerSlot[0] = mass;
         else for (int s = 0; s < slots; s++) takenPerSlot[s] = mass * shares[s] / sum;
-        for (int s = 0; s < slots; s++) if (takenPerSlot[s] > 0f) Sink.Deposit(palette[s], takenPerSlot[s]);
+        for (int s = 0; s < slots; s++) if (takenPerSlot[s] > 0f) Put(palette[s], takenPerSlot[s], u);
 
         // The extra Mass leaves the body too (the same ore mix) and waits in the drill's pool until it makes a spray.
         AsteroidBody owner = g.GetComponentInParent<AsteroidBody>();
@@ -425,7 +442,7 @@ public class DrillWork : MonoBehaviour
             ChipBody chip = c.GetComponentInParent<ChipBody>();
             if (chip == null || chip.Collected || chip.Age < DrillRules.ChipLeaveSeconds || Sink.FreeCapacity < chip.Mass) continue;
             CannonMakeup makeup = chip.Makeup;
-            for (int m = 0; m < makeup.Count; m++) Sink.Deposit(makeup.Kind(m), chip.Mass * makeup.Share(m));
+            for (int m = 0; m < makeup.Count; m++) Put(makeup.Kind(m), chip.Mass * makeup.Share(m), u);
             TotalDrilled += chip.Mass;
             recent.Enqueue((Time.time, chip.Mass));
             chip.Swallow(u.View != null ? u.View.transform : transform);
@@ -435,8 +452,10 @@ public class DrillWork : MonoBehaviour
 
     // ------------------------------------------------------------------ per frame: look and sound
 
+    static readonly Unity.Profiling.ProfilerMarker ProfileUpdate = new Unity.Profiling.ProfilerMarker("Stardust.DrillWork.Update");
     void Update()
     {
+        using var profileUpdate = ProfileUpdate.Auto();
         while (recent.Count > 0 && Time.time - recent.Peek().time > 2f) recent.Dequeue();
         float sumMass = 0f;
         foreach (var e in recent) sumMass += e.mass;

@@ -16,7 +16,7 @@ using UnityEngine.InputSystem;
 /// grinder's rig is hidden meanwhile, and its part's own box coloured in its place. Put it on the ship root.
 /// </summary>
 [RequireComponent(typeof(ShipAssembly))]
-public class ShipHeat : MonoBehaviour, IShipHeat
+public class ShipHeat : MonoBehaviour, IShipHeat, IPartPanelSource
 {
     [Header("Input")]
     [Tooltip("Input Actions asset (StardustControls): the Ship map's Radiators action (N) switches the radiators on and off, and its HeatOverlay action (M) the heat overlay. Empty: those keys by raw polling.")]
@@ -35,9 +35,11 @@ public class ShipHeat : MonoBehaviour, IShipHeat
 
     readonly ShipThermal thermal = new ShipThermal();
     readonly List<ShipPart> owned = new List<ShipPart>();
+    readonly List<ShipPart> radiators = new List<ShipPart>();
     readonly HashSet<int> announced = new HashSet<int>();
     readonly Dictionary<string, int> newlyDown = new Dictionary<string, int>();
     ShipAssembly assembly;
+    Ship ship;
     ShipPower power;
     ShipControls actions;
     InputAction aRadiators, aOverlay;
@@ -49,7 +51,11 @@ public class ShipHeat : MonoBehaviour, IShipHeat
     /// <summary>The simulation, for the HUD (hottest part, shut-down count, what the radiators shed).</summary>
     public ShipThermal Thermal => thermal;
     /// <summary>The radiators shed heat only while this is on.</summary>
-    public bool RadiatorsOn => thermal.RadiatorsOn;
+    public bool RadiatorsOn => radiators.Count > 0 ? RadiatorsSwitchedOn > 0 : thermal.RadiatorsOn;
+    /// <summary>How many of the ship's radiators are switched on.</summary>
+    public int RadiatorsSwitchedOn { get { int n = 0; foreach (ShipPart p in radiators) if (ship == null || ship.IsOn(p)) n++; return n; } }
+    /// <summary>The radiator is on: radiators as a whole are on and this one is switched on.</summary>
+    public bool IsRadiatorOn(ShipPart part) => thermal.IsRadiatorOn(part);
     /// <summary>True while the heat overlay colours every part by its temperature.</summary>
     public bool OverlayOn => overlayOn;
 
@@ -60,18 +66,19 @@ public class ShipHeat : MonoBehaviour, IShipHeat
     {
         assembly = GetComponent<ShipAssembly>();
         power = GetComponent<ShipPower>();
+        ship = GetComponent<Ship>();
     }
 
     void OnEnable()
     {
         if (assembly == null) return;
         assembly.Heat = this;
+        if (ship != null) thermal.PartOff = ship.IsOff; // an Off radiator sheds nothing
         assembly.Changed += OnPartsChanged;
         assembly.WasReset += OnShipReset;
-        assembly.DesignSwapped += OnShipReset; // another ship: its parts have no heat of this one's
         dirty = true;
         if (controls == null) return;
-        actions = new ShipControls(controls, actionMap);
+        actions = ShipControls.Shared(controls, actionMap);
         aRadiators = actions["Radiators"];
         aOverlay = actions.FindAction("HeatOverlay");
         actions.Enable();
@@ -83,7 +90,6 @@ public class ShipHeat : MonoBehaviour, IShipHeat
         if (overlayOn) SetOverlay(false);
         assembly.Changed -= OnPartsChanged;
         assembly.WasReset -= OnShipReset;
-        assembly.DesignSwapped -= OnShipReset;
         if (assembly.Heat == (IShipHeat)this) assembly.Heat = null;
         actions?.Dispose();
         actions = null;
@@ -114,11 +120,23 @@ public class ShipHeat : MonoBehaviour, IShipHeat
 
     // ------------------------------------------------------------------ radiators
 
-    /// <summary>Switches the radiators on or off and says so.</summary>
+    /// <summary>Switches every radiator on or off (each one's own switch) and says so.</summary>
     public void SetRadiators(bool on)
     {
-        thermal.RadiatorsOn = on;
+        thermal.RadiatorsOn = true;
+        if (ship != null) ship.SetAllOn(PartKind.Radiator, on);
         if (!on) Notice?.Invoke("Radiators off: no heat leaves the ship");
+        else if (thermal.RadiatorCount == 0) Notice?.Invoke("Radiators on, but none has a clear view of space");
+        else Notice?.Invoke("Radiators on");
+    }
+
+    /// <summary>The N key: every radiator goes to the opposite of the majority (more than half on: all off, otherwise all on).</summary>
+    public void ToggleRadiators()
+    {
+        bool? next = ship != null ? ship.ToggleRadiators() : null;
+        if (next == null) { Notice?.Invoke("No radiators"); return; }
+        thermal.RadiatorsOn = true;
+        if (!next.Value) Notice?.Invoke("Radiators off: no heat leaves the ship");
         else if (thermal.RadiatorCount == 0) Notice?.Invoke("Radiators on, but none has a clear view of space");
         else Notice?.Invoke("Radiators on");
     }
@@ -163,10 +181,11 @@ public class ShipHeat : MonoBehaviour, IShipHeat
     void Update()
     {
         if (!readKeys) return;
+        if (ship != null && !ship.IsPiloted) { if (overlayOn) SetOverlay(false); return; } // only the flown ship reads the keys and shows the overlay
         bool pressed;
         if (aRadiators != null) pressed = aRadiators.WasPressedThisFrame();
         else { Keyboard k = Keyboard.current; pressed = k != null && k.nKey.wasPressedThisFrame; }
-        if (pressed) SetRadiators(!thermal.RadiatorsOn);
+        if (pressed) ToggleRadiators();
 
         if (aOverlay != null) pressed = aOverlay.WasPressedThisFrame();
         else { Keyboard k = Keyboard.current; pressed = k != null && k.mKey.wasPressedThisFrame; }
@@ -205,10 +224,12 @@ public class ShipHeat : MonoBehaviour, IShipHeat
         dirty = false;
         thermal.Rebuild(assembly.Design);
         owned.Clear();
+        radiators.Clear();
         dockPowerUse = 0f;
         announced.Clear();
         foreach (ShipPart p in thermal.Parts)
         {
+            if (p.Kind == PartKind.Radiator) radiators.Add(p);
             if (p.Kind == PartKind.Battery || p.Kind == PartKind.SolarGenerator) owned.Add(p);
             else if (p.Def.HoldsDrones) { owned.Add(p); dockPowerUse += p.PowerUse; }
             if (thermal.IsShutdown(p)) announced.Add(p.Id); // already down: not news
@@ -224,7 +245,7 @@ public class ShipHeat : MonoBehaviour, IShipHeat
         float dockShare = dockPowerUse > 0f && power.StateOf(PowerUser.BuilderBays) == PowerState.On ? Mathf.Clamp01(power.AskedBy(PowerUser.BuilderBays) / dockPowerUse) : 0f;
         foreach (ShipPart p in owned)
         {
-            if (thermal.IsShutdown(p)) continue; // a part that is down works no more
+            if (thermal.IsShutdown(p) || (ship != null && ship.IsOff(p))) continue; // a part that is down, or switched off, works no more
             float share = p.Kind == PartKind.Battery ? batteryShare : p.Kind == PartKind.SolarGenerator ? solarShare : dockShare;
             if (share > 0f) Produce(p, PartHeat.WorkKW(p) * share);
         }
@@ -254,6 +275,52 @@ public class ShipHeat : MonoBehaviour, IShipHeat
         }
         else if (back > 0 && announced.Count == 0) Notice?.Invoke("Everything has cooled and is back on");
     }
+
+    // ------------------------------------------------------------------ part panels (every part: its temperature and state; radiators and heaters)
+
+    /// <summary>Before the others: the heat read-outs head every panel.</summary>
+    public int PanelOrder => -10;
+
+    public void Describe(ShipPart part, PartPanel panel)
+    {
+        panel.Section("Heat");
+        panel.Readout("Temperature", () => TemperatureText(part));
+        panel.Readout("State", () => StateText(part));
+        switch (part.Kind)
+        {
+            case PartKind.Radiator:
+                panel.Readout("Radiator", () => ship != null && ship.IsOff(part) ? "<color=#FFB45A>Off</color>" : "On");
+                panel.Readout("Shedding", () => thermal.Tracks(part) ? Kw(thermal.RadiatorKW(part)) : "-");
+                panel.Readout("View of space", () => thermal.Tracks(part) ? Mathf.RoundToInt(thermal.Exposure(part) * 100f) + "%" : "-");
+                break;
+            case PartKind.CombustionHeater:
+                {
+                    HeatGenerators burn = GetComponent<HeatGenerators>();
+                    panel.Readout("Heat", () => Kw(thermal.MadeKW(part)));
+                    panel.Readout("Propellant use", () => (burn != null ? burn.BurnPerSecond : 0f).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " /s (all heaters)");
+                    break;
+                }
+            case PartKind.RadioisotopeHeater:
+                panel.Readout("Heat", () => Kw(thermal.MadeKW(part)));
+                break;
+        }
+    }
+
+    string TemperatureText(ShipPart part)
+    {
+        if (!thermal.Tracks(part)) return "-";
+        return Mathf.RoundToInt(thermal.Temperature(part)) + " °C  <size=80%><color=#7B8794>of " + Mathf.RoundToInt(PartHeat.ShutdownC(part.Kind)) + "</color></size>";
+    }
+
+    string StateText(ShipPart part)
+    {
+        if (!part.Built || !thermal.Tracks(part)) return "<color=#7B8794>scaffold, no heat yet</color>";
+        bool down = thermal.IsShutdown(part);
+        string state = PanelText.HeatState(thermal.Fraction(part), down);
+        return down ? "<color=#FF6B6B>" + state + "</color>" : state == "hot" ? "<color=#FFB45A>" + state + "</color>" : state;
+    }
+
+    static string Kw(float kW) => (kW >= 100f ? kW.ToString("0", System.Globalization.CultureInfo.InvariantCulture) : kW.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)) + " kW";
 
     /// <summary>Hands each built part's look its heat: the glow shell, and the overlay colour (or the end of the overlay).</summary>
     void ShowHeat()

@@ -266,7 +266,7 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
 
     bool TryInitialise()
     {
-        PlayerShip ship = PlayerShip.Active;
+        Player ship = Player.Active;
         if (ship == null || ship.State == null || bodyPrefab == null || AsteroidPoly.Active == null) return false;
         state = ship.State;
         store = new WorldStore();
@@ -401,8 +401,8 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
         AsteroidBody body = rock.Body;
         if (body.transform.parent != container) return true;
         if (BodyWeld.IsHeld(body)) return true;
-        PlayerShip ship = PlayerShip.Active;
-        return ship != null && ship.Tether != null && ship.Tether.LatchedBody == body;
+        foreach (Ship ship in Ship.All) if (ship != null && ship.Tether != null && ship.Tether.LatchedBody == body) return true;
+        return false;
     }
 
     void PollSectors()

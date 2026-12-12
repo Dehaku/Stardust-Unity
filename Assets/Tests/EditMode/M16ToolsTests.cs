@@ -102,10 +102,10 @@ public class M16ToolsTests
     [Test] public void EverySaveGetsOneSensorArrayOnce()
     {
         var old = new PlayerState();
-        old.Apply(new PlayerSaveData { credits = 5, cargo = new float[ShipStorage.MatterCount], parts = new int[26] });   // a save from before the Sensor Array: no flag, short array
+        old.Apply(new PlayerData { credits = 5, parts = new int[26] });   // a save from before the Sensor Array: no flag, short array
         Assert.AreEqual(1, old.Parts.Count(PartKind.SensorArray));
         Assert.IsTrue(old.SensorGiven);
-        PlayerSaveData saved = old.ToData();
+        PlayerData saved = old.ToData();
         Assert.IsTrue(saved.sensorGiven);
         var again = new PlayerState();
         again.Apply(saved);

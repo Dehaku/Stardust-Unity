@@ -669,16 +669,16 @@ public class GenerationTests
         var state = new PlayerState();
         Assert.AreEqual(0, state.GalaxySeed);
         state.GalaxySeed = 777000111222L;
-        PlayerSaveData data = state.ToData();
+        PlayerData data = state.ToData();
         Assert.AreEqual(777000111222L, data.galaxySeed);
         var other = new PlayerState();
-        other.Apply(UnityEngine.JsonUtility.FromJson<PlayerSaveData>(UnityEngine.JsonUtility.ToJson(data)));
+        other.Apply(UnityEngine.JsonUtility.FromJson<PlayerData>(UnityEngine.JsonUtility.ToJson(data)));
         Assert.AreEqual(777000111222L, other.GalaxySeed);
         other.NewGame();
         Assert.AreEqual(0, other.GalaxySeed, "a new game gets a new galaxy");
         // A save from before the seed existed loads as no seed.
         var old = new PlayerState();
-        old.Apply(new PlayerSaveData { credits = 5, cargo = new float[ShipStorage.MatterCount], parts = new int[0] });
+        old.Apply(new PlayerData { credits = 5, parts = new int[0] });
         Assert.AreEqual(0, old.GalaxySeed);
     }
 }

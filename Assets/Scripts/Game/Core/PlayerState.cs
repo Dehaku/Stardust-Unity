@@ -1,54 +1,45 @@
 using System;
 
 /// <summary>
-/// What the player owns this session: credits and the ship's storage. Plain C# with no scene references, so a
-/// save system can read and write it later.
+/// What the player owns, not any ship: credits, the part inventory, creative mode, the galaxy seed and the free sensor. A ship's storage,
+/// its crafting settings and its parts' state belong to the ship (milestone 18). Plain C# with no scene references.
 /// </summary>
 public sealed class PlayerState
 {
     public int Credits { get; private set; }
-    public ShipStorage Storage { get; }
     /// <summary>Parts owned but not built into the ship. The starter ship's installed parts aren't counted here.</summary>
     public PartInventory Parts { get; } = new PartInventory();
-    /// <summary>The auto-production switches and stock targets of the ship's crafting machines. Saved with the rest.</summary>
-    public CraftingSettings Crafting { get; } = new CraftingSettings();
     /// <summary>Creative mode: parts are free and build at once, and the part shop is closed. Saved with the rest. A new game leaves it as it is.</summary>
     public bool Creative { get; set; }
-    /// <summary>The galaxy seed (see PlayerSaveData). 0 means none yet: the asteroid streamer makes one and saves it. A new game clears it, so the next one gets a new galaxy.</summary>
+    /// <summary>The galaxy seed (see PlayerData). 0 means none yet: the asteroid streamer makes one and saves it. A new game clears it, so the next one gets a new galaxy.</summary>
     public long GalaxySeed { get; set; }
-    /// <summary>The free Sensor Array has been given (see PlayerSaveData.sensorGiven).</summary>
+    /// <summary>The free Sensor Array has been given (see PlayerData.sensorGiven).</summary>
     public bool SensorGiven { get; private set; }
-    /// <summary>The ship's own Mass (without cargo).</summary>
-    public float HullMass { get; set; }
-    /// <summary>Hull plus cargo: what the rank follows.</summary>
-    public float ShipMass => HullMass + Storage.Used;
-    public RankStatus Rank => Ranks.Evaluate(ShipMass);
 
-    public PlayerState(float storageCapacity = ShipStorage.DefaultCapacity, int credits = Economy.StartingCredits, float hullMass = 0f)
+    public PlayerState(int credits = Economy.StartingCredits)
     {
-        Storage = new ShipStorage(storageCapacity);
         Credits = credits;
-        HullMass = hullMass;
     }
+
+    /// <summary>The rank of a ship of this hull Mass carrying this cargo.</summary>
+    public static RankStatus RankOf(float hullMass, IMatterStore cargo) => Ranks.Evaluate(hullMass + (cargo != null ? cargo.Used : 0f));
 
     public void AddCredits(int amount) => Credits += amount;
 
-    /// <summary>A new game: starting credits, empty storage, an empty part inventory and the default crafting settings. See GiveStarterMatter.</summary>
+    /// <summary>A new game: starting credits, an empty part inventory, no galaxy seed. The ship's own cargo is the ship's (see GiveStarterMatter).</summary>
     public void NewGame()
     {
         Credits = Economy.StartingCredits;
-        Storage.Clear();
         Parts.Load(null);
-        Crafting.Reset();
         GalaxySeed = 0;
         SensorGiven = false;
     }
 
-    /// <summary>What a new game starts with in cargo: this much Propellant. The game adds it after NewGame, or when there is no saved game.</summary>
+    /// <summary>What a new game starts with in cargo: this much Propellant.</summary>
     public const float StarterPropellant = 100f;
 
-    /// <summary>Puts the starting Propellant in cargo (as much as fits).</summary>
-    public void GiveStarterMatter() => Storage.Add(Matter.Propellant, StarterPropellant);
+    /// <summary>Puts the starting Propellant in a ship's cargo (as much as fits).</summary>
+    public static void GiveStarterMatter(IMatterStore cargo) => cargo?.Deposit(Matter.Propellant, StarterPropellant, default);
 
     /// <summary>Adds the one free Sensor Array (tier 1) to the part inventory, once.</summary>
     public bool GiveStarterSensor()
@@ -59,33 +50,17 @@ public sealed class PlayerState
         return true;
     }
 
-    /// <summary>Credits, cargo, part inventory, creative mode and crafting settings as save data.</summary>
-    public PlayerSaveData ToData()
-    {
-        var data = new PlayerSaveData { credits = Credits, cargo = new float[ShipStorage.MatterCount], parts = Parts.ToArray(), tierParts = Parts.TierStock(), creative = Creative, crafting = Crafting.ToData(), galaxySeed = GalaxySeed, sensorGiven = SensorGiven };
-        for (int i = 0; i < data.cargo.Length; i++) data.cargo[i] = Storage.Amount((Matter)i);
-        return data;
-    }
+    /// <summary>Credits, part inventory, creative mode, galaxy seed and the free sensor as save data (player.json).</summary>
+    public PlayerData ToData() => new PlayerData { credits = Credits, parts = Parts.ToArray(), tierParts = Parts.TierStock(), creative = Creative, galaxySeed = GalaxySeed, sensorGiven = SensorGiven };
 
-    /// <summary>Restores saved data (null changes nothing). Cargo is kept even if it is more than the capacity.</summary>
-    public void Apply(PlayerSaveData data)
+    /// <summary>Restores saved data (null changes nothing).</summary>
+    public void Apply(PlayerData data)
     {
         if (data == null) return;
         Credits = Math.Max(0, data.credits);
         Creative = data.creative;
         GalaxySeed = data.galaxySeed;
-        float capacity = Storage.Capacity;
-        Storage.Clear();
-        if (data.cargo != null)
-        {
-            float total = 0f;
-            foreach (float amount in data.cargo) if (amount > 0f) total += amount;
-            Storage.Capacity = Math.Max(capacity, total);
-            for (int i = 0; i < data.cargo.Length && i < ShipStorage.MatterCount; i++) Storage.Add((Matter)i, data.cargo[i]);
-        }
-        Storage.Capacity = capacity;
         Parts.Load(data.parts, data.tierParts);
-        Crafting.Apply(data.crafting);
         SensorGiven = data.sensorGiven;
         GiveStarterSensor();   // a save from before the Sensor Array gets one
     }
@@ -96,22 +71,22 @@ public sealed class PlayerState
         if (receipt != null && receipt.TotalCredits > 0) Credits += receipt.TotalCredits;
     }
 
-    /// <summary>What selling everything in storage at this buy rate would pay.</summary>
-    public int QuoteSellAll(float buyRate = Economy.StationBuyRate)
+    /// <summary>What selling everything in a ship's cargo at this buy rate would pay.</summary>
+    public static int QuoteSellAll(IMatterStore cargo, float buyRate = Economy.StationBuyRate)
     {
         int total = 0;
-        for (int i = 0; i < ShipStorage.MatterCount; i++) total += Economy.SaleValue((Matter)i, Storage.Amount((Matter)i), buyRate);
+        for (int i = 0; i < ShipStorage.MatterCount; i++) total += Economy.SaleValue((Matter)i, cargo.Amount((Matter)i), buyRate);
         return total;
     }
 
-    /// <summary>Sells all stored matter: empties the storage and adds the credits. An empty bay gives an empty receipt.</summary>
-    public SaleReceipt SellAll(float buyRate = Economy.StationBuyRate)
+    /// <summary>Sells all matter in a ship's cargo: empties it and adds the credits. An empty hold gives an empty receipt.</summary>
+    public SaleReceipt SellAll(IMatterStore cargo, float buyRate = Economy.StationBuyRate)
     {
         var receipt = new SaleReceipt { BuyRate = buyRate };
         for (int i = 0; i < ShipStorage.MatterCount; i++)
         {
             Matter matter = (Matter)i;
-            float mass = Storage.Amount(matter);
+            float mass = cargo.Amount(matter);
             if (!(mass > 0f)) continue;
             int credits = Economy.SaleValue(matter, mass, buyRate);
             receipt.Lines.Add(new SaleReceipt.Line { Matter = matter, Mass = mass, Credits = credits });
@@ -120,7 +95,7 @@ public sealed class PlayerState
         }
         // Largest earners first.
         receipt.Lines.Sort((a, b) => b.Credits.CompareTo(a.Credits));
-        Storage.Clear();
+        for (int i = 0; i < ShipStorage.MatterCount; i++) cargo.Take((Matter)i, cargo.Amount((Matter)i));
         Credits += receipt.TotalCredits;
         return receipt;
     }

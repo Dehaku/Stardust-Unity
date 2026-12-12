@@ -81,7 +81,8 @@ public partial class GameHud : MonoBehaviour
         public Color shownColor;
     }
 
-    PlayerShip ship;
+    Ship ship;
+    Player player;
     OrbitCamera orbit;
     ShipBuildMode build;
     float noticeUntil, toastUntil;
@@ -100,23 +101,34 @@ public partial class GameHud : MonoBehaviour
 
     void Unhook()
     {
-        if (ship == null) return;
-        ship.Sold -= OnSold;
-        ship.BodyDelivered -= OnBodyDelivered;
-        ship.QuestCompleted -= OnQuestCompleted;
-        ship.Notice -= OnNotice;
+        if (ship == null || player == null) { ship = null; return; }
+        player.Sold -= OnSold;
+        player.BodyDelivered -= OnBodyDelivered;
+        player.QuestCompleted -= OnQuestCompleted;
+        player.Notice -= OnNotice;
         ship = null;
     }
 
-    void Hook(PlayerShip s)
+    /// <summary>The HUD reads another ship: what it cached from the old one is looked up again.</summary>
+    void Rebind(Ship s)
     {
         ship = s;
         orbit = s.GetComponent<OrbitCamera>();
         build = s.Build;
-        ship.Sold += OnSold;
-        ship.BodyDelivered += OnBodyDelivered;
-        ship.QuestCompleted += OnQuestCompleted;
-        ship.Notice += OnNotice;
+        if (heat != null) heat.Notice -= OnNotice;
+        cargoBays = null; clampSet = null; crafting = null; heat = null; hyper = null; power = null; tools = null;
+    }
+
+    void Hook(Ship s)
+    {
+        ship = s;
+        player = Player.Active;
+        orbit = s.GetComponent<OrbitCamera>();
+        build = s.Build;
+        player.Sold += OnSold;
+        player.BodyDelivered += OnBodyDelivered;
+        player.QuestCompleted += OnQuestCompleted;
+        player.Notice += OnNotice;
         if (marker != null) marker.gameObject.SetActive(false); // the template
     }
 
@@ -182,7 +194,7 @@ public partial class GameHud : MonoBehaviour
     {
         if (notice == null) return;
         // A refused delivery's reason is already under the prompt's title: don't say it twice.
-        if (ship != null && ship.Delivery.State == DeliveryState.Refused && message == ship.Delivery.Message) return;
+        if (ship != null && player.Delivery.State == DeliveryState.Refused && message == player.Delivery.Message) return;
         notice.text = message;
         noticeUntil = Time.unscaledTime + noticeSeconds;
     }
@@ -209,10 +221,11 @@ public partial class GameHud : MonoBehaviour
         using var profileUpdate = ProfileUpdate.Auto();
         if (ship == null)
         {
-            if (PlayerShip.Active == null) return;
-            Hook(PlayerShip.Active);
+            if (Pilot.Ship == null || Player.Active == null) return;
+            Hook(Pilot.Ship);
         }
-        PlayerState state = ship.State;
+        else if (Pilot.Ship != null && ship != Pilot.Ship) Rebind(Pilot.Ship); // the player flies another ship: the HUD reads that one now
+        PlayerState state = player.State;
         if (state == null) return;
 
         UpdateCredits(state);
@@ -250,7 +263,7 @@ public partial class GameHud : MonoBehaviour
 
     void UpdateRank(PlayerState state)
     {
-        RankStatus rank = state.Rank;
+        RankStatus rank = PlayerState.RankOf(ship.Body.mass, ship.Storage);
         int percent = Mathf.RoundToInt(rank.Progress * 100f);
         if (rank.Index != shownRank || percent != Mathf.RoundToInt(shownRankProgress * 100f))
         {
@@ -267,14 +280,14 @@ public partial class GameHud : MonoBehaviour
 
     void UpdateCargo(PlayerState state)
     {
-        ShipStorage storage = state.Storage;
+        IMatterStore storage = ship.Storage;
         int used = Mathf.RoundToInt(storage.Used), capacity = Mathf.RoundToInt(storage.Capacity);
         if (used != shownUsed || capacity != shownCapacity)
         {
             shownUsed = used;
             shownCapacity = capacity;
             sb.Clear();
-            sb.Append("<size=70%>CARGO</size>  <b>").Append(used.ToString("N0", Culture)).Append("</b> / ").Append(capacity.ToString("N0", Culture)).Append(" <size=70%>Mass</size>");
+            sb.Append("<size=70%>").Append(ship.Net != null && ship.Net.Shared ? "CARGO NETWORK" : "CARGO").Append("</size>  <b>").Append(used.ToString("N0", Culture)).Append("</b> / ").Append(capacity.ToString("N0", Culture)).Append(" <size=70%>Mass</size>");
             if (cargoLabel != null) Put(cargoLabel, sb);
             if (cargoFill != null) cargoFill.anchorMax = new Vector2(storage.Fraction, 1f);
         }
@@ -299,13 +312,13 @@ public partial class GameHud : MonoBehaviour
     {
         // Only a ship with a grinder has a grinder to go offline (a tug or a clamp ship with no storage isn't warned).
         bool grinds = ship.Assembly == null || ship.Assembly.Stats == null || ship.Assembly.Stats.HasGrinder;
-        bool full = grinds && state.Storage.IsFull;
+        bool full = grinds && ship.Storage.IsFull;
         if (warning != null)
         {
             warning.gameObject.SetActive(full);
             if (full)
             {
-                string line = state.Storage.Capacity <= 0f ? "NO STORAGE BAY: GRINDER OFFLINE" : "STORAGE FULL: GRINDER OFFLINE";
+                string line = ship.Storage.Capacity <= 0f ? "NO STORAGE BAY: GRINDER OFFLINE" : "STORAGE FULL: GRINDER OFFLINE";
                 if (warning.text != line) warning.text = line;
                 Color c = alert;
                 c.a = 0.65f + 0.35f * Mathf.Sin(Time.unscaledTime * 6f);
@@ -315,13 +328,13 @@ public partial class GameHud : MonoBehaviour
 
         string main = null, sub = null;
         Color color = accent;
-        Station station = ship.Station;
-        switch (ship.Dock)
+        Station station = player.Station;
+        switch (player.Dock)
         {
             case DockStatus.Ready when station is TradeStation trade:
                 main = "[T]  SELL ALL CARGO";
-                int worth = state.QuoteSellAll(trade.BuyRate);
-                sub = state.Storage.IsEmpty ? "Cargo hold is empty" : $"Worth {worth.ToString("N0", Culture)} credits at {Mathf.RoundToInt(trade.BuyRate * 100f)}% of price";
+                int worth = PlayerState.QuoteSellAll(ship.Storage, trade.BuyRate);
+                sub = ship.Storage.IsEmpty ? "Cargo hold is empty" : $"Worth {worth.ToString("N0", Culture)} credits at {Mathf.RoundToInt(trade.BuyRate * 100f)}% of price";
                 color = good;
                 break;
             case DockStatus.Ready when station != null && station.BuysBodies:
@@ -329,11 +342,11 @@ public partial class GameHud : MonoBehaviour
                 break;
             case DockStatus.TooFast:
                 main = "SLOW DOWN TO DOCK";
-                sub = $"{ship.Speed:0.0} / {ship.Station.MaxDockSpeed:0} m/s     [X] brake";
+                sub = $"{ship.Speed:0.0} / {player.Station.MaxDockSpeed:0} m/s     [X] brake";
                 color = alert;
                 break;
             default:
-                if (full && state.Storage.Capacity > 0f) { main = "FLY TO THE TRADE STATION TO SELL"; color = alert; }
+                if (full && ship.Storage.Capacity > 0f) { main = "FLY TO THE TRADE STATION TO SELL"; color = alert; }
                 break;
         }
         if (prompt != null)
@@ -351,7 +364,7 @@ public partial class GameHud : MonoBehaviour
     /// <summary>The prompt at a Cargo or Quest station, from what delivering the best body inside the dock radius would do.</summary>
     void BodyPrompt(Station station, out string main, out string sub, out Color color)
     {
-        DeliveryQuote quote = ship.Delivery;
+        DeliveryQuote quote = player.Delivery;
         bool quest = station.Kind == StationKind.Quest;
         color = accent;
         switch (quote.State)
@@ -657,9 +670,9 @@ public partial class GameHud : MonoBehaviour
     {
         receiptVisible = false;
         if (salePanel == null) return;
-        float latest = Mathf.Max(ship.LastSaleTime, ship.LastDeliveryTime);
+        float latest = Mathf.Max(player.LastSaleTime, player.LastDeliveryTime);
         float age = Time.time - latest;
-        bool show = (ship.LastSale != null || ship.LastDelivery != null) && age < saleSeconds;
+        bool show = (player.LastSale != null || player.LastDelivery != null) && age < saleSeconds;
         salePanel.gameObject.SetActive(show);
         receiptVisible = show;
         if (show) salePanel.alpha = Mathf.Clamp01((saleSeconds - age) / 1.5f);
@@ -671,8 +684,8 @@ public partial class GameHud : MonoBehaviour
         sb.Clear();
         AppendSpeed(sb);
         if (build != null && build.Active) sb.Append("\n<size=70%><color=#").Append(Hex(accent)).Append(">BUILD MODE</color></size>");
-        else if (ship.Pilot != null)
-            sb.Append("\n<size=70%>ASSIST ").Append(ship.Pilot.FlightAssist ? "ON" : "OFF").Append("</size>");
+        else if (ship.Flight != null)
+            sb.Append("\n<size=70%>ASSIST ").Append(ship.Flight.FlightAssist ? "ON" : "OFF").Append("</size>");
         if (ship.Tether != null && ship.Tether.Latched)
         {
             bool readable = ship.Sensor != null && ship.Sensor.Why(ship.Tether.LatchedBody) == null;

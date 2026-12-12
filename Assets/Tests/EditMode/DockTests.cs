@@ -106,7 +106,7 @@ public class DockTests
 
     [Test] public void OldFleetSavesHaveNoLinks()
     {
-        var data = UnityEngine.JsonUtility.FromJson<FleetSaveData>("{\"version\":2,\"nextId\":3,\"vessels\":[]}");
+        var data = UnityEngine.JsonUtility.FromJson<ShipsSaveData>("{\"version\":2,\"nextId\":3,\"vessels\":[]}");
         Assert.IsFalse(data.dockShipsGiven);
         Assert.AreEqual(0, data.links == null ? 0 : data.links.Count);
     }
@@ -145,6 +145,7 @@ public class DockTests
         Assert.AreEqual(1, StarterFleet.TugVessel().CountOf(PartKind.DockingArm));
         Assert.AreEqual(1, StarterFleet.TugVessel().CountOf(PartKind.Hyperdrive));
         Assert.AreEqual(2, StarterFleet.ClampVessel().CountOf(PartKind.MooringClamp));
+        Assert.AreEqual(1, StarterFleet.ClampVessel().CountOf(PartKind.Radiator), "the Clamp ship sheds its own heat");
     }
 
     [Test] public void DockedShipsNeverOverlapAndNoExhaustHitsAnotherShip()

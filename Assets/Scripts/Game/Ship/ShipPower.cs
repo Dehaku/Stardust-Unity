@@ -2,23 +2,26 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// The ship's electricity (PARTS.md): batteries store it, solar generators make it, and the gyroscopes, the tractor, the grinder and
-/// the builder bays use it. This component runs Stardust.Core's PowerGrid from what the parts add up to: the batteries' capacity
-/// (kJ) and the solar output (kW). It is the ship's IPowerSource: the users call Draw once per physics step, and each step the
-/// stored energy moves by (generation - granted draw) x dt. The batteries start full; the level isn't saved.
+/// The ship's electricity (PARTS.md): batteries store it, solar and thermal generators make it, and the gyroscopes, the tractor, the grinder, the
+/// drills and everything else use it. Since milestone 18 step 3 the batteries' charge lives in each battery's part state and the electricity itself
+/// in the ship's network (ShipNet.Power, a PowerNetwork run by ShipNetworkHub): a ship alone, or ships docked together with crossfeed on. This component
+/// is the ship's way in: it measures what this ship's generators make (solar re-measured at 10 Hz, thermal every step) and gives the users their
+/// Draw calls, each under a requester id of its own (this ship, and a part where the user works per part), so two drills on a ship each get their own
+/// answer. The read-outs (Stored, Capacity, Generation, Consumption, Demand) are the NETWORK's.
 ///
-/// A solar generator makes its full output x its exposure to the star x the cosine of the angle between its face and the star
-/// (ShipExposure), where the star is the scene's sun, the direction toward the directional light. That depends on how the ship is
-/// turned, so the panels are measured again a few times a second (10 Hz) and whenever the parts change.
-///
-/// It also decides the grinder's electricity: while a body is in the grinder's zone the grinder draws 100 kW, and without power it
-/// harvests nothing (Grinder.Powered). The grinder makes heat while it grinds (the ship's IShipHeat), and stops, like a solar generator
-/// or a battery, while its part is shut down for being too hot: a shut-down solar generator makes nothing, and a shut-down battery's
-/// capacity drops out of the grid until it starts again. Put it on the ship root; ShipFlight and TowingTether find it there.
+/// A solar generator makes its full output x its exposure to the star x the cosine of the angle between its face and the star (ShipExposure), where
+/// the star is the scene's sun, the direction toward the directional light. That depends on how the ship is turned, so the panels are measured again
+/// a few times a second and whenever the parts change. The grinder draws 100 kW while it harvests (Grinder.Powered), makes heat and stops while its
+/// part is shut down for being too hot, like a solar generator or a battery. Runs on every ship, piloted or not, docked or not. Put it on the ship root.
 /// </summary>
 [RequireComponent(typeof(Rigidbody))]
-public class ShipPower : MonoBehaviour, IPowerSource
+public class ShipPower : MonoBehaviour, IPowerRequester, IPartPanelSource
 {
+    /// <summary>A requester id from a ship and a part (ids are unique within a network across the ships in it). Part ids start at 0; the ship-wide ids are the top of the range.</summary>
+    public static int RequesterId(int shipId, int partId) => unchecked(shipId * 65536 + (partId & 0xFFFF));
+    /// <summary>The ship-wide requester ids of the systems that ask for the ship as a whole.</summary>
+    public const int WholeShip = 0xFFFF, ChipTowId = 0xFFFE, DampenerId = 0xFFFD, ArmId = 0xFFFC;
+
     [Header("Star")]
     [Tooltip("The light the ship's solar generators look toward. Empty: the scene's sun (Lighting settings), or any directional light.")]
     [SerializeField] Light sun;
@@ -27,36 +30,43 @@ public class ShipPower : MonoBehaviour, IPowerSource
     [Tooltip("How many times a second the solar generators' exposure is measured again, while the ship turns.")]
     [SerializeField, Range(1f, 30f)] float exposureRate = 10f;
 
-    readonly PowerGrid grid = new PowerGrid();
     readonly List<ShipPart> panels = new List<ShipPart>();
-    readonly List<ShipPart> batteries = new List<ShipPart>();
     readonly List<ShipPart> thermals = new List<ShipPart>();
+    readonly Dictionary<int, float> thermalByPart = new Dictionary<int, float>();
     float solarKW, thermalKW, thermalMax;
     ShipAssembly assembly;
+    Ship ship;
     ShipPart grinderPart;
     Grinder grinder;
     float exposureTimer;
     bool dirty = true;
     float exposureSum, solarMax;
 
-    /// <summary>What the batteries hold, in kJ.</summary>
-    public float Stored => grid.Stored;
-    /// <summary>What the batteries hold at most, in kJ.</summary>
-    public float Capacity => grid.Capacity;
+    /// <summary>The ship's network's electricity (null while the ship has no network yet).</summary>
+    public PowerNetwork Network { get { ShipNet n = ship != null ? ship.Net : null; return n != null ? n.Power : null; } }
+    /// <summary>How many ships share this ship's network (1: it is alone).</summary>
+    public int NetworkShips { get { ShipNet n = ship != null ? ship.Net : null; return n != null ? n.Ships.Count : 1; } }
+
+    /// <summary>What the network's batteries hold, in kJ.</summary>
+    public float Stored { get { PowerNetwork n = Network; return n != null ? n.Stored : 0f; } }
+    /// <summary>What the network's batteries hold at most, in kJ.</summary>
+    public float Capacity { get { PowerNetwork n = Network; return n != null ? n.Capacity : 0f; } }
     /// <summary>0 to 1: how full the batteries are.</summary>
-    public float Fraction => grid.Fraction;
-    /// <summary>What the solar generators make now, in kW.</summary>
-    public float Generation => grid.Generation;
+    public float Fraction { get { PowerNetwork n = Network; return n != null ? n.Fraction : 0f; } }
+    /// <summary>What the network's generators make now, in kW (this ship's own: OwnGeneration).</summary>
+    public float Generation { get { PowerNetwork n = Network; return n != null ? n.Generation : OwnGeneration; } }
+    /// <summary>What this ship's own generators make now, in kW.</summary>
+    public float OwnGeneration => solarKW + thermalKW;
     /// <summary>What the Thermal generators make now, in kW of electricity (they need heat in their part).</summary>
     public float ThermalKW => thermalKW;
     /// <summary>What the Thermal generators would make at their caps, in kW.</summary>
     public float ThermalMax => thermalMax;
     /// <summary>The ship's Thermal generators.</summary>
     public int ThermalGenerators => thermals.Count;
-    /// <summary>What the users drew in the last physics step, in kW.</summary>
-    public float Consumption => grid.Consumption;
-    /// <summary>What the users asked for in the last physics step, in kW (more than Consumption while some are refused).</summary>
-    public float Demand => grid.Demand;
+    /// <summary>What the network's users drew in the last physics step, in kW.</summary>
+    public float Consumption { get { PowerNetwork n = Network; return n != null ? n.Consumption : 0f; } }
+    /// <summary>What the network's users asked for in the last physics step, in kW (more than Consumption while some are refused).</summary>
+    public float Demand { get { PowerNetwork n = Network; return n != null ? n.Demand : 0f; } }
     /// <summary>What the solar generators would make at full exposure facing the star, in kW.</summary>
     public float SolarMax => solarMax;
     /// <summary>0 to 1: the share of the panels' rays that get out toward the star (average over the panels; 0 with none).</summary>
@@ -66,38 +76,38 @@ public class ShipPower : MonoBehaviour, IPowerSource
     /// <summary>The ship's solar generators.</summary>
     public int SolarPanels => panels.Count;
 
-    /// <summary>What a user did in the last physics step: off (idle), on, or refused for lack of power.</summary>
-    public PowerState StateOf(PowerUser user) => grid.StateOf(user);
-    /// <summary>What a user asked for in the last physics step, in kW.</summary>
-    public float AskedBy(PowerUser user) => grid.AskedBy(user);
+    int ShipId => ship != null ? ship.Id : 0;
+    int MinId => RequesterId(ShipId, 0);
+    int MaxId => RequesterId(ShipId, 0xFFFF);
 
-    /// <summary>Asks for kW this physics step: true if the user is powered. See PowerGrid.</summary>
-    public bool Draw(PowerUser user, float kW) => grid.Draw(user, kW);
+    /// <summary>What a user of THIS ship did in the last physics step: off (idle), on, or refused for lack of power.</summary>
+    public PowerState StateOf(PowerUser user) { PowerNetwork n = Network; return n != null ? n.StateOfIds(user, MinId, MaxId) : PowerState.Idle; }
+    /// <summary>What a user of this ship asked for in the last physics step, in kW.</summary>
+    public float AskedBy(PowerUser user) { PowerNetwork n = Network; return n != null ? n.AskedByIds(user, MinId, MaxId) : 0f; }
+    /// <summary>What one requester of this ship did in the last step.</summary>
+    public PowerState StateOf(PowerUser user, int partId) { PowerNetwork n = Network; return n != null ? n.StateOf(user, RequesterId(ShipId, partId)) : PowerState.Idle; }
 
-    /// <summary>Takes a lump of energy from the batteries (a Transport bay launch). False, and nothing taken, when they hold less.</summary>
+    /// <summary>Asks for kW this physics step for the ship as a whole: true if the user is powered. With no network yet it is: true.</summary>
+    public bool Draw(PowerUser user, float kW) => Draw(user, WholeShip, kW);
+
+    /// <summary>Asks for kW this physics step as one part (or one system) of this ship: it is granted or refused on its own. True: powered.</summary>
+    public bool Draw(PowerUser user, int partId, float kW)
+    {
+        PowerNetwork n = Network;
+        return n == null || n.Draw(user, RequesterId(ShipId, partId), kW);
+    }
+
+    /// <summary>Takes a lump of energy from the network's batteries (a Transport bay launch). False, and nothing taken, when they hold less.</summary>
     public bool TrySpend(float kJ)
     {
-        if (!(kJ > 0f)) return true;
-        if (grid.Stored < kJ) return false;
-        grid.Stored -= kJ;
-        return true;
+        PowerNetwork n = Network;
+        return n == null || n.TrySpend(kJ);
     }
-
-    /// <summary>
-    /// Sets the charge (a save, or a Pilot swap: the charge goes with the ship). It applies at once to the capacity now and again when the parts next change, so a
-    /// design that is about to be put in (SwitchDesign, SetDesign) gets it too; a negative value is ignored (unknown: the batteries stay as they are).
-    /// </summary>
-    public void RestoreStored(float kJ)
-    {
-        if (!(kJ >= 0f) || float.IsInfinity(kJ)) return;
-        pendingStored = kJ;
-        if (grid.Capacity > 0f) grid.Stored = kJ;
-    }
-    float pendingStored = -1f;
 
     void Awake()
     {
         assembly = GetComponent<ShipAssembly>();
+        ship = GetComponent<Ship>();
         grinder = GetComponent<Grinder>();
     }
 
@@ -119,8 +129,8 @@ public class ShipPower : MonoBehaviour, IPowerSource
     void OnPartsChanged()
     {
         panels.Clear();
-        batteries.Clear();
         thermals.Clear();
+        thermalByPart.Clear();
         ShipStats stats = assembly.Stats;
         if (stats == null) return;
         grinderPart = assembly.Design.Find(PartKind.Grinder);
@@ -128,25 +138,15 @@ public class ShipPower : MonoBehaviour, IPowerSource
         {
             if (!p.Built) continue;
             if (p.Kind == PartKind.SolarGenerator) panels.Add(p);
-            else if (p.Kind == PartKind.Battery) batteries.Add(p);
             else if (p.Kind == PartKind.ThermalGenerator) thermals.Add(p);
         }
         solarMax = stats.SolarOutput;
         thermalMax = stats.ThermalOutput;
-        SetCapacity();
-        if (pendingStored >= 0f) { grid.Stored = pendingStored; pendingStored = -1f; }
         dirty = true;
     }
 
     bool IsShutdown(ShipPart part) => assembly.Heat != null && assembly.Heat.IsShutdown(part);
-
-    /// <summary>The batteries' capacity: every battery that isn't shut down for heat.</summary>
-    void SetCapacity()
-    {
-        float capacity = 0f;
-        foreach (ShipPart p in batteries) if (!IsShutdown(p)) capacity += p.EnergyCapacity;
-        grid.SetSources(capacity, grid.Generation);
-    }
+    bool IsOn(ShipPart part) => ship == null || ship.IsOn(part);
 
     /// <summary>The direction toward the star in the world: from the ship toward the sun light.</summary>
     Vector3 StarDirection()
@@ -168,11 +168,69 @@ public class ShipPower : MonoBehaviour, IPowerSource
         exposureSum = 0f;
         foreach (ShipPart p in panels)
         {
-            if (!IsShutdown(p)) output += ShipExposure.SolarOutput(assembly.Design, p, star);
+            if (!IsShutdown(p) && IsOn(p)) output += ShipExposure.SolarOutput(assembly.Design, p, star); // an Off panel makes nothing
             exposureSum += ShipExposure.Star(assembly.Design, p, star);
         }
         solarKW = output;
-        grid.Generation = solarKW + thermalKW;
+    }
+
+    // ------------------------------------------------------------------ part panels (battery, solar generator, thermal generator)
+
+    /// <summary>What one Solar generator makes now, in kW (0 while it is a scaffold or shut down for heat).</summary>
+    public float SolarKWOf(ShipPart part)
+    {
+        if (part == null || !part.Built || IsShutdown(part) || !IsOn(part) || assembly.Design == null) return 0f;
+        Vec3 star = (Quaternion.Inverse(transform.rotation) * StarDirection()).ToVec3();
+        return ShipExposure.SolarOutput(assembly.Design, part, star);
+    }
+
+    /// <summary>How squarely one Solar generator faces the star now, 0 to 1 (clear of anything shading it).</summary>
+    public float SolarExposureOf(ShipPart part)
+    {
+        if (part == null || !part.Built || assembly.Design == null) return 0f;
+        Vec3 star = (Quaternion.Inverse(transform.rotation) * StarDirection()).ToVec3();
+        return ShipExposure.Star(assembly.Design, part, star);
+    }
+
+    /// <summary>What one Thermal generator makes now, in kW of electricity (as of the last physics step).</summary>
+    public float ThermalKWOf(ShipPart part) => part != null && thermalByPart.TryGetValue(part.Id, out float kw) ? kw : 0f;
+
+    /// <summary>This battery's charge in kJ (a battery whose charge was never set will be filled when the network first sees it).</summary>
+    float ChargeOf(ShipPart part)
+    {
+        if (ship == null || ship.Record == null || !ship.Record.Parts.TryGet(PartKey.Of(part), out PartState s)) return 0f;
+        return s.ChargeKJ < 0f ? part.EnergyCapacity : s.ChargeKJ;
+    }
+
+    string BatteryNetworkText(ShipPart part)
+    {
+        if (!part.Built) return "-";
+        if (ship.Record == null || !ship.Record.Parts.TryGet(PartKey.Of(part), out PartState s)) return "-";
+        if (!s.On) return "<color=#FFB45A>isolated (off)</color>";
+        if (IsShutdown(part)) return "<color=#FFB45A>isolated (shut down)</color>";
+        return NetworkShips > 1 ? "in network (" + NetworkShips + " ships)" : "in network";
+    }
+
+    public void Describe(ShipPart part, PartPanel panel)
+    {
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+        switch (part.Kind)
+        {
+            case PartKind.Battery:
+                panel.Section("Battery");
+                panel.Readout("Charge", () => part.Built ? PanelText.Charge(ChargeOf(part), part.EnergyCapacity) : "Not built yet");
+                panel.Readout("Network", () => BatteryNetworkText(part));
+                break;
+            case PartKind.SolarGenerator:
+                panel.Section("Solar generator");
+                panel.Readout("Output", () => part.Built ? SolarKWOf(part).ToString("0.0", culture) + " kW  <size=80%><color=#7B8794>of " + part.PowerOutput.ToString("0.0", culture) + "</color></size>" : "Not built yet");
+                panel.Readout("Facing the star", () => part.Built ? Mathf.RoundToInt(SolarExposureOf(part) * 100f) + "%" : "-");
+                break;
+            case PartKind.ThermalGenerator:
+                panel.Section("Thermal generator");
+                panel.Readout("Output", () => part.Built ? ThermalKWOf(part).ToString("0.0", culture) + " kW  <size=80%><color=#7B8794>of " + (ThermalRules.GenCapKW * part.OutputScale * ThermalRules.ConversionEfficiency).ToString("0.0", culture) + "</color></size>" : "Not built yet");
+                break;
+        }
     }
 
     static readonly Unity.Profiling.ProfilerMarker ProfileFixedUpdate = new Unity.Profiling.ProfilerMarker("Stardust.Power.FixedUpdate");
@@ -188,26 +246,29 @@ public class ShipPower : MonoBehaviour, IPowerSource
             dirty = false;
             exposureTimer = 1f / exposureRate;
             MeasureSolar();
-            SetCapacity(); // a battery may have shut down or come back
         }
 
         // The grinder draws while it is harvesting (Grinder.Working: Mass taken in the last moment), and works only when the power says so and its
         // part isn't too hot. It makes heat while it works. Unpowered it harvests nothing, so it keeps asking for as long as it did.
         if (grinder != null)
         {
-            bool wants = grinder.Working;
+            bool on = grinderPart == null || IsOn(grinderPart);
+            grinder.SwitchedOn = on; // an Off grinder harvests nothing, draws nothing and makes no heat
+            bool wants = on && grinder.Working;
             bool hot = wants && grinderPart != null && IsShutdown(grinderPart);
-            grinder.Powered = !wants || (!hot && grid.Draw(PowerUser.Grinder, grinderPart != null ? grinderPart.PowerUse : PartDef.Of(PartKind.Grinder).PowerUse));
+            float kw = grinderPart != null ? grinderPart.PowerUse : PartDef.Of(PartKind.Grinder).PowerUse;
+            grinder.Powered = on && (!wants || (!hot && Draw(PowerUser.Grinder, grinderPart != null ? grinderPart.Id : WholeShip, kw)));
             if (wants && grinder.Powered && grinderPart != null) assembly.Heat?.Produce(grinderPart, PartHeat.WorkKW(grinderPart));
         }
 
         MakeThermal(dt);
-        grid.Step(dt);
+        // The network's step (ShipNetworkHub) comes after every user of the step has drawn.
     }
 
     /// <summary>
     /// The Thermal generators: each takes heat out of its own part (ThermalRules.Convert) and half of it becomes electricity this step. A shut-down
-    /// generator, or one with no heat in it, makes nothing. Runs on every ship with its own heat and battery (docked members too, like solar).
+    /// generator, or one with no heat in it, makes nothing. Runs on every ship with its own heat (docked members too, like solar); the electricity
+    /// goes to the network.
     /// </summary>
     void MakeThermal(float dt)
     {
@@ -216,12 +277,13 @@ public class ShipPower : MonoBehaviour, IPowerSource
         if (heat != null && thermals.Count > 0 && dt > 0f)
             foreach (ShipPart g in thermals)
             {
-                if (heat.IsShutdown(g)) continue;
+                if (heat.IsShutdown(g) || !IsOn(g)) { thermalByPart[g.Id] = 0f; continue; } // shut down or switched Off: no electricity
                 ThermalRules.Convert(heat.Temperature(g), ThermalRules.GenCapKW * g.OutputScale, dt, heat.Thermal.StoredKJ(g), out float take, out _, out _);
                 float got = heat.Extract(g, take);
-                kw += got * ThermalRules.ConversionEfficiency / dt;
+                float made = got * ThermalRules.ConversionEfficiency / dt;
+                thermalByPart[g.Id] = made;
+                kw += made;
             }
         thermalKW = kw;
-        grid.Generation = solarKW + thermalKW;
     }
 }

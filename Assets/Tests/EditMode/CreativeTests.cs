@@ -151,14 +151,14 @@ public class CreativeTests
     {
         var state = new PlayerState { Creative = true };
         string json = JsonUtility.ToJson(state.ToData());
-        Assert.IsTrue(JsonUtility.FromJson<PlayerSaveData>(json).creative);
+        Assert.IsTrue(JsonUtility.FromJson<PlayerData>(json).creative);
 
         var loaded = new PlayerState();
-        loaded.Apply(JsonUtility.FromJson<PlayerSaveData>(json));
+        loaded.Apply(JsonUtility.FromJson<PlayerData>(json));
         Assert.IsTrue(loaded.Creative);
 
         state.Creative = false;
-        loaded.Apply(JsonUtility.FromJson<PlayerSaveData>(JsonUtility.ToJson(state.ToData())));
+        loaded.Apply(JsonUtility.FromJson<PlayerData>(JsonUtility.ToJson(state.ToData())));
         Assert.IsFalse(loaded.Creative);
     }
 
@@ -167,7 +167,7 @@ public class CreativeTests
     {
         const string old = "{\"credits\":420,\"cargo\":[0,0,0],\"parts\":[1,0,0]}";
         var state = new PlayerState { Creative = true };
-        state.Apply(JsonUtility.FromJson<PlayerSaveData>(old));
+        state.Apply(JsonUtility.FromJson<PlayerData>(old));
         Assert.IsFalse(state.Creative);
         Assert.AreEqual(420, state.Credits);
     }

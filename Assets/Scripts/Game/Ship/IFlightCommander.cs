@@ -9,7 +9,7 @@ public struct FlightCommand
     public Vector3 LocalTurnRate;
 }
 
-/// <summary>Flies a ship instead of the keys. ShipFlight asks it once per physics step (a fleet vessel's FleetVessel).</summary>
+/// <summary>Flies a ship instead of the keys. ShipFlight asks it once per physics step (a fleet vessel's Ship).</summary>
 public interface IFlightCommander
 {
     FlightCommand Command(ShipFlight flight, float dt);

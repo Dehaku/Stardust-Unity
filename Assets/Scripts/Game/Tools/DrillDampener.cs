@@ -8,23 +8,39 @@ using UnityEngine;
 /// so an origin shift changes nothing. The equal and opposite force and torque go to the ship. The field is drawn by the drill's DrillView.
 /// </summary>
 [RequireComponent(typeof(Rigidbody))]
-public class DrillDampener : MonoBehaviour
+public class DrillDampener : MonoBehaviour, IPartPanelSource
 {
     Rigidbody shipBody;
     ShipAssembly assembly;
     readonly Collider[] hits = new Collider[48];
     readonly HashSet<Rigidbody> seen = new HashSet<Rigidbody>();
 
-    void Awake() { shipBody = GetComponent<Rigidbody>(); assembly = GetComponent<ShipAssembly>(); }
+    Ship ship;
+    void Awake() { shipBody = GetComponent<Rigidbody>(); assembly = GetComponent<ShipAssembly>(); ship = GetComponent<Ship>(); }
 
+    /// <summary>The dampener field of a drill is on: the drill is switched on and so is its dampener (PartState.DampenerOn).</summary>
+    public bool FieldOn(ShipPart drill) => ship == null || ship.Record == null || !ship.Record.Parts.TryGet(PartKey.Of(drill), out PartState s) || (s.On && s.DampenerOn);
+
+    public int PanelOrder => 1; // after the drill's own rows
+
+    /// <summary>A drill's panel gets the dampener's own switch.</summary>
+    public void Describe(ShipPart part, PartPanel panel)
+    {
+        if (part.Kind != PartKind.Drill || ship == null || ship.Record == null) return;
+        panel.Section("Dampener");
+        panel.Toggle("Dampener field", () => ship.Record.Parts.Get(part).DampenerOn, on => { ship.Record.Parts.Get(part).DampenerOn = on; ship.Fleet?.NoteChanged(); });
+    }
+
+    static readonly Unity.Profiling.ProfilerMarker ProfileFixedUpdate = new Unity.Profiling.ProfilerMarker("Stardust.DrillDampener.FixedUpdate");
     void FixedUpdate()
     {
+        using var profileFixedUpdate = ProfileFixedUpdate.Auto();
         if (assembly == null || assembly.Design == null) return;
         foreach (ShipPart part in assembly.Design.Parts)
         {
             if (part.Kind != PartKind.Drill || !part.Built) continue;
             DrillView view = assembly.ViewOf(part) != null ? assembly.ViewOf(part).GetComponent<DrillView>() : null;
-            bool ok = assembly.Heat == null || !assembly.Heat.IsShutdown(part);
+            bool ok = (assembly.Heat == null || !assembly.Heat.IsShutdown(part)) && FieldOn(part); // an Off drill or an Off dampener does nothing
             float acted = ok ? Act(part) : 0f;
             if (view != null) view.SetField(acted);
         }
@@ -58,7 +74,7 @@ public class DrillDampener : MonoBehaviour
             if (rb.GetComponent<AsteroidBody>() == null && rb.GetComponent<ChipBody>() == null) continue;
             AsteroidBody ab = rb.GetComponent<AsteroidBody>();
             if (ab != null && BodyWeld.IsHeld(ab)) continue;                       // held bodies move with the ship already
-            if (assembly.Power != null && !assembly.Power.Draw(PowerUser.Drill, kw)) return 0f;
+            if (!assembly.DrawPower(PowerUser.Drill, ShipPower.DampenerId, kw)) return 0f; // its own requester: a drill on the same ship asks separately
 
             float depth = Mathf.Max(0f, Vector3.Dot(rb.worldCenterOfMass - faceCentre, rot * Vector3.forward) - DampenerRules.BodyRadius(rb.mass)); // from the body's near side
             float weight = DampenerRules.Falloff(Mathf.Min(depth, reach * 0.99f), reach);   // a body already touching the face gets the full pull

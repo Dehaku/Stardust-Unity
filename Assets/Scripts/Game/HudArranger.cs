@@ -1,7 +1,9 @@
 using System;
 using System.IO;
 using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
@@ -11,12 +13,31 @@ using UnityEngine.UI;
 /// Panels stay on the screen. Each panel's placement is an offset from where the scene builder put it and a scale, saved by
 /// the panel's GameObject name to hud_layout.json (a per-player setting: a new game leaves it alone). While arranging, the
 /// ship's input is switched off (no steering, no camera zoom, no building clicks) and the mouse cursor is shown.
-/// The scene builder adds this to the HUD canvas and fills in the references below.
+/// The scene builder adds this to the HUD canvas and fills in the references below. Panels made in code on a canvas of their own (the Fleet menu)
+/// join with AddPanel; their buttons ignore clicks while arranging. The arrange key works with the pointer over the Fleet menu too (its actions
+/// are exempt from ShipControls.Blocked), but not while a text field has focus.
 /// </summary>
 public class HudArranger : MonoBehaviour
 {
     /// <summary>True while the player is arranging the HUD (the camera and the build mode leave the mouse alone then).</summary>
     public static bool Arranging { get; private set; }
+
+    static HudArranger active;
+    static readonly List<(RectTransform rect, Canvas canvas)> waiting = new List<(RectTransform, Canvas)>();
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics() { Arranging = false; active = null; waiting.Clear(); }
+
+    /// <summary>
+    /// Makes a panel built in code movable and scalable like the scene's HUD panels, saved by its GameObject name (which must differ from the
+    /// others). Its canvas is a screen-space overlay of its own; its raycaster is switched off while arranging so a drag presses none of its buttons.
+    /// </summary>
+    public static void AddPanel(RectTransform rect, Canvas canvas)
+    {
+        if (rect == null) return;
+        if (active != null) active.Add(rect, canvas);
+        else waiting.Add((rect, canvas));
+    }
 
     [Header("Wiring (set by Stardust/Build Game Scene)")]
     [Tooltip("Input Actions asset (StardustControls): the Hud map and the Ship map's look-hold button.")]
@@ -47,6 +68,9 @@ public class HudArranger : MonoBehaviour
         public Vector2 lastSize;
         public GameObject outline;
         public Image[] edges;
+        public Canvas canvas;       // null: the HUD canvas
+        public GraphicRaycaster raycaster; // of a panel's own canvas: off while arranging
+        public float lastScale;
     }
 
     readonly HudArrangement layout = new HudArrangement();
@@ -61,28 +85,45 @@ public class HudArranger : MonoBehaviour
     PanelView dragging;
     Vector2 dragStartPointer, dragStartOffset;
 
-    float CanvasScale => Mathf.Max(0.01f, canvas.scaleFactor);
+    float ScaleOf(PanelView view) => Mathf.Max(0.01f, (view.canvas != null ? view.canvas : canvas).scaleFactor);
 
     void Awake()
     {
-        var seen = new HashSet<string>();
-        foreach (RectTransform rect in panels)
-        {
-            if (rect == null) continue;
-            if (!seen.Add(rect.name)) { Debug.LogWarning($"[Stardust] Two HUD panels are called '{rect.name}': the second can't be arranged."); continue; }
-            views.Add(new PanelView { name = rect.name, rect = rect, defaultPosition = rect.anchoredPosition, defaultScale = rect.localScale, outline = MakeOutline(rect, out Image[] edges), edges = edges });
-        }
+        active = this;
+        foreach (RectTransform rect in panels) Add(rect, null);
+        foreach ((RectTransform rect, Canvas own) in waiting) Add(rect, own);
+        waiting.Clear();
         Load();
+    }
+
+    void OnDestroy()
+    {
+        if (active == this) active = null;
+    }
+
+    void Add(RectTransform rect, Canvas own)
+    {
+        if (rect == null) return;
+        foreach (PanelView v in views)
+            if (v.name == rect.name) { Debug.LogWarning($"[Stardust] Two HUD panels are called '{rect.name}': the second can't be arranged."); return; }
+        var view = new PanelView
+        {
+            name = rect.name, rect = rect, defaultPosition = rect.anchoredPosition, defaultScale = rect.localScale,
+            outline = MakeOutline(rect, out Image[] edges), edges = edges,
+            canvas = own, raycaster = own != null ? own.GetComponent<GraphicRaycaster>() : null,
+        };
+        views.Add(view);
+        if (Arranging) SetArranging(view, true);
     }
 
     void OnEnable()
     {
         if (controls == null) return;
-        hudActions = new ShipControls(controls, "Hud");
+        hudActions = ShipControls.Shared(controls, "Hud", true); // exempt: arranging works with the pointer over the Fleet menu
         aArrange = hudActions["Arrange"]; aPoint = hudActions["Point"]; aDrag = hudActions["Drag"]; aScale = hudActions["Scale"];
         hudActions.Enable();
-        shipActions = new ShipControls(controls);
-        aReset = shipActions["LookHold"]; // the right mouse button
+        shipActions = new ShipControls(controls, ShipControls.DefaultMap, true);
+        aReset = shipActions["LookHold"]; // the right mouse button (only this is read)
         shipActions.Enable();
     }
 
@@ -101,7 +142,7 @@ public class HudArranger : MonoBehaviour
         using var profileUpdate = ProfileUpdate.Auto();
         if (hudActions == null) return;
         if (aArrange.WasPressedThisFrame()) holdStart = Time.unscaledTime;
-        bool wanted = aArrange.IsPressed() && Time.unscaledTime - holdStart >= HudArrangement.TapSeconds;
+        bool wanted = aArrange.IsPressed() && Time.unscaledTime - holdStart >= HudArrangement.TapSeconds && (Arranging || !Typing());
         if (wanted && !Arranging) BeginArranging();
         else if (!wanted && Arranging) EndArranging();
 
@@ -113,7 +154,7 @@ public class HudArranger : MonoBehaviour
     void LateUpdate()
     {
         if (!Arranging) return;
-        PlayerShip ship = PlayerShip.Active;
+        Ship ship = Pilot.Ship;
         if (ship != null && ship.Build != null) ship.Build.PointerOverUi = true;
     }
 
@@ -128,7 +169,7 @@ public class HudArranger : MonoBehaviour
         Cursor.visible = true;
         SetShipInput(false);
         if (hint != null) hint.SetActive(true);
-        foreach (PanelView view in views) view.outline.SetActive(true);
+        foreach (PanelView view in views) SetArranging(view, true);
     }
 
     void EndArranging()
@@ -139,15 +180,28 @@ public class HudArranger : MonoBehaviour
         Cursor.visible = savedVisible;
         SetShipInput(true);
         if (hint != null) hint.SetActive(false);
-        foreach (PanelView view in views) view.outline.SetActive(false);
+        foreach (PanelView view in views) SetArranging(view, false);
+    }
+
+    static void SetArranging(PanelView view, bool on)
+    {
+        view.outline.SetActive(on);
+        if (view.raycaster != null) view.raycaster.enabled = !on;
+    }
+
+    /// <summary>A text field has focus (a ship's name in the Fleet menu): Tab is the user's, not the arranger's.</summary>
+    static bool Typing()
+    {
+        GameObject selected = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
+        return selected != null && selected.TryGetComponent(out TMP_InputField field) && field.isFocused;
     }
 
     /// <summary>Flight input off while arranging (nothing to steer or zoom with); back on after, unless build mode has it off.</summary>
     static void SetShipInput(bool on)
     {
-        PlayerShip ship = PlayerShip.Active;
-        if (ship == null || ship.Pilot == null) return;
-        ship.Pilot.InputEnabled = on && !(ship.Build != null && ship.Build.Active);
+        Ship ship = Pilot.Ship;
+        if (ship == null || ship.Flight == null) return;
+        ship.Flight.InputEnabled = on && !(ship.Build != null && ship.Build.Active);
     }
 
     void Arrange()
@@ -167,7 +221,7 @@ public class HudArranger : MonoBehaviour
             if (aDrag.IsPressed())
             {
                 // From where the drag began, so a panel held against an edge doesn't lag when the pointer comes back.
-                Vector2 offset = dragStartOffset + (pointer - dragStartPointer) / CanvasScale;
+                Vector2 offset = dragStartOffset + (pointer - dragStartPointer) / ScaleOf(dragging);
                 layout.Set(dragging.name, layout.Get(dragging.name).WithOffset(offset.x, offset.y));
                 Place(dragging);
             }
@@ -233,7 +287,7 @@ public class HudArranger : MonoBehaviour
         bool all = view != lastView;
         lastView = view;
         foreach (PanelView panel in views)
-            if (all || panel.rect.rect.size != panel.lastSize) Place(panel);
+            if (all || panel.rect.rect.size != panel.lastSize || !Mathf.Approximately(ScaleOf(panel), panel.lastScale)) Place(panel);
     }
 
     /// <summary>Puts the panel where the layout says (default position plus offset, default scale times scale), kept on the screen.</summary>
@@ -245,8 +299,9 @@ public class HudArranger : MonoBehaviour
         view.rect.GetWorldCorners(corners); // an overlay canvas: world corners are screen pixels
         var rect = new HudRect(corners[0].x, corners[0].y, corners[2].x, corners[2].y);
         HudRect inside = rect.ClampInside(new HudRect(0f, 0f, Screen.width, Screen.height));
-        view.rect.anchoredPosition += new Vector2(inside.XMin - rect.XMin, inside.YMin - rect.YMin) / CanvasScale;
+        view.rect.anchoredPosition += new Vector2(inside.XMin - rect.XMin, inside.YMin - rect.YMin) / ScaleOf(view);
         view.lastSize = view.rect.rect.size;
+        view.lastScale = ScaleOf(view);
     }
 
     /// <summary>Stores where the panel really is (after being kept on the screen) as its placement.</summary>

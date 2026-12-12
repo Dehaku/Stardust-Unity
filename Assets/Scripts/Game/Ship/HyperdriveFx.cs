@@ -71,7 +71,7 @@ public class HyperdriveFx : MonoBehaviour
         AudioSource source = go.AddComponent<AudioSource>();
         source.playOnAwake = false;
         source.loop = loop;
-        source.spatialBlend = 0f;
+        ShipSound.Make3D(source);
         source.volume = 0f;
         return source;
     }

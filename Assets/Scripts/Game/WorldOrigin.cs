@@ -79,14 +79,16 @@ public class WorldOrigin : MonoBehaviour
         get
         {
             if (Focus != null) return Focus;
-            if (PlayerShip.Active != null) return PlayerShip.Active.transform;
+            if (Pilot.Ship != null) return Pilot.Ship.transform;
             Camera cam = Camera.main;
             return cam != null ? cam.transform : null;
         }
     }
 
+    static readonly Unity.Profiling.ProfilerMarker ProfileFixedUpdate = new Unity.Profiling.ProfilerMarker("Stardust.WorldOrigin.FixedUpdate");
     void FixedUpdate()
     {
+        using var profileFixedUpdate = ProfileFixedUpdate.Auto();
         if (pending is GalacticPosition requested)
         {
             pending = null;

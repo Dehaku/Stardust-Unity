@@ -1,0 +1,93 @@
+using System.Collections.Generic;
+
+/// <summary>
+/// Which parts have an On/Off switch (PartState.On), and the rule for the radiators' N key. An Off part draws no power, makes no heat and does nothing
+/// (a battery that is Off is left out of its network and keeps its charge). Mooring clamps and docking arms are not switched: they engage and release.
+/// Plain C#.
+/// </summary>
+public static class PartSwitches
+{
+    /// <summary>The part kind has an On/Off switch.</summary>
+    public static bool IsSwitchable(PartKind kind)
+    {
+        switch (kind)
+        {
+            case PartKind.Grinder:
+            case PartKind.Drill:
+            case PartKind.CombustionHeater:
+            case PartKind.RadioisotopeHeater:
+            case PartKind.Radiator:
+            case PartKind.ThermalGenerator:
+            case PartKind.SolarGenerator:
+            case PartKind.Battery:
+            case PartKind.Refinery:
+            case PartKind.Electrolysis:
+            case PartKind.Fabricator:
+            case PartKind.Assembler:
+            case PartKind.SensorArray:
+            case PartKind.BuilderBay:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>What the "All ... on this ship" buttons call the parts: "grinders", "radiators".</summary>
+    public static string Plural(PartKind kind)
+    {
+        switch (kind)
+        {
+            case PartKind.Grinder: return "grinders";
+            case PartKind.Drill: return "drills";
+            case PartKind.CombustionHeater: return "combustion heaters";
+            case PartKind.RadioisotopeHeater: return "isotope heaters";
+            case PartKind.Radiator: return "radiators";
+            case PartKind.ThermalGenerator: return "thermal generators";
+            case PartKind.SolarGenerator: return "solar panels";
+            case PartKind.Battery: return "batteries";
+            case PartKind.Refinery: return "refineries";
+            case PartKind.Electrolysis: return "electrolysis machines";
+            case PartKind.Fabricator: return "fabricators";
+            case PartKind.Assembler: return "assemblers";
+            case PartKind.SensorArray: return "sensor arrays";
+            case PartKind.BuilderBay: return "builder bays";
+            default: return kind.ToString().ToLowerInvariant() + "s";
+        }
+    }
+
+    /// <summary>
+    /// What the N key does to a set of switchable parts: the opposite of the majority. More than half on: all go Off. Otherwise (half, or fewer on, or
+    /// none) all go On. With no parts it says On.
+    /// </summary>
+    public static bool NextForAll(int on, int total) => !(on * 2 > total);
+
+    /// <summary>Whether the part is on in a ship's states (a part with no state yet is on).</summary>
+    public static bool IsOn(PartStates states, ShipPart part) => states == null || !states.TryGet(PartKey.Of(part), out PartState s) || s.On;
+
+    /// <summary>Counts the built parts of a kind in a design, and how many of them are on.</summary>
+    public static void Count(ShipDesign design, PartStates states, PartKind kind, out int on, out int total)
+    {
+        on = 0; total = 0;
+        foreach (ShipPart p in design.Parts)
+        {
+            if (p.Kind != kind || !p.Built) continue;
+            total++;
+            if (IsOn(states, p)) on++;
+        }
+    }
+
+    /// <summary>Switches every built part of a kind on or off; returns how many changed.</summary>
+    public static int SetAll(ShipDesign design, PartStates states, PartKind kind, bool on)
+    {
+        int changed = 0;
+        foreach (ShipPart p in design.Parts)
+        {
+            if (p.Kind != kind || !p.Built) continue;
+            PartState s = states.Get(p);
+            if (s.On == on) continue;
+            s.On = on;
+            changed++;
+        }
+        return changed;
+    }
+}

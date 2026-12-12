@@ -55,7 +55,7 @@ public class TransportDrones : MonoBehaviour
     }
 
     /// <summary>Loads a drone from a hold and sends it. Returns the Mass it carries (0 when there was nothing to send).</summary>
-    public float Launch(int fromId, GalacticPosition at, ShipStorage hold, UnloadTarget to, float maxMass, int tier)
+    public float Launch(int fromId, GalacticPosition at, IMatterStore hold, UnloadTarget to, float maxMass, int tier)
     {
         var drone = new TransportDrone { Id = nextId++, FromId = fromId, To = to, Position = at, Tier = tier };
         float loaded = drone.Load(hold, maxMass);
@@ -72,8 +72,10 @@ public class TransportDrones : MonoBehaviour
         return t;
     }
 
+    static readonly Unity.Profiling.ProfilerMarker ProfileFixedUpdate = new Unity.Profiling.ProfilerMarker("Stardust.TransportDrones.FixedUpdate");
     void FixedUpdate()
     {
+        using var profileFixedUpdate = ProfileFixedUpdate.Auto();
         float dt = Time.fixedDeltaTime;
         for (int i = drones.Count - 1; i >= 0; i--)
         {
@@ -112,7 +114,7 @@ public class TransportDrones : MonoBehaviour
         if (target.Kind != UnloadKind.Vessel) return false;
         if (FleetManager.Active != null && FleetManager.Active.Roster.Resolve(target.VesselId) == FleetManager.Active.Roster.PilotedId)
         {
-            PlayerShip p = PlayerShip.Active;
+            Ship p = Pilot.Ship;
             if (p == null) return false;
             at = WorldOrigin.ToGalactic(p.Body.worldCenterOfMass);
             return true;
@@ -120,7 +122,7 @@ public class TransportDrones : MonoBehaviour
         FleetManager fleet = FleetManager.Active;
         VesselRecord r = fleet != null ? fleet.Roster.Find(target.VesselId) : null;
         if (r == null) return false;
-        FleetVessel v = fleet.LiveVessel(r.Id);
+        Ship v = fleet.LiveShip(r.Id);
         at = v != null ? WorldOrigin.ToGalactic(v.Body.worldCenterOfMass) : r.Position;
         return true;
     }
@@ -132,7 +134,7 @@ public class TransportDrones : MonoBehaviour
         UnloadTarget dest = d.Destination;
         if (dest.Kind == UnloadKind.Station)
         {
-            PlayerShip p = PlayerShip.Active;
+            Player p = Player.Active;
             float rate = Economy.StationBuyRate;
             foreach (Station s in Station.All) if (s is TradeStation ts && ts.StationName == dest.StationName) rate = ts.BuyRate;
             SaleReceipt receipt = CargoSale.Sell(d.Cargo, p != null ? p.State : null, rate);
@@ -140,7 +142,7 @@ public class TransportDrones : MonoBehaviour
             if (p != null && receipt.TotalCredits > 0) Debug.Log($"[Stardust] A drone sold {receipt.TotalMass:0.#} Mass at {dest.StationName} for {receipt.TotalCredits} credits.");
             return true;
         }
-        ShipStorage hold = fleet != null ? fleet.Cargo(dest.VesselId) : null;
+        IMatterStore hold = fleet != null ? fleet.Cargo(dest.VesselId) : null;
         if (hold == null) { d.Returning = true; return !SenderExists(d); }
         float left = d.Unload(hold);
         Delivered++;
@@ -149,8 +151,10 @@ public class TransportDrones : MonoBehaviour
         return false;
     }
 
+    static readonly Unity.Profiling.ProfilerMarker ProfileLateUpdate = new Unity.Profiling.ProfilerMarker("Stardust.TransportDrones.LateUpdate");
     void LateUpdate()
     {
+        using var profileLateUpdate = ProfileLateUpdate.Auto();
         foreach (TransportDrone d in drones)
         {
             if (!views.TryGetValue(d.Id, out Transform t) || t == null)

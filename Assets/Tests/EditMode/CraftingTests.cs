@@ -355,73 +355,65 @@ public class CraftingTests
     [Test]
     public void SettingsSurviveASaveAndALoad()
     {
-        var state = new PlayerState();
-        state.Crafting.SetOn(Matter.Steel, true);
-        state.Crafting.SetMax(Matter.Steel, 300f);
-        state.Crafting.SetMin(Matter.Steel, 120f);
-        state.Crafting.SetOn(Matter.Propellant, false);
-        state.Crafting.SetMachineOn(CraftMachine.Refinery, true);
-        state.Crafting.SetMachineOn(CraftMachine.Electrolysis, false);
+        var settings = new CraftingSettings();
+        settings.SetOn(Matter.Steel, true);
+        settings.SetMax(Matter.Steel, 300f);
+        settings.SetMin(Matter.Steel, 120f);
+        settings.SetOn(Matter.Propellant, false);
+        settings.SetMachineOn(CraftMachine.Refinery, true);
+        settings.SetMachineOn(CraftMachine.Electrolysis, false);
 
-        var loaded = new PlayerState();
-        loaded.Apply(JsonUtility.FromJson<PlayerSaveData>(JsonUtility.ToJson(state.ToData())));
+        var loaded = new CraftingSettings();
+        loaded.Apply(JsonUtility.FromJson<CraftingSaveData>(JsonUtility.ToJson(settings.ToData())));
 
-        Assert.IsTrue(loaded.Crafting.IsOn(Matter.Steel));
-        Assert.AreEqual(300f, loaded.Crafting.Max(Matter.Steel));
-        Assert.AreEqual(120f, loaded.Crafting.Min(Matter.Steel));
-        Assert.IsFalse(loaded.Crafting.IsOn(Matter.Propellant));
-        Assert.IsTrue(loaded.Crafting.MachineOn(CraftMachine.Refinery));
-        Assert.IsFalse(loaded.Crafting.MachineOn(CraftMachine.Electrolysis));
+        Assert.IsTrue(loaded.IsOn(Matter.Steel));
+        Assert.AreEqual(300f, loaded.Max(Matter.Steel));
+        Assert.AreEqual(120f, loaded.Min(Matter.Steel));
+        Assert.IsFalse(loaded.IsOn(Matter.Propellant));
+        Assert.IsTrue(loaded.MachineOn(CraftMachine.Refinery));
+        Assert.IsFalse(loaded.MachineOn(CraftMachine.Electrolysis));
     }
 
     [Test]
-    public void AnOldSaveWithoutCraftingStillLoadsWithTheDefaults()
+    public void ASaveWithoutCraftingLoadsWithTheDefaults()
     {
-        const string old = "{\"credits\":42,\"cargo\":[5.0,6.0,7.0],\"parts\":[1,0,2],\"creative\":false}";
-        var state = new PlayerState();
-        state.Crafting.SetOn(Matter.Glass, true); // left over from before: the load replaces it
-        state.Apply(JsonUtility.FromJson<PlayerSaveData>(old));
+        var settings = new CraftingSettings();
+        settings.SetOn(Matter.Glass, true); // left over from before: the load replaces it
+        settings.Apply(null);
 
-        Assert.AreEqual(42, state.Credits);
-        Assert.AreEqual(5f, state.Storage.Amount(Matter.Regolith), 1e-4f);
-        Assert.AreEqual(7f, state.Storage.Amount(Matter.Gold), 1e-4f);
-        Assert.IsTrue(state.Crafting.IsOn(Matter.Propellant));
-        Assert.AreEqual(50f, state.Crafting.Min(Matter.Propellant));
-        Assert.IsFalse(state.Crafting.IsOn(Matter.Glass));
-        Assert.IsTrue(state.Crafting.MachineOn(CraftMachine.Electrolysis));
+        Assert.IsTrue(settings.IsOn(Matter.Propellant));
+        Assert.AreEqual(50f, settings.Min(Matter.Propellant));
+        Assert.IsFalse(settings.IsOn(Matter.Glass));
+        Assert.IsTrue(settings.MachineOn(CraftMachine.Electrolysis));
     }
 
     [Test]
     public void SavedEntriesForUnknownRecipesAreSkipped()
     {
-        var data = new PlayerSaveData
+        var data = new CraftingSaveData
         {
-            crafting = new CraftingSaveData
-            {
-                saved = true,
-                recipes = new[] { new RecipeSetting { matter = 9999, on = true, min = 1f, max = 2f }, new RecipeSetting { matter = (int)Matter.Iron, on = true, min = 1f, max = 2f } },
-            },
+            saved = true,
+            recipes = new[] { new RecipeSetting { matter = 9999, on = true, min = 1f, max = 2f }, new RecipeSetting { matter = (int)Matter.Iron, on = true, min = 1f, max = 2f } },
         };
-        var state = new PlayerState();
-        state.Apply(data);
-        Assert.IsFalse(state.Crafting.MachineOn(CraftMachine.Electrolysis), "the save said off");
-        Assert.IsTrue(state.Crafting.IsOn(Matter.Propellant), "a recipe the save left out keeps its default");
-        Assert.IsFalse(state.Crafting.IsOn(Matter.Iron), "an entry for something no machine makes is skipped");
+        var settings = new CraftingSettings();
+        settings.Apply(data);
+        Assert.IsFalse(settings.MachineOn(CraftMachine.Electrolysis), "the save said off");
+        Assert.IsTrue(settings.IsOn(Matter.Propellant), "a recipe the save left out keeps its default");
+        Assert.IsFalse(settings.IsOn(Matter.Iron), "an entry for something no machine makes is skipped");
     }
 
     [Test]
     public void ANewGameStartsWith100PropellantAndTheDefaultSettings()
     {
-        var state = new PlayerState();
-        state.NewGame();
-        Assert.IsTrue(state.Storage.IsEmpty, "NewGame empties the cargo; the game then adds the starter matter");
-        state.GiveStarterMatter();
-        Assert.AreEqual(100f, state.Storage.Amount(Matter.Propellant));
-        Assert.AreEqual(100f, state.Storage.Used);
+        var hold = new ShipStorage();
+        hold.Add(Matter.Iron, 30f);
+        PlayerState.GiveStarterMatter(hold);
+        Assert.AreEqual(100f, hold.Amount(Matter.Propellant));
 
-        state.Crafting.SetOn(Matter.Steel, true);
-        state.NewGame();
-        Assert.IsFalse(state.Crafting.IsOn(Matter.Steel));
+        var settings = new CraftingSettings();
+        settings.SetOn(Matter.Steel, true);
+        settings.Reset();
+        Assert.IsFalse(settings.IsOn(Matter.Steel));
     }
 
     // ------------------------------------------------------------------ the matter shop
@@ -443,9 +435,10 @@ public class CraftingTests
     public void BuyingPaysBasePriceTimesTheMarkupAndStoresTheMatter()
     {
         var state = new PlayerState(credits: 1000);
-        Assert.AreEqual(ShopResult.Ok, MatterShop.Buy(state, Matter.Gold, 10f, out float bought));
+        var hold = new ShipStorage();
+        Assert.AreEqual(ShopResult.Ok, MatterShop.Buy(state, hold, Matter.Gold, 10f, out float bought));
         Assert.AreEqual(10f, bought);
-        Assert.AreEqual(10f, state.Storage.Amount(Matter.Gold));
+        Assert.AreEqual(10f, hold.Amount(Matter.Gold));
         Assert.AreEqual(1000 - 375, state.Credits, "10 x 30 x 1.25");
         Assert.AreEqual(15, MatterShop.Cost(Matter.Propellant, 10f, 1.25f), "10 x 1.2 x 1.25");
     }
@@ -454,22 +447,25 @@ public class CraftingTests
     public void BuyingIsRefusedWhenPoorWhenFullOrForAMadeMaterial()
     {
         var poor = new PlayerState(credits: 5);
-        Assert.AreEqual(ShopResult.CannotAfford, MatterShop.Buy(poor, Matter.Gold, 10f, out _));
+        var poorHold = new ShipStorage();
+        Assert.AreEqual(ShopResult.CannotAfford, MatterShop.Buy(poor, poorHold, Matter.Gold, 10f, out _));
         Assert.AreEqual(5, poor.Credits);
-        Assert.IsTrue(poor.Storage.IsEmpty);
+        Assert.IsTrue(poorHold.IsEmpty);
 
-        var full = new PlayerState(storageCapacity: 10f, credits: 1000);
-        full.Storage.Add(Matter.Iron, 10f);
-        Assert.AreEqual(ShopResult.NoRoom, MatterShop.Buy(full, Matter.Propellant, 10f, out _));
+        var full = new PlayerState(credits: 1000);
+        var fullHold = new ShipStorage(10f);
+        fullHold.Add(Matter.Iron, 10f);
+        Assert.AreEqual(ShopResult.NoRoom, MatterShop.Buy(full, fullHold, Matter.Propellant, 10f, out _));
 
-        Assert.AreEqual(ShopResult.NotForSale, MatterShop.Buy(new PlayerState(credits: 1000), Matter.Steel, 10f, out _));
+        Assert.AreEqual(ShopResult.NotForSale, MatterShop.Buy(new PlayerState(credits: 1000), new ShipStorage(), Matter.Steel, 10f, out _));
     }
 
     [Test]
     public void BuyingTakesOnlyWhatFits()
     {
-        var state = new PlayerState(storageCapacity: 25f, credits: 1000);
-        Assert.AreEqual(ShopResult.Ok, MatterShop.Buy(state, Matter.Hydrogen, 100f, out float bought));
+        var state = new PlayerState(credits: 1000);
+        var small = new ShipStorage(25f);
+        Assert.AreEqual(ShopResult.Ok, MatterShop.Buy(state, small, Matter.Hydrogen, 100f, out float bought));
         Assert.AreEqual(25f, bought);
         Assert.AreEqual(1000 - MatterShop.Cost(Matter.Hydrogen, 25f), state.Credits);
     }
@@ -602,12 +598,12 @@ public class CraftingTests
     public void BuyingIsCappedByTheCredits()
     {
         var state = new PlayerState(credits: 60);
-        Assert.AreEqual(ShopResult.Ok, MatterShop.Buy(state, Matter.Gold, 100f, out float bought)); // 37.5 cr each
+        Assert.AreEqual(ShopResult.Ok, MatterShop.Buy(state, new ShipStorage(), Matter.Gold, 100f, out float bought)); // 37.5 cr each
         Assert.AreEqual(1f, bought);
         Assert.AreEqual(60 - 38, state.Credits);
 
         var hydrogen = new PlayerState(credits: 10);
-        Assert.AreEqual(ShopResult.Ok, MatterShop.Buy(hydrogen, Matter.Hydrogen, 100f, out bought)); // 1.25 cr each
+        Assert.AreEqual(ShopResult.Ok, MatterShop.Buy(hydrogen, new ShipStorage(), Matter.Hydrogen, 100f, out bought)); // 1.25 cr each
         Assert.AreEqual(8f, bought);
         Assert.GreaterOrEqual(hydrogen.Credits, 0);
         Assert.AreEqual(MatterShop.Affordable(Matter.Hydrogen, 10), bought);

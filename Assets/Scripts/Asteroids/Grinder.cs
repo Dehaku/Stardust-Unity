@@ -16,7 +16,7 @@ using UnityEngine;
 /// Size follows the tier rule in IDEAS.md: 5 blocks wide at tier 1, 2 more per tier (23 at tier 10).
 /// The harvest zone is as wide as the grinder and Zone Depth blocks deep.
 /// </summary>
-public class Grinder : MonoBehaviour
+public class Grinder : MonoBehaviour, IPartPanelSource
 {
     [Header("Grinder")]
     [Tooltip("Sets the size (5 wide at tier 1, +2 per tier) and the speed: each cubic metre of rock in the zone gives up this much Mass per second.")]
@@ -73,7 +73,12 @@ public class Grinder : MonoBehaviour
     readonly StringBuilder compositionText = new StringBuilder(512);
     readonly Queue<(float time, float mass)> recent = new Queue<(float, float)>();
     readonly Dictionary<VoxelGenerator, float> pendingTime = new Dictionary<VoxelGenerator, float>();
-    readonly List<VoxelGenerator> generators = new List<VoxelGenerator>();
+    // One list for every grinder, rebuilt at most once a second (a scene search per grinder per second added up with many ships).
+    static readonly List<VoxelGenerator> generators = new List<VoxelGenerator>();
+    static float generatorStamp = -100f;
+    static readonly List<Grinder> allGrinders = new List<Grinder>();
+    /// <summary>Every enabled grinder (VoxelLod counts them as viewers).</summary>
+    public static IReadOnlyList<Grinder> All => allGrinders;
     readonly List<Vector3> zoneVoxels = new List<Vector3>();
     readonly List<float> zoneShares = new List<float>();
     readonly List<(float distance, Vector3 centre)> nearest = new List<(float, Vector3)>();
@@ -100,7 +105,7 @@ public class Grinder : MonoBehaviour
     public int FallbackSteps { get; private set; }
     readonly StringBuilder text = new StringBuilder(256);
 
-    float stepTimer, generatorRefreshTimer, glow, compositionTimer, lastGrindTime = -100f;
+    float stepTimer, glow, compositionTimer, lastGrindTime = -100f;
     int voxelsInZone, appliedTier = -1;
     string currentTarget;
     AsteroidBody compositionBody;
@@ -119,7 +124,9 @@ public class Grinder : MonoBehaviour
     /// glow follow this, not BodyInZone (rock in reach but nothing to take: out of the zone, the cargo full, nothing but air). While unpowered
     /// with a body in the zone it stays as it was, so a brown-out doesn't flicker the draw on and off.
     /// </summary>
-    public bool Working => enabled && Time.time < workUntil;
+    public bool Working => enabled && SwitchedOn && Time.time < workUntil;
+    /// <summary>The grinder part's On/Off switch (the ship's power system sets it each step). Off: it harvests nothing and is not working.</summary>
+    public bool SwitchedOn { get; set; } = true;
     /// <summary>How long Working lasts after the last Mass taken, in seconds.</summary>
     public const float WorkHold = 0.3f;
     float workUntil = -1f;
@@ -133,6 +140,9 @@ public class Grinder : MonoBehaviour
     public float Harvested(Matter matter) => harvested[(int)matter];
     public float TotalHarvested { get { float t = 0f; foreach (float h in harvested) t += h; return t; } }
     public float Rate { get; private set; }
+
+    /// <summary>Where on the ship (ship-local metres) what it harvests comes in: the grinder part's centre. A hold with several bays fills the nearest first.</summary>
+    public Vec3 SinkFrom { get; set; }
 
     /// <summary>
     /// Optional: where harvested matter goes (the ship's storage). With one, each step first asks how much room it has
@@ -151,6 +161,26 @@ public class Grinder : MonoBehaviour
         System.Array.Clear(harvested, 0, harvested.Length);
         System.Array.Clear(delivered, 0, delivered.Length);
         recent.Clear();
+    }
+
+    void OnEnable() { if (!allGrinders.Contains(this)) allGrinders.Add(this); }
+    void OnDisable() => allGrinders.Remove(this);
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics() { allGrinders.Clear(); generators.Clear(); generatorStamp = -100f; }
+
+    /// <summary>Lists the chunks of every body once a second, for all grinders together (the bodies' own registry; a scene with none falls back to a search).</summary>
+    static void RefreshGenerators()
+    {
+        if (generatorStamp <= Time.time && Time.time - generatorStamp < 1f) return;
+        generatorStamp = Time.time;
+        generators.Clear();
+        if (AsteroidBody.All.Count > 0)
+        {
+            foreach (AsteroidBody body in AsteroidBody.All)
+                if (body != null) foreach (VoxelGenerator chunk in body.Chunks) if (chunk != null) generators.Add(chunk);
+        }
+        else generators.AddRange(FindObjectsByType<VoxelGenerator>());
     }
 
     void Awake()
@@ -215,13 +245,7 @@ public class Grinder : MonoBehaviour
         if (harvestZone == null) return;
         if (appliedTier != tier || !Mathf.Approximately(harvestZone.localScale.z, zoneDepth)) ApplyTierSize();
 
-        generatorRefreshTimer -= Time.deltaTime;
-        if (generatorRefreshTimer <= 0f)
-        {
-            generatorRefreshTimer = 1f;
-            generators.Clear();
-            generators.AddRange(FindObjectsByType<VoxelGenerator>());
-        }
+        RefreshGenerators();
 
         stepTimer += Time.deltaTime;
         if (stepTimer >= stepInterval)
@@ -240,6 +264,18 @@ public class Grinder : MonoBehaviour
         string target = null;
         zoneRockVolume = 0f;
         BodyInZone = false;
+
+        // Switched Off it does nothing at all (and notices no body).
+        if (!SwitchedOn)
+        {
+            workUntil = -1f;
+            pendingTime.Clear();
+            fallbackChunks.Clear();
+            voxelsInZone = 0;
+            rockFill = 0f;
+            currentTarget = null;
+            return;
+        }
 
         // Without power it harvests nothing, and carries no time over (it doesn't catch up when the power returns).
         if (!Powered)
@@ -348,7 +384,7 @@ public class Grinder : MonoBehaviour
         {
             float delta = harvested[i] - delivered[i];
             if (delta <= 0f) continue;
-            sink.Deposit((Matter)i, delta);
+            if (sink is IMatterStore store) store.Deposit((Matter)i, delta, SinkFrom); else sink.Deposit((Matter)i, delta);
             delivered[i] = harvested[i];
         }
     }
@@ -713,6 +749,15 @@ public class Grinder : MonoBehaviour
     }
 
     /// <summary>The harvest zone's transform (the tractor lines a held body up on it).</summary>
+    /// <summary>The grinder part's panel: whether it is working and how much Mass a second it takes.</summary>
+    public void Describe(ShipPart part, PartPanel panel)
+    {
+        if (part.Kind != PartKind.Grinder) return;
+        panel.Section("Grinder");
+        panel.Readout("Status", () => !part.Built ? "Not built yet" : !enabled || !SwitchedOn ? "Off" : Working ? "Working" : !Powered ? "<color=#FFB45A>No power</color>" : "Idle");
+        panel.Readout("Rate", () => Rate.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " Mass/s");
+    }
+
     public Transform HarvestZone => harvestZone;
 
     /// <summary>

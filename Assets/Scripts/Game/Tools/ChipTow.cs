@@ -89,7 +89,7 @@ public class ChipTow : MonoBehaviour
     void OnEnable()
     {
         if (controls == null) return;
-        actions = new ShipControls(controls, actionMap);
+        actions = ShipControls.Shared(controls, actionMap);
         aTractor = actions.FindAction("Tractor");
         aReel = actions.FindAction("Reel");
         actions.Enable();
@@ -176,7 +176,7 @@ public class ChipTow : MonoBehaviour
         float dt = Time.fixedDeltaTime;
 
         // Electricity: the tractor's. Without it the tether is slack, and after a second it lets go.
-        if (power != null && !power.Draw(PowerUser.TowingTether, tractor.PowerKW))
+        if (power != null && !power.Draw(PowerUser.TowingTether, ShipPower.ChipTowId, tractor.PowerKW)) // its own requester, apart from the tether
         {
             unpoweredFor += dt;
             strain = 0f;

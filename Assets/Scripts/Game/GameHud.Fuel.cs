@@ -34,7 +34,7 @@ public partial class GameHud
         if (fuelPanel == null) return;
         ShipAssembly assembly = ship != null ? ship.Assembly : null;
         ShipStats stats = assembly != null ? assembly.Stats : null;
-        ShipFlight pilot = ship != null ? ship.Pilot : null;
+        ShipFlight pilot = ship != null ? ship.Flight : null;
         bool show = stats != null && pilot != null && stats.Thrusters.Count > 0 && !(build != null && build.Active);
         fuelPanel.gameObject.SetActive(show);
         if (!show) return;
@@ -43,9 +43,9 @@ public partial class GameHud
         if (Time.unscaledTime - fuelStamp < 0.1f) return;
         fuelStamp = Time.unscaledTime;
 
-        float amount = state.Storage.Amount(Matter.Propellant);
+        float amount = ship.Storage.Amount(Matter.Propellant);
         fuelPeak = Mathf.Max(fuelPeak, amount);
-        bool creative = ship.Creative;
+        bool creative = player.Creative;
         bool noFuel = pilot.PropellantOut;
         bool low = amount < LowPropellant;
 

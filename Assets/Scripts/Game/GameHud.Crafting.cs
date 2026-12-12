@@ -112,7 +112,7 @@ public partial class GameHud
         PointerOverCrafting = over && !HudArranger.Arranging;
         if (build != null && over) build.PointerOverUi = true; // a click on the panel places and removes nothing
 
-        bool docked = ship.CanBuyMatter;
+        bool docked = player.CanBuyMatter;
         shopSection.gameObject.SetActive(docked);
         bool idle = HudArranger.Arranging || Mouse.current == null;
         bool left = !idle && Mouse.current.leftButton.wasPressedThisFrame;
@@ -143,7 +143,7 @@ public partial class GameHud
     void BindCrafting(PlayerState state)
     {
         craftingBound = true;
-        CraftingSettings settings = state.Crafting;
+        CraftingSettings settings = ship.Record.Crafting;
         hexGood = Hex(good);
         hexAlert = Hex(alert);
         hexDim = Hex(dimColor);
@@ -192,9 +192,9 @@ public partial class GameHud
                 Root = (RectTransform)row,
                 Price = row.Find("Price").GetComponent<TMP_Text>(),
                 Held = row.Find("Held").GetComponent<TMP_Text>(),
-                Buy1 = AddCraftButton(row, shopList.Viewport, "Buy 1", false, step => ship.TryBuyMatter(bought, 1f)),
-                Buy10 = AddCraftButton(row, shopList.Viewport, "Buy 10", false, step => ship.TryBuyMatter(bought, 10f)),
-                Buy100 = AddCraftButton(row, shopList.Viewport, "Buy 100", false, step => ship.TryBuyMatter(bought, 100f)),
+                Buy1 = AddCraftButton(row, shopList.Viewport, "Buy 1", false, step => player.TryBuyMatter(bought, 1f)),
+                Buy10 = AddCraftButton(row, shopList.Viewport, "Buy 10", false, step => player.TryBuyMatter(bought, 10f)),
+                Buy100 = AddCraftButton(row, shopList.Viewport, "Buy 100", false, step => player.TryBuyMatter(bought, 100f)),
             });
         }
     }
@@ -208,7 +208,7 @@ public partial class GameHud
             Root = (RectTransform)row,
             Ingredients = row.Find("Ingredients").GetComponent<TMP_Text>(),
             Status = row.Find("Status").GetComponent<TMP_Text>(),
-            Toggle = AddCraftButton(row, recipeList.Viewport, "Toggle", false, step => ship.State.Crafting.SetMachineOn(machine, !ship.State.Crafting.MachineOn(machine))),
+            Toggle = AddCraftButton(row, recipeList.Viewport, "Toggle", false, step => ship.Record.Crafting.SetMachineOn(machine, !ship.Record.Crafting.MachineOn(machine))),
         });
     }
 
@@ -285,8 +285,8 @@ public partial class GameHud
 
     void RefreshCrafting(PlayerState state, bool docked)
     {
-        CraftingSettings settings = state.Crafting;
-        ShipStorage storage = state.Storage;
+        CraftingSettings settings = ship.Record.Crafting;
+        IMatterStore storage = ship.Storage;
         CraftingBay bay = crafting.Bay;
         foreach (CraftRow row in craftRows) if (row.Root.gameObject.activeInHierarchy) RefreshRecipe(row, settings, storage, bay);
         foreach (CraftSwitchRow row in craftSwitches) if (row.Root.gameObject.activeInHierarchy) RefreshSwitch(row, settings, storage, bay);
@@ -299,7 +299,7 @@ public partial class GameHud
     }
 
     /// <summary>One recipe's row: stock, targets, switch, the ingredients against the cargo, and what it is doing. Text is rebuilt only when a number changes.</summary>
-    void RefreshRecipe(CraftRow row, CraftingSettings settings, ShipStorage storage, CraftingBay bay)
+    void RefreshRecipe(CraftRow row, CraftingSettings settings, IMatterStore storage, CraftingBay bay)
     {
         Recipe recipe = row.Recipe;
         Matter matter = recipe.Subject;
@@ -334,7 +334,7 @@ public partial class GameHud
     }
 
     /// <summary>The Refinery's or Electrolysis's row: its switch, what it takes down that the cargo holds, and what it is doing.</summary>
-    void RefreshSwitch(CraftSwitchRow row, CraftingSettings settings, ShipStorage storage, CraftingBay bay)
+    void RefreshSwitch(CraftSwitchRow row, CraftingSettings settings, IMatterStore storage, CraftingBay bay)
     {
         SetSwitch(row.Toggle, settings.MachineOn(row.Machine));
         RecipeState status = bay.StateOfBreaking(row.Machine, settings, storage);
@@ -450,10 +450,10 @@ public partial class GameHud
     {
         if (!docked)
         {
-            SetCraftText(tradeTitle, "<size=70%><color=#7B8794>MATTER SHOP</color></size>   <color=#" + hexDim + ">" + ship.MatterShopClosedReason + "</color>");
+            SetCraftText(tradeTitle, "<size=70%><color=#7B8794>MATTER SHOP</color></size>   <color=#" + hexDim + ">" + player.MatterShopClosedReason + "</color>");
             return;
         }
-        var trade = (TradeStation)ship.Station;
+        var trade = (TradeStation)player.Station;
         craftSb.Clear();
         craftSb.Append("<size=70%><color=#7B8794>MATTER SHOP  ").Append(trade.StationName).Append("</color></size>   you have <b>").Append(state.Credits.ToString("N0", Culture)).Append("</b> cr");
         SetCraftText(tradeTitle, craftSb.ToString());
@@ -461,8 +461,8 @@ public partial class GameHud
         foreach (ShopRow row in shopRows)
         {
             if (!row.Root.gameObject.activeInHierarchy) continue;
-            float held = state.Storage.Amount(row.Matter);
-            bool canBuy = state.Credits >= MatterShop.Cost(row.Matter, 1f, trade.MatterMarkup) && state.Storage.Free >= 1f;
+            float held = ship.Storage.Amount(row.Matter);
+            bool canBuy = state.Credits >= MatterShop.Cost(row.Matter, 1f, trade.MatterMarkup) && ship.Storage.Free >= 1f;
             int key = Mathf.RoundToInt(held * 10f) * 2 + (canBuy ? 1 : 0);
             key = key * 31 + Mathf.RoundToInt(trade.MatterMarkup * 100f);
             if (key == row.Key) continue;

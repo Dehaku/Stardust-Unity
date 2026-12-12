@@ -34,7 +34,7 @@ public class FleetMarkers : MonoBehaviour
     void LateUpdate()
     {
         FleetManager fleet = FleetManager.Active;
-        PlayerShip player = PlayerShip.Active;
+        Ship player = Pilot.Ship;
         if (fleet == null || player == null) return;
         if (cam == null) cam = Camera.main;
         if (cam == null) return;
@@ -51,7 +51,7 @@ public class FleetMarkers : MonoBehaviour
             if (i >= vessels.Count) { m.Root.gameObject.SetActive(false); continue; }
             VesselRecord r = vessels[i];
             if (!r.ShowMarker || dockedWithMe.Contains(r.Id)) { m.Root.gameObject.SetActive(false); continue; }
-            FleetVessel live = fleet.LiveVessel(r.Id);
+            Ship live = fleet.LiveShip(r.Id);
             GalacticPosition at = live != null ? WorldOrigin.ToGalactic(live.Body.worldCenterOfMass) : r.Position;
             Double3 offset = at - eye;
             double distance = offset.Length;

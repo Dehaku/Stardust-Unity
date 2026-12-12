@@ -1,6 +1,6 @@
 using UnityEngine;
 
-/// <summary>What an autopilot is asked to do. Built by FleetVessel from the order, or set by the Harvest behaviour (FleetVessel.HarvestGoal).</summary>
+/// <summary>What an autopilot is asked to do. Built by Ship from the order, or set by the Harvest behaviour (Ship.HarvestGoal).</summary>
 public enum GoalKind { None, Hold, FlyTo, Follow, Approach, Dock }
 
 /// <summary>
@@ -42,7 +42,7 @@ public enum PilotPhase { Idle, Holding, Returning, Closing, BackingOff, Flying, 
 
 /// <summary>
 /// The autopilot of one vessel: turns an AutopilotGoal into an acceleration and a turn rate for ShipFlight, using the thrust and torque the
-/// ship really has (never more, so it doesn't overshoot). Plain C# owned by FleetVessel. The rules and arithmetic are in Stardust.Core
+/// ship really has (never more, so it doesn't overshoot). Plain C# owned by Ship. The rules and arithmetic are in Stardust.Core
 /// (FollowRules, HoldRules, Avoidance, AutopilotMath). Positions are read each step from galactic doubles, so a floating-origin shift
 /// changes nothing here.
 /// </summary>

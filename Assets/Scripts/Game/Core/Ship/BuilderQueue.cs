@@ -131,7 +131,10 @@ public sealed class BuilderQueue
     /// <summary>The ship's heat: a dock that is shut down by heat launches no drone, draws nothing, and its drones out hold still. Null: never.</summary>
     public IShipHeat Heat { get; set; }
 
-    bool TooHot(ShipPart dock) => Heat != null && dock != null && Heat.IsShutdown(dock);
+    /// <summary>Says a bay is switched Off (PartState.On): its drones hold still and it launches none.</summary>
+    public Func<ShipPart, bool> Off { get; set; }
+
+    bool Paused(ShipPart dock) => dock != null && ((Heat != null && Heat.IsShutdown(dock)) || (Off != null && Off(dock)));
 
     /// <summary>What the drones out draw together, in kW: PartDef.PowerPerDrone (50) for each, whichever bay or the cockpit they came from (a dock too hot to work draws nothing).</summary>
     public float PowerDraw
@@ -143,7 +146,7 @@ public sealed class BuilderQueue
             {
                 if (!j.HasDrone) continue;
                 ShipPart dock = DockById(j.BayId);
-                if (dock != null && !TooHot(dock)) kW += PartDef.PowerPerDrone;
+                if (dock != null && !Paused(dock)) kW += PartDef.PowerPerDrone;
             }
             return kW;
         }
@@ -268,7 +271,7 @@ public sealed class BuilderQueue
         if (powered && dt > 0f)
         {
             for (int i = 0; i < jobs.Count; i++)
-                if (!TooHot(DockById(jobs[i].BayId))) Advance(jobs[i], dt);
+                if (!Paused(DockById(jobs[i].BayId))) Advance(jobs[i], dt);
             jobs.RemoveAll(j => j.Phase == BuildJobPhase.Done);
         }
     }
@@ -366,7 +369,7 @@ public sealed class BuilderQueue
         float bestDistance = float.MaxValue;
         foreach (ShipPart bay in design.Parts)
         {
-            if (!bay.Def.HoldsDrones || !bay.Built || TooHot(bay)) continue;
+            if (!bay.Def.HoldsDrones || !bay.Built || Paused(bay)) continue;
             int out0 = 0;
             foreach (BuildJob j in jobs) if (j.HasDrone && j.BayId == bay.Id) out0++;
             if (out0 >= bay.Drones) continue;

@@ -43,8 +43,8 @@ public class StreamingProbe : MonoBehaviour
 
     void Start()
     {
-        if (PlayerShip.Active == null) { Report = "No player ship."; Done = true; return; }
-        ship = PlayerShip.Active.GetComponent<Rigidbody>();
+        if (Pilot.Ship == null) { Report = "No player ship."; Done = true; return; }
+        ship = Pilot.Ship.GetComponent<Rigidbody>();
         start = Time.time;
         shipStart = WorldOrigin.ToGalactic(ship.position);
         lastSector = shipStart.Sector;

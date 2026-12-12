@@ -26,6 +26,7 @@ public class OrbitCamera : MonoBehaviour
     [SerializeField, Range(1f, 30f)] float followSharpness = 14f;
 
     ShipFlight pilot;
+    Ship ship;
     Camera cam;
     ShipControls actions;
     InputAction aMode, aLook, aHoldRight, aHoldMiddle, aZoom, aReset;
@@ -43,13 +44,14 @@ public class OrbitCamera : MonoBehaviour
     void Awake()
     {
         pilot = GetComponent<ShipFlight>();
+        ship = GetComponent<Ship>();
         zoomDistance = distance;
     }
 
     void OnEnable()
     {
         if (controls == null) return;
-        actions = new ShipControls(controls, actionMap);
+        actions = ShipControls.Shared(controls, actionMap);
         aMode = actions["CameraMode"]; aLook = actions["Look"]; aHoldRight = actions["LookHold"]; aHoldMiddle = actions["LookAround"];
         aZoom = actions["Zoom"]; aReset = actions["ResetView"];
         actions.Enable();
@@ -65,7 +67,7 @@ public class OrbitCamera : MonoBehaviour
     void Start()
     {
         cam = Camera.main;
-        if (startInOrbit) SetActive(true);
+        if (startInOrbit && (ship == null || ship.IsPiloted)) SetActive(true);
     }
 
     public void SetActive(bool on)
@@ -91,18 +93,18 @@ public class OrbitCamera : MonoBehaviour
     void Update()
     {
         using var profileUpdate = ProfileUpdate.Auto();
-        if (actions == null) return;
+        if (actions == null || (ship != null && !ship.IsPiloted)) return;
         UpdateModeKey();
         if (!active || HudArranger.Arranging) return;
 
         if (aReset.WasPressedThisFrame()) { yaw = transform.eulerAngles.y; pitch = 15f; zoomDistance = distance; }
-        if (aHoldRight.IsPressed() || aHoldMiddle.IsPressed())
+        if ((aHoldRight.IsPressed() || aHoldMiddle.IsPressed()) && !PartPanels.LookBlocked)
         {
             Vector2 delta = aLook.ReadValue<Vector2>() * sensitivity;
             yaw += delta.x;
             pitch = Mathf.Clamp(pitch + delta.y, -85f, 85f); // mouse up lifts the camera
         }
-        float scroll = GameHud.PointerOverPalette || GameHud.PointerOverCrafting || ShipBuildMode.WheelIsTier ? 0f : aZoom.ReadValue<Vector2>().y; // the wheel turns palette pages or scrolls the crafting list there, and with Shift in build mode it changes the part's tier
+        float scroll = GameHud.PointerOverPalette || GameHud.PointerOverCrafting || PartPanels.PointerOver || ShipBuildMode.WheelIsTier ? 0f : aZoom.ReadValue<Vector2>().y; // the wheel turns palette pages or scrolls the crafting list there, and with Shift in build mode it changes the part's tier
         if (Mathf.Abs(scroll) > 0.01f) zoomDistance = Mathf.Clamp(zoomDistance * (scroll > 0f ? 1f / 1.12f : 1.12f), minDistance, maxDistance);
     }
 
@@ -124,7 +126,7 @@ public class OrbitCamera : MonoBehaviour
     void LateUpdate()
     {
         using var profileLateUpdate = ProfileLateUpdate.Auto();
-        if (!active) return;
+        if (!active || (ship != null && !ship.IsPiloted)) return;
         if (cam == null) { cam = Camera.main; if (cam == null) return; }
 
         Vector3 wanted = Quaternion.Euler(pitch, yaw, 0f) * new Vector3(0f, 0f, -zoomDistance * pilot.Width);

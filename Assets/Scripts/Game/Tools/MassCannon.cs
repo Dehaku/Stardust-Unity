@@ -18,7 +18,7 @@ using UnityEngine;
 /// between frames; the effects are children of the cannon or world-space particles WorldOrigin shifts itself.
 /// </summary>
 [DefaultExecutionOrder(10)] // after ShipTools, which reads the fire button
-public class MassCannon : MonoBehaviour
+public class MassCannon : MonoBehaviour, IPartPanelSource
 {
     [Header("Cycle")]
     [Tooltip("Seconds from the start of one shot's charge-up to the next. PARTS.md: 1 shot a second.")]
@@ -94,11 +94,13 @@ public class MassCannon : MonoBehaviour
         public CannonView View;
         public int Blocks;
         public bool Vented;
+        /// <summary>The panel's Fire was pressed: the cannon charges and fires one shot even with the fire button up.</summary>
+        public bool PanelShot;
     }
 
     ShipTools tools;
     ShipAssembly assembly;
-    PlayerShip ship;
+    Ship ship;
     Rigidbody body;
     readonly Dictionary<int, Unit> units = new Dictionary<int, Unit>();
     readonly List<Unit> list = new List<Unit>();
@@ -119,7 +121,7 @@ public class MassCannon : MonoBehaviour
     {
         tools = GetComponent<ShipTools>();
         assembly = GetComponent<ShipAssembly>();
-        ship = GetComponent<PlayerShip>();
+        ship = GetComponent<Ship>();
         body = GetComponent<Rigidbody>();
         whineSource = MakeSource("Cannon whine", true);
         boomSource = MakeSource("Cannon boom", false);
@@ -134,7 +136,7 @@ public class MassCannon : MonoBehaviour
         AudioSource source = go.AddComponent<AudioSource>();
         source.playOnAwake = false;
         source.loop = loop;
-        source.spatialBlend = 0f; // the ship's own sounds: heard in the cockpit, whatever the camera does
+        ShipSound.Make3D(source); // every ship sound is 3D and fades with distance
         source.volume = 0f;
         return source;
     }
@@ -203,7 +205,7 @@ public class MassCannon : MonoBehaviour
         float dt = Time.deltaTime;
         bool selected = tools != null && tools.Selected == ToolKind.MassCannon;
         bool wantFire = selected && tools.FireHeld;
-        ShipStorage storage = ship != null && ship.State != null ? ship.State.Storage : null;
+        IMatterStore storage = ship != null ? ship.Storage : null;
         bool creative = ship != null && ship.Creative;
 
         float charge = 0f;
@@ -214,7 +216,8 @@ public class MassCannon : MonoBehaviour
             bool isHot = IsHot(u);
             if (isHot) hot++;
             bool canFire = !isHot && Ammo(u, storage, creative) != CannonAmmo.None;
-            if (u.Cycle.Step(dt, wantFire, canFire)) Fire(u, storage, creative, isHot);
+            if (u.Cycle.Step(dt, wantFire || u.PanelShot, canFire)) Fire(u, storage, creative, isHot);
+            if (u.PanelShot && (u.Cycle.Phase == CannonPhase.Recovering || (u.Cycle.Phase == CannonPhase.Charging && u.Cycle.Charge >= commit) || (u.Cycle.Phase == CannonPhase.Idle && !canFire))) u.PanelShot = false; // past the commit point the shot goes anyway
 
             bool charging = u.Cycle.Phase == CannonPhase.Charging;
             if (u.View != null) u.View.Pose(u.Cycle.Charge, charging);
@@ -237,10 +240,55 @@ public class MassCannon : MonoBehaviour
         if (selected && tools != null) tools.Status = Describe(storage, creative, hot);
     }
 
+    // ------------------------------------------------------------------ the part panel
+
+    Unit UnitOf(ShipPart part)
+    {
+        if (dirty) Refresh();
+        return part != null && units.TryGetValue(part.Id, out Unit u) ? u : null;
+    }
+
+    /// <summary>Why this cannon can't fire a shot now (a panel button's text), or null when it can.</summary>
+    public string FireRefusal(ShipPart part)
+    {
+        Unit u = UnitOf(part);
+        if (u == null || !part.Built) return "Not built yet";
+        if (IsHot(u)) return "Too hot";
+        if (u.Cycle.Busy || u.PanelShot) return "Firing";
+        if (Ammo(u, ship != null ? ship.Storage : null, ship != null && ship.Creative) == CannonAmmo.None) return "No ammo";
+        return null;
+    }
+
+    /// <summary>Fires this cannon once, along its own facing, from the panel (any ship, flown or not): it charges and the shot goes, drawing the ship's ammo.</summary>
+    public bool FireFromPanel(ShipPart part)
+    {
+        if (FireRefusal(part) != null) return false;
+        UnitOf(part).PanelShot = true;
+        return true;
+    }
+
+    /// <summary>A Mass cannon's panel: ammo, its state and a Fire button (one shot along the part's facing).</summary>
+    public void Describe(ShipPart part, PartPanel panel)
+    {
+        if (part.Kind != PartKind.MassCannon) return;
+        panel.Section("Mass cannon");
+        panel.Readout("Ammo", () =>
+        {
+            Unit u = UnitOf(part);
+            if (ship != null && ship.Creative) return "Creative: none used";
+            IMatterStore storage = ship != null ? ship.Storage : null;
+            int blocks = u != null ? u.Blocks : 1;
+            float kinetic = storage != null ? storage.Amount(Matter.KineticAmmo) : 0f, slugs = storage != null ? storage.Amount(Matter.RegolithSlug) : 0f;
+            return CannonRules.ShotsLeft(kinetic, blocks) + " kinetic, " + CannonRules.ShotsLeft(slugs, blocks) + " slug shots";
+        });
+        panel.Readout("State", () => { Unit u = UnitOf(part); return u == null || !part.Built ? "-" : u.Cycle.Phase == CannonPhase.Charging ? "Charging " + Mathf.RoundToInt(u.Cycle.Charge * 100f) + "%" : u.Cycle.Phase == CannonPhase.Recovering ? "Recovering" : "Ready"; });
+        panel.Button(() => FireRefusal(part) ?? "Fire (one shot)", () => FireFromPanel(part), () => FireRefusal(part) == null);
+    }
+
     bool IsHot(Unit u) => assembly != null && assembly.Heat != null && assembly.Heat.IsShutdown(u.Part);
 
     /// <summary>The ammo this cannon would use for a shot now.</summary>
-    static CannonAmmo Ammo(Unit u, ShipStorage storage, bool creative)
+    static CannonAmmo Ammo(Unit u, IMatterStore storage, bool creative)
     {
         if (creative) return CannonAmmo.Kinetic;
         if (storage == null) return CannonAmmo.None;
@@ -256,7 +304,7 @@ public class MassCannon : MonoBehaviour
             if (u.Cycle.Busy && !assembly.Heat.IsShutdown(u.Part)) assembly.Heat.Produce(u.Part, kw * u.Blocks);
     }
 
-    void Fire(Unit u, ShipStorage storage, bool creative, bool hot)
+    void Fire(Unit u, IMatterStore storage, bool creative, bool hot)
     {
         CannonAmmo ammo = hot ? CannonAmmo.None : Ammo(u, storage, creative);
         PartView partView = assembly.ViewOf(u.Part);
@@ -267,7 +315,7 @@ public class MassCannon : MonoBehaviour
             return;
         }
         if (!creative)
-            storage.Take(ammo == CannonAmmo.Kinetic ? Matter.KineticAmmo : Matter.RegolithSlug, CannonRules.AmmoPerShot(u.Blocks));
+            storage.Take(ammo == CannonAmmo.Kinetic ? Matter.KineticAmmo : Matter.RegolithSlug, CannonRules.AmmoPerShot(u.Blocks), u.Part.Center); // from the bays nearest this cannon
         ShotsFired++;
 
         Transform part = partView.transform;
@@ -326,7 +374,7 @@ public class MassCannon : MonoBehaviour
     }
 
     /// <summary>The tool panel's lines: the ammo and shots left, then the charge or what is wrong.</summary>
-    string Describe(ShipStorage storage, bool creative, int hot)
+    string Describe(IMatterStore storage, bool creative, int hot)
     {
         text.Clear();
         int blocks = 0;

@@ -61,6 +61,8 @@ public sealed class LaserBeam
     public AsteroidBody AimBody;
     public bool AimComplete;
     public float AimTime = -100f;
+    /// <summary>The panel's Fire fires this beam until this time (Time.time), whatever tool is in hand.</summary>
+    public float PanelUntil = -1f;
 
     public bool Working => State == LaserBeamState.Cutting;
 

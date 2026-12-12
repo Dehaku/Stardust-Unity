@@ -41,8 +41,10 @@ public class GrinderShredder : MonoBehaviour
 
     void Awake() { grinder = GetComponentInParent<Grinder>(); }
 
+    static readonly Unity.Profiling.ProfilerMarker ProfileLateUpdate = new Unity.Profiling.ProfilerMarker("Stardust.GrinderShredder.LateUpdate");
     void LateUpdate()
     {
+        using var profileLateUpdate = ProfileLateUpdate.Auto();
         if (grinder == null || rotorModule == null) return;
         int width = grinder.Width;
         if (width != builtWidth) Build(width);

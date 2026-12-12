@@ -39,7 +39,7 @@ public static class ShipFuel
     /// Takes the propellant a step of dt seconds burns at these throttles out of the storage. If the tank can't give all of it the
     /// chemical thrusters' throttles are cut to what it did give (so the push is only what was paid for). Returns the amount burned.
     /// </summary>
-    public static float Spend(ShipStorage storage, ShipStats stats, float[] throttles, float dt)
+    public static float Spend(IMatterStore storage, ShipStats stats, float[] throttles, float dt)
     {
         float wanted = BurnPerSecond(stats, throttles) * dt;
         if (!(wanted > 0f)) return 0f;

@@ -62,15 +62,14 @@ public class FleetTests
         r.SetFollow(2, 1, out _, 40f, 90f);
         r.Vessels[0].Position = new GalacticPosition(new Long3(5, -3, 2), new Double3(100.5, -20.25, 7));
         r.Vessels[0].Rotation = new Quat4(0f, 0.7071068f, 0f, 0.7071068f);
-        r.Vessels[0].Cargo.Add(Matter.Propellant, 42f);
+        r.Vessels[0].SoloBays().Deposit(Matter.Propellant, 42f, default);
         r.Vessels[0].Order.SetHarvest(r.Vessels[0].Position, r.Vessels[0].Rotation);
         r.Vessels[0].Order.SetUnload(UnloadTarget.Station("Trade Station"));
         r.Vessels[2].Order.SetUnload(UnloadTarget.Vessel(1));
-        FleetRoster b = FleetSave.FromData(JsonRound(FleetSave.ToData(r)), out _);
-        Assert.AreEqual("Flagship", b.PlayerName);
+        FleetRoster b = ShipsSave.FromData(JsonRound(ShipsSave.ToData(r)), out _);
         Assert.AreEqual(3, b.Vessels.Count);
         Assert.AreEqual(r.Vessels[0].Position, b.Vessels[0].Position);
-        Assert.AreEqual(42f, b.Vessels[0].Cargo.Amount(Matter.Propellant), 1e-4f);
+        Assert.AreEqual(42f, b.Vessels[0].SoloBays().Amount(Matter.Propellant), 1e-4f);
         Assert.AreEqual(OrderKind.HarvestNearestAsteroids, b.Vessels[0].Order.Kind);
         Assert.AreEqual(UnloadTarget.Station("Trade Station"), b.Vessels[0].Order.Unload);
         Assert.AreEqual(UnloadTarget.Vessel(1), b.Vessels[2].Order.Unload);
@@ -79,26 +78,26 @@ public class FleetTests
         Assert.AreEqual(r.NextId, b.NextId);
         Assert.AreEqual(r.Vessels[0].Design.Count, b.Vessels[0].Design.Count);
     }
-    static FleetSaveData JsonRound(FleetSaveData d) => d; // JsonUtility is Unity's: the data classes are plain, the Play test covers the file
+    static ShipsSaveData JsonRound(ShipsSaveData d) => d; // JsonUtility is Unity's: the data classes are plain, the Play test covers the file
     [Test] public void LoadedFollowOfAGoneVesselFallsBackToMaintain()
     {
         var r = Roster(2);
         r.SetFollow(2, 1, out _);
-        FleetSaveData d = FleetSave.ToData(r);
-        d.vessels.RemoveAt(0);
-        FleetRoster b = FleetSave.FromData(d, out _);
+        ShipsSaveData d = ShipsSave.ToData(r);
+        d.ships.RemoveAt(0);
+        FleetRoster b = ShipsSave.FromData(d, out _);
         Assert.AreEqual(OrderKind.MaintainPosition, b.Vessels[0].Order.Kind);
     }
     [Test] public void BrokenDesignLeavesTheVesselOut_NullDataGivesNoRoster()
     {
-        var d = FleetSave.ToData(Roster(2));
-        d.vessels[0].design.parts.Clear();
-        FleetRoster b = FleetSave.FromData(d, out string error);
+        var d = ShipsSave.ToData(Roster(2));
+        d.ships[0].design.parts.Clear();
+        FleetRoster b = ShipsSave.FromData(d, out string error);
         Assert.AreEqual(1, b.Vessels.Count);
         Assert.IsNotNull(error);
-        Assert.IsNull(FleetSave.FromData(null, out _));
+        Assert.IsNull(ShipsSave.FromData(null, out _));
     }
-    [Test] public void NaNRotationLoadsAsIdentity() { var d = FleetSave.ToData(Roster(1)); d.vessels[0].rotation = new[] { float.NaN, 0f, 0f, 0f }; Assert.AreEqual(Quat4.Identity, FleetSave.FromData(d, out _).Vessels[0].Rotation); }
+    [Test] public void NaNRotationLoadsAsIdentity() { var d = ShipsSave.ToData(Roster(1)); d.ships[0].rotation = new[] { float.NaN, 0f, 0f, 0f }; Assert.AreEqual(Quat4.Identity, ShipsSave.FromData(d, out _).Vessels[0].Rotation); }
 
     // ---- the test vessel
     [Test] public void TestVesselFliesEveryWayTurnsAndNeedsNoPropellant()

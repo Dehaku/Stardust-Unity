@@ -170,7 +170,7 @@ public class ChipBody : MonoBehaviour
             transform.localScale = Vector3.one * (fullSize * scale);
         }
         if (age >= CannonChips.LifetimeSeconds) { Destroy(gameObject); return; }
-        PlayerShip ship = PlayerShip.Active;
+        Ship ship = Pilot.Ship;
         if (ship != null && (transform.position - ship.transform.position).sqrMagnitude > CannonChips.MaxDistance * CannonChips.MaxDistance) Destroy(gameObject);
     }
 }

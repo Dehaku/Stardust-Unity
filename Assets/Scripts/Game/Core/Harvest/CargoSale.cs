@@ -32,7 +32,7 @@ public static class CargoSale
     }
 
     /// <summary>Sells everything in a vessel's storage (and empties it).</summary>
-    public static SaleReceipt SellAll(ShipStorage storage, PlayerState player, float buyRate = Economy.StationBuyRate)
+    public static SaleReceipt SellAll(IMatterStore storage, PlayerState player, float buyRate = Economy.StationBuyRate)
     {
         var amounts = new float[ShipStorage.MatterCount];
         for (int i = 0; i < amounts.Length; i++) amounts[i] = storage.Take((Matter)i, storage.Amount((Matter)i));

@@ -69,6 +69,7 @@ public class ShipBuildMode : MonoBehaviour
 
     ShipAssembly assembly;
     ShipFlight flight;
+    Ship ship;
     Rigidbody body;
     TowingTether tractor;
     OrbitCamera orbit;
@@ -169,15 +170,16 @@ public class ShipBuildMode : MonoBehaviour
         body = GetComponent<Rigidbody>();
         tractor = GetComponent<TowingTether>();
         orbit = GetComponent<OrbitCamera>();
+        ship = GetComponent<Ship>();
     }
 
     void OnEnable()
     {
         if (controls == null) return;
-        shipActions = new ShipControls(controls, shipMap);
+        shipActions = ShipControls.Shared(controls, shipMap);
         aToggle = shipActions["BuildMode"];
         shipActions.Enable();
-        buildActions = new ShipControls(controls, buildMap);
+        buildActions = ShipControls.Shared(controls, buildMap);
         aPoint = buildActions["Point"]; aPlace = buildActions["Place"]; aRemove = buildActions["Remove"];
         aRotate = buildActions["Rotate"]; aTip = buildActions["Tip"]; aExit = buildActions["Exit"]; aReset = buildActions["Reset"];
         aCopy = buildActions["Copy"]; aPaste = buildActions["Paste"]; aModifier = buildActions["SelectModifier"];
@@ -219,7 +221,6 @@ public class ShipBuildMode : MonoBehaviour
         if (!active) return;
         active = false;
         anyActive = false;
-        buildActions?.Disable();
         HideGhost();
         StopPaste();
         fine.Unlock();
@@ -271,7 +272,7 @@ public class ShipBuildMode : MonoBehaviour
         if (shipActions == null) return;
         if (!active)
         {
-            if (aToggle.WasPressedThisFrame()) Enter();
+            if ((ship == null || ship.IsPiloted) && aToggle.WasPressedThisFrame()) Enter();
             return;
         }
         if (Time.frameCount != enteredFrame && aExit.WasPressedThisFrame())

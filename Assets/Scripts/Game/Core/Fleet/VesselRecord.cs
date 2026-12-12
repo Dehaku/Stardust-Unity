@@ -14,8 +14,8 @@ public static class Quat4Extensions
 }
 
 /// <summary>
-/// A vessel the player owns but doesn't fly (fleet control): the truth about it while it is not a live body, and what is saved. A live
-/// vessel (FleetVessel) reads its design and cargo from here and writes its pose back when it freezes or the game saves. Plain C#.
+/// A ship the player owns (the one they fly too): the truth about it while it is not a live body, and what is saved. A live
+/// ship (Ship) reads its design and cargo from here and writes its pose back when it freezes or the game saves. Plain C#.
 /// Position is where the ship's own origin is (not its centre of mass); the order's hold point is a centre of mass.
 /// </summary>
 public sealed class VesselRecord
@@ -28,27 +28,31 @@ public sealed class VesselRecord
     public GalacticPosition Position { get; set; }
     public Quat4 Rotation { get; set; } = Quat4.Identity;
     public Vec3 Velocity { get; set; }
-    /// <summary>Its own hold. Its capacity is its storage bays' (RefreshCapacity); a chemical thruster burns Propellant from it.</summary>
-    public ShipStorage Cargo { get; } = new ShipStorage(0f);
     public VesselOrder Order { get; } = new VesselOrder();
     /// <summary>Not saved: it is stored as data only (too far from the focus to be a live body).</summary>
     public bool Frozen { get; set; }
     /// <summary>The HUD shows a marker for this vessel (the Fleet menu's Marker box). The piloted ship never has one.</summary>
     public bool ShowMarker { get; set; } = true;
+    /// <summary>
+    /// The Fleet menu's Autopilot box, for the ship the player flies: its order acts (the keys don't fly it) while this is on. Off by default and
+    /// switched off whenever the player takes a ship. Other ships always act on their orders.
+    /// </summary>
+    public bool Autopilot { get; set; }
     /// <summary>Bodies welded in its cargo bays (milestone 16), at their pose in the ship's frame. Written at every save from the live ship; read to weld them back on load.</summary>
     public List<WeldRecord> Welds { get; } = new List<WeldRecord>();
-    /// <summary>The battery charge in kJ; negative when not known (a new ship, or a save from before: the batteries start full).</summary>
-    public float ChargeKJ { get; set; } = -1f;
+    /// <summary>The state of each part (switches, battery charge, bay matter), by stable part key: the truth about the ship's cargo and charge, live or frozen. A live ship's networks (ShipNetworkHub) read and write these same objects.</summary>
+    public PartStates Parts { get; } = new PartStates();
+    /// <summary>This ship's crafting machines: the auto-production switches and stock targets.</summary>
+    public CraftingSettings Crafting { get; } = new CraftingSettings();
 
     public VesselRecord(int id, string name, ShipDesign design)
     {
         Id = id; Name = name; Design = design;
-        RefreshCapacity();
     }
 
     /// <summary>The cargo capacity the design's storage bays give.</summary>
     public float Capacity => ShipStats.Compute(Design).StorageCapacity;
 
-    /// <summary>Sets the hold's capacity from the design (stored cargo is never thrown away if it is now over).</summary>
-    public void RefreshCapacity() => Cargo.Capacity = Capacity;
+    /// <summary>The ship's own bays as a hold, in its own frame: how a ship that is only data (frozen) is loaded and unloaded. Shares the part states with the live ship.</summary>
+    public BayNetwork SoloBays() => NetworkBuild.SoloBays(Id, Design, Parts);
 }

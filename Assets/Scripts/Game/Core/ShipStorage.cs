@@ -5,7 +5,7 @@ using System.Collections.Generic;
 /// The ship's storage bay: Mass of each kind of matter, up to a capacity. Plain C# so it can be tested and
 /// saved later.
 /// </summary>
-public sealed class ShipStorage : IHarvestSink
+public sealed class ShipStorage : IMatterStore
 {
     /// <summary>Default capacity in Mass. A placeholder: the design doesn't give a storage size yet.</summary>
     public const float DefaultCapacity = 500f;
@@ -29,6 +29,8 @@ public sealed class ShipStorage : IHarvestSink
     public float Fraction => capacity > 0f ? Math.Min(1f, Used / capacity) : 1f;
     public bool IsFull => Free < FullEpsilon;
     public bool IsEmpty => Used <= 0f;
+    public float Take(Matter matter, float amount, Vec3 from) => Take(matter, amount);
+    public float Deposit(Matter matter, float amount, Vec3 from) => Add(matter, amount);
     /// <summary>Mass that was offered beyond the capacity and refused (it should stay 0 with a grinder that checks FreeCapacity first).</summary>
     public float Rejected { get; private set; }
 

@@ -98,7 +98,7 @@ public sealed class TransportDrone
     /// Takes up to MaxMass of the storage's cargo into the drone, a share of every kind of matter held (so it is the same mix, and a full
     /// storage doesn't give up only its first kind). Returns the Mass loaded.
     /// </summary>
-    public float Load(ShipStorage from, float maxMass)
+    public float Load(IMatterStore from, float maxMass, Vec3 at = default)
     {
         float used = from.Used;
         if (!(used > 0f) || !(maxMass > 0f)) return 0f;
@@ -106,7 +106,7 @@ public sealed class TransportDrone
         float loaded = 0f;
         for (int i = 0; i < Cargo.Length; i++)
         {
-            float took = from.Take((Matter)i, from.Amount((Matter)i) * share);
+            float took = from.Take((Matter)i, from.Amount((Matter)i) * share, at);
             Cargo[i] += took;
             loaded += took;
         }
@@ -114,13 +114,13 @@ public sealed class TransportDrone
     }
 
     /// <summary>Puts what the storage has room for into it. Returns the Mass left in the drone.</summary>
-    public float Unload(ShipStorage into)
+    public float Unload(IMatterStore into, Vec3 at = default)
     {
         float left = 0f;
         for (int i = 0; i < Cargo.Length; i++)
         {
             if (!(Cargo[i] > 0f)) continue;
-            Cargo[i] -= into.Add((Matter)i, Cargo[i]);
+            Cargo[i] -= into.Deposit((Matter)i, Cargo[i], at);
             if (Cargo[i] < 1e-5f) Cargo[i] = 0f;
             left += Cargo[i];
         }

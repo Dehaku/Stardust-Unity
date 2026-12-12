@@ -24,7 +24,7 @@ using UnityEngine;
 /// across frames (CLAUDE.md, Floating origin): hits, planes and cuts are in the body's space.
 /// </summary>
 [RequireComponent(typeof(ShipTools))]
-public class LaserCutter : MonoBehaviour
+public class LaserCutter : MonoBehaviour, IPartPanelSource
 {
     [Header("Beam")]
     [Tooltip("How far the beam reaches, in metres.")]
@@ -163,7 +163,7 @@ public class LaserCutter : MonoBehaviour
         source.clip = clip;
         source.loop = true;
         source.playOnAwake = false;
-        source.spatialBlend = 0f;
+        ShipSound.Make3D(source);
         source.volume = 0f;
         return source;
     }
@@ -213,13 +213,61 @@ public class LaserCutter : MonoBehaviour
 
     void FixedUpdate()
     {
-        if (!Selected)
-        {
-            foreach (LaserBeam beam in beams) beam.Reset();
-            return;
-        }
         Matrix4x4 shipToPhysics = Matrix4x4.TRS(shipBody.position, shipBody.rotation, transform.lossyScale);
-        foreach (LaserBeam beam in beams) Step(beam, shipToPhysics, Time.fixedDeltaTime);
+        foreach (LaserBeam beam in beams)
+        {
+            if (Active(beam)) Step(beam, shipToPhysics, Time.fixedDeltaTime);
+            else beam.Reset();
+        }
+    }
+
+    /// <summary>The beam is live: the laser is in hand, or the panel's Fire is burning it (on any ship, flown or not).</summary>
+    bool Active(LaserBeam beam) => Selected || Time.time < beam.PanelUntil;
+
+    /// <summary>The beam is burning: the fire button is held with the laser in hand, or the panel's burst is on.</summary>
+    bool Firing(LaserBeam beam) => (Selected && tools.FireHeld) || Time.time < beam.PanelUntil;
+
+    /// <summary>How long the panel's Fire burns a beam, in seconds.</summary>
+    public const float PanelBurstSeconds = 1f;
+
+    /// <summary>Why this laser can't burn now (a panel button's text), or null when it can.</summary>
+    public string FireRefusal(ShipPart part)
+    {
+        LaserBeam beam = BeamOf(part);
+        if (beam == null || !part.Built) return "Not built yet";
+        if (assembly != null && assembly.Heat != null && assembly.Heat.IsShutdown(part)) return "Too hot";
+        if (Time.time < beam.PanelUntil) return "Burning";
+        return null;
+    }
+
+    LaserBeam BeamOf(ShipPart part)
+    {
+        foreach (LaserBeam b in beams) if (b.Part == part) return b;
+        return null;
+    }
+
+    /// <summary>Burns this laser for about a second along its own facing (any ship), cutting whatever body it is on, drawing the ship's power.</summary>
+    public bool FireFromPanel(ShipPart part)
+    {
+        if (FireRefusal(part) != null) return false;
+        BeamOf(part).PanelUntil = Time.time + PanelBurstSeconds;
+        return true;
+    }
+
+    /// <summary>A Laser cutter's panel: its beam's state and a Fire button (a burst of about a second).</summary>
+    public void Describe(ShipPart part, PartPanel panel)
+    {
+        if (part.Kind != PartKind.LaserCutter) return;
+        panel.Section("Laser cutter");
+        panel.Readout("Beam", () =>
+        {
+            LaserBeam b = BeamOf(part);
+            if (b == null || !part.Built) return "-";
+            if (Time.time >= b.PanelUntil && !Selected) return "Off";
+            return b.State.ToString();
+        });
+        panel.Readout("Needs", () => (PartDef.LaserCutterPowerUse * Mathf.Max(1, part.Footprint.Volume)).ToString("0") + " kW while cutting");
+        panel.Button(() => FireRefusal(part) ?? "Fire (1 s burst)", () => FireFromPanel(part), () => FireRefusal(part) == null);
     }
 
     /// <summary>How big a body is, in metres: the radius of the sphere round its chunks' box (kept for a couple of seconds, since the box is a few dozen transforms).</summary>
@@ -268,7 +316,7 @@ public class LaserCutter : MonoBehaviour
         int index = memory != null ? LaserCutting.Match(memory.Cuts, V(b.HitLocal), V(aimNormal), matchAngle, OffsetTolerance(body), current) : -1;
         LaserCut cut = index >= 0 ? memory.Cuts[index] : null;
         b.Cut = cut;
-        bool firing = tools.FireHeld;
+        bool firing = Firing(b);
 
         // The cross-section of the plane: the old cut's, or the aimed plane's (measured on the aim as it moves, and for a cut about to begin).
         LaserSection section;
@@ -286,7 +334,7 @@ public class LaserCutter : MonoBehaviour
 
         // Power, then heat, then the cut: with too little power the beam does nothing and nothing is lost.
         float powerKW = PartDef.LaserCutterPowerUse * b.Blocks;
-        if (assembly.Power != null && !assembly.Power.Draw(PowerUser.LaserCutter, powerKW)) { b.State = LaserBeamState.NoPower; return; }
+        if (!assembly.DrawPower(PowerUser.LaserCutter, b.Part.Id, powerKW)) { b.State = LaserBeamState.NoPower; return; } // each cutter asks for itself
         heat?.Produce(b.Part, PartHeat.WorkKW(PartKind.LaserCutter) * b.Blocks);
 
         if (cut == null)
@@ -363,22 +411,22 @@ public class LaserCutter : MonoBehaviour
     void LateUpdate()
     {
         float dt = Time.deltaTime;
-        if (!Selected)
-        {
-            foreach (LaserBeam beam in beams) beam.Hide();
-            foreach (LaserPlaneView view in storedViews) view.Hide();
-            Mix(0f, 0f, dt);
-            wasWorking = false;
-            return;
-        }
-
         bool working = false;
         float intensity = 0f;
         foreach (LaserBeam beam in beams)
         {
+            if (!Active(beam)) { beam.Hide(); continue; }
             beam.Draw(transform, this, dt);
             working |= beam.Working;
             intensity = Mathf.Max(intensity, beam.Intensity);
+        }
+        if (!Selected)
+        {
+            // Only the panel's burst: no old planes or previews, just the beam and its sound.
+            foreach (LaserPlaneView view in storedViews) view.Hide();
+            Mix(intensity, working ? 1f : 0f, dt);
+            wasWorking = working;
+            return;
         }
         DrawPlanes();
         Mix(intensity, working ? 1f : 0f, dt);
@@ -389,7 +437,7 @@ public class LaserCutter : MonoBehaviour
             CameraShake.Kick(cutShake, shakeInterval * 1.5f);
         }
         bool stopped = false;
-        foreach (LaserBeam beam in beams) stopped |= tools.FireHeld && (beam.State == LaserBeamState.NoPower || beam.State == LaserBeamState.Hot);
+        foreach (LaserBeam beam in beams) stopped |= Firing(beam) && (beam.State == LaserBeamState.NoPower || beam.State == LaserBeamState.Hot);
         if (stopped && !wasStopped && stopClip != null) oneShot.PlayOneShot(stopClip, oneShotVolume * 0.6f);
         wasStopped = stopped;
         wasWorking = working;
@@ -489,7 +537,9 @@ public class LaserCutter : MonoBehaviour
     void OnCutThrough(AsteroidBody body, AsteroidBody half, Vector3 point, Vector3 normal, float area)
     {
         CameraShake.KickFrom(point, splitShake, splitShakeSeconds, 15f, 120f);
-        if (!Selected) return;
+        bool mine = Selected; // the laser in hand hears any cut; a panel burst only its own
+        foreach (LaserBeam beam in beams) if (Active(beam) && (beam.Body == body || beam.Body == half)) mine = true;
+        if (!mine) return;
         foreach (LaserBeam beam in beams)
         {
             if (beam.Body != body && beam.Body != half) continue;
@@ -501,7 +551,9 @@ public class LaserCutter : MonoBehaviour
 
     void OnCutDropped(AsteroidBody body, string why)
     {
-        if (Selected && stopClip != null) oneShot.PlayOneShot(stopClip, oneShotVolume * 0.6f);
+        bool mine = Selected;
+        foreach (LaserBeam beam in beams) if (Time.time < beam.PanelUntil && beam.Body == body) mine = true;
+        if (mine && stopClip != null) oneShot.PlayOneShot(stopClip, oneShotVolume * 0.6f);
         assembly?.Announce(why);
     }
 

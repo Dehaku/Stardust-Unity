@@ -49,11 +49,13 @@ public class ChipCollector : MonoBehaviour
         go.transform.SetParent(transform, false);
         source = go.AddComponent<AudioSource>();
         source.playOnAwake = false;
-        source.spatialBlend = 0f;
+        ShipSound.Make3D(source);
     }
 
+    static readonly Unity.Profiling.ProfilerMarker ProfileFixedUpdate = new Unity.Profiling.ProfilerMarker("Stardust.ChipCollector.FixedUpdate");
     void FixedUpdate()
     {
+        using var profileFixedUpdate = ProfileFixedUpdate.Auto();
         var all = ChipBody.All;
         if (all.Count == 0 || grinder == null || !grinder.enabled || !grinder.Powered || grinder.Sink == null || shipBody == null) return;
         Transform zone = grinder.HarvestZone;
@@ -98,7 +100,12 @@ public class ChipCollector : MonoBehaviour
     {
         CannonMakeup makeup = chip.Makeup;
         float taken = 0f;
-        for (int k = 0; k < makeup.Count; k++) taken += sink.Deposit(makeup.Kind(k), chip.Mass * makeup.Share(k));
+        Vec3 from = shipBody != null ? transform.InverseTransformPoint(zone.position).ToVec3() : Vec3.Zero; // ship-local: the nearest bay with room takes it
+        for (int k = 0; k < makeup.Count; k++)
+        {
+            float mass = chip.Mass * makeup.Share(k);
+            taken += sink is IMatterStore store ? store.Deposit(makeup.Kind(k), mass, from) : sink.Deposit(makeup.Kind(k), mass);
+        }
         TotalCollected += taken;
         chip.Swallow(zone);
         if (pickupClip != null && Time.time - lastClick >= pickupGap)

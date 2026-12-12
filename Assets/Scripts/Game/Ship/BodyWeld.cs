@@ -4,14 +4,23 @@ using UnityEngine;
 /// <summary>
 /// A body frozen to the ship, for a cargo bay or a mooring clamp. Welding makes the body kinematic and parents it to the ship where it
 /// is, so it moves with the ship exactly (the ship's own transform carries it: no joint to stretch or jitter), and turns off its
-/// contacts with everything on the ship's layer so the walls, the clamp jaws and the rest of the ship never push against it. Releasing
-/// undoes all of that and gives the body the speed the ship has at that point. The load (Mass, centre, size) is what the ship's Mass,
+/// contacts with the ship that holds it (and the ships docked to that one) so the walls, the clamp jaws and the rest of the ship never push
+/// against it: HeldLayers puts that group on a layer of its own, which the body leaves out. Everything else (other ships, rocks) still hits
+/// it, and the push of those hits goes on to the holding ship (HeldContacts). Releasing undoes all of that and gives the body the speed the
+/// ship has at that point. The load (Mass, centre, size) is what the ship's Mass,
 /// centre of mass and inertia count through ShipAssembly.SetCarried. A body is held by at most one weld at a time.
 /// </summary>
 public sealed class BodyWeld
 {
     static readonly HashSet<AsteroidBody> held = new HashSet<AsteroidBody>();
     static readonly Dictionary<AsteroidBody, float> releasedAt = new Dictionary<AsteroidBody, float>();
+    static readonly List<BodyWeld> live = new List<BodyWeld>();
+
+    /// <summary>Every weld holding a body now.</summary>
+    public static IReadOnlyList<BodyWeld> Live => live;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics() { held.Clear(); releasedAt.Clear(); live.Clear(); }
 
     /// <summary>The game (or Play mode) is closing.</summary>
     public static bool Quitting { get; private set; }
@@ -31,6 +40,8 @@ public sealed class BodyWeld
     readonly Transform oldParent;
     readonly RigidbodyInterpolation oldInterpolation;
     readonly LayerMask oldExclude;
+    int excludedLayer = -1;
+    HeldContacts contacts;
 
     public AsteroidBody Body { get; }
     /// <summary>The body's Mass, in Mass units.</summary>
@@ -59,6 +70,17 @@ public sealed class BodyWeld
         oldExclude = rb.excludeLayers;
     }
 
+    /// <summary>The ship that holds the body (it may be docked into another, which then carries it).</summary>
+    public Ship Holder => ship != null ? ship.GetComponent<Ship>() : null;
+
+    /// <summary>The body leaves out this layer (its holder group's, HeldLayers) on top of what it left out before it was held.</summary>
+    public void SetExcluded(int layer)
+    {
+        if (layer == excludedLayer || rb == null) return;
+        excludedLayer = layer;
+        rb.excludeLayers = oldExclude | (1 << layer);
+    }
+
     /// <summary>Whether a weld holds this body now.</summary>
     public static bool IsHeld(AsteroidBody body) => body != null && held.Contains(body);
 
@@ -80,11 +102,14 @@ public sealed class BodyWeld
         rb.linearVelocity = Vector3.zero;
         rb.angularVelocity = Vector3.zero;
         rb.interpolation = RigidbodyInterpolation.None; // the ship's own interpolation moves it, so it stays exactly where it is on the ship
-        rb.excludeLayers = weld.oldExclude | (1 << ship.gameObject.layer);
         rb.isKinematic = true;
         body.transform.SetParent(ship.transform, true);
         held.Add(body);
         releasedAt.Remove(body);
+        live.Add(weld);
+        weld.contacts = body.gameObject.AddComponent<HeldContacts>();
+        weld.contacts.Weld = weld;
+        HeldLayers.Changed(); // the holder's group on its own layer, and the body leaving out only that, before the next physics step
         return weld;
     }
 
@@ -102,13 +127,16 @@ public sealed class BodyWeld
         if (newShip == null || Body == null) return;
         ship = newShip;
         Body.transform.SetParent(newShip.transform, true);
+        HeldLayers.Changed();
     }
 
     /// <summary>Lets the body go with the speed the ship has where the body is. If the body was destroyed there is nothing to let go.</summary>
     public void Release()
     {
         held.Remove(Body);
-        if (Body == null) return;
+        live.Remove(this);
+        if (contacts != null) { Object.Destroy(contacts); contacts = null; }
+        if (Body == null) { HeldLayers.Changed(); return; }
         if (Quitting) return; // the game is closing: the ship is being switched off, and a body can't change parent while its parent is deactivating. It stays welded for the save.
         Vector3 velocity = ship != null ? ship.GetPointVelocity(rb.worldCenterOfMass) : Vector3.zero;
         Vector3 spin = ship != null ? ship.angularVelocity : Vector3.zero;
@@ -116,10 +144,23 @@ public sealed class BodyWeld
         rb.isKinematic = false;
         rb.interpolation = oldInterpolation;
         rb.excludeLayers = oldExclude;
+        excludedLayer = -1;
         rb.linearVelocity = velocity;
         rb.angularVelocity = spin;
         rb.WakeUp();
         releasedAt[Body] = Time.time;
+        HeldLayers.Changed();
+    }
+
+    /// <summary>The body the ship's push goes to: the dynamic body that carries the holder (its own, or the root's of the group it is docked into).</summary>
+    internal Rigidbody Carrier
+    {
+        get
+        {
+            Ship root = HeldLayers.RootOf(Holder);
+            Rigidbody b = root != null ? root.Body : ship;
+            return b != null && !b.isKinematic ? b : null;
+        }
     }
 
     /// <summary>A ball's radius that is as big as the body on average, from the size of its drawn meshes (colliders when there are none).</summary>

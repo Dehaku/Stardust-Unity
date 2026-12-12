@@ -28,7 +28,7 @@ using UnityEngine.InputSystem;
 /// body is split under the attach point. Everything is called by the player's key, or from code (TryLatch, LatchTo, Release).
 /// </summary>
 [RequireComponent(typeof(Rigidbody))]
-public class TowingTether : MonoBehaviour
+public class TowingTether : MonoBehaviour, IPartPanelSource
 {
     [Header("Input")]
     [Tooltip("Input Actions asset (StardustControls): Tractor latches and releases, Reel winds the tether in and out. Empty: F, R and G by raw polling.")]
@@ -90,12 +90,13 @@ public class TowingTether : MonoBehaviour
     Transform emitter;
     bool hasEmitterSetting, inputEnabled = true;
     ShipControls actions;
+    Ship ship;
     InputAction aTractor, aReel;
     AsteroidBody latchedBody;
     Rigidbody latchedRb;
     RigidbodyInterpolation latchedInterpolation;
     Vector3 localPoint, localNormal = Vector3.up;
-    float restLength, tension, lastForce, reelInput, nextProbe, unpoweredFor;
+    float restLength, tension, lastForce, reelInput, nextProbe, unpoweredFor, panelReelDirection, panelReelUntil;
     bool reelMoving;
 
     // ---- public state
@@ -143,7 +144,7 @@ public class TowingTether : MonoBehaviour
     /// <summary>True while the tractor part is shut down for being too hot: it won't latch and lets go of a body.</summary>
     public bool Overheated => tractorPart != null && assembly != null && assembly.Heat != null && assembly.Heat.IsShutdown(tractorPart);
     /// <summary>Whether the tractor keys (latch, reel) are read. Off in build mode, where the same keys mean other things.</summary>
-    public bool InputEnabled { get => inputEnabled; set => inputEnabled = value; }
+    public bool InputEnabled { get => inputEnabled && (ship == null || ship.IsPiloted); set => inputEnabled = value; }
 
     /// <summary>
     /// Sets the tractor part's emitter (its +Z is the beam's direction). Null: the ship has no tractor, and a latched body is let go.
@@ -165,6 +166,7 @@ public class TowingTether : MonoBehaviour
         power = GetComponent<ShipPower>();
         assembly = GetComponent<ShipAssembly>();
         orbit = GetComponent<OrbitCamera>();
+        ship = GetComponent<Ship>();
         EnsureLine();
     }
 
@@ -196,7 +198,7 @@ public class TowingTether : MonoBehaviour
     {
         WorldOrigin.Shifted += OnOriginShifted;
         if (controls == null) return;
-        actions = new ShipControls(controls, actionMap);
+        actions = ShipControls.Shared(controls, actionMap);
         aTractor = actions["Tractor"];
         aReel = actions["Reel"];
         actions.Enable();
@@ -225,6 +227,49 @@ public class TowingTether : MonoBehaviour
         ScanNow();
         if (Target == null) { Notice?.Invoke("Nothing in tether range"); return false; }
         return LatchTo(Target, TargetPoint, targetNormal);
+    }
+
+    // ---- the part panel (any ship, flown or not)
+
+    /// <summary>How long a panel Reel in / Reel out press reels, in seconds (at the tether's reel speed).</summary>
+    public const float PanelReelSeconds = 1f;
+
+    /// <summary>Why the panel's Latch can't be used now (the button's text), or null when it can.</summary>
+    public string LatchRefusal()
+    {
+        if (!Installed) return "No Towing Tether fitted";
+        if (Latched) return "Already latched";
+        if (Overheated) return "Too hot to latch";
+        return null;
+    }
+
+    /// <summary>The panel's Latch: latches onto the counted body along the tether part's own facing within its range (not the camera's aim). Returns whether it did.</summary>
+    public bool LatchAlongFacing()
+    {
+        if (LatchRefusal() != null) return false;
+        ScanNow(true);
+        if (Target == null) { Notice?.Invoke("Nothing in tether range"); return false; }
+        return LatchTo(Target, TargetPoint, targetNormal);
+    }
+
+    /// <summary>The panel's Reel in (direction 1) or Reel out (-1): reels for PanelReelSeconds at the tether's reel speed. A press while reeling extends it.</summary>
+    public void ReelStep(float direction)
+    {
+        panelReelDirection = Mathf.Sign(direction);
+        panelReelUntil = Time.time + PanelReelSeconds;
+    }
+
+    /// <summary>A Towing Tether's panel: its state and Latch, Release, Reel in and Reel out.</summary>
+    public void Describe(ShipPart part, PartPanel panel)
+    {
+        if (part.Kind != PartKind.TowingTether) return;
+        panel.Section("Towing tether");
+        panel.Readout("State", () => !Installed ? "Not built yet" : Overheated ? "<color=#FF6B6B>Too hot</color>" : Latched ? "Latched to " + (LatchedBody != null ? LatchedBody.name : "a body") : "Free");
+        panel.Readout("Length", () => Latched ? TetherLength.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " m of " + Range.ToString("0") + " (distance " + Distance.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + ")" : "Range " + Range.ToString("0") + " m");
+        panel.Button(() => LatchRefusal() ?? "Latch (along this part's facing)", () => LatchAlongFacing(), () => LatchRefusal() == null);
+        panel.Button("Release", () => Release(), () => Latched);
+        panel.Button("Reel in (1 s)", () => ReelStep(1f), () => Latched);
+        panel.Button("Reel out (1 s)", () => ReelStep(-1f), () => Latched);
     }
 
     /// <summary>Latches onto a body at a world point (on or near its rock). Lets go of what it held before. Returns whether it latched.</summary>
@@ -306,7 +351,8 @@ public class TowingTether : MonoBehaviour
         using var profileUpdate = ProfileUpdate.Auto();
 
         bool pressed;
-        if (!inputEnabled) { pressed = false; reelInput = 0f; }
+        bool piloted = ship == null || ship.IsPiloted; // only the ship the player flies reads the keys and looks for targets
+        if (!inputEnabled || !piloted) { pressed = false; reelInput = 0f; }
         else if (aTractor != null) { pressed = aTractor.WasPressedThisFrame(); reelInput = aReel.ReadValue<float>(); }
         else
         {
@@ -314,6 +360,7 @@ public class TowingTether : MonoBehaviour
             pressed = k != null && k.fKey.wasPressedThisFrame;
             reelInput = k == null ? 0f : (k.rKey.isPressed ? 1f : 0f) - (k.gKey.isPressed ? 1f : 0f);
         }
+        if (Time.time < panelReelUntil) reelInput = panelReelDirection; // the panel's Reel in / out button, a step of PanelReelSeconds
         if (pressed) { if (Latched) Release(); else TryLatch(); }
 
         if (latchedRb != null && latchedBody == null) { Release("body removed"); }
@@ -323,18 +370,19 @@ public class TowingTether : MonoBehaviour
             Target = null;
             if (Time.time >= nextProbe) { nextProbe = Time.time + ProbeInterval; ProbeAttachment(); }
         }
-        else ScanNow();
+        else if (piloted) ScanNow();
+        else Target = null;
     }
 
     /// <summary>Looks along the aim for a counted body within range.</summary>
-    void ScanNow()
+    void ScanNow(bool alongFacing = false)
     {
         Target = null;
         Vector3 emitterPoint = EmitterPosition;
         Ray ray;
         float lead = 0f;
         Camera cam = Camera.main;
-        if (orbit != null && orbit.Active && cam != null)
+        if (!alongFacing && orbit != null && orbit.Active && cam != null)
         {
             ray = new Ray(cam.transform.position, cam.transform.forward); // orbiting: what the camera looks at
             lead = Vector3.Distance(ray.origin, emitterPoint);

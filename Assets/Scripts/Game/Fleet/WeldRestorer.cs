@@ -137,25 +137,8 @@ public sealed class WeldRestorer
 
         Physics.SyncTransforms();
         Unsteady(p, found);
-        bool ok;
-        if (shipId == fleet.Roster.PilotedId)
-        {
-            if (p.Record.BayPartId == ClampedBay)
-            {
-                MooringClamps clamps = PlayerShip.Active != null ? PlayerShip.Active.GetComponent<MooringClamps>() : null;
-                ok = clamps != null && clamps.WeldBody(found) != null;
-            }
-            else
-            {
-                CargoBays bays = PlayerShip.Active != null ? PlayerShip.Active.GetComponent<CargoBays>() : null;
-                ok = bays != null && bays.WeldBody(found, p.Record.BayPartId) != null;
-            }
-        }
-        else
-        {
-            FleetVessel v = fleet.LiveVessel(shipId);
-            ok = v != null && v.WeldBody(found, p.Record.BayPartId == ClampedBay);
-        }
+        Ship v = fleet.LiveShip(shipId);
+        bool ok = v != null && v.WeldBody(found, p.Record.BayPartId, p.Record.BayPartId == ClampedBay);
         if (!ok) Debug.LogWarning($"[Stardust] A welded body ({p.Record.BodyKey}) couldn't be welded back: the ship has no cargo bay for it.");
         return true;
     }

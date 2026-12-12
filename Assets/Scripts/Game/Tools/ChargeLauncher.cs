@@ -18,7 +18,7 @@ using UnityEngine;
 /// the two is shifted by WorldOrigin.Shifted. Nothing else keeps a world position.
 /// </summary>
 [DefaultExecutionOrder(10)] // after ShipTools, which reads the fire button
-public class ChargeLauncher : MonoBehaviour
+public class ChargeLauncher : MonoBehaviour, IPartPanelSource
 {
     [Header("Launch")]
     [Tooltip("Seconds before a launcher can throw again.")]
@@ -86,7 +86,7 @@ public class ChargeLauncher : MonoBehaviour
     ShipTools tools;
     ShipAssembly assembly;
     ShipBuildMode build;
-    PlayerShip ship;
+    Ship ship;
     Rigidbody body;
     AudioSource sound;
     readonly Dictionary<int, Unit> units = new Dictionary<int, Unit>();
@@ -109,14 +109,14 @@ public class ChargeLauncher : MonoBehaviour
         tools = GetComponent<ShipTools>();
         assembly = GetComponent<ShipAssembly>();
         build = GetComponent<ShipBuildMode>();
-        ship = GetComponent<PlayerShip>();
+        ship = GetComponent<Ship>();
         body = GetComponent<Rigidbody>();
         block = new MaterialPropertyBlock();
         var go = new GameObject("Charge launcher sound");
         go.transform.SetParent(transform, false);
         sound = go.AddComponent<AudioSource>();
         sound.playOnAwake = false;
-        sound.spatialBlend = 0f; // the ship's own sounds: heard in the cockpit
+        ShipSound.Make3D(sound); // every ship sound is 3D and fades with distance
     }
 
     void OnEnable()
@@ -199,7 +199,7 @@ public class ChargeLauncher : MonoBehaviour
         if (dirty) Refresh();
         float dt = Time.deltaTime;
         bool selected = tools != null && tools.Selected == ToolKind.ChargeLauncher;
-        ShipStorage storage = ship != null && ship.State != null ? ship.State.Storage : null;
+        IMatterStore storage = ship != null ? ship.Storage : null;
         bool creative = ship != null && ship.Creative;
 
         int hot = 0;
@@ -232,13 +232,13 @@ public class ChargeLauncher : MonoBehaviour
 
     // ------------------------------------------------------------------ firing
 
-    void Fire(ShipStorage storage, bool creative)
+    void Fire(IMatterStore storage, bool creative, Unit only = null)
     {
         if (assembly == null || body == null) return;
         bool any = false, dry = false;
         foreach (Unit u in list)
         {
-            if (u.Cooldown > 0f || u.View == null) continue;
+            if ((only != null && u != only) || u.Cooldown > 0f || u.View == null) continue;
             float cost = ChargeRules.CostFor(u.Blocks);
             if (IsHot(u)) { dry = true; Say("<color=#FF6B5B>Too hot</color>"); continue; }
             if (!creative && (storage == null || storage.Amount(Matter.ExplosiveCharge) < cost - 1e-4f))
@@ -247,12 +247,58 @@ public class ChargeLauncher : MonoBehaviour
                 Say("<color=#FF6B5B>Not enough Explosive charge</color>");
                 continue;
             }
-            if (!creative) storage.Take(Matter.ExplosiveCharge, cost);
+            if (!creative) storage.Take(Matter.ExplosiveCharge, cost, u.Part.Center); // from the bays nearest this launcher
             Launch(u, cost);
             any = true;
         }
         if (any) Play(tuning.launch, tuning.launchVolume, Random.Range(0.85f, 1f));
         else if (dry) Play(tuning.dryClick, 0.6f, 0.8f);
+    }
+
+    // ------------------------------------------------------------------ the part panel
+
+    Unit UnitOf(ShipPart part)
+    {
+        if (dirty) Refresh();
+        return part != null && units.TryGetValue(part.Id, out Unit u) ? u : null;
+    }
+
+    /// <summary>Why this launcher can't throw a charge now (a panel button's text), or null when it can.</summary>
+    public string FireRefusal(ShipPart part)
+    {
+        Unit u = UnitOf(part);
+        if (u == null || !part.Built || u.View == null) return "Not built yet";
+        if (IsHot(u)) return "Too hot";
+        if (u.Cooldown > 0f) return "Reloading";
+        bool creative = ship != null && ship.Creative;
+        IMatterStore storage = ship != null ? ship.Storage : null;
+        if (!creative && (storage == null || storage.Amount(Matter.ExplosiveCharge) < ChargeRules.CostFor(u.Blocks) - 1e-4f)) return "Not enough Explosive charge";
+        return null;
+    }
+
+    /// <summary>Launches one charge from this launcher along its own facing (any ship, flown or not), taking its Explosive charge from the ship's bays.</summary>
+    public bool FireFromPanel(ShipPart part)
+    {
+        if (FireRefusal(part) != null) return false;
+        Fire(ship != null ? ship.Storage : null, ship != null && ship.Creative, UnitOf(part));
+        return true;
+    }
+
+    /// <summary>A Charge launcher's panel: its charge stock and a Launch button.</summary>
+    public void Describe(ShipPart part, PartPanel panel)
+    {
+        if (part.Kind != PartKind.ChargeLauncher) return;
+        panel.Section("Charge launcher");
+        panel.Readout("Explosive charge", () =>
+        {
+            if (ship != null && ship.Creative) return "Creative: none used";
+            Unit u = UnitOf(part);
+            float have = ship != null && ship.Storage != null ? ship.Storage.Amount(Matter.ExplosiveCharge) : 0f;
+            float cost = ChargeRules.CostFor(u != null ? u.Blocks : 1);
+            return have.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " (" + Mathf.FloorToInt(have / Mathf.Max(1f, cost)) + " charges)";
+        });
+        panel.Readout("Armed charges", () => Charge.Armed.Count.ToString());
+        panel.Button(() => FireRefusal(part) ?? "Launch a charge", () => FireFromPanel(part), () => FireRefusal(part) == null);
     }
 
     void Launch(Unit u, float cost)
@@ -441,7 +487,7 @@ public class ChargeLauncher : MonoBehaviour
     // ------------------------------------------------------------------ the tool panel
 
     /// <summary>The tool panel's lines: the charges left, then what the launchers are doing or what is wrong.</summary>
-    string Describe(ShipStorage storage, bool creative, int hot)
+    string Describe(IMatterStore storage, bool creative, int hot)
     {
         text.Clear();
         if (list.Count == 0)

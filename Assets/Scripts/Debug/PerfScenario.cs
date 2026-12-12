@@ -34,7 +34,7 @@ public class PerfScenario : MonoBehaviour
     void Update()
     {
         if (recording) frames.Add(Time.unscaledDeltaTime * 1000f);
-        if (watchingImpact && !hit && PlayerShip.Active.GetComponent<Rigidbody>().linearVelocity.magnitude < ImpactSpeed * 0.5f)
+        if (watchingImpact && !hit && Pilot.Ship.GetComponent<Rigidbody>().linearVelocity.magnitude < ImpactSpeed * 0.5f)
         {
             hit = true;
             PerfTrace.Note("IMPACT");
@@ -69,14 +69,14 @@ public class PerfScenario : MonoBehaviour
         StartRecording();
         hit = false;
         watchingImpact = true;
-        PlayerShip.Active.GetComponent<Rigidbody>().linearVelocity = Vector3.forward * ImpactSpeed;
+        Pilot.Ship.GetComponent<Rigidbody>().linearVelocity = Vector3.forward * ImpactSpeed;
         yield return new WaitForSecondsRealtime(ImpactSeconds);
         sb.AppendLine("== impact ==" + Summary());
         sb.Append(breakdown.Report);
         sb.AppendLine("-- trace --");
         sb.Append(PerfTrace.Dump(t0, 60));
         watchingImpact = false;
-        PlayerShip.Active.GetComponent<Rigidbody>().linearVelocity = Vector3.zero;
+        Pilot.Ship.GetComponent<Rigidbody>().linearVelocity = Vector3.zero;
 
         PerfTrace.On = false;
         Report = sb.ToString();

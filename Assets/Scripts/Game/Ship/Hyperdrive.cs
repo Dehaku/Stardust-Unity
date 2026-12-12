@@ -44,7 +44,7 @@ public enum HyperState
 /// Put it on the ship root.
 /// </summary>
 [RequireComponent(typeof(Rigidbody))]
-public class Hyperdrive : MonoBehaviour
+public class Hyperdrive : MonoBehaviour, IPartPanelSource
 {
     [Header("Input")]
     [Tooltip("Input Actions asset (StardustControls): the Ship map's Hyperdrive action (H) switches the drive on and off.")]
@@ -77,7 +77,7 @@ public class Hyperdrive : MonoBehaviour
     ShipAssembly assembly;
     ShipFlight pilot;
     ShipBuildMode build;
-    PlayerShip player;
+    Ship player;
     TowingTether tractor;
     ShipControls actions;
     InputAction aToggle;
@@ -141,6 +141,45 @@ public class Hyperdrive : MonoBehaviour
     public float MessageAge => Time.unscaledTime - messageAt;
     public bool MessageShown => !string.IsNullOrEmpty(message) && MessageAge < messageSeconds;
 
+    /// <summary>Why the panel's Spool can't be pressed now (the button's text), or null when it can. Only the ship the player flies jumps.</summary>
+    public string SpoolRefusal()
+    {
+        if (player != null && !player.IsPiloted) return "Pilot this ship to jump";
+        if (wanted) return "Already spooling";
+        if (build != null && build.Active) return "Not in build mode";
+        if (builtBlocks <= 0) return "No hyperdrive on the ship";
+        if (workingBlocks <= 0) return "Hyperdrive too hot";
+        return null;
+    }
+
+    /// <summary>The panel's Spool: the same as H when the drive is off (the flown ship only). The mass lock may still refuse, and says so in the HUD.</summary>
+    public bool RequestSpool()
+    {
+        if (SpoolRefusal() != null) return false;
+        toggleRequested = true;
+        return true;
+    }
+
+    /// <summary>The panel's Cancel: switches the drive off (it ramps down).</summary>
+    public bool RequestCancel()
+    {
+        if (!wanted) return false;
+        toggleRequested = true;
+        return true;
+    }
+
+    /// <summary>A Hyperdrive's panel: the drive's state and Spool / Cancel on the ship you fly; on any other ship only its state and a note.</summary>
+    public void Describe(ShipPart part, PartPanel panel)
+    {
+        if (part.Kind != PartKind.Hyperdrive) return;
+        panel.Section("Hyperdrive");
+        panel.Readout("State", () => !part.Built ? "Not built yet" : state.ToString() + (state == HyperState.Engaged || state == HyperState.Dropping ? ", " + (speed / 1000f).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " km/s" : ""));
+        panel.Readout("Field", () => Mathf.RoundToInt(spool * 100f) + "% spooled (" + SpoolSeconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s)");
+        if (player != null && !player.IsPiloted) panel.Readout("Jump", () => player.IsPiloted ? "" : "Pilot this ship to jump");
+        panel.Button(() => SpoolRefusal() ?? "Spool (engage the drive)", () => RequestSpool(), () => SpoolRefusal() == null);
+        panel.Button("Cancel (drop out of hyper)", () => RequestCancel(), () => wanted);
+    }
+
     /// <summary>Debug, for tests driven from a script in Play: presses H once.</summary>
     [NonSerialized] public bool ToggleOverride;
 
@@ -150,7 +189,7 @@ public class Hyperdrive : MonoBehaviour
         assembly = GetComponent<ShipAssembly>();
         pilot = GetComponent<ShipFlight>();
         build = GetComponent<ShipBuildMode>();
-        player = GetComponent<PlayerShip>();
+        player = GetComponent<Ship>();
         tractor = GetComponent<TowingTether>();
         direction = transform.forward;
         glide = GetComponent<HyperGlide>();
@@ -162,7 +201,7 @@ public class Hyperdrive : MonoBehaviour
         if (assembly != null) assembly.Changed += OnPartsChanged;
         drivesStale = true;
         if (controls == null) return;
-        actions = new ShipControls(controls, actionMap);
+        actions = ShipControls.Shared(controls, actionMap);
         aToggle = actions.FindAction("Hyperdrive");
         actions.Enable();
     }
@@ -173,7 +212,7 @@ public class Hyperdrive : MonoBehaviour
         actions?.Dispose();
         actions = null;
         aToggle = null;
-        AsteroidStreamer.LoadsHeld = false;
+        if (player != null && player.IsPiloted) AsteroidStreamer.LoadsHeld = false;
         speed = spool = 0f;
         wanted = false;
         state = HyperState.Off;
@@ -183,7 +222,7 @@ public class Hyperdrive : MonoBehaviour
 
     void Update()
     {
-        if (aToggle != null && aToggle.WasPressedThisFrame()) toggleRequested = true;
+        if (aToggle != null && (player == null || player.IsPiloted) && aToggle.WasPressedThisFrame()) toggleRequested = true;
         if (ToggleOverride) { toggleRequested = true; ToggleOverride = false; }
     }
 
@@ -199,7 +238,7 @@ public class Hyperdrive : MonoBehaviour
         CountWorking();
 
         bool building = build != null && build.Active;
-        bool piloting = (pilot == null || pilot.InputEnabled) && !building;
+        bool piloting = (pilot == null || pilot.InputEnabled) && !building && (player == null || player.IsPiloted);
         if (toggleRequested)
         {
             toggleRequested = false;
@@ -209,7 +248,7 @@ public class Hyperdrive : MonoBehaviour
         if (state == HyperState.Off && !wanted && speed <= 0f && spool <= 0f)
         {
             IdleLook(dt);
-            AsteroidStreamer.LoadsHeld = false;
+            if (player != null && player.IsPiloted) AsteroidStreamer.LoadsHeld = false;
             return;
         }
 
@@ -254,7 +293,7 @@ public class Hyperdrive : MonoBehaviour
             if (speed <= 0f) spool = Mathf.Max(0f, spool - dt * 2f / SpoolSeconds);
         }
         SetState(Evaluate());
-        AsteroidStreamer.LoadsHeld = state != HyperState.Off;
+        if (player != null && player.IsPiloted) AsteroidStreamer.LoadsHeld = state != HyperState.Off;
 
         if (speed > 0f) Carry(direction * (speed * dt));
         if (state == HyperState.Off) { frozen = false; referenceTop = 0f; }

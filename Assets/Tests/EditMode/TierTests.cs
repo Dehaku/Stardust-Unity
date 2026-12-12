@@ -229,7 +229,7 @@ public class TierTests
         state.Parts.Give(PartKind.Thruster, 4, 5);
         state.Parts.Give(PartKind.Hull, 2);
         var back = new PlayerState();
-        back.Apply(JsonUtility.FromJson<PlayerSaveData>(JsonUtility.ToJson(state.ToData())));
+        back.Apply(JsonUtility.FromJson<PlayerData>(JsonUtility.ToJson(state.ToData())));
         Assert.AreEqual(4, back.Parts.Count(PartKind.Thruster, 5));
         Assert.AreEqual(2, back.Parts.Count(PartKind.Hull));
     }
@@ -246,7 +246,7 @@ public class TierTests
         foreach (ShipPart p in loaded.Parts) Assert.AreEqual(1, p.Tier);
 
         var old = new PlayerState();
-        old.Apply(JsonUtility.FromJson<PlayerSaveData>("{\"credits\":5,\"parts\":[0,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}"));
+        old.Apply(JsonUtility.FromJson<PlayerData>("{\"credits\":5,\"parts\":[0,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}"));
         Assert.AreEqual(2, old.Parts.Count(PartKind.Thruster) + old.Parts.Count(PartKind.Hull) + old.Parts.Count(PartKind.Gyroscope));
     }
 

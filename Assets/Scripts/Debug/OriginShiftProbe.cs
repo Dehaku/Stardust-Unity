@@ -46,13 +46,13 @@ public class OriginShiftProbe : MonoBehaviour
 
     void Start()
     {
-        if (PlayerShip.Active == null) { Report = "No player ship."; Done = true; return; }
-        ship = PlayerShip.Active.GetComponent<Rigidbody>();
+        if (Pilot.Ship == null) { Report = "No player ship."; Done = true; return; }
+        ship = Pilot.Ship.GetComponent<Rigidbody>();
         start = Time.time;
         shipStart = WorldOrigin.ToGalactic(ship.position);
         Add("ship", ship.transform, ship);
         if (Camera.main != null) Add("camera", Camera.main.transform, null);
-        TowingTether beam = PlayerShip.Active.GetComponentInChildren<TowingTether>();
+        TowingTether beam = Pilot.Ship.GetComponentInChildren<TowingTether>();
         if (beam != null && beam.Latched && beam.LatchedBody.TryGetComponent(out Rigidbody towed))
             Add("towed " + beam.LatchedBody.name, beam.LatchedBody.transform, towed);
         int asteroids = 0;

@@ -104,20 +104,24 @@ public sealed class CraftingBay
         foreach (CraftingMachine m in found) { machines.Add(m); byPart[m.Part.Id] = m; }
     }
 
+    /// <summary>Says a machine is switched Off (PartState.On): it does nothing, draws nothing and makes no heat. Null: none is.</summary>
+    public Func<ShipPart, bool> Off { get; set; }
+
     /// <summary>Runs every machine for a step of dt seconds. Power and heat may be null (everything runs, nothing heats).</summary>
-    public void Step(float dt, CraftingSettings settings, ShipStorage storage, IPowerSource power, IShipHeat heat)
+    public void Step(float dt, CraftingSettings settings, IMatterStore storage, IPowerSource power, IShipHeat heat)
     {
         settings.Refresh(storage);
         load.Clear();
         foreach (CraftingMachine m in machines)
         {
             m.Job = null;
+            if (Off != null && Off(m.Part)) { m.Status = MachineStatus.Idle; continue; }
             if (heat != null && heat.IsShutdown(m.Part)) { m.Status = MachineStatus.TooHot; continue; }
             Run(m, dt, settings, storage, power, heat);
         }
     }
 
-    void Run(CraftingMachine m, float dt, CraftingSettings settings, ShipStorage storage, IPowerSource power, IShipHeat heat)
+    void Run(CraftingMachine m, float dt, CraftingSettings settings, IMatterStore storage, IPowerSource power, IShipHeat heat)
     {
         m.Status = MachineStatus.Idle;
         if (!settings.MachineOn(m.Kind)) return;
@@ -128,7 +132,7 @@ public sealed class CraftingBay
         float budget = m.Rate * dt;
         if (AmountFor(m, job, budget, settings, storage) <= Epsilon) { m.Status = MachineStatus.NoInputs; return; }
         if (storage.Used > storage.Capacity + Epsilon) { m.Status = MachineStatus.StorageFull; return; }
-        if (power != null && !power.Draw(PowerUser.Machines, m.Part.PowerUse)) { m.Status = MachineStatus.NoPower; return; }
+        if (power != null && !(power is IPowerRequester req ? req.Draw(PowerUser.Machines, m.Part.Id, m.Part.PowerUse) : power.Draw(PowerUser.Machines, m.Part.PowerUse))) { m.Status = MachineStatus.NoPower; return; }
 
         // Work through the wanted recipes in turn: a job that runs out of inputs or reaches its max lets go of the machine at once.
         float done = 0f;
@@ -136,7 +140,7 @@ public sealed class CraftingBay
         {
             float amount = AmountFor(m, job, budget - done, settings, storage);
             if (amount <= Epsilon) break;
-            done += Process(job, amount, storage);
+            done += Process(job, amount, storage, m.Part.Center);
             if (budget - done <= Epsilon) break;
             job = Choose(m, settings, storage);
             if (job != null) CountLoad(job);
@@ -148,18 +152,18 @@ public sealed class CraftingBay
     void CountLoad(Recipe job) => load[job] = (load.TryGetValue(job, out int n) ? n : 0) + 1;
 
     /// <summary>Makes or breaks down Amount of the recipe's Mass, and returns how much it took from the cargo.</summary>
-    static float Process(Recipe job, float amount, ShipStorage storage)
+    static float Process(Recipe job, float amount, IMatterStore storage, Vec3 at)
     {
         float taken = 0f;
         if (job.Breaks)
         {
-            taken = storage.Take(job.Subject, amount);
-            foreach (RecipePart p in job.Parts) storage.Add(p.Matter, taken * p.Share);
+            taken = storage.Take(job.Subject, amount, at);
+            foreach (RecipePart p in job.Parts) storage.Deposit(p.Matter, taken * p.Share, at);
         }
         else
         {
-            foreach (RecipePart p in job.Parts) taken += storage.Take(p.Matter, amount * p.Share);
-            storage.Add(job.Subject, taken);
+            foreach (RecipePart p in job.Parts) taken += storage.Take(p.Matter, amount * p.Share, at);
+            storage.Deposit(job.Subject, taken, at);
         }
         return taken;
     }
@@ -169,7 +173,7 @@ public sealed class CraftingBay
     /// this step (a lone machine takes them in table order). A wanted recipe that lacks an input is never chosen over one that can run; only
     /// with nothing that can run is the job the first wanted recipe that lacks inputs, so the machine can say so. Null when nothing is wanted.
     /// </summary>
-    Recipe Choose(CraftingMachine m, CraftingSettings settings, ShipStorage storage)
+    Recipe Choose(CraftingMachine m, CraftingSettings settings, IMatterStore storage)
     {
         feasible.Clear();
         Recipe lacking = null;
@@ -198,7 +202,7 @@ public sealed class CraftingBay
     }
 
     /// <summary>Whether the cargo has something of every input of a making recipe, or of the matter a breaking recipe takes down.</summary>
-    public static bool HasInputs(Recipe r, ShipStorage storage)
+    public static bool HasInputs(Recipe r, IMatterStore storage)
     {
         if (r.Breaks) return storage.Amount(r.Subject) > Epsilon;
         foreach (RecipePart p in r.Parts) if (storage.Amount(p.Matter) <= Epsilon) return false;
@@ -206,7 +210,7 @@ public sealed class CraftingBay
     }
 
     /// <summary>The Mass the machine can process of a job out of Budget: no more than the inputs allow, and for a making recipe no more than is left to the max.</summary>
-    static float AmountFor(CraftingMachine m, Recipe job, float budget, CraftingSettings settings, ShipStorage storage)
+    static float AmountFor(CraftingMachine m, Recipe job, float budget, CraftingSettings settings, IMatterStore storage)
     {
         float amount = budget;
         if (job.Breaks) return Math.Min(amount, storage.Amount(job.Subject));
@@ -215,7 +219,7 @@ public sealed class CraftingBay
     }
 
     /// <summary>Where a recipe stands now, from the machines' last step: for a making recipe its own switch and stock targets, for a breaking recipe its machine's switch.</summary>
-    public RecipeState StateOf(Recipe r, CraftingSettings settings, ShipStorage storage)
+    public RecipeState StateOf(Recipe r, CraftingSettings settings, IMatterStore storage)
     {
         if (r.Breaks ? !settings.MachineOn(r.Machine) : !settings.IsOn(r.Subject)) return RecipeState.Off;
         bool any = false;
@@ -240,7 +244,7 @@ public sealed class CraftingBay
     /// Where a Refinery or Electrolysis stands: the busiest state among the things it breaks down (Crafting if it is working on any, and
     /// NoIngredients when the cargo holds none of them).
     /// </summary>
-    public RecipeState StateOfBreaking(CraftMachine machine, CraftingSettings settings, ShipStorage storage)
+    public RecipeState StateOfBreaking(CraftMachine machine, CraftingSettings settings, IMatterStore storage)
     {
         if (!settings.MachineOn(machine)) return RecipeState.Off;
         RecipeState best = RecipeState.Off;

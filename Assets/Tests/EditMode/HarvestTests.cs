@@ -659,19 +659,19 @@ public class HarvestTests
     {
         var roster = new FleetRoster();
         roster.Add(StarterFleet.DrillName, StarterFleet.DrillVessel(), GalacticPosition.Zero, Quat4.Identity);
-        FleetSaveData data = FleetSave.ToData(roster);
+        ShipsSaveData data = ShipsSave.ToData(roster);
         Assert.IsFalse(data.drillShipGiven, "a save from before the drill ship has no flag");
         data.drillShipGiven = true;
         var drone = new TransportDrone { Id = 1, FromId = 1, To = UnloadTarget.Vessel(0), Position = GalacticPosition.Zero };
         drone.Cargo[(int)Matter.Iron] = 12f;
         data.drones.Add(drone.ToData());
         string json = UnityEngine.JsonUtility.ToJson(data);
-        FleetSaveData back = UnityEngine.JsonUtility.FromJson<FleetSaveData>(json);
+        ShipsSaveData back = UnityEngine.JsonUtility.FromJson<ShipsSaveData>(json);
         Assert.IsTrue(back.drillShipGiven);
         Assert.AreEqual(1, back.drones.Count);
         Assert.AreEqual(12f, TransportDrone.FromData(back.drones[0]).Cargo[(int)Matter.Iron]);
-        Assert.AreEqual(1, FleetSave.FromData(back, out _).Vessels.Count);
-        Assert.IsFalse(new FleetSaveData().drillShipGiven);
+        Assert.AreEqual(1, ShipsSave.FromData(back, out _).Vessels.Count);
+        Assert.IsFalse(new ShipsSaveData().drillShipGiven);
     }
 
     // ------------------------------------------------------------------ the chip spray

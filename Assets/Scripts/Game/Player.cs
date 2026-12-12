@@ -5,30 +5,28 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// The player's ship (the grinder with flight controls and a tractor): owns the session's PlayerState (credits and
-/// storage), plugs the storage into the grinder, finds the nearest station, and does the station's business when Interact
-/// is pressed: sells the cargo at the Trade station, delivers a body inside the dock radius at the Cargo and Quest stations. HUD, audio
-/// and the stations read from here. In build mode at a Trade station, Buy and Sell trade the selected part.
+/// The player (milestone 18): a scene singleton that is not on any ship. It owns PlayerState (credits, the part inventory, creative mode, the galaxy
+/// seed, the free sensor) and player.json, finds the station nearest the ship the player flies (Pilot.Ship), and does the station's business when Interact is
+/// pressed: sells that ship's cargo at the Trade station, delivers a body inside the dock radius at the Cargo and Quest stations. In build mode at a Trade
+/// station, Buy and Sell trade the selected part. Everything physical (storage, position, the tractor, the clamps) is the piloted ship's. HUD and audio read
+/// from here.
 /// </summary>
-[RequireComponent(typeof(Rigidbody))]
-public class PlayerShip : MonoBehaviour
+[DefaultExecutionOrder(-90)]
+public class Player : MonoBehaviour
 {
-    public static PlayerShip Active { get; private set; }
+    public static Player Active { get; private set; }
 
     [Header("Input")]
     [Tooltip("Input Actions asset (StardustControls). Interact sells or delivers at a station. Empty: the T key by raw polling.")]
     [SerializeField] InputActionAsset controls;
-    [SerializeField] string actionMap = ShipControls.DefaultMap;
 
     [Header("Session")]
-    [Tooltip("Storage capacity in Mass for a ship with no ShipAssembly. With one, the ship's storage bays set it (500 each).")]
-    [SerializeField, Min(1f)] float storageCapacity = ShipStorage.DefaultCapacity;
     [SerializeField, Min(0)] int startingCredits = Economy.StartingCredits;
     [Tooltip("Where creative mode starts: parts are free and build at once (no part inventory is used) and the shop is closed. I toggles it in build mode, and a save file remembers the choice.")]
     [SerializeField] bool creative;
-    [Tooltip("Save credits, cargo, the part inventory and creative mode to the save file, and load them at Play.")]
+    [Tooltip("Save credits, the part inventory, creative mode and the galaxy seed to player.json, and load them at Play.")]
     [SerializeField] bool persist = true;
-    [SerializeField] string saveFile = "player_state.json";
+    [SerializeField] string saveFile = "player.json";
 
     [Header("Delivery")]
     [Tooltip("Seconds between looks for bodies inside the dock radius at a Cargo or Quest station (the Interact key always looks afresh).")]
@@ -39,20 +37,16 @@ public class PlayerShip : MonoBehaviour
     public string SavePath => Path.Combine(Application.persistentDataPath, saveFile);
 
     public PlayerState State { get; private set; }
-    public Rigidbody Body { get; private set; }
-    public Grinder Grinder { get; private set; }
-    public ShipFlight Pilot { get; private set; }
-    public ShipAssembly Assembly { get; private set; }
-    public ShipBuildMode Build { get; private set; }
-    public TowingTether Tether { get; private set; }
-    /// <summary>The Sensor Array that reads bodies for the HUD (null on a ship without the component).</summary>
-    public SensorArray Sensor { get; private set; }
+    /// <summary>There was no valid player.json: this is a new game (the fleet starts new too).</summary>
+    public bool LoadedSave { get; private set; }
+
+    /// <summary>The ship the player flies.</summary>
+    public Ship Ship => Pilot.Ship;
 
     /// <summary>The nearest station, its distance, and whether the ship can do business there.</summary>
     public Station Station { get; private set; }
     public float StationDistance { get; private set; } = float.PositiveInfinity;
     public DockStatus Dock { get; private set; }
-    public float Speed => Body != null ? Body.linearVelocity.magnitude : 0f;
 
     /// <summary>What delivering a body at the nearest station would do (State None away from the Cargo and Quest stations): the body is the best one inside the dock radius, see RefreshDelivery.</summary>
     public DeliveryQuote Delivery { get; private set; }
@@ -68,7 +62,7 @@ public class PlayerShip : MonoBehaviour
     public event Action<BodyReceipt> BodyDelivered;
     /// <summary>A body was delivered for a Quest (raised after BodyDelivered).</summary>
     public event Action<BodyReceipt> QuestCompleted;
-    /// <summary>The storage has just filled up.</summary>
+    /// <summary>The piloted ship's storage has just filled up.</summary>
     public event Action StorageFilled;
     /// <summary>The ship has just come into dock range at a safe speed.</summary>
     public event Action DockReady;
@@ -82,10 +76,9 @@ public class PlayerShip : MonoBehaviour
     ShipControls buildActions;
     InputAction buy, sell;
     bool wasFull;
+    Ship lastShip;
     DockStatus lastDock;
     readonly BodyContents contents = new BodyContents();
-    MooringClamps clamps;
-    CargoBays bays;
     // Bodies whose centre of mass is inside the nearest body station's dock radius, found every deliveryScanInterval (and by Interact).
     readonly List<AsteroidBody> inRange = new List<AsteroidBody>();
     readonly List<Rigidbody> inRangeBodies = new List<Rigidbody>();
@@ -94,27 +87,27 @@ public class PlayerShip : MonoBehaviour
     Station scanned;
     float nextScan;
 
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics() => Active = null;
+
     void Awake()
     {
-        Body = GetComponent<Rigidbody>();
-        Grinder = GetComponent<Grinder>();
-        Pilot = GetComponent<ShipFlight>();
-        Assembly = GetComponent<ShipAssembly>();
-        Build = GetComponent<ShipBuildMode>();
-        Tether = GetComponent<TowingTether>();
-        Sensor = GetComponent<SensorArray>();
-        clamps = GetComponent<MooringClamps>();
-        bays = GetComponent<CargoBays>();
-        State = new PlayerState(storageCapacity, startingCredits, Body.mass);
-        if (Grinder != null) Grinder.Sink = State.Storage;
-        if (TryGetComponent(out DrillWork drill)) drill.Sink = State.Storage;
-        State.Creative = creative;
-        if (!Load()) { State.GiveStarterMatter(); State.GiveStarterSensor(); }
-        ApplyCreative();
-        ApplyParts();
+        Active = this;
+        State = new PlayerState(startingCredits) { Creative = creative };
+        LoadedSave = Load();
+        if (!LoadedSave) State.GiveStarterSensor();
     }
 
-    /// <summary>Turns creative mode on or off (saved): the ship draws on no part inventory and builds at once while it is on. The inventory is untouched.</summary>
+    /// <summary>The first ship is made and the fleet is new: the player starts a new game too (starting credits, no parts, a new galaxy).</summary>
+    public void StartNewGame()
+    {
+        State.NewGame();
+        State.GiveStarterSensor();
+        ApplyCreative();
+        Save();
+    }
+
+    /// <summary>Turns creative mode on or off (saved): ships draw on no part inventory and build at once while it is on. The inventory is untouched.</summary>
     public void SetCreative(bool on)
     {
         State.Creative = on;
@@ -126,49 +119,52 @@ public class PlayerShip : MonoBehaviour
     public void ToggleCreative()
     {
         SetCreative(!Creative);
-        if (Assembly != null) Assembly.Announce(Creative ? "Creative mode on: parts are free and build instantly" : "Creative mode off");
+        Ship ship = Ship;
+        if (ship != null) ship.Assembly.Announce(Creative ? "Creative mode on: parts are free and build instantly" : "Creative mode off");
     }
 
-    /// <summary>The ship's Supply and instant building follow the creative flag: no Supply (free, unlimited) and no drones while it is on.</summary>
+    /// <summary>The ships' Supply and instant building follow the creative flag: no Supply (free, unlimited) and no drones while it is on.</summary>
     void ApplyCreative()
     {
-        if (Assembly == null) return;
-        Assembly.Supply = Creative ? null : State.Parts;
-        Assembly.Instant = Creative;
+        for (int i = 0; i < ShipAll.Count; i++) ApplyCreativeTo(ShipAll[i]);
     }
 
-    void Start() => ApplyParts();
+    static List<Ship> ShipAll => global::Ship.All;
+
+    /// <summary>A ship's Supply and instant building follow the creative flag (called for every ship when it is made and when the flag changes).</summary>
+    public static void ApplyCreativeTo(Ship ship)
+    {
+        if (ship == null || ship.Assembly == null) return;
+        Player p = Active;
+        if (p == null || p.State == null) return;
+        ship.Assembly.Supply = p.Creative ? null : p.State.Parts;
+        ship.Assembly.Instant = p.Creative;
+    }
 
     void OnEnable()
     {
         Active = this;
         WebShell.PageHidden += Save; // a closed web tab never quits: the player's save is written as the page hides
-        if (Tether != null) Tether.Notice += OnTractorNotice;
-        if (Assembly != null) { Assembly.Changed += ApplyParts; Assembly.WasReset += OnShipReset; }
         State.Parts.Changed += Save;
-        State.Crafting.Changed += Save;
         Sold += OnSaleDone;
         BodyDelivered += OnDeliveryDone;
+        Pilot.Changed += OnPilotChanged;
         if (controls == null) return;
-        actions = new ShipControls(controls, actionMap);
+        actions = ShipControls.Shared(controls, ShipControls.DefaultMap);
         interact = actions["Interact"];
-        actions.Enable();
-        buildActions = new ShipControls(controls, "Build");
+        buildActions = ShipControls.Shared(controls, "Build");
         buy = buildActions["Buy"];
         sell = buildActions["Sell"];
-        buildActions.Enable();
     }
 
     void OnDisable()
     {
         WebShell.PageHidden -= Save;
         if (Active == this) Active = null;
-        if (Tether != null) Tether.Notice -= OnTractorNotice;
-        if (Assembly != null) { Assembly.Changed -= ApplyParts; Assembly.WasReset -= OnShipReset; }
         State.Parts.Changed -= Save;
-        State.Crafting.Changed -= Save;
         Sold -= OnSaleDone;
         BodyDelivered -= OnDeliveryDone;
+        Pilot.Changed -= OnPilotChanged;
         Save();
         actions?.Dispose();
         actions = null;
@@ -182,34 +178,49 @@ public class PlayerShip : MonoBehaviour
     void OnSaleDone(SaleReceipt receipt) => Save();
     void OnDeliveryDone(BodyReceipt receipt) => Save();
 
-    /// <summary>The ship went back to the starter ship: that is a new game too (starting credits and propellant, no other cargo, no parts, default crafting settings).</summary>
-    void OnShipReset()
+    void OnPilotChanged(Ship from, Ship to)
+    {
+        // The business is done with the ship the player flies: what was scanned for the old one is looked at again.
+        scanned = null;
+        wasFull = to != null && to.Storage != null && to.Storage.IsFull;
+    }
+
+    /// <summary>The ship the player flies went back to the starter ship: that is a new game too (starting credits and propellant, no other cargo, no parts, default crafting settings).</summary>
+    public void OnShipReset(Ship ship)
     {
         State.NewGame();
-        State.GiveStarterMatter();
         State.GiveStarterSensor();
+        ApplyCreative();
         Save();
     }
 
-    /// <summary>Loads the saved game, if there is one. False when there was none (a new game), or it couldn't be read.</summary>
+    /// <summary>Loads player.json, if there is one of this version. False when there was none (a new game), or it couldn't be read.</summary>
     bool Load()
     {
         if (!persist) return false;
         try
         {
             if (!File.Exists(SavePath)) return false;
-            State.Apply(JsonUtility.FromJson<PlayerSaveData>(File.ReadAllText(SavePath)));
+            PlayerData data = SaveV3.LoadPlayer(File.ReadAllText(SavePath), JsonUtility.FromJson<PlayerData>);
+            if (data == null) return false;
+            State.Apply(data);
             return true;
         }
         catch (Exception e) { Debug.LogWarning($"[Stardust] Couldn't read the saved game ({SavePath}): {e.Message}"); }
         return false;
     }
 
-    /// <summary>Writes the player's save now (it is also written on the usual events and when the ship goes away).</summary>
+    /// <summary>Writes the player's save now (it is also written on the usual events and when the game ends).</summary>
     public void Save()
     {
         if (!persist || State == null) return;
-        try { File.WriteAllText(SavePath, JsonUtility.ToJson(State.ToData(), true)); }
+        try
+        {
+            string temp = SavePath + ".tmp";
+            File.WriteAllText(temp, JsonUtility.ToJson(State.ToData(), true));
+            if (File.Exists(SavePath)) File.Delete(SavePath);
+            File.Move(temp, SavePath);
+        }
         catch (Exception e) { Debug.LogWarning($"[Stardust] Couldn't save the game: {e.Message}"); }
     }
 
@@ -262,59 +273,56 @@ public class PlayerShip : MonoBehaviour
     }
 
     /// <summary>
-    /// Buys Mass of Propellant or an element at the docked Trade station, at its price times the markup (as much as the cargo has room
+    /// Buys Mass of Propellant or an element at the docked Trade station, at its price times the markup (as much as the piloted ship's cargo has room
     /// for). Says why (Notice, Refused) when it can't.
     /// </summary>
     public bool TryBuyMatter(Matter matter, float mass)
     {
         string closed = MatterShopClosedReason;
         if (closed != null) return Refuse(closed);
+        IMatterStore cargo = Ship != null ? Ship.Storage : null;
+        if (cargo == null) return Refuse("You are not flying a ship");
         string name = MatterInfo.DisplayName(matter);
         float markup = ((TradeStation)Station).MatterMarkup;
-        switch (MatterShop.Buy(State, matter, mass, out float bought, markup))
+        ShipPart cockpit = Ship.Assembly != null ? Ship.Assembly.Design.Find(PartKind.Cockpit) : null; // bought matter comes in at the cockpit: the nearest bay with room takes it
+        switch (MatterShop.Buy(State, cargo, matter, mass, out float bought, markup, cockpit != null ? cockpit.Center : Vec3.Zero))
         {
             case ShopResult.NotForSale: return Refuse($"The station doesn't sell {name}");
             case ShopResult.NoRoom: return Refuse("No room in the cargo hold");
-            case ShopResult.CannotAfford: return Refuse($"Can't afford {name}: {MatterShop.Cost(matter, Math.Min(mass, State.Storage.Free), markup):N0} cr (have {State.Credits:N0})");
+            case ShopResult.CannotAfford: return Refuse($"Can't afford {name}: {MatterShop.Cost(matter, Math.Min(mass, cargo.Free), markup):N0} cr (have {State.Credits:N0})");
         }
         Notice?.Invoke($"Bought {bought:0} {name} -{MatterShop.Cost(matter, bought, markup):N0} cr");
         Save();
         return true;
     }
 
-    void OnTractorNotice(string message) => Notice?.Invoke(message);
-
-    /// <summary>The ship's parts changed: the storage bays set the capacity (no bay, no room: the grinder can't harvest).</summary>
-    void ApplyParts()
-    {
-        if (Assembly == null || Assembly.Stats == null || State == null) return;
-        State.Storage.Capacity = Assembly.Stats.StorageCapacity;
-    }
-
-    static readonly Unity.Profiling.ProfilerMarker ProfileUpdate = new Unity.Profiling.ProfilerMarker("Stardust.PlayerShip.Update");
+    static readonly Unity.Profiling.ProfilerMarker ProfileUpdate = new Unity.Profiling.ProfilerMarker("Stardust.Player.Update");
     void Update()
     {
         using var profileUpdate = ProfileUpdate.Auto();
-        State.HullMass = Body.mass;
+        Ship ship = Ship;
+        if (ship == null || ship.Body == null) { Station = null; Dock = DockStatus.NoStation; Delivery = default; return; }
+        Vector3 at = ship.transform.position;
 
-        Station = Station.Nearest(transform.position, out float distance);
+        Station = Station.Nearest(at, out float distance);
         StationDistance = distance;
-        Dock = Station != null ? Station.Evaluate(transform.position, Speed, out _) : DockStatus.NoStation;
+        Dock = Station != null ? Station.Evaluate(at, ship.Speed, out _) : DockStatus.NoStation;
         if (Dock == DockStatus.Ready && lastDock != DockStatus.Ready) DockReady?.Invoke();
         lastDock = Dock;
         RefreshDelivery();
 
-        bool full = State.Storage.IsFull;
-        if (full && !wasFull) StorageFilled?.Invoke();
+        bool full = ship.Storage != null && ship.Storage.IsFull;
+        if (full && !wasFull && lastShip == ship) StorageFilled?.Invoke();
         wasFull = full;
+        lastShip = ship;
 
         bool pressed = interact != null ? interact.WasPressedThisFrame() : Keyboard.current != null && Keyboard.current.tKey.wasPressedThisFrame;
-        bool building = Build != null && Build.Active;
+        bool building = ship.Build != null && ship.Build.Active;
         if (pressed && !building) TryInteract(); // T tips the build ghost in build mode
         if (building && buy != null)
         {
-            if (buy.WasPressedThisFrame()) TryBuyPart(Build.Selected, Build.Tier);
-            if (sell.WasPressedThisFrame()) TrySellPart(Build.Selected, Build.Tier);
+            if (buy.WasPressedThisFrame()) TryBuyPart(ship.Build.Selected, ship.Build.Tier);
+            if (sell.WasPressedThisFrame()) TrySellPart(ship.Build.Selected, ship.Build.Tier);
         }
     }
 
@@ -332,13 +340,14 @@ public class PlayerShip : MonoBehaviour
         if (lookAgain || scanned != Station || Time.time >= nextScan) FindBodiesInRange();
 
         candidates.Clear();
+        Vector3 shipAt = Ship.transform.position;
         for (int i = 0; i < inRange.Count; i++)
         {
             AsteroidBody body = inRange[i];
             if (body == null || !body.isActiveAndEnabled) continue;
             Vector3 centre = inRangeBodies[i].worldCenterOfMass;
             if (!Station.Contains(centre)) continue;
-            candidates.Add(new DeliveryCandidate { Id = i, Held = Holds(body), Distance = Vector3.Distance(centre, transform.position) });
+            candidates.Add(new DeliveryCandidate { Id = i, Held = Holds(body), Distance = Vector3.Distance(centre, shipAt) });
         }
         if (candidates.Count == 0)
         {
@@ -361,7 +370,7 @@ public class PlayerShip : MonoBehaviour
     }
 
     /// <summary>The ship holds this body: the tractor has it latched, a clamp holds it, or it is welded in a cargo bay.</summary>
-    bool Holds(AsteroidBody body) => (Tether != null && Tether.LatchedBody == body) || BodyWeld.IsHeld(body);
+    bool Holds(AsteroidBody body) => (Ship.Tether != null && Ship.Tether.LatchedBody == body) || BodyWeld.IsHeld(body);
 
     /// <summary>Lists the bodies whose centre of mass is inside the station's dock radius, and the nearest held body that isn't.</summary>
     void FindBodiesInRange()
@@ -372,6 +381,7 @@ public class PlayerShip : MonoBehaviour
         inRangeBodies.Clear();
         heldOutside = null;
         float nearest = float.PositiveInfinity;
+        Vector3 shipAt = Ship.transform.position;
         foreach (AsteroidBody body in AsteroidBody.All)
         {
             if (body == null || !body.isActiveAndEnabled || !body.TryGetComponent(out Rigidbody rb)) continue;
@@ -382,7 +392,7 @@ public class PlayerShip : MonoBehaviour
                 inRangeBodies.Add(rb);
                 continue;
             }
-            float distance = Vector3.Distance(centre, transform.position);
+            float distance = Vector3.Distance(centre, shipAt);
             if (distance < nearest && Holds(body)) { nearest = distance; heldOutside = body; }
         }
     }
@@ -390,9 +400,10 @@ public class PlayerShip : MonoBehaviour
     /// <summary>Lets a body go cleanly before it is handed in: the tractor, the clamps or the bay let go of it and its Mass leaves the ship.</summary>
     void LetGo(AsteroidBody body)
     {
-        if (Tether != null && Tether.LatchedBody == body) Tether.Release("delivered");
-        if (clamps != null) clamps.LetGo(body);
-        if (bays != null) bays.LetGo(body);
+        Ship ship = Ship;
+        if (ship.Tether != null && ship.Tether.LatchedBody == body) ship.Tether.Release("delivered");
+        if (ship.Clamps != null) ship.Clamps.LetGo(body);
+        if (ship.Bays != null) ship.Bays.LetGo(body);
     }
 
     /// <summary>
@@ -401,6 +412,7 @@ public class PlayerShip : MonoBehaviour
     /// </summary>
     public bool TryInteract()
     {
+        if (Ship == null) return false;
         switch (Dock)
         {
             case DockStatus.NoStation:
@@ -419,7 +431,7 @@ public class PlayerShip : MonoBehaviour
         return false;
     }
 
-    /// <summary>Sells everything if a Trade station is in reach and the ship is slow enough; otherwise says why not.</summary>
+    /// <summary>Sells everything in the piloted ship's cargo if a Trade station is in reach and the ship is slow enough; otherwise says why not.</summary>
     public bool TrySell()
     {
         switch (Dock)
@@ -431,9 +443,10 @@ public class PlayerShip : MonoBehaviour
                 return Refuse($"Too fast to dock: slow below {Station.MaxDockSpeed:0} m/s");
         }
         if (!(Station is TradeStation trade)) return Refuse($"{Station.StationName} doesn't buy cargo: tow a body here instead");
-        if (State.Storage.IsEmpty) return Refuse("Storage is empty: nothing to sell");
+        IMatterStore cargo = Ship != null ? Ship.Storage : null;
+        if (cargo == null || cargo.IsEmpty) return Refuse("Storage is empty: nothing to sell");
 
-        SaleReceipt receipt = trade.Sell(State);
+        SaleReceipt receipt = trade.Sell(State, cargo);
         LastSale = receipt;
         LastSaleTime = Time.time;
         Sold?.Invoke(receipt);

@@ -34,7 +34,7 @@ public partial class GameHud
         int jobs = queue.Jobs.Count;
         int waiting = queue.Waiting;
         sb.Clear();
-        bool creative = ship.Creative;
+        bool creative = player.Creative;
         sb.Append("<size=70%><color=#7B8794>BUILDERS</color></size>  ");
         if (creative) sb.Append("<color=#").Append(Hex(accent)).Append("><b>CREATIVE</b></color>  <size=70%>[I] to leave</size>\n");
         else sb.Append("drones <b>").Append(queue.DronesBusy).Append('/').Append(queue.DroneCount).Append("</b> out   queued <b>").Append(waiting).Append("</b>\n");

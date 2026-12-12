@@ -25,8 +25,10 @@ public class BuilderDrones : MonoBehaviour
 
     void Awake() => assembly = GetComponent<ShipAssembly>();
 
+    static readonly Unity.Profiling.ProfilerMarker ProfileLateUpdate = new Unity.Profiling.ProfilerMarker("Stardust.BuilderDrones.LateUpdate");
     void LateUpdate()
     {
+        using var profileLateUpdate = ProfileLateUpdate.Auto();
         BuilderQueue queue = assembly.Queue;
         if (queue == null || dronePrefab == null) return;
         if (queue != seen) { ReleaseAll(); seen = queue; }

@@ -47,6 +47,7 @@ public class ShipTools : MonoBehaviour
     ShipControls actions;
     InputAction aTool1, aTool2, aTool3, aFire;
     ShipAssembly assembly;
+    Ship ship;
     ShipBuildMode build;
     ShipCrafting crafting;
     bool wasHeld;
@@ -72,12 +73,13 @@ public class ShipTools : MonoBehaviour
         assembly = GetComponent<ShipAssembly>();
         build = GetComponent<ShipBuildMode>();
         crafting = GetComponent<ShipCrafting>();
+        ship = GetComponent<Ship>();
     }
 
     void OnEnable()
     {
         if (controls == null) return;
-        actions = new ShipControls(controls, actionMap);
+        actions = ShipControls.Shared(controls, actionMap);
         aTool1 = actions.FindAction("Tool1");
         aTool2 = actions.FindAction("Tool2");
         aTool3 = actions.FindAction("Tool3");
@@ -105,10 +107,13 @@ public class ShipTools : MonoBehaviour
         SelectionChanged?.Invoke(old, tool);
     }
 
+    static readonly Unity.Profiling.ProfilerMarker ProfileUpdate = new Unity.Profiling.ProfilerMarker("Stardust.ShipTools.Update");
     void Update()
     {
+        using var profileUpdate = ProfileUpdate.Auto();
+        bool piloted = ship == null || ship.IsPiloted; // only the ship the player flies reads the keys
         bool building = build != null && build.Active;
-        if (!building)
+        if (!building && piloted)
         {
             if (Pressed(aTool1)) Select(Selected == ToolKind.MassCannon ? ToolKind.None : ToolKind.MassCannon);
             if (Pressed(aTool2)) Select(Selected == ToolKind.LaserCutter ? ToolKind.None : ToolKind.LaserCutter);
@@ -116,8 +121,8 @@ public class ShipTools : MonoBehaviour
         }
 
         bool blocked = building || HudArranger.Arranging || (crafting != null && crafting.PanelOpen) || GameHud.PointerOverPalette ||
-                       GameHud.PointerOverCrafting || Selected == ToolKind.None;
-        bool held = !blocked && (FireOverride || (aFire != null && aFire.IsPressed()));
+                       GameHud.PointerOverCrafting || PartPanels.PointerOver || Selected == ToolKind.None;
+        bool held = piloted && !blocked && (FireOverride || (aFire != null && aFire.IsPressed()));
         FirePressed = held && !wasHeld;
         FireReleased = !held && wasHeld;
         FireHeld = held;

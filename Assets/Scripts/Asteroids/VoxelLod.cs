@@ -52,7 +52,7 @@ public class VoxelLod : MonoBehaviour
         viewers.Clear();
         Transform main = viewer != null ? viewer : (Camera.main != null ? Camera.main.transform : null);
         if (main != null) viewers.Add(main.position);
-        foreach (Grinder grinder in FindObjectsByType<Grinder>()) viewers.Add(grinder.transform.position);
+        foreach (Grinder grinder in Grinder.All) if (grinder != null) viewers.Add(grinder.transform.position);
         if (viewers.Count == 0) return;
 
         System.Array.Clear(chunksPerLod, 0, chunksPerLod.Length);

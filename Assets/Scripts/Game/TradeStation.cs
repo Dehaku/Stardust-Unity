@@ -2,7 +2,7 @@ using UnityEngine;
 
 /// <summary>
 /// The Trade station: buys ground cargo, and sells parts, Propellant and elements. Inside Dock Radius and below Max Dock Speed, the ship can sell
-/// everything in its storage (PlayerShip reads the key) and buy.
+/// everything in its storage (Player reads the key) and buy.
 /// </summary>
 public class TradeStation : Station
 {
@@ -15,6 +15,6 @@ public class TradeStation : Station
     public float BuyRate => buyRate;
     public float MatterMarkup => matterMarkup;
 
-    /// <summary>Sells everything in the player's storage at this station's rate.</summary>
-    public SaleReceipt Sell(PlayerState state) => state.SellAll(buyRate);
+    /// <summary>Sells everything in a ship's storage at this station's rate (credits go to the player).</summary>
+    public SaleReceipt Sell(PlayerState state, IMatterStore cargo) => state.SellAll(cargo, buyRate);
 }

@@ -84,33 +84,33 @@ public class PartEconomyTests
     [Test]
     public void SaveData_RoundTripsThroughJson()
     {
-        var state = new PlayerState(storageCapacity: 1000f);
+        var state = new PlayerState();
         state.AddCredits(250);
-        state.Storage.Add(Matter.Iron, 12.5f);
-        state.Storage.Add(Matter.Gold, 3f);
         state.Parts.Give(PartKind.Grinder);
         state.Parts.Give(PartKind.Hull, 4);
+        state.GalaxySeed = 123456789012L;
 
         string json = JsonUtility.ToJson(state.ToData());
-        var loaded = new PlayerState(storageCapacity: 1000f);
-        loaded.Apply(JsonUtility.FromJson<PlayerSaveData>(json));
+        var loaded = new PlayerState();
+        loaded.Apply(JsonUtility.FromJson<PlayerData>(json));
 
-        Assert.AreEqual(350, loaded.Credits);
-        Assert.AreEqual(12.5f, loaded.Storage.Amount(Matter.Iron), 1e-4f);
-        Assert.AreEqual(3f, loaded.Storage.Amount(Matter.Gold), 1e-4f);
+        Assert.AreEqual(250 + Economy.StartingCredits, loaded.Credits);
         Assert.AreEqual(1, loaded.Parts.Count(PartKind.Grinder));
         Assert.AreEqual(4, loaded.Parts.Count(PartKind.Hull));
+        Assert.AreEqual(123456789012L, loaded.GalaxySeed);
+
     }
 
     [Test]
-    public void Apply_KeepsCargoBeyondAShrunkenCapacity()
+    public void ShipCargoIsKeptBeyondAShrunkenCapacityThroughTheShipSave()
     {
-        var big = new PlayerState(storageCapacity: 1000f);
-        big.Storage.Add(Matter.Iron, 800f);
-        var small = new PlayerState(storageCapacity: 500f);
-        small.Apply(big.ToData());
-        Assert.AreEqual(800f, small.Storage.Amount(Matter.Iron), 1e-3f);
-        Assert.AreEqual(500f, small.Storage.Capacity);
+        VesselRecord big = new VesselRecord(1, "Big", StarterFleet.TestVessel());
+        ShipPart bay = big.Design.Find(PartKind.StorageBay);
+        Assert.IsNotNull(bay);
+        big.Parts.Get(bay).SetAmount(Matter.Iron, 800f); // more than the bay holds (500)
+        VesselRecord back = ShipsSave.ShipFromData(ShipsSave.ShipToData(big), out _);
+        Assert.AreEqual(800f, back.SoloBays().Amount(Matter.Iron), 1e-3f, "what a bay held is kept even when it is over its capacity now");
+        Assert.AreEqual(new VesselRecord(1, "x", StarterFleet.TestVessel()).SoloBays().Capacity, back.SoloBays().Capacity, 1e-3f, "the capacity is the design's, not the cargo's");
     }
 
     [Test]
@@ -118,11 +118,9 @@ public class PartEconomyTests
     {
         var state = new PlayerState();
         state.AddCredits(900);
-        state.Storage.Add(Matter.Iron, 10f);
         state.Parts.Give(PartKind.Battery);
         state.NewGame();
         Assert.AreEqual(Economy.StartingCredits, state.Credits);
-        Assert.IsTrue(state.Storage.IsEmpty);
         Assert.AreEqual(0, state.Parts.Total);
     }
 }

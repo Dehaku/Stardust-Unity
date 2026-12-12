@@ -127,7 +127,7 @@ public partial class GameHud
         Mouse mouse = Mouse.current;
         ShipPart part = null;
         Vector2 pointer = Vector2.zero;
-        if (heat != null && heat.OverlayOn && thermal != null && mouse != null && !HudArranger.Arranging && !mouse.rightButton.isPressed)
+        if (heat != null && heat.OverlayOn && thermal != null && mouse != null && !HudArranger.Arranging && !mouse.rightButton.isPressed && !PartPanels.PointerOver)
         {
             pointer = mouse.position.ReadValue();
             if (!PointerOverHudPanel(pointer)) part = PartUnderPointer(pointer);
@@ -238,7 +238,7 @@ public partial class GameHud
         if (part.Kind == PartKind.Radiator)
         {
             sb.Append("\nRadiator sheds ");
-            if (!thermal.RadiatorsOn) sb.Append("<color=#").Append(Hex(alert)).Append(">nothing: radiators are off</color>");
+            if (!thermal.IsRadiatorOn(part)) sb.Append("<color=#").Append(Hex(alert)).Append(">nothing: radiators are off</color>");
             else sb.Append(HeatKw(thermal.RadiatorKW(part))).Append(" kW   <size=80%>").Append(Mathf.RoundToInt(thermal.Exposure(part) * 100f)).Append("% clear view of space</size>");
         }
         DescribeContacts(thermal, part, sb);

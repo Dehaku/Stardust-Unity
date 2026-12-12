@@ -30,7 +30,7 @@ public partial class GameHud
     partial void UpdatePower(PlayerState state)
     {
         if (powerPanel == null) return;
-        if (power == null && ship != null) power = ship.GetComponent<ShipPower>();
+        if (ship != null && (power == null || power.gameObject != ship.gameObject)) power = ship.GetComponent<ShipPower>(); // the ship the player flies now
         ShipAssembly assembly = ship != null ? ship.Assembly : null;
         bool show = power != null && assembly != null && assembly.Stats != null;
         powerPanel.gameObject.SetActive(show);
@@ -40,7 +40,7 @@ public partial class GameHud
         bool building = build != null && build.Active;
 
         powerSb.Clear();
-        powerSb.Append("<size=70%><color=#7B8794>POWER</color></size>  <b>").Append(power.Stored.ToString("N0", Culture)).Append("</b> / ")
+        powerSb.Append("<size=70%><color=#7B8794>").Append(power.NetworkShips > 1 ? "POWER NETWORK, " + power.NetworkShips + " SHIPS" : "POWER").Append("</color></size>  <b>").Append(power.Stored.ToString("N0", Culture)).Append("</b> / ")
                .Append(power.Capacity.ToString("N0", Culture)).Append(" <size=70%>kJ</size>");
         Put(powerTitle, powerSb);
         if (powerFill != null) powerFill.anchorMax = new Vector2(power.Fraction, 1f);

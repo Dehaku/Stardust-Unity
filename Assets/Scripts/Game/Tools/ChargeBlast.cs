@@ -155,10 +155,19 @@ public static class ChargeBlast
 
     // ------------------------------------------------------------------ danger
 
-    /// <summary>The ship's parts in the blasts are destroyed, and the ship is shoved away from them.</summary>
+    static readonly List<Ship> hurtShips = new List<Ship>();
+
+    /// <summary>The parts of every ship (flown or not) in the blasts are destroyed, and each ship is shoved away from them.</summary>
     static void Hurt(List<Charge> charges, AsteroidBody host)
     {
-        PlayerShip ship = PlayerShip.Active;
+        hurtShips.Clear();
+        hurtShips.AddRange(Ship.All);
+        foreach (Ship ship in hurtShips) HurtShip(ship, charges, host);
+        hurtShips.Clear();
+    }
+
+    static void HurtShip(Ship ship, List<Charge> charges, AsteroidBody host)
+    {
         if (ship == null || ship.Assembly == null || ship.Body == null) return;
         ShipAssembly assembly = ship.Assembly;
         Rigidbody body = ship.Body;

@@ -9,9 +9,10 @@ public static class GalaxyDebug
     /// </summary>
     public static string JumpToField(int radius = 3, float distance = 120f)
     {
-        PlayerShip ship = PlayerShip.Active;
-        if (ship == null || ship.State == null || ship.State.GalaxySeed == 0) return "no ship or no galaxy yet";
-        var generator = new AsteroidGenerator(ship.State.GalaxySeed);
+        Ship ship = Pilot.Ship;
+        Player player = Player.Active;
+        if (ship == null || player == null || player.State.GalaxySeed == 0) return "no ship or no galaxy yet";
+        var generator = new AsteroidGenerator(player.State.GalaxySeed);
         var all = new System.Collections.Generic.List<GeneratedAsteroid>();
         for (long x = -radius; x <= radius; x++)
             for (long y = -radius; y <= radius; y++)
@@ -48,7 +49,7 @@ public static class GalaxyDebug
     /// </summary>
     public static string JumpToBigBody(bool planet, float gap = 2500f, int nth = 0, bool heaviest = false)
     {
-        PlayerShip ship = PlayerShip.Active;
+        Ship ship = Pilot.Ship;
         AsteroidStreamer streamer = AsteroidStreamer.Active;
         if (ship == null || streamer == null || streamer.BigBodies == null) return "no ship or no galaxy yet";
         GalacticPosition from = WorldOrigin.ToGalactic(ship.transform.position);

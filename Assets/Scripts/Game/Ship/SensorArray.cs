@@ -14,6 +14,7 @@ public class SensorArray : MonoBehaviour
     Rigidbody shipBody;
     ShipAssembly assembly;
     ShipPower power;
+    Ship ship;
     OrbitCamera orbit;
     TowingTether tether;
     ShipPart part;
@@ -38,6 +39,7 @@ public class SensorArray : MonoBehaviour
         shipBody = GetComponent<Rigidbody>();
         assembly = GetComponent<ShipAssembly>();
         power = GetComponent<ShipPower>();
+        ship = GetComponent<Ship>();
         orbit = GetComponent<OrbitCamera>();
         tether = GetComponent<TowingTether>();
     }
@@ -50,13 +52,16 @@ public class SensorArray : MonoBehaviour
         if (sensor == null) { Target = null; powered = true; }
     }
 
+    /// <summary>The sensor is switched Off (PartState.On): it reads nothing and draws nothing.</summary>
+    public bool SwitchedOff => part != null && ship != null && ship.IsOff(part);
+
     bool Hot => part != null && assembly != null && assembly.Heat != null && assembly.Heat.IsShutdown(part);
 
     /// <summary>
     /// Why the ship cannot read this body now: SensorRules.Unknown (no sensor), "Sensor Array unpowered" or "out of sensor range". Null: it can.
     /// distance is how far the body is (the tether's length when it is latched, the hit distance when it is the target).
     /// </summary>
-    public string Why(AsteroidBody body, float distance) => body == null ? null : SensorRules.WhyNot(Installed, powered, Hot, distance);
+    public string Why(AsteroidBody body, float distance) => body == null ? null : Installed && SwitchedOff ? "Sensor Array switched off" : SensorRules.WhyNot(Installed, powered, Hot, distance);
 
     /// <summary>The reason for the body the player is looking at: the target (its hit distance), or a latched body at the tether's distance.</summary>
     public string Why(AsteroidBody body)
@@ -66,16 +71,22 @@ public class SensorArray : MonoBehaviour
         return Why(body, d);
     }
 
+    static readonly Unity.Profiling.ProfilerMarker ProfileFixedUpdate = new Unity.Profiling.ProfilerMarker("Stardust.SensorArray.FixedUpdate");
     void FixedUpdate()
     {
+        using var profileFixedUpdate = ProfileFixedUpdate.Auto();
         if (!Installed) return;
+        if (SwitchedOff) { powered = true; return; }
         bool reading = Target != null || (tether != null && tether.Latched);
         powered = !reading || power == null || power.Draw(PowerUser.Sensor, part.PowerUse);
     }
 
+    static readonly Unity.Profiling.ProfilerMarker ProfileUpdate = new Unity.Profiling.ProfilerMarker("Stardust.SensorArray.Update");
     void Update()
     {
+        using var profileUpdate = ProfileUpdate.Auto();
         if (!Installed || Time.time < nextScan) return;
+        if (SwitchedOff) { Target = null; return; }
         nextScan = Time.time + ScanInterval;
         Target = null;
         Camera cam = Camera.main;

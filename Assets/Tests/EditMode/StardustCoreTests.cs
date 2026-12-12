@@ -128,13 +128,14 @@ public class PlayerStateTests
     [Test]
     public void SellEmptiesStorageAndPaysCredits()
     {
-        var p = new PlayerState(500f);
-        p.Storage.Add(Matter.Gold, 10f);   // 10 x 30 x 0.8 = 240
-        p.Storage.Add(Matter.Iron, 50f);   // 50 x 1 x 0.8  = 40
-        p.Storage.Add(Matter.Regolith, 5f); // 5 x 1.1 x 0.8 = 4.4 -> 4
+        var p = new PlayerState();
+        var hold = new ShipStorage(500f);
+        hold.Add(Matter.Gold, 10f);   // 10 x 30 x 0.8 = 240
+        hold.Add(Matter.Iron, 50f);   // 50 x 1 x 0.8  = 40
+        hold.Add(Matter.Regolith, 5f); // 5 x 1.1 x 0.8 = 4.4 -> 4
 
-        Assert.AreEqual(284, p.QuoteSellAll());
-        SaleReceipt r = p.SellAll();
+        Assert.AreEqual(284, PlayerState.QuoteSellAll(hold));
+        SaleReceipt r = p.SellAll(hold);
 
         Assert.AreEqual(284, r.TotalCredits);
         Assert.AreEqual(65f, r.TotalMass, 1e-4f);
@@ -142,15 +143,16 @@ public class PlayerStateTests
         Assert.AreEqual(Matter.Gold, r.Lines[0].Matter); // largest earner first
         Assert.AreEqual(240, r.Lines[0].Credits);
         Assert.AreEqual(384, p.Credits);   // 100 + 284
-        Assert.IsTrue(p.Storage.IsEmpty);
-        Assert.AreEqual(0f, p.Storage.Used);
+        Assert.IsTrue(hold.IsEmpty);
+        Assert.AreEqual(0f, hold.Used);
     }
 
     [Test]
     public void SellingAnEmptyBayPaysNothing()
     {
         var p = new PlayerState();
-        SaleReceipt r = p.SellAll();
+        var hold = new ShipStorage(500f);
+        SaleReceipt r = p.SellAll(hold);
         Assert.IsTrue(r.IsEmpty);
         Assert.AreEqual(0, r.TotalCredits);
         Assert.AreEqual(100, p.Credits);
@@ -159,21 +161,24 @@ public class PlayerStateTests
     [Test]
     public void ReceiptTotalIsTheSumOfItsLines()
     {
-        var p = new PlayerState(500f);
-        p.Storage.Add(Matter.Regolith, 3.3f);
-        p.Storage.Add(Matter.Nickel, 7.7f);
-        SaleReceipt r = p.SellAll();
+        var p = new PlayerState();
+        var hold = new ShipStorage(500f);
+        hold.Add(Matter.Regolith, 3.3f);
+        hold.Add(Matter.Nickel, 7.7f);
+        SaleReceipt r = p.SellAll(hold);
         int sum = 0;
         foreach (var line in r.Lines) sum += line.Credits;
         Assert.AreEqual(sum, r.TotalCredits);
     }
 
     [Test]
-    public void ShipMassIsHullPlusCargo()
+    public void RankIsOfHullPlusCargo()
     {
-        var p = new PlayerState(500f, 0, 1250f);
-        p.Storage.Add(Matter.Iron, 100f);
-        Assert.AreEqual(1350f, p.ShipMass, 1e-3f);
+        var p = new PlayerState();
+        var hold = new ShipStorage(500f);
+        hold.Add(Matter.Iron, 100f);
+        Assert.AreEqual(Ranks.Evaluate(1350f).Index, PlayerState.RankOf(1250f, hold).Index);
+        Assert.AreEqual(Ranks.Evaluate(1350f).Progress, PlayerState.RankOf(1250f, hold).Progress, 1e-5f);
     }
 }
 

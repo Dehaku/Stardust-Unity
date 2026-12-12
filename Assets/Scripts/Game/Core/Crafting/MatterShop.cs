@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 /// <summary>
 /// What the Trade station sells besides parts: Propellant and the elements, at their base price times a markup (Economy.MatterMarkup).
-/// Made materials aren't sold. Prices are whole credits per purchase. Pure maths over PlayerState.
+/// Made materials aren't sold. Prices are whole credits per purchase. Pure maths over PlayerState and the ship's cargo.
 /// </summary>
 public static class MatterShop
 {
@@ -40,17 +40,17 @@ public static class MatterShop
     /// Buys up to Mass of the matter: no more than the cargo has room for and the credits pay for. Takes the credits and stores it; Bought is
     /// how much came in. Changes nothing unless Ok.
     /// </summary>
-    public static ShopResult Buy(PlayerState state, Matter matter, float mass, out float bought, float markup = Economy.MatterMarkup)
+    public static ShopResult Buy(PlayerState state, IMatterStore storage, Matter matter, float mass, out float bought, float markup = Economy.MatterMarkup, Vec3 from = default)
     {
         bought = 0f;
         if (!IsForSale(matter)) return ShopResult.NotForSale;
-        float room = (float)Math.Floor(state.Storage.Free);
+        float room = (float)Math.Floor(storage.Free);
         mass = Math.Min(mass, room);
         if (!(mass >= 1f)) return ShopResult.NoRoom;
         mass = Math.Min(mass, Affordable(matter, state.Credits, markup));
         if (!(mass >= 1f)) return ShopResult.CannotAfford;
         int cost = Cost(matter, mass, markup);
-        bought = state.Storage.Add(matter, mass);
+        bought = storage.Deposit(matter, mass, from);
         state.AddCredits(-cost);
         return ShopResult.Ok;
     }

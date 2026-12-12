@@ -60,11 +60,13 @@ public class TransportPlannerTests
     [Test] public void AShipKeepsItsWeldsAndItsChargeThroughTheFleetSave()
     {
         VesselRecord r = Record();
-        r.ChargeKJ = 1234.5f;
+        ShipPart battery = r.Design.Find(PartKind.Battery);
+        Assert.IsNotNull(battery);
+        r.Parts.Get(battery).ChargeKJ = 1234.5f;
         r.Welds.Add(new WeldRecord { BodyKey = "a", BayPartId = 2, LocalPosition = new Vec3(0f, 1f, 2f) });
         r.Welds.Add(new WeldRecord { BodyKey = "b", BayPartId = 3, LocalPosition = new Vec3(4f, 5f, 6f) });
-        VesselRecord b = FleetSave.VesselFromData(FleetSave.VesselToData(r), out _);
-        Assert.AreEqual(1234.5f, b.ChargeKJ);
+        VesselRecord b = ShipsSave.ShipFromData(ShipsSave.ShipToData(r), out _);
+        Assert.AreEqual(1234.5f, b.Parts.Get(b.Design.Find(PartKind.Battery)).ChargeKJ);
         Assert.AreEqual(2, b.Welds.Count);
         Assert.AreEqual("b", b.Welds[1].BodyKey);
         Assert.AreEqual(6f, b.Welds[1].LocalPosition.Z);
@@ -72,14 +74,13 @@ public class TransportPlannerTests
 
     [Test] public void ASaveFromBeforeHasNoWeldsAndAnUnknownCharge()
     {
-        VesselSaveData d = FleetSave.VesselToData(Record());
-        d.welds = null; d.chargeKJ = -1f; d.transportAbove = 0f; // what a missing field gives (JsonUtility keeps the field's default)
-        VesselRecord b = FleetSave.VesselFromData(d, out _);
-        Assert.AreEqual(-1f, b.ChargeKJ, "unknown: the batteries start full");
+        ShipSaveData d = ShipsSave.ShipToData(Record());
+        d.welds = null; d.parts = null; d.transportAbove = 0f; // what a missing field gives
+        VesselRecord b = ShipsSave.ShipFromData(d, out _);
+        Assert.AreEqual(-1f, b.Parts.Get(b.Design.Find(PartKind.Battery)).ChargeKJ, "unknown: the batteries start full");
         Assert.AreEqual(0, b.Welds.Count);
         Assert.AreEqual(0f, b.Order.TransportAbove);
-        Assert.AreEqual(-1f, new VesselSaveData().chargeKJ);
-        Assert.AreEqual(0, new VesselSaveData().welds.Count);
+        Assert.AreEqual(0, new ShipSaveData().welds.Count);
     }
 
     [Test] public void TransportWhenMassIsAboveIsSavedPerOrder()
@@ -87,7 +88,7 @@ public class TransportPlannerTests
         VesselRecord r = Record();
         r.Order.SetHarvest(r.Position, r.Rotation);
         r.Order.SetTransportAbove(40f);
-        VesselRecord b = FleetSave.VesselFromData(FleetSave.VesselToData(r), out _);
+        VesselRecord b = ShipsSave.ShipFromData(ShipsSave.ShipToData(r), out _);
         Assert.AreEqual(40f, b.Order.TransportAbove);
         int revision = r.Order.Revision;
         r.Order.SetTransportAbove(55f);

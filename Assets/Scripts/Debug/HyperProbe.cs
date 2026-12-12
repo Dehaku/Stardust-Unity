@@ -49,8 +49,8 @@ public class HyperProbe : MonoBehaviour
 
     void LateUpdate()
     {
-        if (PlayerShip.Active == null) return;
-        if (drive == null) { drive = PlayerShip.Active.GetComponent<Hyperdrive>(); ship = PlayerShip.Active.transform; cam = Camera.main; }
+        if (Pilot.Ship == null) return;
+        if (drive == null) { drive = Pilot.Ship.GetComponent<Hyperdrive>(); ship = Pilot.Ship.transform; cam = Camera.main; }
         if (drive == null || cam == null) return;
         float dt = Time.unscaledDeltaTime;
         if (gcRec.Valid && (GcAlways || drive.State == HyperState.Engaged)) { long b = gcRec.LastValue; gcFrames++; gcSum += b; if (b > gcMax) gcMax = b; if (b > 100 * 1024) { gcHeavy++; if (heavy.Count < 30) heavy.Add((b / 1024) + "KB t" + Time.time.ToString("0.0") + (WorldOrigin.ShiftCount != lastShiftCount ? " SHIFT" : "")); } }

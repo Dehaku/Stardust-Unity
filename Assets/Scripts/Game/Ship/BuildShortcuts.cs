@@ -15,7 +15,7 @@ public class BuildShortcuts : MonoBehaviour
 
     ShipAssembly assembly;
     ShipBuildMode build;
-    PlayerShip player;
+    Ship player;
     ShipControls actions;
     InputAction aUndo, aRedo, aCreative;
 
@@ -23,13 +23,13 @@ public class BuildShortcuts : MonoBehaviour
     {
         assembly = GetComponent<ShipAssembly>();
         build = GetComponent<ShipBuildMode>();
-        player = GetComponent<PlayerShip>();
+        player = GetComponent<Ship>();
     }
 
     void OnEnable()
     {
         if (controls == null) return;
-        actions = new ShipControls(controls, buildMap);
+        actions = ShipControls.Shared(controls, buildMap);
         aUndo = actions["Undo"];
         aRedo = actions["Redo"];
         aCreative = actions["Creative"];
@@ -48,6 +48,6 @@ public class BuildShortcuts : MonoBehaviour
         if (actions == null || build == null || !build.Active) return;
         if (aUndo.WasPressedThisFrame()) assembly.Undo();
         if (aRedo.WasPressedThisFrame()) assembly.Redo();
-        if (aCreative.WasPressedThisFrame() && player != null) player.ToggleCreative();
+        if (aCreative.WasPressedThisFrame() && player != null && player.IsPiloted && Player.Active != null) Player.Active.ToggleCreative();
     }
 }

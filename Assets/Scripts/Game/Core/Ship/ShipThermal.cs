@@ -50,11 +50,18 @@ public sealed class ShipThermal
     float maxStep = 0.1f;
     float radiatedKW;
     bool radiatorsOn = true;
+    bool[] radiatorOff = new bool[0];
+    int[] radiatorIndex = new int[0];
 
     /// <summary>The built parts the simulation tracks.</summary>
     public IReadOnlyList<ShipPart> Parts => parts;
     /// <summary>Radiators shed heat only while on.</summary>
     public bool RadiatorsOn { get => radiatorsOn; set => radiatorsOn = value; }
+    /// <summary>Says a part is switched Off (PartState.On). An Off radiator sheds nothing. Asked once per radiator each Step. Null: none is.</summary>
+    public Func<ShipPart, bool> PartOff { get; set; }
+
+    /// <summary>The radiator is on: the radiators as a whole are on and this one is not switched Off (as of the last Step).</summary>
+    public bool IsRadiatorOn(ShipPart part) => radiatorsOn && part != null && index.TryGetValue(part.Id, out int i) && !radiatorOff[i];
     /// <summary>How many radiators the ship has (built, with a clear view of space).</summary>
     public int RadiatorCount { get; private set; }
     /// <summary>What the radiators are shedding now (as of the last step), in kW.</summary>
@@ -108,7 +115,7 @@ public sealed class ShipThermal
 
     /// <summary>The heat a radiator sheds now, in kW: 0 for any other part, and 0 while the radiators are off.</summary>
     public float RadiatorKW(ShipPart part) =>
-        radiatorsOn && part != null && index.TryGetValue(part.Id, out int i) ? radiatorG[i] * (temp[i] - PartHeat.AmbientC) : 0f;
+        radiatorsOn && part != null && index.TryGetValue(part.Id, out int i) && !radiatorOff[i] ? radiatorG[i] * (temp[i] - PartHeat.AmbientC) : 0f;
 
     /// <summary>
     /// What the part's contacts with the parts it touches let through: its conductance to them in kW per °C, the same with every contact plain
@@ -166,6 +173,8 @@ public sealed class ShipThermal
         index = new Dictionary<int, int>();
         capacity = temp = pending = spaceG = radiatorG = flow = made = extracted = extractedKW = new float[0];
         down = new bool[0];
+        radiatorOff = new bool[0];
+        radiatorIndex = new int[0];
         edgeA = edgeB = new int[0];
         edgeG = edgePlainG = new float[0];
         RadiatorCount = 0;
@@ -188,7 +197,7 @@ public sealed class ShipThermal
         int n = list.Count;
         parts = list.ToArray();
         index = new Dictionary<int, int>(n);
-        capacity = new float[n]; temp = new float[n]; pending = new float[n]; spaceG = new float[n]; radiatorG = new float[n]; flow = new float[n]; made = new float[n]; extracted = new float[n]; extractedKW = new float[n]; down = new bool[n];
+        capacity = new float[n]; temp = new float[n]; pending = new float[n]; spaceG = new float[n]; radiatorG = new float[n]; flow = new float[n]; made = new float[n]; extracted = new float[n]; extractedKW = new float[n]; down = new bool[n]; radiatorOff = new bool[n];
         for (int i = 0; i < n; i++)
         {
             ShipPart p = parts[i];
@@ -236,14 +245,17 @@ public sealed class ShipThermal
         // Radiators: each sheds by how clear its facing face is.
         RadiatorCount = 0;
         RadiatorKWPerC = 0f;
+        var radiators = new List<int>();
         for (int i = 0; i < n; i++)
         {
             ShipPart p = parts[i];
             if (p.Kind != PartKind.Radiator) continue;
+            radiators.Add(i);
             float exposure = ShipExposure.Radiator(design, p);
             radiatorG[i] = RadiatorFullKWPerC * p.OutputScale * exposure;
             if (exposure > 0f) { RadiatorCount++; RadiatorKWPerC += radiatorG[i]; }
         }
+        radiatorIndex = radiators.ToArray();
 
         // The longest step that keeps the explicit update stable and fairly exact: a quarter of the shortest time constant of any part.
         var total = new float[n];
@@ -264,6 +276,7 @@ public sealed class ShipThermal
     {
         int n = parts.Length;
         if (n == 0 || dt <= 0f) return;
+        for (int k = 0; k < radiatorIndex.Length; k++) radiatorOff[radiatorIndex[k]] = PartOff != null && PartOff(parts[radiatorIndex[k]]);
         int substeps = Math.Min(MaxSubsteps, Math.Max(1, (int)Math.Ceiling(dt / maxStep)));
         float h = dt / substeps;
         float shed = 0f;
@@ -280,7 +293,7 @@ public sealed class ShipThermal
             {
                 float above = temp[i] - PartHeat.AmbientC;
                 float lost = spaceG[i] * above;
-                if (radiatorsOn) { float r = radiatorG[i] * above; lost += r; shed += r; }
+                if (radiatorsOn && !radiatorOff[i]) { float r = radiatorG[i] * above; lost += r; shed += r; }
                 float heat = flow[i] + pending[i] / substeps - lost * h;
                 if (capacity[i] > 0f) temp[i] = Math.Max(PartHeat.AmbientC, temp[i] + heat / capacity[i]);
             }

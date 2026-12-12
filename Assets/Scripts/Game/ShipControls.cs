@@ -2,15 +2,17 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// A private copy of the ship's Input Actions asset (StardustControls) for one script. Each script that reads input
-/// makes its own, so enabling and disabling one never switches off another's actions.
+/// A copy of the ship's Input Actions asset (StardustControls) for the scripts that read input. Every ship has every component, so a copy per
+/// script per ship would be dozens: Shared hands out ONE copy per asset and map (the pilot layer's Pilot.Controls is the Ship map one), reference
+/// counted so it goes when the last user lets go. Components read the actions only while their ship is the piloted one (Ship.IsPiloted).
 /// </summary>
 public sealed class ShipControls : System.IDisposable
 {
     public const string DefaultMap = "Ship";
 
     static readonly System.Collections.Generic.List<ShipControls> live = new System.Collections.Generic.List<ShipControls>();
-    static bool blocked;
+    static readonly System.Collections.Generic.Dictionary<(InputActionAsset, string, bool), ShipControls> shared = new System.Collections.Generic.Dictionary<(InputActionAsset, string, bool), ShipControls>();
+    static bool blocked, panelsBlock;
 
     /// <summary>
     /// True while the Fleet menu has a text field focused (or the pointer is over it): every game action is switched off, in every
@@ -27,15 +29,33 @@ public sealed class ShipControls : System.IDisposable
         }
     }
 
+    /// <summary>
+    /// True while a text or number field in a part panel has focus: like Blocked, but set by the part panels (PartPanels), so the Fleet menu closing doesn't
+    /// let go of it.
+    /// </summary>
+    public static bool PanelsBlock
+    {
+        get => panelsBlock;
+        set
+        {
+            if (panelsBlock == value) return;
+            panelsBlock = value;
+            foreach (ShipControls c in live) c.Apply();
+        }
+    }
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() { live.Clear(); blocked = false; }
+    static void ResetStatics() { live.Clear(); shared.Clear(); blocked = false; panelsBlock = false; }
 
     readonly InputActionAsset copy;
     readonly InputActionMap map;
     readonly bool exempt;
     bool wantsEnabled;
+    (InputActionAsset, string, bool) sharedKey;
+    bool isShared;
+    int users;
 
-    /// <summary>Exempt: this copy keeps working while Blocked (the Fleet menu's own key).</summary>
+    /// <summary>A private copy for one script. Exempt: this copy keeps working while Blocked (the Fleet menu's own key).</summary>
     public ShipControls(InputActionAsset source, string mapName = DefaultMap, bool exempt = false)
     {
         copy = Object.Instantiate(source);
@@ -44,9 +64,28 @@ public sealed class ShipControls : System.IDisposable
         live.Add(this);
     }
 
+    /// <summary>
+    /// The one shared copy of an asset's map (made on first use, enabled while anyone holds it). Dispose lets go of it; the last holder destroys it.
+    /// Enable and Disable on it are ignored: it stays on. Null for a null asset.
+    /// </summary>
+    public static ShipControls Shared(InputActionAsset source, string mapName = DefaultMap, bool exempt = false)
+    {
+        if (source == null) return null;
+        string name = string.IsNullOrEmpty(mapName) ? DefaultMap : mapName;
+        var key = (source, name, exempt);
+        if (!shared.TryGetValue(key, out ShipControls c) || c == null)
+        {
+            c = new ShipControls(source, name, exempt) { isShared = true, sharedKey = key };
+            c.Enable();
+            shared[key] = c;
+        }
+        c.users++;
+        return c;
+    }
+
     void Apply()
     {
-        if (wantsEnabled && (exempt || !blocked)) map.Enable(); else map.Disable();
+        if (wantsEnabled && (exempt || !(blocked || panelsBlock))) map.Enable(); else map.Disable();
     }
 
     /// <summary>The named action; throws if the asset doesn't have it.</summary>
@@ -55,10 +94,15 @@ public sealed class ShipControls : System.IDisposable
     public InputAction FindAction(string name) => map.FindAction(name, false);
 
     public void Enable() { wantsEnabled = true; Apply(); }
-    public void Disable() { wantsEnabled = false; Apply(); }
+    public void Disable() { if (isShared) return; wantsEnabled = false; Apply(); }
 
     public void Dispose()
     {
+        if (isShared)
+        {
+            if (--users > 0) return;
+            if (shared.TryGetValue(sharedKey, out ShipControls c) && c == this) shared.Remove(sharedKey);
+        }
         live.Remove(this);
         map.Disable();
         if (copy != null) Object.Destroy(copy);

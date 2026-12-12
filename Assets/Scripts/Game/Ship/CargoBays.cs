@@ -12,7 +12,7 @@ using UnityEngine.InputSystem;
 /// without power, or while a bay is shut down by heat, its doors can't move, but the weld holds. Put it on the ship root.
 /// </summary>
 [RequireComponent(typeof(ShipAssembly))]
-public class CargoBays : MonoBehaviour
+public class CargoBays : MonoBehaviour, IPartPanelSource
 {
     [Header("Input")]
     [Tooltip("Input Actions asset (StardustControls). Its Ship map's CargoDoors action opens and closes the doors.")]
@@ -33,6 +33,7 @@ public class CargoBays : MonoBehaviour
     ShipAssembly assembly;
     Rigidbody body;
     ShipControls actions;
+    Ship ship;
     InputAction aDoors;
     readonly List<CargoBay> bays = new List<CargoBay>();
     readonly Collider[] overlaps = new Collider[64];
@@ -105,10 +106,11 @@ public class CargoBays : MonoBehaviour
     {
         assembly = GetComponent<ShipAssembly>();
         body = GetComponent<Rigidbody>();
+        ship = GetComponent<Ship>();
         doorSound = gameObject.AddComponent<AudioSource>();
         doorSound.playOnAwake = false;
         doorSound.loop = false;
-        doorSound.spatialBlend = 0f; // the ship's own sounds: heard in the cockpit, whatever the camera does (as ShipAudio)
+        ShipSound.Make3D(doorSound); // every ship sound is 3D and fades with distance
         doorSound.volume = doorVolume;
     }
 
@@ -119,7 +121,7 @@ public class CargoBays : MonoBehaviour
     {
         if (controls != null)
         {
-            actions = new ShipControls(controls, actionMap);
+            actions = ShipControls.Shared(controls, actionMap);
             aDoors = actions["CargoDoors"];
             actions.Enable();
         }
@@ -130,10 +132,7 @@ public class CargoBays : MonoBehaviour
     void OnDisable()
     {
         assembly.Changed -= Sync;
-        foreach (CargoBay bay in bays) ReleaseAll(bay);
-        bays.Clear();
-        actions?.Dispose();
-        actions = null;
+        // The bays and their welds stay: a ship that is switched off (frozen, carried) keeps what it holds, which is hidden with it.
     }
 
     bool IsShutDown(ShipPart part) => assembly.Heat != null && assembly.Heat.IsShutdown(part);
@@ -155,6 +154,7 @@ public class CargoBays : MonoBehaviour
             if (part.Kind != PartKind.CargoBay || !part.Built || BayOf(part) != null) continue;
             var bay = new CargoBay(part);
             bay.Door.SetTimes(OpenSeconds, CloseSeconds); // the doors move for exactly as long as their sounds play
+            if (ship != null && ship.Record != null && ship.Record.Parts.TryGet(PartKey.Of(part), out PartState saved) && saved.DoorOpen) bay.Door.Snap(true); // a load: it was open when saved
             bays.Add(bay);
         }
         syncing = false;
@@ -174,7 +174,7 @@ public class CargoBays : MonoBehaviour
 
     void Update()
     {
-        if (aDoors != null && aDoors.WasPressedThisFrame()) Toggle();
+        if (aDoors != null && (ship == null || ship.IsPiloted) && aDoors.WasPressedThisFrame()) Toggle();
         foreach (CargoBay bay in bays)
         {
             if (bay.View == null)
@@ -214,42 +214,6 @@ public class CargoBays : MonoBehaviour
     }
 
 
-    /// <summary>
-    /// The player flies another ship: every welded body leaves with the ship that is left. Its Mass stops counting here and the welds are handed
-    /// over (the caller moves them to the other ship with BodyWeld.Rebind); the doors stay as they are.
-    /// </summary>
-    public void TakeWelds(List<BodyWeld> into)
-    {
-        foreach (CargoBay bay in bays)
-        {
-            foreach (BodyWeld weld in bay.Welds)
-            {
-                assembly.ClearCarried(weld);
-                into.Add(weld);
-            }
-            bay.Welds.Clear();
-        }
-    }
-
-    /// <summary>
-    /// A weld that was carried by another ship comes here (the player flies the ship that holds it again): into the bay whose inside holds the body,
-    /// else the first bay. Its Mass counts again. False, and the body let go, when this ship has no bay.
-    /// </summary>
-    public bool Adopt(BodyWeld weld)
-    {
-        if (weld == null || !weld.Alive) return false;
-        CargoBay target = null;
-        foreach (CargoBay bay in bays)
-        {
-            target ??= bay;
-            if (CargoGeometry.InInner(bay.Part, new Vec3(weld.LocalCentre.x, weld.LocalCentre.y, weld.LocalCentre.z))) { target = bay; break; }
-        }
-        if (target == null) { weld.Release(); return false; }
-        weld.Rebind(body);
-        target.Welds.Add(weld);
-        assembly.SetCarried(weld, weld.Mass, weld.LocalCentre, weld.Radius);
-        return true;
-    }
 
     /// <summary>Every body welded in the bays, with the Id of the bay part that holds it (what a save keeps).</summary>
     public void CollectWelds(List<(int bayPartId, BodyWeld weld)> into)
@@ -288,6 +252,51 @@ public class CargoBays : MonoBehaviour
         foreach (CargoBay bay in bays) bay.Door.Set(!anyOpen);
     }
 
+    /// <summary>The doors of this bay are asked to be open (or are open).</summary>
+    public bool IsOpen(ShipPart part) { CargoBay bay = BayOf(part); return bay != null && bay.Door.WantsOpen; }
+
+    /// <summary>What one bay's doors are doing.</summary>
+    public DoorState StateOf(ShipPart part) { CargoBay bay = BayOf(part); return bay != null ? bay.Door.State : DoorState.Closed; }
+
+    /// <summary>Opens or closes one bay's doors. False when the ship has no such built bay.</summary>
+    public bool SetOpen(ShipPart part, bool open)
+    {
+        CargoBay bay = BayOf(part);
+        if (bay == null) return false;
+        bay.Door.Set(open);
+        return true;
+    }
+
+    /// <summary>Opens or closes every bay's doors.</summary>
+    public void SetAllOpen(bool open)
+    {
+        foreach (CargoBay bay in bays) bay.Door.Set(open);
+    }
+
+    /// <summary>Keeps each bay's door wish in its part state (saved with the ship) so a load puts the doors back.</summary>
+    void SaveDoorStates()
+    {
+        if (ship == null || ship.Record == null) return;
+        foreach (CargoBay bay in bays)
+        {
+            PartState s = ship.Record.Parts.Get(bay.Part);
+            if (s.DoorOpen != bay.Door.WantsOpen) s.DoorOpen = bay.Door.WantsOpen;
+        }
+    }
+
+    /// <summary>A cargo bay's panel: its doors, what is welded inside, Open / Close this bay and all of the ship's.</summary>
+    public void Describe(ShipPart part, PartPanel panel)
+    {
+        if (part.Kind != PartKind.CargoBay) return;
+        panel.Section("Cargo bay doors");
+        panel.Readout("Doors", () => !part.Built ? "Not built yet" : StateOf(part).ToString());
+        panel.Readout("Holding", () => { CargoBay bay = BayOf(part); return bay == null || bay.Welds.Count == 0 ? "Nothing" : bay.Welds.Count + (bay.Welds.Count == 1 ? " body, " : " bodies, ") + bay.WeldedMass.ToString("0") + " Mass"; });
+        panel.Button("Open this bay's doors", () => SetOpen(part, true), () => BayOf(part) != null && !IsOpen(part));
+        panel.Button("Close this bay's doors", () => SetOpen(part, false), () => BayOf(part) != null && IsOpen(part));
+        panel.Button("All bays: Open", () => SetAllOpen(true), () => bays.Count > 0);
+        panel.Button("All bays: Close", () => SetAllOpen(false), () => bays.Count > 0);
+    }
+
     static readonly Unity.Profiling.ProfilerMarker ProfileFixedUpdate = new Unity.Profiling.ProfilerMarker("Stardust.CargoBays.FixedUpdate");
     void FixedUpdate()
     {
@@ -316,6 +325,7 @@ public class CargoBays : MonoBehaviour
             if (door.Open > 0f && bay.Welds.Count > 0) ReleaseAll(bay);
             if (closed || (bay.Scanning && door.Collides)) Weld(bay);
         }
+        SaveDoorStates();
         UpdateDoorSound();
     }
 

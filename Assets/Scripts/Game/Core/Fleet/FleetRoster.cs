@@ -7,8 +7,9 @@ using System.Collections.Generic;
 /// two records, so a ship keeps its id and its name wherever it goes. FleetRoster.Me (0) is not a ship: it is the target of a follow order or an
 /// unload that means "whichever ship the player flies now", and what a fleet save from before piloting calls the player's ship.
 /// Follow rules: a vessel can't follow itself, and a follow loop (A follows B follows A) is refused when the order is given and broken when a
-/// roster is loaded (Repair): the vessel holds where it was. The piloted ship's own order is dormant (it is flown by the player), so a follow
-/// chain ends at the piloted ship, at a vessel with another order, or nowhere (the target is gone). Plain C#.
+/// roster is loaded (Repair): the vessel holds where it was. The piloted ship's own order is dormant (it is flown by the player) unless its Autopilot
+/// is on, so a follow chain ends at the piloted ship (Autopilot off), at a ship with another order, or nowhere (the target is gone). The piloted
+/// ship may be given orders too, and those are checked for loops as if its Autopilot were on. Plain C#.
 /// </summary>
 public sealed class FleetRoster
 {
@@ -180,27 +181,28 @@ public sealed class FleetRoster
 
     // ------------------------------------------------------------------ follow
 
-    /// <summary>The target a vessel follows (Me, or a ship's id), or -1 when it isn't following, isn't a vessel, or is the piloted ship (its order is dormant).</summary>
+    /// <summary>The target a ship follows (Me, or a ship's id), or -1 when it isn't following, is no ship, or is the piloted ship with its Autopilot off (its order is dormant).</summary>
     public int FollowTarget(int id)
     {
-        VesselRecord v = InList(id);
-        return v != null && v.Order.Kind == OrderKind.Follow ? v.Order.FollowTargetId : -1;
+        VesselRecord v = Find(id);
+        if (v == null || (v == piloted && !v.Autopilot)) return -1;
+        return v.Order.Kind == OrderKind.Follow ? v.Order.FollowTargetId : -1;
     }
 
     /// <summary>
     /// Whether the vessel may be ordered to follow the target (Me or a ship): the target exists, isn't the vessel itself, and doesn't (through its
-    /// own follow chain) follow the vessel. Following Me is a follow of the piloted ship, which ends every chain. Why not goes in Why.
+    /// own follow chain) follow the vessel. Following Me is a follow of the piloted ship, which ends a chain while its Autopilot is off. The
+    /// piloted ship itself may be ordered to follow (it acts on it once its Autopilot is on). Why not goes in Why.
     /// </summary>
     public bool CanFollow(int vesselId, int targetId, out string why)
     {
         why = null;
-        if (InList(vesselId) == null) { why = Find(vesselId) != null ? "You are flying that ship" : "No such vessel"; return false; }
+        if (Find(vesselId) == null) { why = "No such vessel"; return false; }
         if (!Exists(targetId)) { why = "That vessel is gone"; return false; }
         int at = Resolve(targetId);
         if (at == vesselId) { why = "A vessel can't follow itself"; return false; }
-        for (int steps = 0; steps <= vessels.Count; steps++)
+        for (int steps = 0; steps <= vessels.Count + 1; steps++)
         {
-            if (at == PilotedId) return true;
             int next = Resolve(FollowTarget(at));
             if (next < 0) return true;
             if (next == vesselId) { why = $"{NameOf(targetId)} already follows {NameOf(vesselId)}"; return false; }
@@ -213,7 +215,7 @@ public sealed class FleetRoster
     public bool SetFollow(int vesselId, int targetId, out string why, float min = VesselOrder.DefaultMin, float max = VesselOrder.DefaultMax)
     {
         if (!CanFollow(vesselId, targetId, out why)) return false;
-        InList(vesselId).Order.SetFollow(targetId, min, max);
+        Find(vesselId).Order.SetFollow(targetId, min, max);
         return true;
     }
 
@@ -234,11 +236,23 @@ public sealed class FleetRoster
         return list;
     }
 
+    /// <summary>
+    /// Why the piloted ship's Autopilot can't be switched on (null when it can): its order is a Follow that would now make a loop (a ship that follows it,
+    /// directly or through others, is what it follows).
+    /// </summary>
+    public string AutopilotRefusal()
+    {
+        if (piloted == null) return "No ship";
+        VesselOrder o = piloted.Order;
+        if (o.Kind == OrderKind.Follow && !CanFollow(piloted.Id, o.FollowTargetId, out string why)) return why;
+        return null;
+    }
+
     /// <summary>True when the vessel follows (directly, or through a chain of follow orders, by Me or by name) the ship the player flies.</summary>
     public bool FollowsPlayer(int id)
     {
         int at = id;
-        for (int steps = 0; steps <= vessels.Count; steps++)
+        for (int steps = 0; steps <= vessels.Count + 1; steps++)
         {
             int next = Resolve(FollowTarget(at));
             if (next < 0) return false;
@@ -252,7 +266,7 @@ public sealed class FleetRoster
     public bool InLoop(int id)
     {
         int at = id;
-        for (int steps = 0; steps <= vessels.Count; steps++)
+        for (int steps = 0; steps <= vessels.Count + 1; steps++)
         {
             at = Resolve(FollowTarget(at));
             if (at < 0 || at == PilotedId) return false;

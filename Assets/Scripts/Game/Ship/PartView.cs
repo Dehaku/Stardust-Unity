@@ -67,6 +67,25 @@ public class PartView : MonoBehaviour
     public ShipPart Part { get; set; }
     public Transform Emitter => emitter != null ? emitter : transform;
     public bool Blocked => blocked;
+    /// <summary>Half the part's biggest side in metres, from its drawn pieces (the part panels keep clear of it). Cheap enough to ask once a frame per open panel.</summary>
+    public float ApproxRadius
+    {
+        get
+        {
+            Capture();
+            bool any = false;
+            Bounds b = default;
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer r = renderers[i];
+                if (r == null || !r.enabled || !r.gameObject.activeInHierarchy) continue;
+                if (!any) { b = r.bounds; any = true; } else b.Encapsulate(r.bounds);
+            }
+            if (!any) return 0.5f;
+            Vector3 e = b.extents;
+            return Mathf.Max(0.25f, Mathf.Max(e.x, Mathf.Max(e.y, e.z)));
+        }
+    }
     /// <summary>True while the heat overlay is drawing this part (it is built and the overlay is on).</summary>
     public bool OverlayShown => overlayApplied;
 

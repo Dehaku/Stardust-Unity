@@ -16,7 +16,7 @@ public class PilotTests
         return r;
     }
 
-    static FleetSaveData RoundTrip(FleetSaveData d) => JsonUtility.FromJson<FleetSaveData>(JsonUtility.ToJson(d));
+    static ShipsSaveData RoundTrip(ShipsSaveData d) => JsonUtility.FromJson<ShipsSaveData>(JsonUtility.ToJson(d));
 
     // ---- the roster
     [Test] public void ThePilotedShipIsARecordWithItsOwnIdAndTheListHasTheOthers()
@@ -91,7 +91,7 @@ public class PilotTests
         Assert.IsTrue(r.SetFollow(1, 2, out _));
         Assert.IsFalse(r.SetFollow(2, 1, out string why));
         StringAssert.Contains("already follows", why);
-        Assert.IsFalse(r.SetFollow(4, 1, out why), "the flown ship takes no orders");
+        Assert.IsTrue(r.SetFollow(4, 1, out why), "the flown ship may be given an order (it acts on it with its Autopilot on)");
     }
 
     // ---- the order a ship gets back
@@ -169,7 +169,7 @@ public class PilotTests
         r.SetFollow(1, FleetRoster.Me, out _);
         r.Pilot(2);
         r.Find(1).ShowMarker = false;
-        FleetRoster b = FleetSave.FromData(RoundTrip(FleetSave.ToData(r)), out string note);
+        FleetRoster b = ShipsSave.FromData(RoundTrip(ShipsSave.ToData(r)), out string note);
         Assert.IsNull(note);
         Assert.AreEqual(2, b.PilotedId);
         Assert.AreEqual("V2", b.PlayerName);
@@ -183,30 +183,47 @@ public class PilotTests
     [Test] public void AFreshFirstShipHasNoOrderGivenAndKeepsThatThroughASave()
     {
         FleetRoster r = Roster();
-        Assert.IsFalse(FleetSave.FromData(RoundTrip(FleetSave.ToData(r)), out _).Piloted.Order.Given);
-        Assert.IsTrue(FleetSave.FromData(RoundTrip(FleetSave.ToData(r)), out _).Find(1).Order.Given);
+        Assert.IsFalse(ShipsSave.FromData(RoundTrip(ShipsSave.ToData(r)), out _).Piloted.Order.Given);
+        Assert.IsTrue(ShipsSave.FromData(RoundTrip(ShipsSave.ToData(r)), out _).Find(1).Order.Given);
     }
-    [Test] public void AnOldSaveShowsEveryMarkerHasNoFlownShipAndReadsTheOldPlayerIdAsMe()
+    [Test] public void EveryShipKeepsItsCargoChargePartStatesAndCraftingThroughTheSave()
     {
         FleetRoster r = Roster();
-        r.SetFollow(1, FleetRoster.Me, out _);
-        FleetSaveData d = FleetSave.ToData(r);
-        d.version = 1; d.piloted = null; d.playerName = "Old Nomad";
-        foreach (VesselSaveData v in d.vessels) v.hideMarker = false;
-        FleetRoster b = FleetSave.FromData(RoundTrip(d), out _);
-        Assert.IsNull(b.Piloted);
-        Assert.AreEqual("Old Nomad", b.PlayerName);
-        Assert.AreEqual(FleetRoster.Me, b.Find(1).Order.FollowTargetId);
-        Assert.IsTrue(b.Find(1).ShowMarker);
-        VesselRecord first = b.EnsurePiloted(StarterFleet.TestVessel(), Here, Quat4.Identity);
-        Assert.AreEqual("Old Nomad", first.Name);
-        Assert.AreEqual(b.NextId - 1, first.Id);
+        VesselRecord flown = r.Piloted;
+        flown.SoloBays().Deposit(Matter.Propellant, 42f, default);
+        ShipPart flownBattery = flown.Design.Find(PartKind.Battery);
+        Assert.IsNotNull(flownBattery);
+        flown.Parts.Get(flownBattery).ChargeKJ = 77f;
+        flown.Crafting.SetOn(Matter.Steel, true);
+        r.Find(2).SoloBays().Deposit(Matter.Iron, 9f, default);
+        r.Find(2).Parts.Get(r.Find(2).Design.Find(PartKind.Battery)).ChargeKJ = 5f;
+        FleetRoster b = ShipsSave.FromData(RoundTrip(ShipsSave.ToData(r)), out _);
+        Assert.AreEqual(42f, b.Piloted.SoloBays().Amount(Matter.Propellant), 1e-4f);
+        Assert.AreEqual(77f, b.Piloted.Parts.Get(b.Piloted.Design.Find(PartKind.Battery)).ChargeKJ, 1e-4f);
+        Assert.IsTrue(b.Piloted.Crafting.IsOn(Matter.Steel));
+        Assert.AreEqual(9f, b.Find(2).SoloBays().Amount(Matter.Iron), 1e-4f);
+        Assert.AreEqual(5f, b.Find(2).Parts.Get(b.Find(2).Design.Find(PartKind.Battery)).ChargeKJ, 1e-4f);
+        Assert.IsFalse(b.Find(2).Crafting.IsOn(Matter.Steel), "crafting settings are per ship");
     }
-    [Test] public void TheSwapInProgressFlagIsSaved()
+    [Test] public void OnlyAVersion3ShipsSaveLoads()
     {
-        FleetSaveData d = FleetSave.ToData(Roster());
-        d.pendingSwap = true;
-        Assert.IsTrue(RoundTrip(d).pendingSwap);
+        ShipsSaveData d = ShipsSave.ToData(Roster());
+        string json = JsonUtility.ToJson(d);
+        Assert.IsNotNull(SaveV3.LoadShips(json, JsonUtility.FromJson<ShipsSaveData>));
+        d.version = 2;
+        Assert.IsNull(SaveV3.LoadShips(JsonUtility.ToJson(d), JsonUtility.FromJson<ShipsSaveData>), "an old file starts a new game; it is never converted");
+        Assert.IsNull(SaveV3.LoadShips("not json", JsonUtility.FromJson<ShipsSaveData>));
+        Assert.IsNull(SaveV3.LoadShips("", JsonUtility.FromJson<ShipsSaveData>));
+    }
+    [Test] public void ThePilotedShipIsTheOneTheSaveNamesAndSwitchingMovesNoDesign()
+    {
+        FleetRoster r = Roster();
+        ShipDesign before = r.Find(2).Design;
+        r.Pilot(2);
+        Assert.AreSame(before, r.Piloted.Design, "the record swaps places; its design is the same object");
+        FleetRoster b = ShipsSave.FromData(RoundTrip(ShipsSave.ToData(r)), out _);
+        Assert.AreEqual(2, b.PilotedId);
+        Assert.AreEqual(4, b.AllShips().Count);
     }
 
     // ---- cargo and the builder drones
@@ -250,5 +267,62 @@ public class PilotTests
         int radiators = 0;
         foreach (ShipPart p in StarterFleet.DrillVessel().Parts) if (p.Kind == PartKind.Radiator) radiators++;
         Assert.AreEqual(1, radiators);
+    }
+    // ---- Autopilot: the flown ship acting on its own order
+    [Test] public void TheFlownShipsOrderIsDormantUntilItsAutopilotIsOn()
+    {
+        FleetRoster r = Roster();
+        Assert.IsTrue(r.SetFollow(4, 1, out _));
+        Assert.AreEqual(-1, r.FollowTarget(4), "Autopilot off: the player flies it");
+        r.Piloted.Autopilot = true;
+        Assert.AreEqual(1, r.FollowTarget(4));
+        Assert.IsFalse(r.FollowsPlayer(1));
+    }
+    [Test] public void AutopilotIsRefusedWhenItsFollowWouldLoop()
+    {
+        FleetRoster r = Roster();
+        Assert.IsTrue(r.SetFollow(4, 1, out _));            // the flown ship's (dormant) order: follow V1
+        Assert.IsNull(r.AutopilotRefusal());
+        Assert.IsTrue(r.SetFollow(1, FleetRoster.Me, out _)); // allowed: Nomad's follow is dormant, so the chain ends at Nomad
+        StringAssert.Contains("already follows", r.AutopilotRefusal());
+        r.Find(1).Order.SetMaintain(Here, Quat4.Identity);
+        Assert.IsNull(r.AutopilotRefusal());
+        r.Piloted.Autopilot = true;
+        Assert.IsFalse(r.SetFollow(1, FleetRoster.Me, out string why), "with Autopilot on, Nomad's follow of V1 counts");
+        StringAssert.Contains("already follows", why);
+        Assert.IsTrue(r.SetFollow(2, FleetRoster.Me, out _));
+        Assert.IsFalse(r.InLoop(2));
+    }
+    [Test] public void AutopilotIsSavedWithTheShip()
+    {
+        FleetRoster r = Roster();
+        r.Piloted.Autopilot = true;
+        FleetRoster b = ShipsSave.FromData(RoundTrip(ShipsSave.ToData(r)), out _);
+        Assert.IsTrue(b.Piloted.Autopilot);
+        Assert.IsFalse(b.Find(1).Autopilot);
+    }
+
+    // ---- a ship carried by the flown one (docked to it) holds where it was carried to
+    [Test] public void ACarriedShipHoldsWhereItWasLeft()
+    {
+        FleetRoster r = Roster();
+        var there = new GalacticPosition(new Long3(1, 2, 3), new Double3(500, 20, 30));
+        VesselRecord v = r.Find(1);
+        v.Order.SetMaintain(Here, Quat4.Identity);
+        PilotRules.Carried(v, there, Quat4.Identity);
+        Assert.AreEqual(OrderKind.MaintainPosition, v.Order.Kind);
+        Assert.AreEqual(there, v.Order.HoldPosition, "it doesn't fly back to where it was docked");
+
+        VesselRecord h = r.Find(2);
+        h.Order.SetHarvest(Here, Quat4.Identity);
+        PilotRules.Carried(h, there, Quat4.Identity);
+        Assert.AreEqual(OrderKind.HarvestNearestAsteroids, h.Order.Kind, "a harvest goes on from there");
+        Assert.AreEqual(there, h.Order.HoldPosition);
+
+        VesselRecord f = r.Find(3);
+        Assert.IsTrue(r.SetFollow(3, 1, out _));
+        PilotRules.Carried(f, there, Quat4.Identity);
+        Assert.AreEqual(OrderKind.Follow, f.Order.Kind, "a follow is kept");
+        Assert.AreEqual(1, f.Order.FollowTargetId);
     }
 }

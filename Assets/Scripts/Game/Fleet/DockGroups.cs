@@ -3,14 +3,15 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// Docking arms (milestone 17): two ships are held together, each keeping its own design, record, cargo and battery. The links are data (DockGraph, saved in
+/// Docking arms (milestone 17): two ships are held together, each keeping its own design, record, bays and batteries. The links are data (DockGraph, saved in
 /// fleet.json); this component turns them into physics and runs the arms.
 /// - Y (the Ship map's Dock action) engages the arms of the ship the player flies: they look for a free arm on another ship within its reach, line up (a gentle
 ///   force and torque on the lighter group, to the nearest of the four rolls that puts the arm faces together) and lock within DockRules.LockPosition /
-///   LockAngleDeg / LockSpeed, then snap exactly. Y again, with the ship linked, undocks it. A Dock order engages a vessel's arms (FleetVessel).
+///   LockAngleDeg / LockSpeed, then snap exactly. Y again, with the ship linked, undocks it. A Dock order engages a vessel's arms (Ship).
 /// - A group is held rigidly: its root (the ship the player flies when it is in the group, else the lowest id) is the one dynamic body; every other ship's body is
 ///   kinematic and parented under the root at its exact pose (as BodyWeld holds a rock), its Mass and centre counted in the root's through SetCarried. Only the
-///   root's own thrusters, gyroscopes and systems run; the others' are dormant, but each ship keeps its own battery, solar and heat.
+///   root's thrusters and gyroscopes fly the group (the others' flight is off); every other system runs on every ship, and ships linked through arms that
+///   both allow crossfeed share one power network and one storage network (ShipNetworkHub), each arm's switch being SetCrossfeed.
 /// - Everything is rebuilt (Unform, then Form) when the links, the root or a ship object changes. The pose of a member comes from the link poses, never from
 ///   world positions kept across frames, so a floating-origin shift changes nothing here.
 /// </summary>
@@ -36,6 +37,8 @@ public class DockGroups : MonoBehaviour
     public DockGraph Graph { get; } = new DockGraph();
     /// <summary>Ids whose arms are engaged (the piloted ship by the key, a vessel by its Dock order).</summary>
     readonly HashSet<int> engaged = new HashSet<int>();
+    /// <summary>Ships (not the piloted one) whose arms the panel engaged: like a Dock order, they look for a free arm, but without an order.</summary>
+    readonly HashSet<int> manual = new HashSet<int>();
     readonly HashSet<int> pulling = new HashSet<int>();
     readonly Dictionary<int, Member> members = new Dictionary<int, Member>();
     readonly List<(Collider a, Collider b)> ignored = new List<(Collider, Collider)>();
@@ -45,7 +48,6 @@ public class DockGroups : MonoBehaviour
     readonly List<DockLink> scratchLinks = new List<DockLink>();
     readonly List<DockLink> broken = new List<DockLink>();
     FleetManager fleet;
-    ShipControls actions;
     InputAction aDock;
     int lastSignature;
     bool formedOnce;
@@ -55,16 +57,11 @@ public class DockGroups : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics() => Active = null;
 
-    public void Init(FleetManager manager, InputActionAsset controls, IEnumerable<DockLinkData> saved)
+    public void Init(FleetManager manager, IEnumerable<DockLinkData> saved)
     {
         fleet = manager;
         Graph.Load(saved);
-        if (controls != null)
-        {
-            actions = new ShipControls(controls, ShipControls.DefaultMap);
-            aDock = actions.FindAction("Dock");
-            actions.Enable();
-        }
+        aDock = Pilot.Controls != null ? Pilot.Controls.FindAction("Dock") : null; // the pilot layer's shared Ship map
     }
 
     void OnEnable() => Active = this;
@@ -72,8 +69,6 @@ public class DockGroups : MonoBehaviour
     void OnDisable()
     {
         if (!BodyWeld.Quitting) UnformAll();
-        actions?.Dispose();
-        actions = null;
         if (Active == this) Active = null;
     }
 
@@ -83,16 +78,14 @@ public class DockGroups : MonoBehaviour
 
     public ShipAssembly AssemblyOf(int id)
     {
-        if (id == fleet.Roster.PilotedId) return PlayerShip.Active != null ? PlayerShip.Active.Assembly : null;
-        FleetVessel v = fleet.LiveVessel(id);
+        Ship v = fleet.LiveShip(id);
         return v != null ? v.Assembly : null;
     }
 
     ShipPower PowerOf(int id)
     {
-        if (id == fleet.Roster.PilotedId) return PlayerShip.Active != null ? PlayerShip.Active.GetComponent<ShipPower>() : null;
-        FleetVessel v = fleet.LiveVessel(id);
-        return v != null ? v.GetComponent<ShipPower>() : null;
+        Ship v = fleet.LiveShip(id);
+        return v != null ? v.Power : null;
     }
 
     static Vector3 Vector(Vec3 v) => new Vector3(v.X, v.Y, v.Z);
@@ -128,10 +121,12 @@ public class DockGroups : MonoBehaviour
 
     // ------------------------------------------------------------------ the frame
 
+    static readonly Unity.Profiling.ProfilerMarker ProfileUpdate = new Unity.Profiling.ProfilerMarker("Stardust.DockGroups.Update");
     void Update()
     {
+        using var profileUpdate = ProfileUpdate.Auto();
         if (fleet == null || aDock == null || !aDock.WasPressedThisFrame()) return;
-        PlayerShip player = PlayerShip.Active;
+        Ship player = Pilot.Ship;
         if (player == null) return;
         int me = fleet.Roster.PilotedId;
         if (Graph.IsDocked(me)) { Undock(me); return; }
@@ -140,8 +135,10 @@ public class DockGroups : MonoBehaviour
         else { engaged.Add(me); player.Assembly.Announce("Docking arms engaged: fly an arm toward another ship's arm"); }
     }
 
+    static readonly Unity.Profiling.ProfilerMarker ProfileFixedUpdate = new Unity.Profiling.ProfilerMarker("Stardust.DockGroups.FixedUpdate");
     void FixedUpdate()
     {
+        using var profileFixedUpdate = ProfileFixedUpdate.Auto();
         if (fleet == null) return;
         int signature = Signature();
         if (signature != lastSignature || !formedOnce)
@@ -214,7 +211,7 @@ public class DockGroups : MonoBehaviour
             m.Body.linearVelocity = velocity;
             m.Body.angularVelocity = spin;
             m.Body.WakeUp();
-            if (m.Body.TryGetComponent(out FleetVessel v)) v.SetDocked(false);
+            if (m.Body.TryGetComponent(out Ship v)) v.SetDocked(false);
         }
         members.Clear();
     }
@@ -268,7 +265,7 @@ public class DockGroups : MonoBehaviour
                 m.Changed = () => changed.Add(memberId);
                 assembly.Changed += m.Changed;
                 MakeProxies(m, rootBody);
-                if (body.TryGetComponent(out FleetVessel v)) v.SetDocked(true);
+                if (body.TryGetComponent(out Ship v)) v.SetDocked(true);
                 Vector3 centre = t + q * Vector(assembly.Stats.Com);
                 rootAssembly.SetCarried(m, assembly.Stats.Mass, centre, assembly.Extent * 0.5f);
             }
@@ -325,7 +322,58 @@ public class DockGroups : MonoBehaviour
             foreach (Collider p in proxies) { Physics.IgnoreCollision(r, p, true); ignored.Add((r, p)); }
     }
 
+    // ------------------------------------------------------------------ crossfeed
+
+    /// <summary>The docking arm at this part lets power and storage flow through its link (the default). A link flows only when BOTH its arms do.</summary>
+    public bool GetCrossfeed(Ship ship, ShipPart arm)
+    {
+        return ship == null || arm == null || ship.Record == null || !ship.Record.Parts.TryGet(PartKey.Of(arm), out PartState s) || s.Crossfeed;
+    }
+
+    /// <summary>
+    /// Switches an arm's crossfeed (it is saved with the arm's part state) and rebuilds the networks: with either end of a link off, the two ships are
+    /// separate networks for power and storage (a manual transfer still works between docked ships). False when the part is not a docking arm.
+    /// </summary>
+    public bool SetCrossfeed(Ship ship, ShipPart arm, bool on)
+    {
+        if (ship == null || arm == null || ship.Record == null || arm.Kind != PartKind.DockingArm) return false;
+        PartState s = ship.Record.Parts.Get(arm);
+        if (s.Crossfeed == on) return true;
+        s.Crossfeed = on;
+        ShipNetworkHub.MarkDirty();
+        fleet?.MarkDirty();
+        return true;
+    }
+
     // ------------------------------------------------------------------ arms
+
+    /// <summary>This ship's arms are engaged (the key, a Dock order, or the panel's Engage): they look for a free arm of another ship in reach.</summary>
+    public bool IsEngaged(int id) => fleet != null && engaged.Contains(fleet.Roster.Resolve(id));
+
+    /// <summary>Why the ship's arms can't be engaged now (it has no free arm), or null.</summary>
+    public string EngageRefusal(int id)
+    {
+        if (fleet == null) return "No fleet";
+        id = fleet.Roster.Resolve(id);
+        return HasFreeArm(id) ? null : "No free docking arm";
+    }
+
+    /// <summary>
+    /// The panel's Engage / Disengage for a ship, flown or not: engaged arms look for a free arm in reach and dock (what Y does for the flown ship and a
+    /// Dock order does for the others). False, with the reason, when it can't be engaged.
+    /// </summary>
+    public bool SetEngaged(int id, bool on, out string why)
+    {
+        why = null;
+        if (fleet == null) { why = "No fleet"; return false; }
+        id = fleet.Roster.Resolve(id);
+        if (!on) { engaged.Remove(id); manual.Remove(id); return true; }
+        why = EngageRefusal(id);
+        if (why != null) return false;
+        engaged.Add(id);
+        if (id != fleet.Roster.PilotedId) manual.Add(id);
+        return true;
+    }
 
     List<ShipPart> FreeArms(int id)
     {
@@ -351,7 +399,24 @@ public class DockGroups : MonoBehaviour
     }
 
     /// <summary>The key, or the Fleet menu's Undock button: this ship lets go of everything it is docked to.</summary>
-    public bool Undock(int id)
+    public bool Undock(int id) => Undock(id, null);
+
+    /// <summary>The panel's Undock at one arm: only that link is cut (null: every link of the ship, as the key does).</summary>
+    public bool UndockLink(Ship ship, ShipPart arm)
+    {
+        DockLink link = LinkAt(ship, arm);
+        return link != null && Undock(ship.Id, link);
+    }
+
+    /// <summary>The link at a docking arm of a ship, or null when the arm is free.</summary>
+    public DockLink LinkAt(Ship ship, ShipPart arm)
+    {
+        if (ship == null || arm == null) return null;
+        foreach (DockLink l in Graph.Links) if (l.Involves(ship.Id) && l.CellOf(ship.Id) == arm.Origin) return l;
+        return null;
+    }
+
+    bool Undock(int id, DockLink only)
     {
         id = fleet.Roster.Resolve(id);
         if (!Graph.IsDocked(id)) return false;
@@ -359,8 +424,9 @@ public class DockGroups : MonoBehaviour
         Graph.Group(id, group);
         UnformAll(); // everyone keeps the speed the group has at its point
         scratchLinks.Clear();
-        Graph.RemoveAllOf(id, scratchLinks);
-        engaged.Remove(id);
+        if (only != null) { if (Graph.Remove(only)) scratchLinks.Add(only); }
+        else Graph.RemoveAllOf(id, scratchLinks);
+        engaged.Remove(id); manual.Remove(id);
         foreach (DockLink l in scratchLinks)
         {
             Rigidbody a = BodyOf(id), b = BodyOf(l.Other(id));
@@ -376,12 +442,12 @@ public class DockGroups : MonoBehaviour
         {
             VesselRecord r = fleet.Roster.Find(g);
             if (r != null && g != fleet.Roster.PilotedId && r.Order.Kind == OrderKind.MaintainPosition) fleet.OrderMaintain(r);
-            FleetVessel v = fleet.LiveVessel(g);
-            if (v != null) v.Pilot.Reset();
+            Ship v = fleet.LiveShip(g);
+            if (v != null) v.Autopilot.Reset();
         }
         lastSignature = Signature() + 1; // force a rebuild of the groups that remain
         fleet.MarkDirty();
-        PlayerShip player = PlayerShip.Active;
+        Ship player = Pilot.Ship;
         if (player != null) player.Assembly.Announce($"{fleet.NameOf(id)} undocked");
         return true;
     }
@@ -392,7 +458,7 @@ public class DockGroups : MonoBehaviour
         // Vessels engage by order; the piloted ship by the key.
         foreach (VesselRecord r in fleet.Roster.Vessels)
         {
-            if (r.Order.Kind == OrderKind.DockWith) engaged.Add(r.Id); else engaged.Remove(r.Id);
+            if (r.Order.Kind == OrderKind.DockWith || manual.Contains(r.Id)) engaged.Add(r.Id); else engaged.Remove(r.Id);
         }
         scratchIds.Clear();
         scratchIds.AddRange(engaged);
@@ -405,10 +471,10 @@ public class DockGroups : MonoBehaviour
         ShipAssembly asmE = AssemblyOf(id);
         if (bodyE == null || asmE == null) return;
         List<ShipPart> arms = FreeArms(id);
-        if (arms.Count == 0) { if (id == fleet.Roster.PilotedId) engaged.Remove(id); return; }
+        if (arms.Count == 0) { if (id == fleet.Roster.PilotedId || manual.Contains(id)) { engaged.Remove(id); manual.Remove(id); } return; }
         ShipPower power = PowerOf(id);
         bool powered = true;
-        foreach (ShipPart arm in arms) if (power != null && !power.Draw(PowerUser.Clamps, arm.PowerUse)) powered = false;
+        foreach (ShipPart arm in arms) if (power != null && !power.Draw(PowerUser.Clamps, arm.Id, arm.PowerUse)) powered = false; // each arm asks for itself
         if (!powered) return;
 
         // The nearest pair of free arms: one of this ship, one of another ship that is not already held with it.
@@ -512,16 +578,16 @@ public class DockGroups : MonoBehaviour
         Vector3 w = (rootE.angularVelocity * mE + rootO.angularVelocity * mO) / total;
         if (Graph.Add(idO, armO.Origin, idE, armE.Origin, new DockPose(r, t)) == null) return;
         mergeVelocity = v; mergeSpin = w; mergeShip = idE;
-        engaged.Remove(idE); engaged.Remove(idO);
+        engaged.Remove(idE); engaged.Remove(idO); manual.Remove(idE); manual.Remove(idO);
         foreach (int id in new[] { idE, idO })
         {
             VesselRecord rec = fleet.Roster.Find(id);
             Rigidbody b = BodyOf(id);
-            if (rec != null && b != null && id != fleet.Roster.PilotedId && rec.Order.Kind == OrderKind.DockWith)
+            if (rec != null && b != null && rec.Order.Kind == OrderKind.DockWith) // the flown ship's too: its Dock With is done (with Autopilot or by hand)
                 rec.Order.SetMaintain(WorldOrigin.ToGalactic(b.worldCenterOfMass), new Quat4(b.rotation.x, b.rotation.y, b.rotation.z, b.rotation.w));
         }
         fleet.MarkDirty();
-        PlayerShip player = PlayerShip.Active;
+        Ship player = Pilot.Ship;
         if (player != null) player.Assembly.Announce($"Docked: {fleet.NameOf(idE)} with {fleet.NameOf(idO)}");
     }
 
@@ -550,7 +616,7 @@ public class DockGroups : MonoBehaviour
         ShipPart p = asm.Design.PartAt(cell);
         if (p == null || p.Kind != PartKind.DockingArm || !p.Built) return false;
         ShipPower power = PowerOf(ship);
-        if (power != null) power.Draw(PowerUser.Clamps, p.PowerUse);
+        if (power != null) power.Draw(PowerUser.Clamps, p.Id, p.PowerUse);
         return true;
     }
 
@@ -564,7 +630,7 @@ public class DockGroups : MonoBehaviour
     static readonly Collider[] clearance = new Collider[32];
 
     /// <summary>The name of the ship (or thing) in the way of a vessel sitting at an approach point, or null when the point is clear. The two groups themselves do not count.</summary>
-    string ApproachBlocker(FleetVessel v, Vector3 centre, int self, int target)
+    string ApproachBlocker(Ship v, Vector3 centre, int self, int target)
     {
         float radius = Mathf.Clamp(v.Radius * 0.5f, 1f, 3f);
         int n = Physics.OverlapSphereNonAlloc(centre, radius, clearance, ~0, QueryTriggerInteraction.Ignore);
@@ -573,9 +639,9 @@ public class DockGroups : MonoBehaviour
             Rigidbody rb = clearance[i].attachedRigidbody;
             if (rb == null) { if (clearance[i].GetComponentInParent<AsteroidBody>() == null) continue; return "an asteroid"; }
             if (IsOfGroup(rb, self) || IsOfGroup(rb, target)) continue;
-            FleetVessel fv = rb.GetComponent<FleetVessel>();
+            Ship fv = rb.GetComponent<Ship>();
             if (fv != null) return fv.Record.Name;
-            if (rb.GetComponent<PlayerShip>() != null) return fleet.NameOf(fleet.Roster.PilotedId);
+            
             return "another body";
         }
         return null;
@@ -591,14 +657,14 @@ public class DockGroups : MonoBehaviour
     }
 
     /// <summary>Why a ship cannot fly to its docking partner (empty battery, thrusters without power), or null.</summary>
-    static string LowPower(FleetVessel v)
+    static string LowPower(Ship v)
     {
         if (v.TryGetComponent(out ShipPower power) && power.Capacity > 0f && power.Stored < power.Capacity * 0.02f) return "battery empty, waiting for power";
         if (v.TryGetComponent(out ShipFlight flight) && flight.PhotonsUnpowered) return "thrusters have no power";
         return null;
     }
 
-    public bool PlanStandOff(FleetVessel v, int targetId, out GalacticPosition point, out Quaternion facing, out bool hasFacing, out Rigidbody targetBody, out bool close, out string status)
+    public bool PlanStandOff(Ship v, int targetId, out GalacticPosition point, out Quaternion facing, out bool hasFacing, out Rigidbody targetBody, out bool close, out string status)
     {
         point = default; facing = Quaternion.identity; hasFacing = false; targetBody = null; close = false; status = null;
         int self = v.Record.Id;

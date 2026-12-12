@@ -109,7 +109,7 @@ public sealed class CraftingSettings
     /// Starts or stops each recipe from the stock: an enabled recipe starts when its stock is at or below the min and stops once it
     /// reaches the max. Between the two it carries on as it was.
     /// </summary>
-    public void Refresh(ShipStorage storage)
+    public void Refresh(IMatterStore storage)
     {
         foreach (Recipe r in Recipes.Making)
         {

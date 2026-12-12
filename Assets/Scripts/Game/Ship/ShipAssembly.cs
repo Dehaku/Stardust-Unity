@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using UnityEngine;
 
 /// <summary>
@@ -11,11 +10,11 @@ using UnityEngine;
 /// scaffold until a Builder drone has built it (Stardust.Core's BuilderQueue runs the drones; BuilderDrones draws them); removing a
 /// built part queues a drone to take it off and carry it home, and cancelling a scaffold refunds it at once. Damage destroys whole
 /// parts and breaks the ship into pieces (DestroyPart), and the heaviest piece stays the ship. Undo and Redo take back the player's last
-/// 50 placements, pastes and removals (Stardust.Core's BuildHistory). In creative (Instant) parts are built and removed at once. The design is saved as JSON in the persistent data path whenever it changes
+/// 50 placements, pastes and removals (Stardust.Core's BuildHistory). In creative (Instant) parts are built and removed at once. The design belongs to the ship's record (ships.json)
 /// (unbuilt scaffolds too), and loaded at Play (the starter ship if there is no save). Put it on the ship root, which holds the Rigidbody.
 /// </summary>
 [RequireComponent(typeof(Rigidbody))]
-public class ShipAssembly : MonoBehaviour
+public class ShipAssembly : MonoBehaviour, IPartPanelSource
 {
     [Header("Part looks (made by Stardust/Build Game Scene)")]
     [Tooltip("A look for each kind of part, in PartKind order. Each is a prefab with a PartView, centred on the part's box and facing +Z.")]
@@ -41,12 +40,6 @@ public class ShipAssembly : MonoBehaviour
     [SerializeField] Color removalFrom = new Color(1f, 0.8f, 0.65f, 1f);
     [SerializeField] Color removalTo = new Color(1f, 0.35f, 0.25f, 1f);
 
-    [Header("Saving")]
-    [Tooltip("Save the design when a part completes or is removed, and load it at Play. Off: always start from the starter ship.")]
-    [SerializeField] bool persist = true;
-    [SerializeField] string saveFile = "ship_design.json";
-    [Tooltip("A fleet vessel: it has no design of its own until the fleet gives it one (SetDesign), and saves none.")]
-    [SerializeField] bool externalDesign;
 
     Rigidbody body;
     Grinder grinder;
@@ -69,7 +62,6 @@ public class ShipAssembly : MonoBehaviour
     public Material GhostValid => ghostValidMaterial;
     public Material GhostInvalid => ghostInvalidMaterial;
     public Material GhostWarn => ghostWarnMaterial;
-    public string SavePath => Path.Combine(Application.persistentDataPath, saveFile);
     /// <summary>The centre of mass in the ship's frame.</summary>
     public Vector3 ComLocal => stats.Com.ToVector3();
     /// <summary>The biggest dimension of the built ship, in metres (for framing the camera).</summary>
@@ -91,6 +83,10 @@ public class ShipAssembly : MonoBehaviour
     public event Action<string> Notice;
     /// <summary>A part was destroyed by damage (not removed): the part and where it was in the world.</summary>
     public event Action<ShipPart, Vector3> PartDestroyed;
+    /// <summary>Parts were lost to damage and are gone from the design (the destroyed part, and every part of a piece that broke off as a loose body), raised before the stats are recomputed: what they held is the ship's to spill.</summary>
+    public event Action<IReadOnlyList<ShipPart>> PartsLost;
+    /// <summary>ResetToStarter is replacing the design (a new game): the parts that go are not destroyed, and nothing they held spills.</summary>
+    public bool Resetting { get; private set; }
     /// <summary>The design was thrown away and replaced by the starter ship (ResetToStarter finished).</summary>
     public event Action WasReset;
     /// <summary>The ship now has another design (SwitchDesign: the player flies another ship). Unlike WasReset it is no new game.</summary>
@@ -102,12 +98,23 @@ public class ShipAssembly : MonoBehaviour
     public bool Instant { get => instant; set { instant = value; if (builder != null) builder.Instant = value; } }
     /// <summary>The ship's electricity, which the Builder bays draw on. Null: always powered.</summary>
     public IPowerSource Power { get; set; }
+    /// <summary>Asks the ship's electricity for kW this step as one requester (a part's id, so two drills each get their own answer). True when there is no power source: everything runs.</summary>
+    public bool DrawPower(PowerUser user, int id, float kW)
+    {
+        IPowerSource p = Power;
+        if (p == null) return true;
+        return p is IPowerRequester r ? r.Draw(user, id, kW) : p.Draw(user, kW);
+    }
     /// <summary>The ship's heat. Parts that work report the heat they make to it. Null: nothing heats up.</summary>
     public IShipHeat Heat { get => heat; set { heat = value; if (builder != null) builder.Queue.Heat = value; } }
     IShipHeat heat;
+    /// <summary>Says a part is switched Off (PartState.On): an Off Builder bay launches no drone and its drones out hold still. Null: none is.</summary>
+    public Func<ShipPart, bool> PartOff { get => partOff; set { partOff = value; if (builder != null) builder.Queue.Off = value; } }
+    Func<ShipPart, bool> partOff;
 
     readonly Dictionary<object, CarriedLoad> carried = new Dictionary<object, CarriedLoad>();
     readonly List<CarriedLoad> carriedList = new List<CarriedLoad>();
+    readonly List<ShipPart> lostScratch = new List<ShipPart>();
 
     /// <summary>
     /// Adds (or moves) a load the ship carries that isn't a part, such as a body welded in a cargo bay or clamped on, so the ship's
@@ -139,10 +146,7 @@ public class ShipAssembly : MonoBehaviour
             Collider c = grinderBody.GetComponent<Collider>();
             if (c != null) c.enabled = false; // the grinder part's own box is the collider
         }
-        if (externalDesign) { design = new ShipDesign(); persist = false; return; }
-        design = LoadDesign();
-        UseDesign();
-        SetBuilding(false);
+        design = new ShipDesign(); // the ship has no design until its Ship gives it one (SetDesign)
     }
 
     /// <summary>Makes the looks and the build queue for the design: unbuilt scaffolds (from a save) wait for a drone again. The undo history starts empty.</summary>
@@ -150,6 +154,7 @@ public class ShipAssembly : MonoBehaviour
     {
         builder = new ShipBuilder(design, supply) { Instant = instant };
         builder.Queue.Heat = heat;
+        builder.Queue.Off = partOff;
         builder.Queue.Built += OnPartBuilt;
         builder.Queue.TakenOff += OnTakenOff;
         builder.Queue.Refused += OnRefused;
@@ -158,7 +163,7 @@ public class ShipAssembly : MonoBehaviour
         Recompute();
     }
 
-    /// <summary>A fleet vessel (externalDesign) takes its design: the looks are made and the physics set up. Parts are used as they are (all built).</summary>
+    /// <summary>The ship takes its design from its record (Ship.Bind): the looks are made and the physics set up. Parts are used as they are (all built).</summary>
     public void SetDesign(ShipDesign newDesign)
     {
         foreach (PartView v in views.Values) if (v != null) Destroy(v.gameObject);
@@ -167,67 +172,17 @@ public class ShipAssembly : MonoBehaviour
         UseDesign();
     }
 
-    /// <summary>
-    /// The player flies another ship: this one takes its design (the object itself, so edits in build mode are the ship's). The drones come home first
-    /// (a part one carries is handed over, the other jobs are dropped: a scaffold stays a scaffold, a part marked for removal stays), the looks and
-    /// the build queue are made again, and the design is saved. Welded bodies and clamped loads are the caller's business (let them go first).
-    /// </summary>
-    public void SwitchDesign(ShipDesign newDesign)
-    {
-        if (newDesign == null || newDesign == design) return;
-        builder?.Queue.Settle();
-        foreach (PartView v in views.Values) if (v != null) Destroy(v.gameObject);
-        views.Clear();
-        design = newDesign;
-        UseDesign();
-        Save();
-        DesignSwapped?.Invoke();
-    }
 
-    /// <summary>Writes the design file now (it is also written whenever the design changes).</summary>
-    public void SaveDesign() => Save();
-
-    // ------------------------------------------------------------------ the design
-
-    /// <summary>The saved design, or the starter ship when there is none or it is no good.</summary>
-    ShipDesign LoadDesign()
-    {
-        if (persist)
-        {
-            try
-            {
-                if (File.Exists(SavePath))
-                {
-                    var data = JsonUtility.FromJson<ShipDesignData>(File.ReadAllText(SavePath));
-                    ShipDesign loaded = ShipDesign.FromData(data, out string error);
-                    if (loaded != null)
-                    {
-                        if (data.version < 2) StarterShip.EnsureBay(loaded); // an older ship has no Builder bay, so nothing could ever be built on it
-                        return loaded;
-                    }
-                    Debug.LogWarning($"[Stardust] The saved ship design ({SavePath}) isn't usable ({error}): starting from the starter ship.");
-                }
-            }
-            catch (Exception e) { Debug.LogWarning($"[Stardust] Couldn't read the saved ship design: {e.Message}"); }
-        }
-        return StarterShip.Create();
-    }
-
-    void Save()
-    {
-        if (!persist) return;
-        try { File.WriteAllText(SavePath, JsonUtility.ToJson(design.ToData(), true)); }
-        catch (Exception e) { Debug.LogWarning($"[Stardust] Couldn't save the ship design: {e.Message}"); }
-    }
 
     /// <summary>Throws the design away and goes back to the starter ship (saved at once). Parts already taken from the Supply are not given back.</summary>
     public void ResetToStarter()
     {
+        Resetting = true;
         foreach (PartView v in views.Values) if (v != null) Destroy(v.gameObject);
         views.Clear();
         design = StarterShip.Create();
         UseDesign();
-        Save();
+        Resetting = false;
         WasReset?.Invoke();
     }
 
@@ -252,7 +207,6 @@ public class ShipAssembly : MonoBehaviour
         if (part == null) return null;
         CreateView(part, part.Built);
         Recompute(); // the new cells may block a thruster's exhaust
-        Save();
         return part;
     }
 
@@ -266,7 +220,6 @@ public class ShipAssembly : MonoBehaviour
         if (placed == null) return false;
         foreach (ShipPart part in placed) CreateView(part, part.Built);
         Recompute();
-        Save();
         return true;
     }
 
@@ -291,13 +244,27 @@ public class ShipAssembly : MonoBehaviour
             if (part.Built) kept.ShowBuilt();
             else kept.SetTint(scaffoldFrom);
         }
-        if (result.Changed) { Recompute(); Save(); }
+        if (result.Changed) { Recompute(); }
         Announce(result.Message);
         return result.Done > 0;
     }
 
     /// <summary>Tells the player something about the building (it shows with the build mode's messages).</summary>
     public void Announce(string message) => Notice?.Invoke(message);
+
+    /// <summary>A Builder bay's panel: its drones and the ship's queue (the On/Off switch pauses its drones).</summary>
+    public void Describe(ShipPart part, PartPanel panel)
+    {
+        if (part.Kind != PartKind.BuilderBay || builder == null) return;
+        panel.Section("Builder bay");
+        panel.Readout("Drones out", () =>
+        {
+            int out_ = 0;
+            foreach (BuildJob j in builder.Queue.Jobs) if (j.HasDrone && j.BayId == part.Id) out_++;
+            return out_ + " of " + part.Drones;
+        });
+        panel.Readout("Queue", () => builder.Queue.Waiting + " waiting, " + builder.Queue.DronesBusy + " drones out on the ship");
+    }
 
     /// <summary>
     /// Removes a part. A scaffold is cancelled and refunded at once; a built part is queued for a drone to take off (it stays in place
@@ -314,7 +281,6 @@ public class ShipAssembly : MonoBehaviour
         {
             DiscardView(part);
             Recompute();
-            Save();
         }
         return outcome;
     }
@@ -332,7 +298,7 @@ public class ShipAssembly : MonoBehaviour
             if (!cancelledSet.Contains(part) && views.TryGetValue(part.Id, out PartView marked) && marked != null) marked.SetTint(removalFrom);
         foreach (ShipPart part in gone) DiscardView(part);
         cancelled = gone.Count;
-        if (gone.Count > 0) { Recompute(); Save(); }
+        if (gone.Count > 0) { Recompute(); }
         return queued;
     }
 
@@ -355,7 +321,6 @@ public class ShipAssembly : MonoBehaviour
     {
         if (views.TryGetValue(part.Id, out PartView view) && view != null) view.ShowBuilt();
         Recompute();
-        Save();
         PartCompleted?.Invoke(part);
     }
 
@@ -363,7 +328,6 @@ public class ShipAssembly : MonoBehaviour
     {
         DiscardView(job.Part);
         Recompute();
-        Save();
     }
 
     void OnRefused(BuildJob job, string reason)
@@ -384,6 +348,10 @@ public class ShipAssembly : MonoBehaviour
         Vector3 where = transform.TransformPoint(part.Center.ToVector3());
         List<ShipDesign> pieces = builder.Destroy(part);
         if (pieces == null) return false;
+        lostScratch.Clear();
+        lostScratch.Add(part);
+        foreach (ShipDesign lostPiece in pieces) foreach (ShipPart lp in lostPiece.Parts) lostScratch.Add(lp);
+        PartsLost?.Invoke(lostScratch);
         DiscardView(part);
         foreach (ShipDesign piece in pieces)
         {
@@ -397,7 +365,6 @@ public class ShipAssembly : MonoBehaviour
             if (made != null && loose != null) loose.Add(made);
         }
         Recompute();
-        Save();
         PartDestroyed?.Invoke(part, where);
         return true;
     }
@@ -435,11 +402,13 @@ public class ShipAssembly : MonoBehaviour
         reapplyBody = true;
     }
 
+    static readonly Unity.Profiling.ProfilerMarker ProfileUpdate = new Unity.Profiling.ProfilerMarker("Stardust.ShipAssembly.Update");
     void Update()
     {
+        using var profileUpdate = ProfileUpdate.Auto();
         if (builder == null || stats == null) return; // a fleet vessel before its design arrives
         // The drones work; scaffolds fill in as they are built, and a part being taken off reddens.
-        if (!externalDesign) builder.Queue.Update(Time.deltaTime, buildersPowered); // a fleet vessel's unfinished parts wait for the player's drones
+        builder.Queue.Update(Time.deltaTime, buildersPowered); // a fleet vessel's unfinished parts wait for the player's drones
         IReadOnlyList<BuildJob> jobs = builder.Queue.Jobs;
         for (int i = 0; i < jobs.Count; i++)
         {
@@ -459,8 +428,10 @@ public class ShipAssembly : MonoBehaviour
         }
     }
 
+    static readonly Unity.Profiling.ProfilerMarker ProfileFixedUpdate = new Unity.Profiling.ProfilerMarker("Stardust.ShipAssembly.FixedUpdate");
     void FixedUpdate()
     {
+        using var profileFixedUpdate = ProfileFixedUpdate.Auto();
         if (builder == null) return;
         if (reapplyBody) { reapplyBody = false; ApplyToBody(); } // colliders added this frame may have reset Unity's own centre of mass
 
@@ -511,6 +482,7 @@ public class ShipAssembly : MonoBehaviour
         if (grinder != null)
         {
             grinder.enabled = hasGrinder;
+            if (hasGrinder) grinder.SinkFrom = grinderPart.Center;
             if (hasGrinder && grinder.Tier != grinderPart.Tier) grinder.Tier = grinderPart.Tier; // the part's tier sets the rig's width and the melt speed
         }
         if (grinderPart != null && views.TryGetValue(grinderPart.Id, out PartView gv) && gv != null) gv.SetVisible(!(hasGrinder && grinderRig != null)); // the rig is its look once built

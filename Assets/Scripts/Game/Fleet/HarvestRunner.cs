@@ -3,13 +3,13 @@ using UnityEngine;
 
 /// <summary>
 /// Runs the Harvest Nearest Asteroids order for one fleet vessel: it gives HarvestBrain (Stardust.Core, where the rules and the tests are)
-/// what the vessel sees, flies the vessel by what the brain asks (FleetVessel.HarvestGoal), and does the one-off acts (transfer the cargo,
+/// what the vessel sees, flies the vessel by what the brain asks (Ship.HarvestGoal), and does the one-off acts (transfer the cargo,
 /// sell it, launch a drone). It holds no Unity world position across frames: the asteroid is a BodyId (or a chip) looked up afresh, the
 /// holding point is galactic, and the goals it makes are galactic points or bodies, so a floating-origin shift changes nothing. While the
 /// order is Harvest and the vessel is live it is also an extra focus of the asteroid streamer, so asteroids near it load.
 /// Nothing here is saved: a vessel loaded mid-harvest looks at its cargo and its surroundings and carries on from there.
 /// </summary>
-[RequireComponent(typeof(FleetVessel))]
+[RequireComponent(typeof(Ship))]
 public class HarvestRunner : MonoBehaviour, IStreamFocus
 {
     [Tooltip("Seconds between looks for the nearest asteroid while there is no target.")]
@@ -29,7 +29,7 @@ public class HarvestRunner : MonoBehaviour, IStreamFocus
     readonly Dictionary<int, float> bayReadyAt = new Dictionary<int, float>();
     readonly List<ShipPart> readyBays = new List<ShipPart>();
 
-    FleetVessel vessel;
+    Ship vessel;
     DrillWork drill;
     ShipAssembly assembly;
     int orderRevision = -1;
@@ -55,7 +55,7 @@ public class HarvestRunner : MonoBehaviour, IStreamFocus
 
     void Awake()
     {
-        vessel = GetComponent<FleetVessel>();
+        vessel = GetComponent<Ship>();
         drill = GetComponent<DrillWork>();
         assembly = GetComponent<ShipAssembly>();
         vessel.HarvestGoal = Goal;
@@ -67,7 +67,7 @@ public class HarvestRunner : MonoBehaviour, IStreamFocus
     public bool TryGetStreamFocus(out GalacticPosition at)
     {
         at = GalacticPosition.Zero;
-        if (vessel == null || vessel.Record == null || !isActiveAndEnabled || vessel.Carried) return false;
+        if (vessel == null || vessel.Record == null || !isActiveAndEnabled || vessel.Carried || !vessel.Autonomous) return false;
         if (vessel.Record.Order.Kind != OrderKind.HarvestNearestAsteroids) return false;
         at = WorldOrigin.ToGalactic(vessel.Body.position);
         return true;
@@ -75,7 +75,7 @@ public class HarvestRunner : MonoBehaviour, IStreamFocus
 
     // ------------------------------------------------------------------ the goal, once a physics step
 
-    AutopilotGoal Goal(FleetVessel v)
+    AutopilotGoal Goal(Ship v)
     {
         VesselRecord record = v.Record;
         if (record.Order.Revision != orderRevision)
@@ -86,11 +86,11 @@ public class HarvestRunner : MonoBehaviour, IStreamFocus
             banned.Clear();
             holding = false;
         }
-        if (drill != null && drill.Sink == null) drill.Sink = record.Cargo;
+
 
         float dt = Time.fixedDeltaTime;
         GalacticPosition here = WorldOrigin.ToGalactic(v.Body.worldCenterOfMass);
-        ShipStorage cargo = record.Cargo;
+        IMatterStore cargo = v.Hold; // the ship's network of bays
         UnloadTarget unload = record.Order.Unload;
 
         var input = new HarvestInput
@@ -132,7 +132,7 @@ public class HarvestRunner : MonoBehaviour, IStreamFocus
                 unloadAt = here + new Double3(t.ToTarget.x, t.ToTarget.y, t.ToTarget.z);
                 range = transferRange + v.Radius + t.Radius;
                 input.UnloadGap = t.ToTarget.magnitude;
-                ShipStorage hold = v.Fleet.Cargo(unload.VesselId);
+                IMatterStore hold = v.Fleet.Cargo(unload.VesselId);
                 input.UnloadHasRoom = hold != null && !hold.IsFull;
             }
         }
@@ -176,14 +176,14 @@ public class HarvestRunner : MonoBehaviour, IStreamFocus
         {
             case HarvestAct.Transfer:
             {
-                ShipStorage hold = v.Fleet.Cargo(unload.VesselId);
+                IMatterStore hold = v.Fleet.Cargo(unload.VesselId);
                 if (hold != null) CargoTransfer.MoveAll(cargo, hold);
                 v.Fleet.MarkDirty();
                 break;
             }
             case HarvestAct.Sell:
             {
-                PlayerShip p = PlayerShip.Active;
+                Player p = Player.Active;
                 float rate = Economy.StationBuyRate;
                 foreach (Station s in Station.All) if (s is TradeStation ts && ts.StationName == unload.StationName) rate = ts.BuyRate;
                 if (p != null)
@@ -293,7 +293,7 @@ public class HarvestRunner : MonoBehaviour, IStreamFocus
         sources.Clear();
         candidates.Clear();
         AsteroidStreamer streamer = AsteroidStreamer.Active;
-        PlayerShip player = PlayerShip.Active;
+        Ship player = Pilot.Ship;
         float radius = vessel.Radius;
         if (streamer != null)
         {
@@ -355,7 +355,7 @@ public class HarvestRunner : MonoBehaviour, IStreamFocus
         if (!hasRock) return;
         AsteroidStreamer streamer = AsteroidStreamer.Active;
         if (streamer == null || !streamer.TryGetRock(rockId, out StreamRock r)) { hasRock = false; return; }
-        PlayerShip player = PlayerShip.Active;
+        Ship player = Pilot.Ship;
         if (r.Body != null)
         {
             if (BodyWeld.IsHeld(r.Body) || (player != null && player.Tether != null && player.Tether.LatchedBody == r.Body)) return; // the player has it
