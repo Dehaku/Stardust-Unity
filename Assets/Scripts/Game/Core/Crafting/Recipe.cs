@@ -12,6 +12,8 @@ public enum CraftMachine
     Fabricator,
     /// <summary>Makes step 2 materials and Builder drones (step 3).</summary>
     Assembler,
+    /// <summary>Makes parts (PartRecipes), not matter: it has no matter recipes.</summary>
+    Factory,
 }
 
 /// <summary>One input or output of a recipe: a kind of matter and its share of the recipe's Mass (0 to 1; a recipe's shares add up to 1).</summary>
@@ -59,7 +61,7 @@ public sealed class Recipe
     public override string ToString() => (Breaks ? "Break " : "Make ") + MatterInfo.DisplayName(Subject);
 }
 
-/// <summary>The recipe table (MATERIALS.md). All recipes are unlocked: there are no blueprints yet.</summary>
+/// <summary>The matter recipe table (MATERIALS.md). Matter recipes need no blueprint; parts do (PartRecipes, Blueprints).</summary>
 public static class Recipes
 {
     static RecipePart P(Matter matter, float share) => new RecipePart(matter, share);
@@ -145,6 +147,7 @@ public static class Recipes
             case PartKind.Electrolysis: machine = CraftMachine.Electrolysis; return true;
             case PartKind.Fabricator: machine = CraftMachine.Fabricator; return true;
             case PartKind.Assembler: machine = CraftMachine.Assembler; return true;
+            case PartKind.Factory: machine = CraftMachine.Factory; return true;
             default: machine = default; return false;
         }
     }

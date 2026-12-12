@@ -25,7 +25,7 @@ public static class PalettePages
             PartKind.SolarGenerator, PartKind.Radiator, PartKind.HeatSink, PartKind.Insulation, PartKind.Hyperdrive),
         new Page("Mining", PartKind.Grinder, PartKind.TowingTether, PartKind.MassCannon, PartKind.LaserCutter, PartKind.ChargeLauncher,
             PartKind.Drill, PartKind.OozeBeam),
-        new Page("Industry", PartKind.Fabricator, PartKind.Assembler, PartKind.Refinery, PartKind.Electrolysis),
+        new Page("Industry", PartKind.Fabricator, PartKind.Assembler, PartKind.Refinery, PartKind.Electrolysis, PartKind.Factory),
         new Page("Thermal", PartKind.ThermalGenerator, PartKind.CombustionHeater, PartKind.RadioisotopeHeater),
     };
 

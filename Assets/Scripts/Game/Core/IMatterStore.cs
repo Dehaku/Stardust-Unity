@@ -28,6 +28,24 @@ public interface IMatterStore : IHarvestSink
     float Deposit(Matter matter, float amount, Vec3 from);
 }
 
+/// <summary>
+/// Somewhere parts are kept as cargo: a ship's storage bays (BayNetwork, or a ship's view of it). A part sits whole in one bay, but its Mass
+/// counts against the room of the whole network, so a part bigger than any one bay still fits when the network has room. Plain C#.
+/// </summary>
+public interface IPartStore
+{
+    /// <summary>How many of the part are held.</summary>
+    int PartCount(PartType part);
+    /// <summary>There is room for Count more of the part.</summary>
+    bool HasRoomFor(PartType part, int count = 1);
+    /// <summary>Takes Count of the part, from the bays nearest From first; takes none and returns false if fewer are held.</summary>
+    bool TakePart(PartType part, int count, Vec3 from);
+    /// <summary>Stores Count of the part when there is room (Force: even when there isn't, so nothing is lost). False when it wasn't stored.</summary>
+    bool DepositPart(PartType part, int count, Vec3 from, bool force = false);
+    /// <summary>Fills Into with every part held and its count.</summary>
+    void PartsHeld(System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<PartType, int>> into);
+}
+
 /// <summary>An electricity source whose users each ask under an id of their own (a part, or a system of a ship), so two drills on a ship each get their own answer. PowerNetwork's ports and a ship's power are these.</summary>
 public interface IPowerRequester : IPowerSource
 {

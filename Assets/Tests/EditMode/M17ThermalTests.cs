@@ -123,6 +123,7 @@ public class M17ThermalTests
         Assert.AreEqual((int)PartKind.ThermalGenerator + 1, (int)PartKind.CombustionHeater);
         Assert.AreEqual((int)PartKind.CombustionHeater + 1, (int)PartKind.RadioisotopeHeater);
         Assert.AreEqual((int)PartKind.RadioisotopeHeater + 1, (int)PartKind.OozeBeam); // the Ooze beam came after
-        Assert.AreEqual(PartDef.All.Count - 1, (int)PartKind.OozeBeam);
+        Assert.AreEqual((int)PartKind.OozeBeam + 1, (int)PartKind.Factory); // then the Factory
+        Assert.AreEqual(PartDef.All.Count - 1, (int)PartKind.Factory);
     }
 }

@@ -61,12 +61,12 @@ public partial class CraftingWindow
     void BuildAuto(Region region)
     {
         Dictionary<CraftingMachine, string> names = MachineNames();
-        foreach (CraftOrder o in crafting.Settings.Orders) AutoOrderCard(region, o);
+        foreach (CraftOrder o in crafting.Settings.Orders) { if (o.IsPart) AutoPartOrderCard(region, o); else AutoOrderCard(region, o); }
         int n = 0;
         foreach (CraftingMachine m in crafting.Bay.Machines)
             if (!crafting.IsManual(m.Part)) { AutoCard(region, m, names[m]); n++; }
         Ui.Note(region.Root, crafting.Bay.Machines.Count == 0
-            ? "This ship has no crafting machines. Build a Fabricator, Assembler, Refinery or Electrolysis."
+            ? "This ship has no crafting machines. Build a Fabricator, Assembler, Refinery, Electrolysis or Factory."
             : n == 0 ? "Every machine is Manual: orders wait until one is Auto."
             : "Auto machines work the orders top first, then the stock rules (Make tab). New machines start on Auto, and so does every machine in an older save.", 60f);
     }
@@ -84,6 +84,7 @@ public partial class CraftingWindow
 
     void ManualCard(Region region, CraftingMachine m, string name)
     {
+        if (m.Kind == CraftMachine.Factory) { FactoryManualCard(region, m, name); return; }
         ShipPart part = m.Part;
         bool breaks = Breaks(m.Kind);
         // Wide: the KEEP block sits right of the recipe. Narrow: it wraps under the name and recipe.
@@ -146,11 +147,14 @@ public partial class CraftingWindow
         status.rectTransform.TopBand(262f, 14f, 46f, 28f);
         region.Refresh.Add(() =>
         {
-            job.text = AutoJob(m, out bool has);
+            bool factory = m.Kind == CraftMachine.Factory;
+            job.text = factory ? FactoryJob(m) : AutoJob(m, out _);
+            bool has = factory ? m.HasPartJob : m.Job != null;
             swatch.gameObject.SetActive(has);
-            if (has) swatch.color = MatterColor(m.Job.Subject);
+            if (has) swatch.color = factory ? PartColor(m.PartJob.Kind) : MatterColor(m.Job.Subject);
             job.rectTransform.offsetMin = new Vector2(has ? 282f : 262f, job.rectTransform.offsetMin.y);
-            MachineLine(m, out string t, out Color c);
+            string t; Color c;
+            if (factory) FactoryLine(m, out t, out c); else MachineLine(m, out t, out c);
             status.text = t; status.color = c;
         });
     }
@@ -169,7 +173,7 @@ public partial class CraftingWindow
         if (m.ForOrder >= 0 && m.ForOrder < settings.Orders.Count)
         {
             CraftOrder o = settings.Orders[m.ForOrder];
-            return job + "  " + Ui.Colored(o.Subject == m.Job.Subject ? "order" : "for " + MatterInfo.DisplayName(o.Subject) + " x" + Num(o.Amount), Ui.HexDim);
+            return job + "  " + Ui.Colored(!o.IsPart && o.Subject == m.Job.Subject ? "order" : "for " + o.Name + " x" + Num(o.Amount), Ui.HexDim);
         }
         return job + "  " + Ui.Colored(m.Job.Breaks ? "" : "stock rule", Ui.HexDim);
     }
@@ -198,7 +202,7 @@ public partial class CraftingWindow
                 if (!manual && m.Job != null && !m.Job.Breaks && m.ForOrder >= 0 && m.ForOrder < crafting.Settings.Orders.Count)
                 {
                     CraftOrder o = crafting.Settings.Orders[m.ForOrder];
-                    if (o.Subject == m.Job.Subject) text += "  ·  " + Num(o.Left) + " more to go";
+                    if (!o.IsPart && o.Subject == m.Job.Subject) text += "  ·  " + Num(o.Left) + " more to go";
                 }
                 return;
             case MachineStatus.NoPower: text = "No power"; color = Ui.Amber; return;

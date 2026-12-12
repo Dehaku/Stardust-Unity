@@ -38,6 +38,27 @@ public static class PartShop
         return ShopResult.Ok;
     }
 
+    /// <summary>Buys one part of a tier into a ship's cargo (bays nearest At first). NoRoom when the cargo can't hold it. Changes nothing unless Ok.</summary>
+    public static ShopResult Buy(PlayerState state, IPartStore cargo, PartKind kind, int tier, Vec3 at)
+    {
+        var part = new PartType(kind, tier);
+        int price = BuyPrice(kind, part.Tier);
+        if (state.Credits < price) return ShopResult.CannotAfford;
+        if (cargo == null || !cargo.HasRoomFor(part)) return ShopResult.NoRoom;
+        if (!cargo.DepositPart(part, 1, at)) return ShopResult.NoRoom;
+        state.AddCredits(-price);
+        return ShopResult.Ok;
+    }
+
+    /// <summary>Sells one part of a tier from a ship's cargo back. Changes nothing unless Ok.</summary>
+    public static ShopResult Sell(PlayerState state, IPartStore cargo, PartKind kind, float buyRate, int tier, Vec3 at)
+    {
+        var part = new PartType(kind, tier);
+        if (cargo == null || !cargo.TakePart(part, 1, at)) return ShopResult.NoneOwned;
+        state.AddCredits(SellValue(kind, buyRate, part.Tier));
+        return ShopResult.Ok;
+    }
+
     /// <summary>Sells one part of a tier from the inventory back. Changes nothing unless Ok.</summary>
     public static ShopResult Sell(PlayerState state, PartKind kind, float buyRate = Economy.StationBuyRate, int tier = 1)
     {

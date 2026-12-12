@@ -17,6 +17,8 @@ public enum MachineStatus
     StorageFull,
     /// <summary>It is set to Manual but has no recipe picked.</summary>
     NoRecipe,
+    /// <summary>A Factory whose part needs a blueprint the player doesn't own.</summary>
+    NoBlueprint,
 }
 
 /// <summary>
@@ -42,7 +44,7 @@ public enum RecipeState
     Crafting,
 }
 
-/// <summary>One Refinery, Electrolysis, Fabricator or Assembler part and what it is doing.</summary>
+/// <summary>One Refinery, Electrolysis, Fabricator, Assembler or Factory part and what it is doing.</summary>
 public sealed class CraftingMachine
 {
     public ShipPart Part { get; }
@@ -57,6 +59,12 @@ public sealed class CraftingMachine
     public bool Manual { get; internal set; }
     /// <summary>The index of the order its job is for (the order itself or one of its ingredients), or -1 (a stock rule, or Manual).</summary>
     public int ForOrder { get; internal set; } = -1;
+    /// <summary>A Factory's part job this step (HasPartJob), and how far along it is (0 to 1).</summary>
+    public bool HasPartJob { get; internal set; }
+    public PartType PartJob { get; internal set; }
+    public float PartProgress { get; internal set; }
+    /// <summary>Where a Factory keeps its progress when the bay has no PartStateOf (tests).</summary>
+    internal readonly PartState LocalState = new PartState();
 
     public CraftingMachine(ShipPart part, CraftMachine kind)
     {
@@ -124,6 +132,15 @@ public sealed class CraftingBay
     /// <summary>A machine's own setup (PartState.Machine), or null: Auto. Null: every machine is Auto.</summary>
     public Func<ShipPart, MachineSetup> SetupOf { get; set; }
 
+    /// <summary>A Factory's saved state (its part in progress). Null: kept on the machine only.</summary>
+    public Func<ShipPart, PartState> PartStateOf { get; set; }
+
+    /// <summary>Whether a Factory may make a part (the player owns its blueprint). Null: every part.</summary>
+    public Func<PartType, bool> CanBuild { get; set; }
+
+    /// <summary>Factories working on each part this step, by PartType.Slot.</summary>
+    readonly int[] partLoad = new int[PartType.SlotCount];
+
     /// <summary>What the orders still need made of a matter this step (its own order, or as an ingredient of one).</summary>
     public float DemandOf(Matter m) => demand[(int)m];
 
@@ -132,16 +149,20 @@ public sealed class CraftingBay
     {
         settings.Refresh(storage);
         load.Clear();
+        Array.Clear(partLoad, 0, partLoad.Length);
         WorkOutDemand(settings, storage);
         foreach (CraftingMachine m in machines)
         {
             m.Job = null;
             m.ForOrder = -1;
+            m.HasPartJob = false;
+            m.PartProgress = 0f;
             MachineSetup setup = SetupOf?.Invoke(m.Part);
             m.Manual = setup != null && setup.Manual;
             if (Off != null && Off(m.Part)) { m.Status = MachineStatus.Idle; continue; }
             if (heat != null && heat.IsShutdown(m.Part)) { m.Status = MachineStatus.TooHot; continue; }
-            Run(m, dt, settings, storage, power, heat);
+            if (m.Kind == CraftMachine.Factory) RunFactory(m, dt, settings, storage, power, heat);
+            else Run(m, dt, settings, storage, power, heat);
         }
     }
 
@@ -211,7 +232,129 @@ public sealed class CraftingBay
         Array.Clear(claimed, 0, claimed.Length);
         for (int i = 0; i < demandOrder.Length; i++) demandOrder[i] = int.MaxValue;
         IReadOnlyList<CraftOrder> orders = settings.Orders;
-        for (int i = 0; i < orders.Count; i++) Want(orders[i].Subject, orders[i].Left, i, 0, storage);
+        for (int i = 0; i < orders.Count; i++)
+        {
+            CraftOrder o = orders[i];
+            if (!o.IsPart) { Want(o.Subject, o.Left, i, 0, storage); continue; }
+            // A part order wants its materials: what the cargo lacks of them (after earlier orders' claims) is wanted made.
+            IReadOnlyList<RecipePart> recipe = PartRecipes.For(o.Part.Kind);
+            if (recipe == null) continue;
+            float mass = (float)Math.Ceiling(o.Left - 1e-3f) * o.Part.Mass;
+            foreach (RecipePart p in recipe)
+            {
+                float need = mass * p.Share;
+                float free = Math.Max(0f, storage.Amount(p.Matter) - claimed[(int)p.Matter]);
+                float use = Math.Min(need, free);
+                claimed[(int)p.Matter] += use;
+                if (need - use > Epsilon && Recipes.For(p.Matter) != null) Want(p.Matter, need - use, i, 1, storage);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ Factories
+
+    /// <summary>
+    /// A Factory works on one part at a time: Rate Mass of work a second until the work reaches the part's Mass, and only while the cargo holds
+    /// every material for the whole part. Then it takes the materials and puts the part in the cargo (if there is room for it; otherwise it
+    /// waits, done, with the materials left where they are). Manual: its own part, kept between its min and max count. Auto: the part orders
+    /// top first, then the part stock rules; it keeps the part it has started while that is still wanted. It needs the part's blueprint.
+    /// </summary>
+    void RunFactory(CraftingMachine m, float dt, CraftingSettings settings, IMatterStore storage, IPowerSource power, IShipHeat heat)
+    {
+        m.Status = MachineStatus.Idle;
+        PartState state = PartStateOf?.Invoke(m.Part) ?? m.LocalState;
+        var parts = storage as IPartStore;
+        MachineSetup setup = m.Manual ? SetupOf(m.Part) : null;
+        if (setup != null && !setup.TryPart(out _)) { m.Status = MachineStatus.NoRecipe; state.JobSlot = -1; state.JobDone = 0f; return; }
+        if (parts == null || !ChoosePart(m, setup, settings, storage, parts, state, out PartType part, out int order))
+        {
+            state.JobSlot = -1; state.JobDone = 0f;
+            return;
+        }
+        if (state.JobSlot != part.Slot) { state.JobSlot = part.Slot; state.JobDone = 0f; }
+        partLoad[part.Slot]++;
+        m.HasPartJob = true;
+        m.PartJob = part;
+        m.ForOrder = order;
+        float mass = part.Mass;
+        m.PartProgress = mass > 0f ? Math.Min(1f, state.JobDone / mass) : 1f;
+        if (CanBuild != null && !CanBuild(part)) { m.Status = MachineStatus.NoBlueprint; return; }
+        if (PartRecipes.MakeableFrom(part, storage) < 1) { m.Status = MachineStatus.NoInputs; return; }
+        if (power != null && !(power is IPowerRequester req ? req.Draw(PowerUser.Machines, m.Part.Id, m.Part.PowerUse) : power.Draw(PowerUser.Machines, m.Part.PowerUse))) { m.Status = MachineStatus.NoPower; return; }
+
+        float before = state.JobDone;
+        state.JobDone = Math.Min(mass, state.JobDone + m.Rate * dt);
+        m.Status = MachineStatus.Working;
+        heat?.Produce(m.Part, PartHeat.WorkKW(m.Part) * (m.Rate * dt > 0f ? Math.Min(1f, (state.JobDone - before) / (m.Rate * dt)) : 0f));
+        m.PartProgress = mass > 0f ? state.JobDone / mass : 1f;
+        if (state.JobDone < mass - Epsilon) return;
+
+        // Done: the materials become the part.
+        Vec3 at = m.Part.Center;
+        IReadOnlyList<RecipePart> recipe = PartRecipes.For(part.Kind);
+        var taken = new float[recipe.Count];
+        for (int i = 0; i < recipe.Count; i++) taken[i] = storage.Take(recipe[i].Matter, mass * recipe[i].Share, at);
+        if (!parts.DepositPart(part, 1, at))
+        {
+            for (int i = 0; i < recipe.Count; i++) storage.Deposit(recipe[i].Matter, taken[i], at);
+            m.Status = MachineStatus.StorageFull;
+            return;
+        }
+        state.JobSlot = -1;
+        state.JobDone = 0f;
+        m.PartProgress = 1f;
+        settings.CreditPart(part, 1);
+    }
+
+    /// <summary>The part the Factory works on, and the order it is for (-1: a stock rule or Manual). False when nothing is wanted.</summary>
+    bool ChoosePart(CraftingMachine m, MachineSetup setup, CraftingSettings settings, IMatterStore storage, IPartStore parts, PartState state, out PartType part, out int order)
+    {
+        order = -1;
+        if (setup != null)
+        {
+            setup.TryPart(out part);
+            int held = parts.PartCount(part);
+            if (held <= setup.Min) setup.Making = true;
+            else if (held >= setup.Max) setup.Making = false;
+            return setup.Making && setup.Max - held > Epsilon;
+        }
+
+        // Keep the part already started while it is still wanted, so no work is lost.
+        if (PartType.TryFromSlot(state.JobSlot, out PartType current) && PartWanted(current, settings, parts, out order) > 0) { part = current; return true; }
+
+        // The orders top first, then the stock rules. A part that can't be made now (no blueprint, no materials) is only taken when nothing can.
+        PartType fallback = default; int fallbackOrder = -1; bool hasFallback = false;
+        IReadOnlyList<CraftOrder> orders = settings.Orders;
+        for (int i = 0; i < orders.Count; i++)
+        {
+            CraftOrder o = orders[i];
+            if (!o.IsPart || PartWanted(o.Part, settings, parts, out int first) <= 0 || first != i) continue;
+            if (Ready(o.Part, storage)) { part = o.Part; order = i; return true; }
+            if (!hasFallback) { fallback = o.Part; fallbackOrder = i; hasFallback = true; }
+        }
+        foreach (PartType p in settings.PartRuleParts)
+        {
+            if (!settings.IsMaking(p) || PartWanted(p, settings, parts, out _) <= 0) continue;
+            if (Ready(p, storage)) { part = p; return true; }
+            if (!hasFallback) { fallback = p; fallbackOrder = -1; hasFallback = true; }
+        }
+        part = fallback; order = fallbackOrder;
+        return hasFallback;
+    }
+
+    bool Ready(PartType p, IMatterStore storage) => (CanBuild == null || CanBuild(p)) && PartRecipes.MakeableFrom(p, storage) >= 1;
+
+    /// <summary>How many more of a part are wanted than Factories are already making this step: the orders' parts left, or the stock rule's room to its max.</summary>
+    int PartWanted(PartType p, CraftingSettings settings, IPartStore parts, out int firstOrder)
+    {
+        firstOrder = -1;
+        int ordered = 0;
+        IReadOnlyList<CraftOrder> orders = settings.Orders;
+        for (int i = 0; i < orders.Count; i++)
+            if (orders[i].IsPart && orders[i].Part == p) { ordered += (int)Math.Ceiling(orders[i].Left - 1e-3f); if (firstOrder < 0) firstOrder = i; }
+        PartRule rule = settings.RuleOf(p);
+        int ruled = rule != null && rule.On && rule.Making ? Math.Max(0, rule.Max - parts.PartCount(p)) : 0;
+        return Math.Max(ordered, ruled) - partLoad[p.Slot];
     }
 
     void Want(Matter m, float amount, int order, int depth, IMatterStore storage)

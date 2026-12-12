@@ -705,6 +705,7 @@ public static partial class StardustSceneBuilder
         m.ByKind[(int)PartKind.Insulation] = LitMaterial("PartInsulation", new Color(0.95f, 0.92f, 0.8f), "crate2.png", "crate2_n.png", 0.0f, 0.2f);
         m.ByKind[(int)PartKind.Fabricator] = LitMaterial("PartFabricator", new Color(0.55f, 0.75f, 1f), "floortile4.png", "floortile4_n.png", 0.5f, 0.45f);
         m.ByKind[(int)PartKind.Assembler] = LitMaterial("PartAssembler", new Color(0.4f, 0.55f, 0.95f), "floortile4.png", "floortile4_n.png", 0.5f, 0.45f);
+        m.ByKind[(int)PartKind.Factory] = LitMaterial("PartFactory", new Color(0.95f, 0.62f, 0.3f), "floortile4.png", "floortile4_n.png", 0.5f, 0.45f);
         m.ByKind[(int)PartKind.Refinery] = LitMaterial("PartRefinery", new Color(0.7f, 0.5f, 0.4f), "floortile4.png", "floortile4_n.png", 0.5f, 0.45f);
         m.ByKind[(int)PartKind.Electrolysis] = LitMaterial("PartElectrolysis", new Color(0.45f, 0.85f, 0.95f), "pipe01.png", "pipe01_n.png", 0.6f, 0.55f);
         m.ByKind[(int)PartKind.CargoBay] = LitMaterial("PartCargoBay", new Color(0.6f, 0.62f, 0.58f), "floortile4.png", "floortile4_n.png", 0.5f, 0.4f);

@@ -63,6 +63,9 @@ public sealed class PlayerData
     public bool creative;
     public long galaxySeed;
     public bool sensorGiven;
+    /// <summary>The blueprints (false: a save from before them, which gets a new game's).</summary>
+    public bool blueprintsSaved;
+    public BlueprintData[] blueprints;
 }
 
 /// <summary>Reads the version 3 save files from their text. A file of another version or one that can't be parsed gives null (the game starts new); it never throws.</summary>

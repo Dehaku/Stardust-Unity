@@ -26,7 +26,7 @@ public partial class GameHud
         shopSb.Clear();
         shopSb.Append("<size=70%><color=#7B8794>PART SHOP  ").Append(player.Station.StationName).Append("</color></size>   <color=#").Append(Hex(accent)).Append("><b>[P] buy  [O] sell</b></color>\n")
               .Append("<b>").Append(def.NameAt(tier)).Append("</b>  buy <color=#").Append(Hex(state.Credits >= price ? good : alert)).Append("><b>").Append(price.ToString("N0", Culture))
-              .Append("</b></color>  sell <b>").Append(PartShop.SellValue(kind, rate, tier).ToString("N0", Culture)).Append("</b>  owned <b>").Append(state.Parts.Count(kind, tier)).Append("</b>");
+              .Append("</b></color>  sell <b>").Append(PartShop.SellValue(kind, rate, tier).ToString("N0", Culture)).Append("</b>  in cargo <b>").Append(player.OwnedParts(kind, tier)).Append("</b>");
         Put(shopText, shopSb);
     }
 
@@ -36,7 +36,7 @@ public partial class GameHud
         if (ship == null || player.State == null) return;
         if (player.Creative) { suffix = "<pos=80%>free"; return; }
         int tier = build != null ? build.TierOf(kind) : 1;
-        int owned = player.State.Parts.Count(kind, tier);
+        int owned = player.OwnedParts(kind, tier);
         string text = "<pos=80%>x" + owned + "  " + PartShop.BuyPrice(kind, tier).ToString("N0", Culture) + " cr";
         suffix = owned > 0 ? text : "<color=#" + Hex(dimColor) + ">" + text + "</color>";
     }

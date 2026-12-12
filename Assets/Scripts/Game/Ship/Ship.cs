@@ -243,9 +243,10 @@ public class Ship : MonoBehaviour, IFlightCommander, IPartPanelSource
     {
         foreach (KeyValuePair<PartKey, PartState> kv in gone)
         {
+            var at = new Vec3(kv.Key.Origin.X + 0.5f, kv.Key.Origin.Y + 0.5f, kv.Key.Origin.Z + 0.5f);
+            NetworkBuild.RehomeParts(kv.Value, Hold, at); // parts go back into the other bays whole, even past their room: nothing is lost
             float[] matter = kv.Value.Matter;
             if (matter == null) continue;
-            var at = new Vec3(kv.Key.Origin.X + 0.5f, kv.Key.Origin.Y + 0.5f, kv.Key.Origin.Z + 0.5f);
             if (NetworkBuild.Rehome(kv.Value, Hold, at) > 0f) PartSpill.Spill(this, matter, transform.TransformPoint(at.ToVector3()));
         }
     }
@@ -256,7 +257,9 @@ public class Ship : MonoBehaviour, IFlightCommander, IPartPanelSource
         if (Record == null) return;
         foreach (ShipPart p in lost)
         {
-            if (!Record.Parts.Remove(PartKey.Of(p), out PartState state) || state.Matter == null) continue;
+            if (!Record.Parts.Remove(PartKey.Of(p), out PartState state)) continue;
+            NetworkBuild.ScrapParts(state); // the parts in a destroyed bay are wrecked: they spill as the materials they were made of
+            if (state.Matter == null) continue;
             PartSpill.Spill(this, state.Matter, transform.TransformPoint(p.Center.ToVector3()));
         }
         ShipNetworkHub.MarkDirty();

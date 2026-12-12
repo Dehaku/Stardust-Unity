@@ -7,8 +7,13 @@ using System;
 public sealed class PlayerState
 {
     public int Credits { get; private set; }
-    /// <summary>Parts owned but not built into the ship. The starter ship's installed parts aren't counted here.</summary>
+    /// <summary>
+    /// Parts waiting to go into the flown ship's cargo: a save from before parts were cargo, and the free Sensor array. Parts are cargo now
+    /// (held in storage bays by Mass); the game moves these into the flown ship's bays as soon as it has one, and this is then empty.
+    /// </summary>
     public PartInventory Parts { get; } = new PartInventory();
+    /// <summary>The part blueprints owned: what a Factory may make.</summary>
+    public Blueprints Blueprints { get; } = new Blueprints();
     /// <summary>Creative mode: parts are free and build at once, and the part shop is closed. Saved with the rest. A new game leaves it as it is.</summary>
     public bool Creative { get; set; }
     /// <summary>The galaxy seed (see PlayerData). 0 means none yet: the asteroid streamer makes one and saves it. A new game clears it, so the next one gets a new galaxy.</summary>
@@ -31,6 +36,7 @@ public sealed class PlayerState
     {
         Credits = Economy.StartingCredits;
         Parts.Load(null);
+        Blueprints.Reset();
         GalaxySeed = 0;
         SensorGiven = false;
     }
@@ -51,7 +57,8 @@ public sealed class PlayerState
     }
 
     /// <summary>Credits, part inventory, creative mode, galaxy seed and the free sensor as save data (player.json).</summary>
-    public PlayerData ToData() => new PlayerData { credits = Credits, parts = Parts.ToArray(), tierParts = Parts.TierStock(), creative = Creative, galaxySeed = GalaxySeed, sensorGiven = SensorGiven };
+    public PlayerData ToData() => new PlayerData { credits = Credits, parts = Parts.ToArray(), tierParts = Parts.TierStock(), creative = Creative, galaxySeed = GalaxySeed, sensorGiven = SensorGiven,
+        blueprintsSaved = true, blueprints = Blueprints.ToData() };
 
     /// <summary>Restores saved data (null changes nothing).</summary>
     public void Apply(PlayerData data)
@@ -61,6 +68,7 @@ public sealed class PlayerState
         Creative = data.creative;
         GalaxySeed = data.galaxySeed;
         Parts.Load(data.parts, data.tierParts);
+        Blueprints.Apply(data.blueprintsSaved ? data.blueprints ?? new BlueprintData[0] : null);
         SensorGiven = data.sensorGiven;
         GiveStarterSensor();   // a save from before the Sensor Array gets one
     }

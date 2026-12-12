@@ -20,9 +20,11 @@ public struct BayRef
 /// <summary>
 /// The storage bays of one network (a ship, or ships docked with crossfeed on), used as one hold. Deposits fill the bay nearest the
 /// source first and spill over to the next nearest; takes empty the nearest bay holding the matter first. Capacity is a bay's own: lowering
-/// it never deletes matter. Plain C#; rebuilt (Clear, Add) when the parts or the docking change, with no allocation after the lists are sized.
+/// it never deletes matter. Parts are cargo too (IPartStore): each sits whole in one bay, and its Mass counts against the whole network's room, so
+/// one bay may hold more than its own capacity while the network as a whole does not. Plain C#; rebuilt (Clear, Add) when the parts or the
+/// docking change, with no allocation after the lists are sized.
 /// </summary>
-public sealed class BayNetwork : IMatterStore
+public sealed class BayNetwork : IMatterStore, IPartStore, IPartSupply
 {
     readonly List<BayRef> bays = new List<BayRef>();
     readonly List<float> order = new List<float>(); // scratch: squared distance per bay
@@ -40,7 +42,8 @@ public sealed class BayNetwork : IMatterStore
     // ---- totals
     public float Capacity { get { float t = 0f; for (int i = 0; i < bays.Count; i++) t += bays[i].Capacity; return t; } }
     public float Used { get { float t = 0f; for (int i = 0; i < bays.Count; i++) t += bays[i].Used; return t; } }
-    public float Free { get { float t = 0f; for (int i = 0; i < bays.Count; i++) t += bays[i].Free; return t; } }
+    /// <summary>The room left in the network as a whole (a big part in one bay uses the others' room too).</summary>
+    public float Free => Math.Max(0f, Capacity - Used);
     public bool IsFull => Free < ShipStorage.FullEpsilon;
     public bool IsEmpty => Used <= 0f;
     public float Fraction => Capacity > 0f ? Math.Min(1f, Used / Capacity) : 1f;
@@ -82,6 +85,8 @@ public sealed class BayNetwork : IMatterStore
     public float Deposit(Matter matter, float amount, Vec3 from)
     {
         if (!(amount > 0f)) return 0f;
+        amount = Math.Min(amount, Free);
+        if (!(amount > 0f)) return 0f;
         SortNearest(from);
         float left = amount;
         for (int n = 0; n < picks.Count && left > 0f; n++)
@@ -113,6 +118,60 @@ public sealed class BayNetwork : IMatterStore
         for (int i = 0; i < bays.Count; i++) picks.Add(i);
         return TakeInPicks(matter, amount);
     }
+
+    // ---- parts (IPartStore, and IPartSupply for build mode: taken nearest DefaultFrom, given back even when there is no room)
+
+    public int PartCount(PartType part) { int t = 0; for (int i = 0; i < bays.Count; i++) t += bays[i].State.PartCount(part); return t; }
+
+    public bool HasRoomFor(PartType part, int count = 1) => bays.Count > 0 && part.Mass * count <= Free + ShipStorage.FullEpsilon;
+
+    public bool TakePart(PartType part, int count, Vec3 from)
+    {
+        if (count <= 0) return count == 0;
+        if (PartCount(part) < count) return false;
+        SortNearest(from);
+        int left = count;
+        for (int n = 0; n < picks.Count && left > 0; n++)
+        {
+            PartState s = bays[picks[n]].State;
+            int take = Math.Min(left, s.PartCount(part));
+            if (take > 0 && s.TakeParts(part, take)) left -= take;
+        }
+        return true;
+    }
+
+    /// <summary>Stores the parts in the bay nearest From with room for them whole, or else the bay with the most room (the network's room is what counts).</summary>
+    public bool DepositPart(PartType part, int count, Vec3 from, bool force = false)
+    {
+        if (count <= 0) return count == 0;
+        if (bays.Count == 0 || (!force && !HasRoomFor(part, count))) return false;
+        SortNearest(from);
+        float mass = part.Mass * count;
+        int pick = -1;
+        for (int n = 0; n < picks.Count && pick < 0; n++) if (bays[picks[n]].Free + ShipStorage.FullEpsilon >= mass) pick = picks[n];
+        if (pick < 0)
+        {
+            float most = float.MinValue;
+            for (int n = 0; n < picks.Count; n++) { float f = bays[picks[n]].Capacity - bays[picks[n]].Used; if (f > most) { most = f; pick = picks[n]; } }
+        }
+        bays[pick].State.AddParts(part, count);
+        return true;
+    }
+
+    public void PartsHeld(List<KeyValuePair<PartType, int>> into)
+    {
+        into.Clear();
+        for (int slot = 0; slot < PartType.SlotCount; slot++)
+        {
+            int t = 0;
+            for (int i = 0; i < bays.Count; i++) { int[] s = bays[i].State.Stock; if (s != null) t += s[slot]; }
+            if (t > 0 && PartType.TryFromSlot(slot, out PartType part)) into.Add(new KeyValuePair<PartType, int>(part, t));
+        }
+    }
+
+    int IPartSupply.Count(PartKind kind, int tier) => PartCount(new PartType(kind, tier));
+    bool IPartSupply.TryTake(PartKind kind, int count, int tier) => TakePart(new PartType(kind, tier), count, DefaultFrom);
+    void IPartSupply.Give(PartKind kind, int count, int tier) => DepositPart(new PartType(kind, tier), count, DefaultFrom, true);
 
     float TakeInPicks(Matter matter, float amount)
     {

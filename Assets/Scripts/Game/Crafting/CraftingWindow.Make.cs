@@ -61,7 +61,7 @@ public partial class CraftingWindow
         int n = 0;
         foreach (Recipe r in Recipes.Making) if (crafting.Settings.IsOn(r.Subject)) n++;
         foreach (CraftingMachine m in crafting.Bay.Machines) if (ManualMakes(m, out _)) n++;
-        return n;
+        return n + PartRuleCount();
     }
 
     /// <summary>Stock rules (Auto or Manual) whose matter is below its minimum.</summary>
@@ -70,6 +70,7 @@ public partial class CraftingWindow
         int n = 0;
         foreach (Recipe r in Recipes.Making) if (crafting.Settings.IsOn(r.Subject) && Have(r.Subject) < crafting.Settings.Min(r.Subject)) n++;
         foreach (CraftingMachine m in crafting.Bay.Machines) if (ManualMakes(m, out MachineSetup s) && Have(s.Subject) < s.Min) n++;
+        foreach (PartType p in crafting.Settings.PartRuleParts) if (crafting.Settings.RuleOf(p) is PartRule r && r.On && HaveParts(p) < r.Min) n++;
         return n;
     }
 
@@ -77,7 +78,7 @@ public partial class CraftingWindow
     bool ManualMakes(CraftingMachine m, out MachineSetup setup)
     {
         setup = crafting.SetupOf(m.Part);
-        return setup != null && setup.Manual && setup.HasRecipe && Recipes.For(setup.Subject) is Recipe r && r.Machine == m.Kind;
+        return m.Kind != CraftMachine.Factory && setup != null && setup.Manual && setup.HasRecipe && Recipes.For(setup.Subject) is Recipe r && r.Machine == m.Kind;
     }
 
     // ------------------------------------------------------------------ orders
@@ -112,8 +113,9 @@ public partial class CraftingWindow
         for (int i = 0; i < 6; i++) Ui.Flat(Ui.Node("Dot", grip).TopLeft(6f + (i % 2) * 7f, 31f + (i / 2) * 8f, 3f, 3f), Ui.Faint);
         grip.gameObject.AddComponent<OrderDrag>().Init(this, card, order);
 
-        Swatch(card, order.Subject, 34f, 17f, 14f);
-        Ui.Label(card, MatterInfo.DisplayName(order.Subject) + "  x" + Num(order.Amount), 23f, Ui.Text, UiWeight.Bold).rectTransform.TopBand(56f, 236f, 6f, 30f);
+        if (order.IsPart) Ui.Cube(card, PartColor(order.Part.Kind)).rectTransform.TopLeft(32f, 12f, 18f, 22f);
+        else Swatch(card, order.Subject, 34f, 17f, 14f);
+        Ui.Label(card, order.Name + "  x" + Num(order.Amount), 23f, Ui.Text, UiWeight.Bold).rectTransform.TopBand(56f, 236f, 6f, 30f);
         TMP_Text state = Ui.Label(card, "", 17f, Ui.Dim, UiWeight.Medium, TextAlignmentOptions.MidlineRight);
         state.rectTransform.TopRight(48f, 6f, 186f, 30f);
         var bar = new Ui.Bar(card, false, false);
@@ -138,6 +140,7 @@ public partial class CraftingWindow
         CraftingSettings settings = crafting.Settings;
         int index = -1;
         for (int i = 0; i < settings.Orders.Count; i++) if (settings.Orders[i] == order) index = i;
+        if (order.IsPart) { PartOrderState(order, index, out state, out why, out color); return; }
         Dictionary<CraftingMachine, string> names = MachineNames();
         var on = new List<string>();
         string lacking = null, blocked = null;
@@ -242,7 +245,7 @@ public partial class CraftingWindow
             int h = 17;
             foreach (Recipe r in Recipes.Making) h = h * 3 + (crafting.Settings.IsOn(r.Subject) ? 1 : 0);
             foreach (CraftingMachine m in crafting.Bay.Machines) h = h * 31 + (crafting.SetupOf(m.Part) is MachineSetup s && s.Manual ? 1 + s.Recipe : 0);
-            return h;
+            return h * 31 + PartRulesSig();
         }
     }
 
@@ -260,6 +263,7 @@ public partial class CraftingWindow
             }
         foreach (KeyValuePair<Matter, List<CraftingMachine>> kv in manual) ManualRule(region, kv.Key, kv.Value, names);
         foreach (Recipe r in Recipes.Making) if (settings.IsOn(r.Subject)) AutoRule(region, r);
+        PartKeepRows(region, names);
         if (manual.Count == 0 && RuleCount() == 0) Ui.Note(region.Root, "Nothing is kept in stock. Add a rule, or set a machine to Manual on the Machines tab.");
 
         RectTransform add = Ui.Row(region.Root, 44f, new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f));

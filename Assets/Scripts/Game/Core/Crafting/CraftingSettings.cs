@@ -17,15 +17,33 @@ public struct CraftOrderData
 {
     public string matter;
     public float amount, done;
+    /// <summary>A part order: the part's kind by name and its tier (matter is then empty; amount and done count parts).</summary>
+    public string part;
+    public int tier;
+}
+
+/// <summary>One saved part stock rule: the part's kind by name, its tier, its switch and its limits (counts of parts).</summary>
+[Serializable]
+public struct PartRuleData
+{
+    public string kind;
+    public int tier;
+    public bool on;
+    public int min, max;
 }
 
 /// <summary>
-/// A one-off job: make Amount Mass of Subject. The Auto machines work the orders top first, and make what an order lacks of its
-/// ingredients too. Whatever any machine makes of Subject counts toward the oldest order for it; a finished order is dropped.
+/// A one-off job: make Amount Mass of Subject, or (IsPart) Amount of a part, made by Factories. The Auto machines work the orders top
+/// first, and make what an order lacks of its ingredients too (a part order's materials as well). Whatever any machine makes of the subject
+/// counts toward the oldest order for it; a finished order is dropped.
 /// </summary>
 public sealed class CraftOrder
 {
+    /// <summary>The matter ordered (a matter order only: check IsPart first).</summary>
     public Matter Subject { get; }
+    /// <summary>A part order: Part is what is ordered and Amount and Done count parts.</summary>
+    public bool IsPart { get; }
+    public PartType Part { get; }
     public float Amount { get; internal set; }
     public float Done { get; internal set; }
     public float Left => Math.Max(0f, Amount - Done);
@@ -36,6 +54,25 @@ public sealed class CraftOrder
         Amount = amount;
         Done = done;
     }
+
+    public CraftOrder(PartType part, int count, int done = 0)
+    {
+        IsPart = true;
+        Part = part;
+        Amount = count;
+        Done = done;
+    }
+
+    /// <summary>What is ordered: "Steel", "Thruster T2".</summary>
+    public string Name => IsPart ? Part.Name : MatterInfo.DisplayName(Subject);
+}
+
+/// <summary>A part's stock rule: while On, the Auto Factories start making it when the cargo holds Min or fewer and stop at Max.</summary>
+public sealed class PartRule
+{
+    public bool On;
+    public int Min = 1, Max = 2;
+    public bool Making;
 }
 
 /// <summary>The auto-production settings as save data. Saves from before crafting don't have it: Saved is false and the defaults apply.</summary>
@@ -46,6 +83,7 @@ public sealed class CraftingSaveData
     public RecipeSetting[] recipes;
     public bool refineryOn, electrolysisOn;
     public CraftOrderData[] orders;
+    public PartRuleData[] partRules;
 }
 
 /// <summary>
@@ -65,6 +103,8 @@ public sealed class CraftingSettings
     const float DefaultMin = 10f, DefaultMax = 100f;
     /// <summary>The most orders a ship can have waiting.</summary>
     public const int MaxOrders = 20;
+    /// <summary>The most parts one order or stock rule can ask for.</summary>
+    public const int MaxParts = 999;
     /// <summary>Less than this much left of an order counts as done.</summary>
     const float OrderEpsilon = 1e-3f;
 
@@ -74,6 +114,8 @@ public sealed class CraftingSettings
     readonly bool[] making = new bool[MatterInfo.Count];
     readonly bool[] machineOn = new bool[Enum.GetValues(typeof(CraftMachine)).Length];
     readonly List<CraftOrder> orders = new List<CraftOrder>();
+    /// <summary>Part stock rules by PartType.Slot.</summary>
+    readonly SortedDictionary<int, PartRule> partRules = new SortedDictionary<int, PartRule>();
 
     /// <summary>A switch or a target changed (not raised as stock moves the recipes on and off).</summary>
     public event Action Changed;
@@ -92,6 +134,7 @@ public sealed class CraftingSettings
         min[(int)Matter.Propellant] = 50f;
         max[(int)Matter.Propellant] = 200f;
         machineOn[(int)CraftMachine.Electrolysis] = true;
+        partRules.Clear();
         Changed?.Invoke();
     }
 
@@ -105,6 +148,16 @@ public sealed class CraftingSettings
     {
         if (Recipes.For(subject) == null || !(amount > OrderEpsilon) || orders.Count >= MaxOrders) return null;
         var order = new CraftOrder(subject, Math.Min(amount, MaxTarget));
+        orders.Add(order);
+        Changed?.Invoke();
+        return order;
+    }
+
+    /// <summary>Adds an order for Count of a part a Factory makes. Null when it can't be made, the count isn't positive, or there are MaxOrders already.</summary>
+    public CraftOrder AddOrder(PartType part, int count)
+    {
+        if (!PartRecipes.CanMake(part.Kind) || count <= 0 || orders.Count >= MaxOrders) return null;
+        var order = new CraftOrder(part, Math.Min(count, MaxParts));
         orders.Add(order);
         Changed?.Invoke();
         return order;
@@ -132,11 +185,82 @@ public sealed class CraftingSettings
         for (int i = 0; i < orders.Count && made > 0f; i++)
         {
             CraftOrder o = orders[i];
-            if (o.Subject != subject) continue;
+            if (o.IsPart || o.Subject != subject) continue;
             float use = Math.Min(made, o.Left);
             o.Done += use;
             made -= use;
             if (o.Left <= OrderEpsilon) { orders.RemoveAt(i); i--; Changed?.Invoke(); }
+        }
+    }
+
+    /// <summary>Counts parts made toward the oldest orders for that part; a finished order is dropped.</summary>
+    public void CreditPart(PartType part, int made)
+    {
+        for (int i = 0; i < orders.Count && made > 0; i++)
+        {
+            CraftOrder o = orders[i];
+            if (!o.IsPart || o.Part != part) continue;
+            int use = Math.Min(made, (int)Math.Ceiling(o.Left - OrderEpsilon));
+            o.Done += use;
+            made -= use;
+            if (o.Left <= OrderEpsilon) { orders.RemoveAt(i); i--; Changed?.Invoke(); }
+        }
+    }
+
+    // ------------------------------------------------------------------ part stock rules
+
+    /// <summary>The parts that have a stock rule (on or off), in PartType order.</summary>
+    public IEnumerable<PartType> PartRuleParts
+    {
+        get { foreach (var kv in partRules) if (PartType.TryFromSlot(kv.Key, out PartType p)) yield return p; }
+    }
+
+    /// <summary>A part's stock rule, or null when it has none.</summary>
+    public PartRule RuleOf(PartType part) => partRules.TryGetValue(part.Slot, out PartRule r) ? r : null;
+
+    public bool IsOn(PartType part) => RuleOf(part) is PartRule r && r.On;
+    public bool IsMaking(PartType part) => RuleOf(part) is PartRule r && r.On && r.Making;
+
+    /// <summary>Turns a part's stock rule on (made with 1 to 2 when it has none) or off (kept, so turning it back on restores its limits).</summary>
+    public void SetOn(PartType part, bool value)
+    {
+        if (!PartRecipes.CanMake(part.Kind)) return;
+        PartRule r = RuleOf(part);
+        if (r == null) { if (!value) return; r = new PartRule(); partRules[part.Slot] = r; }
+        r.On = value;
+        if (!value) r.Making = false;
+        Changed?.Invoke();
+    }
+
+    /// <summary>Drops a part's stock rule altogether.</summary>
+    public void RemoveRule(PartType part) { if (partRules.Remove(part.Slot)) Changed?.Invoke(); }
+
+    public void SetMin(PartType part, int value)
+    {
+        PartRule r = RuleOf(part);
+        if (r == null) return;
+        r.Min = Math.Max(0, Math.Min(value, r.Max));
+        Changed?.Invoke();
+    }
+
+    public void SetMax(PartType part, int value)
+    {
+        PartRule r = RuleOf(part);
+        if (r == null) return;
+        r.Max = Math.Max(r.Min, Math.Min(value, MaxParts));
+        Changed?.Invoke();
+    }
+
+    /// <summary>Starts or stops each part rule from the parts held, as Refresh does for matter.</summary>
+    public void RefreshParts(IPartStore parts)
+    {
+        foreach (var kv in partRules)
+        {
+            PartRule r = kv.Value;
+            if (!r.On || parts == null || !PartType.TryFromSlot(kv.Key, out PartType p)) { r.Making = false; continue; }
+            int held = parts.PartCount(p);
+            if (held <= r.Min) r.Making = true;
+            else if (held >= r.Max) r.Making = false;
         }
     }
 
@@ -149,7 +273,7 @@ public sealed class CraftingSettings
     public bool IsMaking(Matter matter) => making[(int)matter];
 
     /// <summary>Whether a Refinery or Electrolysis is switched on. A Fabricator or Assembler has no switch of its own (true).</summary>
-    public bool MachineOn(CraftMachine machine) => machine == CraftMachine.Fabricator || machine == CraftMachine.Assembler || machineOn[(int)machine];
+    public bool MachineOn(CraftMachine machine) => machine == CraftMachine.Fabricator || machine == CraftMachine.Assembler || machine == CraftMachine.Factory || machineOn[(int)machine];
 
     /// <summary>Switches a Refinery or Electrolysis on or off.</summary>
     public void SetMachineOn(CraftMachine machine, bool value)
@@ -201,6 +325,7 @@ public sealed class CraftingSettings
             else if (stock <= min[i]) making[i] = true;
             else if (stock >= max[i]) making[i] = false;
         }
+        RefreshParts(storage as IPartStore);
     }
 
     public CraftingSaveData ToData()
@@ -218,13 +343,28 @@ public sealed class CraftingSettings
             refineryOn = machineOn[(int)CraftMachine.Refinery],
             electrolysisOn = machineOn[(int)CraftMachine.Electrolysis],
             orders = OrdersData(),
+            partRules = PartRulesData(),
         };
+    }
+
+    PartRuleData[] PartRulesData()
+    {
+        var list = new List<PartRuleData>();
+        foreach (var kv in partRules)
+            if (PartType.TryFromSlot(kv.Key, out PartType p)) list.Add(new PartRuleData { kind = p.Kind.ToString(), tier = p.Tier, on = kv.Value.On, min = kv.Value.Min, max = kv.Value.Max });
+        return list.ToArray();
     }
 
     CraftOrderData[] OrdersData()
     {
         var list = new CraftOrderData[orders.Count];
-        for (int i = 0; i < orders.Count; i++) list[i] = new CraftOrderData { matter = orders[i].Subject.ToString(), amount = orders[i].Amount, done = orders[i].Done };
+        for (int i = 0; i < orders.Count; i++)
+        {
+            CraftOrder o = orders[i];
+            list[i] = o.IsPart
+                ? new CraftOrderData { part = o.Part.Kind.ToString(), tier = o.Part.Tier, amount = o.Amount, done = o.Done }
+                : new CraftOrderData { matter = o.Subject.ToString(), amount = o.Amount, done = o.Done };
+        }
         return list;
     }
 
@@ -251,11 +391,25 @@ public sealed class CraftingSettings
             foreach (CraftOrderData o in data.orders)
             {
                 if (orders.Count >= MaxOrders) break;
+                if (!string.IsNullOrEmpty(o.part))
+                {
+                    if (!PartKindNames.TryParse(o.part, out PartKind pk) || !PartRecipes.CanMake(pk) || float.IsNaN(o.amount) || float.IsNaN(o.done)) continue;
+                    int count = (int)Math.Min(Math.Round(o.amount), MaxParts), made = (int)Math.Max(0, Math.Min(Math.Round(o.done), count));
+                    if (count - made > 0) orders.Add(new CraftOrder(new PartType(pk, o.tier), count, made));
+                    continue;
+                }
                 if (!Enum.TryParse(o.matter, out Matter m) || !Enum.IsDefined(typeof(Matter), m) || Recipes.For(m) == null) continue;
                 if (float.IsNaN(o.amount) || float.IsInfinity(o.amount) || float.IsNaN(o.done) || float.IsInfinity(o.done)) continue;
                 float amount = Math.Min(o.amount, MaxTarget), done = Math.Max(0f, Math.Min(o.done, amount));
                 if (amount - done > OrderEpsilon) orders.Add(new CraftOrder(m, amount, done));
             }
         }
+        if (data.partRules != null)
+            foreach (PartRuleData r in data.partRules)
+            {
+                if (!PartKindNames.TryParse(r.kind, out PartKind pk) || !PartRecipes.CanMake(pk)) continue;
+                int max = Math.Max(0, Math.Min(r.max, MaxParts));
+                partRules[new PartType(pk, r.tier).Slot] = new PartRule { On = r.on, Max = max, Min = Math.Max(0, Math.Min(r.min, max)) };
+            }
     }
 }

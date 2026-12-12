@@ -37,6 +37,8 @@ public enum PartKind
     CombustionHeater,
     RadioisotopeHeater,
     OozeBeam,
+    /// <summary>Makes parts from materials (PartRecipes), part by part, for orders and stock rules.</summary>
+    Factory,
 }
 
 /// <summary>
@@ -246,6 +248,7 @@ public sealed class PartDef
         new PartDef(PartKind.CombustionHeater, "Combustion heater", "Burns Propellant for up to 150 kW of heat, only while a Thermal generator touches it, and holds itself near 350 C. Leaves 10 Propellant for the thrusters.", new Int3(1, 1, 1), 90f, massPerBlock: 40f),
         new PartDef(PartKind.RadioisotopeHeater, "Radioisotope heater", "A steady 15 kW of heat, always on, no fuel. Put a Thermal generator against it for a quiet trickle of power.", new Int3(1, 1, 1), 600f, massPerBlock: 40f),
         new PartDef(PartKind.OozeBeam, "Ooze beam", "Mining tool. Click a body: the beam locks on, follows the vein of the element it hit and melts just that element into the cargo, wherever you turn. Uses 500 kW while melting.", new Int3(1, 1, 1), 64f, powerUse: OozeRules.PowerPerBlockKW),
+        new PartDef(PartKind.Factory, "Factory", "Makes parts from materials, one at a time, at 1 Mass a second per block. Needs the part's blueprint. Uses 100 kW while working.", new Int3(1, 1, 1), 35.6f, powerUse: 100f),
     };
 
     /// <summary>Every part, in palette order.</summary>

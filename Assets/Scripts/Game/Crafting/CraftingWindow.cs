@@ -330,6 +330,7 @@ public partial class CraftingWindow : MonoBehaviour
         CraftMachine.Assembler => new Color(0.38f, 0.46f, 0.92f),
         CraftMachine.Refinery => new Color(0.68f, 0.44f, 0.36f),
         CraftMachine.Electrolysis => new Color(0.36f, 0.76f, 0.86f),
+        CraftMachine.Factory => FactoryColor,
         _ => new Color(0.6f, 0.6f, 0.6f),
     };
 

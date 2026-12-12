@@ -33,6 +33,25 @@ public class ShipCrafting : MonoBehaviour, IPartPanelSource
         player = GetComponent<Ship>();
         if (player != null) bay.Off = player.IsOff; // an Off machine does nothing
         bay.SetupOf = SetupOf;
+        bay.PartStateOf = p => player != null && player.Record != null && p != null ? player.Record.Parts.Get(p) : null;
+        bay.CanBuild = CanBuild;
+    }
+
+    /// <summary>The player owns the part's blueprint (in Creative mode, every one).</summary>
+    public static bool CanBuild(PartType part)
+    {
+        Player p = Player.Active;
+        if (p == null || p.State == null) return true;
+        return p.Creative || p.State.Blueprints.Has(part);
+    }
+
+    /// <summary>The parts a Factory can be set to make (every part that has a recipe), and the tiers of each.</summary>
+    public static readonly PartKind[] FactoryKinds = MakeFactoryKinds();
+    static PartKind[] MakeFactoryKinds()
+    {
+        var list = new System.Collections.Generic.List<PartKind>();
+        foreach (PartKind k in System.Enum.GetValues(typeof(PartKind))) if (PartRecipes.CanMake(k)) list.Add(k);
+        return list.ToArray();
     }
 
     // ------------------------------------------------------------------ Manual and Auto machines (PartState.Machine)
@@ -58,9 +77,17 @@ public class ShipCrafting : MonoBehaviour, IPartPanelSource
     public void SetManual(ShipPart part, bool manual) => ChangeSetup(part, s =>
     {
         s.Manual = manual;
-        if (manual && !s.HasRecipe && Recipes.TryMachine(part.Kind, out CraftMachine kind) && Recipes.ForMachine(kind).Count > 0)
-            s.Recipe = (int)Recipes.ForMachine(kind)[0].Subject;
+        if (!manual || s.HasRecipe || !Recipes.TryMachine(part.Kind, out CraftMachine kind)) return;
+        if (kind == CraftMachine.Factory)
+        {
+            s.Recipe = new PartType(PartKind.Hull, 1).Slot; // a Factory starts on a Hull, keeping 1 to 2
+            s.Max = 2f; s.Min = 1f;
+        }
+        else if (Recipes.ForMachine(kind).Count > 0) s.Recipe = (int)Recipes.ForMachine(kind)[0].Subject;
     });
+
+    /// <summary>The ship's parts held in cargo (its storage network).</summary>
+    public IPartStore Parts => player != null ? player.Hold : null;
 
     /// <summary>The ship's orders and Auto stock rules (null before the ship has a record).</summary>
     public CraftingSettings Settings => player != null && player.Record != null ? player.Record.Crafting : null;
@@ -136,6 +163,7 @@ public class ShipCrafting : MonoBehaviour, IPartPanelSource
     public void Describe(ShipPart part, PartPanel panel)
     {
         if (!Recipes.TryMachine(part.Kind, out CraftMachine kind)) return;
+        if (kind == CraftMachine.Factory) { DescribeFactory(part, panel); return; }
         string[] recipes = RecipeNames(kind);
         bool breaks = kind == CraftMachine.Refinery || kind == CraftMachine.Electrolysis;
         panel.Section("Recipe");
@@ -173,6 +201,59 @@ public class ShipCrafting : MonoBehaviour, IPartPanelSource
         panel.Button("Open crafting (J)", () => PanelOpen = true, null, () => player != null && player.IsPiloted);
     }
 
+    static readonly string[] FactoryKindNames = System.Array.ConvertAll(FactoryKinds, k => PartDef.Of(k).Name);
+    static readonly System.Collections.Generic.List<string>[] TierNames = MakeTierNames();
+    static System.Collections.Generic.List<string>[] MakeTierNames()
+    {
+        var t = new System.Collections.Generic.List<string>[FactoryKinds.Length];
+        for (int i = 0; i < t.Length; i++)
+        {
+            t[i] = new System.Collections.Generic.List<string>();
+            for (int tier = 1; tier <= PartDef.Of(FactoryKinds[i]).MaxTier; tier++) t[i].Add("T" + tier);
+        }
+        return t;
+    }
+
+    PartType FactoryPart(ShipPart part) => SetupOf(part) is MachineSetup s && s.TryPart(out PartType p) ? p : new PartType(PartKind.Hull, 1);
+    int FactoryKindIndex(ShipPart part) => System.Math.Max(0, System.Array.IndexOf(FactoryKinds, FactoryPart(part).Kind));
+
+    /// <summary>A Factory's panel: Manual or Auto; on Manual its part, tier and how many to keep; what it is making and how far along.</summary>
+    void DescribeFactory(ShipPart part, PartPanel panel)
+    {
+        panel.Section("Part");
+        panel.Choice("Mode", () => ModeNames, () => IsManual(part) ? 1 : 0, i => SetManual(part, i == 1));
+        panel.Dynamic(() => IsManual(part) ? 1 + FactoryKindIndex(part) : 0, p =>
+        {
+            if (IsManual(part))
+            {
+                p.Choice("Makes", () => FactoryKindNames, () => FactoryKindIndex(part),
+                         i => ChangeSetup(part, s => { s.Recipe = new PartType(FactoryKinds[i], FactoryPart(part).Tier).Slot; s.Making = false; }));
+                p.Choice("Tier", () => TierNames[FactoryKindIndex(part)], () => FactoryPart(part).Tier - 1,
+                         i => ChangeSetup(part, s => { s.Recipe = new PartType(FactoryPart(part).Kind, i + 1).Slot; s.Making = false; }));
+                var lows = new Limits();
+                var highs = new Limits();
+                float Low() => SetupOf(part)?.Min ?? 1f;
+                float High() => SetupOf(part)?.Max ?? 2f;
+                p.Choice("Keep at least", () => lows.For(Low()), () => lows.IndexOf(Low()),
+                         i => { float v = lows.Values[i]; ChangeSetup(part, s => { s.SetMax(Mathf.Max(s.Max, v)); s.SetMin(v); }); });
+                p.Choice("Up to", () => highs.For(High()), () => highs.IndexOf(High()),
+                         i => { float v = highs.Values[i]; ChangeSetup(part, s => { s.SetMin(Mathf.Min(s.Min, v)); s.SetMax(v); }); });
+                p.Readout("Have", () => Parts != null ? Parts.PartCount(FactoryPart(part)).ToString() : "-");
+            }
+            else p.Readout("Works on", () => AutoText(part));
+        });
+        panel.Section("Machine");
+        panel.Readout("Status", () => MachineText(part));
+        panel.Readout("Job", () =>
+        {
+            CraftingMachine m = MachineOf(part);
+            if (m == null || !m.HasPartJob) return "-";
+            return "Making " + m.PartJob.Name + " · " + Mathf.RoundToInt(m.PartProgress * 100f) + "%";
+        });
+        panel.Readout("Rate", () => (MachineOf(part) is CraftingMachine m ? m.Rate : 0f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " Mass/s");
+        panel.Button("Open crafting (J)", () => PanelOpen = true, null, () => player != null && player.IsPiloted);
+    }
+
     int RecipeIndex(ShipPart part, CraftMachine kind)
     {
         MachineSetup s = SetupOf(part);
@@ -196,7 +277,7 @@ public class ShipCrafting : MonoBehaviour, IPartPanelSource
         if (m != null && settings != null && m.ForOrder >= 0 && m.ForOrder < settings.Orders.Count)
         {
             CraftOrder o = settings.Orders[m.ForOrder];
-            return "Order: " + MatterInfo.DisplayName(o.Subject) + " " + o.Amount.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+            return "Order: " + o.Name + " " + o.Amount.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
         }
         return "Orders and stock rules";
     }
@@ -223,6 +304,7 @@ public class ShipCrafting : MonoBehaviour, IPartPanelSource
             case MachineStatus.NoInputs: return "Waiting for inputs";
             case MachineStatus.StorageFull: return "<color=#FFB45A>Storage full</color>";
             case MachineStatus.NoRecipe: return "<color=#FFB45A>Pick a recipe</color>";
+            case MachineStatus.NoBlueprint: return "<color=#FFB45A>Needs the blueprint</color>";
             default: return "Idle";
         }
     }

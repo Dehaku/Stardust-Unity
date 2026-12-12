@@ -24,6 +24,7 @@ public static class PartSwitches
             case PartKind.Electrolysis:
             case PartKind.Fabricator:
             case PartKind.Assembler:
+            case PartKind.Factory:
             case PartKind.SensorArray:
             case PartKind.BuilderBay:
                 return true;
@@ -49,6 +50,7 @@ public static class PartSwitches
             case PartKind.Electrolysis: return "electrolysis machines";
             case PartKind.Fabricator: return "fabricators";
             case PartKind.Assembler: return "assemblers";
+            case PartKind.Factory: return "factories";
             case PartKind.SensorArray: return "sensor arrays";
             case PartKind.BuilderBay: return "builder bays";
             default: return kind.ToString().ToLowerInvariant() + "s";

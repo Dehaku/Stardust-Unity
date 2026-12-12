@@ -31,7 +31,7 @@ public sealed class MachineSetup
     public const float DefaultMin = 10f, DefaultMax = 100f;
 
     public bool Manual;
-    /// <summary>The Matter the recipe makes (or breaks down), as its enum index; -1 when none is picked.</summary>
+    /// <summary>The Matter the recipe makes (or breaks down), as its enum index; -1 when none is picked. A Factory's is the part it makes, as its PartType.Slot.</summary>
     public int Recipe = -1;
     public float Min = DefaultMin, Max = DefaultMax;
     /// <summary>Running: the stock fell to Min and has not reached Max yet (not saved: worked out again from the stock).</summary>
@@ -39,6 +39,8 @@ public sealed class MachineSetup
 
     public bool HasRecipe => Recipe >= 0;
     public Matter Subject => (Matter)Recipe;
+    /// <summary>A Factory's part (only meaningful on a Factory's setup).</summary>
+    public bool TryPart(out PartType part) => PartType.TryFromSlot(Recipe, out part);
 
     /// <summary>Sets the min, kept between 0 and the max.</summary>
     public void SetMin(float value) => Min = Math.Max(0f, Math.Min(value, Max));
@@ -65,21 +67,59 @@ public sealed class PartState
     public float[] Matter;
     /// <summary>A crafting machine's recipe, Manual or Auto. Null: never set (Auto).</summary>
     public MachineSetup Machine;
+    /// <summary>A storage bay's parts, a count per PartType.Slot. Null until a part is stored. Each weighs its Mass (see PartsMass).</summary>
+    public int[] Stock;
+    /// <summary>A Factory's part in progress (its PartType.Slot, -1: none) and the Mass of work done on it.</summary>
+    public int JobSlot = -1;
+    public float JobDone;
+
+    float partsMass;
 
     /// <summary>What is held of one kind of matter.</summary>
     public float Amount(Matter m) => Matter == null ? 0f : Matter[(int)m];
 
-    /// <summary>The total Mass held.</summary>
+    /// <summary>The Mass of the parts held.</summary>
+    public float PartsMass => partsMass;
+
+    /// <summary>The total Mass held: matter and parts.</summary>
     public float Used
     {
         get
         {
-            if (Matter == null) return 0f;
-            float t = 0f;
+            float t = partsMass;
+            if (Matter == null) return t;
             for (int i = 0; i < Matter.Length; i++) t += Matter[i];
             return t;
         }
     }
+
+    /// <summary>How many of a part the bay holds.</summary>
+    public int PartCount(PartType part) => Stock == null ? 0 : Stock[part.Slot];
+
+    /// <summary>Puts parts in the bay (no room check: the network checks).</summary>
+    public void AddParts(PartType part, int count)
+    {
+        if (count <= 0) return;
+        if (Stock == null) Stock = new int[PartType.SlotCount];
+        Stock[part.Slot] += count;
+        partsMass += part.Mass * count;
+    }
+
+    /// <summary>Takes parts out if the bay holds that many; otherwise takes none.</summary>
+    public bool TakeParts(PartType part, int count)
+    {
+        if (count < 0 || PartCount(part) < count) return false;
+        Stock[part.Slot] -= count;
+        partsMass = Math.Max(0f, partsMass - part.Mass * count);
+        if (partsMass < 1e-4f && !HoldsParts) partsMass = 0f;
+        return true;
+    }
+
+    /// <summary>The bay holds at least one part.</summary>
+    public bool HoldsParts { get { if (Stock == null) return false; foreach (int n in Stock) if (n > 0) return true; return false; } }
+
+    /// <summary>Drops every part (the caller has taken them elsewhere).</summary>
+    public void ClearParts() { if (Stock != null) Array.Clear(Stock, 0, Stock.Length); partsMass = 0f; }
 
     /// <summary>Sets what is held of one kind of matter (the array is made when first needed).</summary>
     public void SetAmount(Matter m, float amount)
@@ -91,6 +131,7 @@ public sealed class PartState
     /// <summary>Drops all matter.</summary>
     public void ClearMatter() { if (Matter != null) Array.Clear(Matter, 0, Matter.Length); }
 
+    /// <summary>It holds matter or parts.</summary>
     public bool HoldsAnyMatter => Used > 0f;
 }
 
@@ -107,6 +148,23 @@ public sealed class PartStateData
     public bool hasMachine, manual;
     public string recipe;
     public float min = MachineSetup.DefaultMin, max = MachineSetup.DefaultMax;
+    /// <summary>A storage bay's parts.</summary>
+    public PartCountData[] parts;
+    /// <summary>A Factory's Manual part (its kind's name and tier), and its part in progress with the work done on it.</summary>
+    public string recipePart;
+    public int recipeTier;
+    public string jobPart;
+    public int jobTier;
+    public float jobDone;
+}
+
+/// <summary>A count of one part at one tier, saved by the kind's name.</summary>
+[Serializable]
+public struct PartCountData
+{
+    public string kind;
+    public int tier;
+    public int count;
 }
 
 /// <summary>An amount of one matter, saved by the matter's name so a reordered Matter enum doesn't corrupt a save.</summary>
@@ -186,8 +244,20 @@ public sealed class PartStates
             if (s.Machine != null)
             {
                 d.hasMachine = true; d.manual = s.Machine.Manual; d.min = s.Machine.Min; d.max = s.Machine.Max;
-                d.recipe = s.Machine.HasRecipe ? ((Matter)s.Machine.Recipe).ToString() : null;
+                if (kv.Key.Kind == PartKind.Factory)
+                {
+                    if (s.Machine.TryPart(out PartType rp)) { d.recipePart = rp.Kind.ToString(); d.recipeTier = rp.Tier; }
+                }
+                else d.recipe = s.Machine.HasRecipe ? ((Matter)s.Machine.Recipe).ToString() : null;
             }
+            if (s.Stock != null)
+            {
+                var p = new List<PartCountData>();
+                for (int i = 0; i < s.Stock.Length; i++)
+                    if (s.Stock[i] > 0 && PartType.TryFromSlot(i, out PartType t)) p.Add(new PartCountData { kind = t.Kind.ToString(), tier = t.Tier, count = s.Stock[i] });
+                if (p.Count > 0) d.parts = p.ToArray();
+            }
+            if (PartType.TryFromSlot(s.JobSlot, out PartType job)) { d.jobPart = job.Kind.ToString(); d.jobTier = job.Tier; d.jobDone = s.JobDone; }
             list.Add(d);
         }
         return list.ToArray();
@@ -210,11 +280,20 @@ public sealed class PartStates
             if (d.hasMachine)
             {
                 var setup = new MachineSetup { Manual = d.manual };
-                if (!string.IsNullOrEmpty(d.recipe) && Enum.TryParse(d.recipe, out Matter rm) && Enum.IsDefined(typeof(Matter), rm)) setup.Recipe = (int)rm;
+                if (kind == PartKind.Factory)
+                {
+                    if (!string.IsNullOrEmpty(d.recipePart) && PartKindNames.TryParse(d.recipePart, out PartKind rk) && PartRecipes.CanMake(rk)) setup.Recipe = new PartType(rk, d.recipeTier).Slot;
+                }
+                else if (!string.IsNullOrEmpty(d.recipe) && Enum.TryParse(d.recipe, out Matter rm) && Enum.IsDefined(typeof(Matter), rm)) setup.Recipe = (int)rm;
                 setup.Max = Fine(d.max) ? Math.Max(0f, Math.Min(d.max, CraftingSettings.MaxTarget)) : MachineSetup.DefaultMax;
                 setup.Min = Fine(d.min) ? Math.Max(0f, Math.Min(d.min, setup.Max)) : Math.Min(MachineSetup.DefaultMin, setup.Max);
                 s.Machine = setup;
             }
+            if (d.parts != null)
+                foreach (PartCountData p in d.parts)
+                    if (PartKindNames.TryParse(p.kind, out PartKind pk) && p.count > 0) s.AddParts(new PartType(pk, p.tier), p.count);
+            if (!string.IsNullOrEmpty(d.jobPart) && PartKindNames.TryParse(d.jobPart, out PartKind jk) && Fine(d.jobDone))
+            { s.JobSlot = new PartType(jk, d.jobTier).Slot; s.JobDone = Math.Max(0f, d.jobDone); }
             states[new PartKey(new Int3(d.x, d.y, d.z), kind)] = s;
         }
     }

@@ -70,9 +70,9 @@ public partial class CraftingWindow
         used.rectTransform.TopLeft(18f, 28f, 260f, 42f);
         RectTransform fill = Ui.Node("Fill", strip).TopBand(290f, 520f, 16f, 18f);
         Ui.Frame(fill, Ui.Track, new Color(0f, 0f, 0f, 0f), false, 0.3f);
-        var segments = new RectTransform[3];
-        Color[] groupColors = { new Color(0.62f, 0.62f, 0.66f), new Color(0.95f, 0.58f, 0.42f), new Color(0.98f, 0.78f, 0.45f) };
-        for (int i = 0; i < 3; i++)
+        var segments = new RectTransform[4];
+        Color[] groupColors = { new Color(0.62f, 0.62f, 0.66f), new Color(0.95f, 0.58f, 0.42f), new Color(0.98f, 0.78f, 0.45f), new Color(0.55f, 0.75f, 1f) };
+        for (int i = 0; i < 4; i++)
         {
             segments[i] = Ui.Node("Segment", fill);
             Ui.Flat(segments[i], groupColors[i]);
@@ -91,18 +91,20 @@ public partial class CraftingWindow
             if (crafting == null || crafting.Storage == null) return;
             IMatterStore store = crafting.Storage;
             used.text = Num(store.Used) + Ui.Colored("<size=60%>  / " + Num(store.Capacity) + " Mass</size>", Ui.HexDim);
-            float[] byGroup = new float[3];
-            float total = 0f;
+            float[] byGroup = new float[4];
+            float total = 0f, matter = 0f;
             for (int i = 0; i < MatterInfo.Count; i++)
             {
                 float a = store.Amount((Matter)i);
                 byGroup[(int)MatterInfo.Group((Matter)i)] += a;
+                matter += a;
                 total += Economy.SaleValue((Matter)i, a);
             }
+            byGroup[3] = Mathf.Max(0f, store.Used - matter); // parts (their Mass), listed on the Parts tab
             float cap = Mathf.Max(1f, store.Capacity), x = 0f;
             var parts = new List<string>();
-            string[] groupNames = { "natural", "elements", "materials" };
-            for (int g = 0; g < 3; g++)
+            string[] groupNames = { "natural", "elements", "materials", "parts" };
+            for (int g = 0; g < 4; g++)
             {
                 float w = Mathf.Clamp01(byGroup[g] / cap);
                 segments[g].anchorMin = new Vector2(x, 0f); segments[g].anchorMax = new Vector2(Mathf.Min(1f, x + w), 1f);
@@ -340,6 +342,12 @@ public partial class CraftingWindow
             if (ManualMakes(machine, out MachineSetup s) && s.Subject == m) { parts.Add(Ui.Colored("Manual " + Num(s.Min) + "–" + Num(s.Max), Ui.HexAccent)); break; }
         foreach (CraftOrder o in settings.Orders)
         {
+            if (o.IsPart)
+            {
+                float need = PartRecipes.Needs(o.Part, m) * Mathf.Ceil(o.Left - 0.001f);
+                if (need > 0f) parts.Add(Ui.Colored(Num(need) + " for " + o.Name, Ui.HexAmber));
+                continue;
+            }
             if (o.Subject == m) { parts.Add(Ui.Colored("ordered " + Num(o.Left) + " more", Ui.HexAccent)); continue; }
             Recipe r = Recipes.For(o.Subject);
             if (r == null) continue;

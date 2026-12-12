@@ -137,7 +137,7 @@ public class Player : MonoBehaviour
         if (ship == null || ship.Assembly == null) return;
         Player p = Active;
         if (p == null || p.State == null) return;
-        ship.Assembly.Supply = p.Creative ? null : p.State.Parts;
+        ship.Assembly.Supply = p.Creative ? null : ship.Hold; // parts are cargo: each ship builds from (and gives back to) its own bays
         ship.Assembly.Instant = p.Creative;
     }
 
@@ -146,6 +146,7 @@ public class Player : MonoBehaviour
         Active = this;
         WebShell.PageHidden += Save; // a closed web tab never quits: the player's save is written as the page hides
         State.Parts.Changed += Save;
+        State.Blueprints.Changed += Save;
         Sold += OnSaleDone;
         BodyDelivered += OnDeliveryDone;
         Pilot.Changed += OnPilotChanged;
@@ -162,6 +163,7 @@ public class Player : MonoBehaviour
         WebShell.PageHidden -= Save;
         if (Active == this) Active = null;
         State.Parts.Changed -= Save;
+        State.Blueprints.Changed -= Save;
         Sold -= OnSaleDone;
         BodyDelivered -= OnDeliveryDone;
         Pilot.Changed -= OnPilotChanged;
@@ -244,30 +246,94 @@ public class Player : MonoBehaviour
         return null;
     }
 
-    /// <summary>Buys one of the part, of a tier, for full price at the docked Trade station. Says why (Notice, Refused) when it can't.</summary>
+    /// <summary>
+    /// Parts waiting in the player's list (a save from before parts were cargo, the free Sensor array, a part taken off a ship with no bays)
+    /// go into the flown ship's bays, even past their room, as soon as it has any.
+    /// </summary>
+    void MovePendingParts()
+    {
+        if (State == null || State.Parts.Total == 0) return;
+        Ship ship = Ship;
+        if (ship == null || ship.Hold == null || ship.Net == null || ship.Net.Bays.Count == 0) return;
+        Vec3 at = CargoDoor(ship);
+        foreach (PartKind kind in System.Enum.GetValues(typeof(PartKind)))
+            for (int tier = 1; tier <= PartDef.Of(kind).MaxTier; tier++)
+            {
+                int n = State.Parts.Count(kind, tier);
+                if (n > 0 && ship.Hold.DepositPart(new PartType(kind, tier), n, at, true)) State.Parts.TryTake(kind, n, tier);
+            }
+    }
+
+    /// <summary>Where bought cargo comes in: the cockpit (the nearest bay with room takes it).</summary>
+    static Vec3 CargoDoor(Ship ship)
+    {
+        ShipPart cockpit = ship.Assembly != null ? ship.Assembly.Design.Find(PartKind.Cockpit) : null;
+        return cockpit != null ? cockpit.Center : Vec3.Zero;
+    }
+
+    /// <summary>How many of a part the flown ship's cargo holds (with any still waiting to go in).</summary>
+    public int OwnedParts(PartKind kind, int tier)
+    {
+        int n = State != null ? State.Parts.Count(kind, tier) : 0;
+        Ship ship = Ship;
+        if (ship != null && ship.Hold != null) n += ship.Hold.PartCount(new PartType(kind, tier));
+        return n;
+    }
+
+    /// <summary>Buys one of the part, of a tier, for full price at the docked Trade station, into the flown ship's cargo. Says why (Notice, Refused) when it can't.</summary>
     public bool TryBuyPart(PartKind kind, int tier = 1)
     {
         string closed = ShopClosedReason();
         if (closed != null) return Refuse(closed);
+        Ship ship = Ship;
+        if (ship == null || ship.Hold == null) return Refuse("You are not flying a ship");
         PartDef def = PartDef.Of(kind);
         string name = def.NameAt(tier);
         int price = PartShop.BuyPrice(kind, tier);
-        if (PartShop.Buy(State, kind, tier) != ShopResult.Ok) return Refuse($"Can't afford {name}: {price:N0} cr (have {State.Credits:N0})");
+        switch (PartShop.Buy(State, ship.Hold, kind, tier, CargoDoor(ship)))
+        {
+            case ShopResult.Ok: break;
+            case ShopResult.NoRoom: return Refuse($"No room in the cargo for {name} ({new PartType(kind, tier).Mass:0.#} Mass)");
+            default: return Refuse($"Can't afford {name}: {price:N0} cr (have {State.Credits:N0})");
+        }
         Notice?.Invoke($"Bought {name} -{price:N0} cr");
         Save();
         return true;
     }
 
-    /// <summary>Sells one owned part back at the docked Trade station's buy rate. Says why when it can't.</summary>
+    /// <summary>Sells one part of the flown ship's cargo back at the docked Trade station's buy rate. Says why when it can't.</summary>
     public bool TrySellPart(PartKind kind, int tier = 1)
     {
         string closed = ShopClosedReason();
         if (closed != null) return Refuse(closed);
+        Ship ship = Ship;
+        if (ship == null || ship.Hold == null) return Refuse("You are not flying a ship");
         PartDef def = PartDef.Of(kind);
         string name = def.NameAt(tier);
         int value = PartShop.SellValue(kind, ((TradeStation)Station).BuyRate, tier);
-        if (PartShop.Sell(State, kind, ((TradeStation)Station).BuyRate, tier) != ShopResult.Ok) return Refuse($"No {name} in the inventory to sell");
+        if (PartShop.Sell(State, ship.Hold, kind, ((TradeStation)Station).BuyRate, tier, CargoDoor(ship)) != ShopResult.Ok) return Refuse($"No {name} in the cargo to sell");
         Notice?.Invoke($"Sold {name} +{value:N0} cr");
+        Save();
+        return true;
+    }
+
+    /// <summary>Why blueprints can't be bought now, or null when they can (docked at a Trade station; in Creative mode every blueprint is owned).</summary>
+    public string BlueprintShopClosedReason => Creative ? "Creative mode: every blueprint is owned" : DockReason("buy blueprints");
+
+    /// <summary>Buys the blueprint of a part up to a tier at the docked Trade station. Says why when it can't.</summary>
+    public bool TryBuyBlueprint(PartKind kind, int tier)
+    {
+        string closed = BlueprintShopClosedReason;
+        if (closed != null) return Refuse(closed);
+        string name = PartDef.Of(kind).NameAt(tier);
+        int price = Blueprints.Price(kind, tier);
+        switch (State.Blueprints.Buy(State, kind, tier))
+        {
+            case ShopResult.Ok: break;
+            case ShopResult.NotForSale: return Refuse(PartRecipes.CanMake(kind) ? $"The {name} blueprint is owned already" : $"{PartDef.Of(kind).Name} can't be made: buy it finished");
+            default: return Refuse($"Can't afford the {name} blueprint: {price:N0} cr (have {State.Credits:N0})");
+        }
+        Notice?.Invoke($"Bought the {name} blueprint -{price:N0} cr");
         Save();
         return true;
     }
@@ -322,6 +388,7 @@ public class Player : MonoBehaviour
     void Update()
     {
         using var profileUpdate = ProfileUpdate.Auto();
+        MovePendingParts();
         Ship ship = Ship;
         if (ship == null || ship.Body == null) { Station = null; Dock = DockStatus.NoStation; Delivery = default; return; }
         Vector3 at = ship.transform.position;

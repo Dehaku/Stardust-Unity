@@ -4,20 +4,22 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// The Parts tab: the parts you own and build mode places from first (the part inventory), every part by group with how many you have, and the
-/// chosen part by tier: its size, Mass, price and what it does, with buying and selling at a Trade station. Part makers (next) will make parts
-/// from materials here too.
+/// The Parts tab: the parts in the cargo that build mode places from, every part by group with how many you have, and the chosen part by
+/// tier: its size, Mass, price and what it does, buying and selling it at a Trade station, its blueprint, and making it: what each takes,
+/// ordering some and keeping some in stock (the Factories make them).
 /// </summary>
 public partial class CraftingWindow
 {
     int partPage = -1;         // the group shown (PalettePages), -1 all
     int partPick = -1;         // the chosen part, as its PartKind index
     int partTier = 1;
+    int partAmount = 1;
+    static readonly List<KeyValuePair<PartType, int>> heldParts = new List<KeyValuePair<PartType, int>>();
 
     void BuildParts(RectTransform page)
     {
         RectTransform leftBox = Ui.Node("Owned", page).Anchors(new Vector2(0f, 0f), new Vector2(0.3f, 1f), Vector2.zero, new Vector2(-8f, 0f));
-        RectTransform left = Ui.Section(leftBox, "READY TO PLACE", "parts you own");
+        RectTransform left = Ui.Section(leftBox, "READY TO PLACE", "parts in the cargo");
         RectTransform owned = Ui.Scroll(Ui.Node("List", left).Stretch(12f, 0f, 6f, 12f), 6f);
         AddRegion(Tab.Parts, owned, () => unchecked(InventorySig() * 31 + partPick * 13 + partTier), r => BuildOwned(r));
 
@@ -54,34 +56,60 @@ public partial class CraftingWindow
         RectTransform rightBox = Ui.Node("Part", page).Anchors(new Vector2(0.64f, 0f), new Vector2(1f, 1f), new Vector2(8f, 0f), Vector2.zero);
         RectTransform right = Ui.Section(rightBox, "", "");
         AddRegion(Tab.Parts, Ui.Node("Body", right).Stretch(20f, 8f, 20f, 14f),
-                  () => unchecked(partPick * 31 + partTier * 7 + (Player.Active != null && Player.Active.CanBuyMatter ? 1 : 0)), r => BuildPartDetail(r));
+                  () => unchecked(partPick * 31 + partTier * 7 + (Player.Active != null && Player.Active.CanBuyMatter ? 1 : 0) * 2 + BlueprintSig() * 131), r => BuildPartDetail(r));
 
-        TopChip(Tab.Parts, () => "Part makers: coming next");
-        TopChip(Tab.Parts, () => { int n = Inventory != null ? Inventory.Total : 0; return n + (n == 1 ? " part ready" : " parts ready"); }, () => Ui.Good);
+        TopChip(Tab.Parts, () => { int n = 0; foreach (CraftingMachine m in crafting.Bay.Machines) if (m.Kind == CraftMachine.Factory) n++; return n == 0 ? "no Factory" : n + (n == 1 ? " Factory" : " Factories"); });
+        TopChip(Tab.Parts, () => { int n = PartsReady(); return n + (n == 1 ? " part ready" : " parts ready"); }, () => Ui.Good);
     }
 
-    // The part shown before any is picked: the first one owned, else the first one sold.
-    static int DefaultPart()
+    static Blueprints OwnedBlueprints => Player.Active != null && Player.Active.State != null ? Player.Active.State.Blueprints : null;
+
+    static int BlueprintSig()
     {
-        PartInventory inv = Inventory;
+        Blueprints b = OwnedBlueprints;
+        if (b == null) return 0;
+        unchecked
+        {
+            int h = Player.Active.Creative ? 1 : 2;
+            foreach (PartKind k in ShipCrafting.FactoryKinds) h = h * 11 + b.Top(k);
+            return h;
+        }
+    }
+
+    /// <summary>The parts in the flown ship's cargo (with any still waiting to go in), filled into heldParts.</summary>
+    List<KeyValuePair<PartType, int>> HeldParts()
+    {
+        heldParts.Clear();
         int kinds = System.Enum.GetValues(typeof(PartKind)).Length;
-        if (inv != null)
-            for (int k = 0; k < kinds; k++)
-                if (inv.Count((PartKind)k, 1) > 0) return k;
+        Player player = Player.Active;
+        if (player == null) return heldParts;
+        for (int k = 0; k < kinds; k++)
+            for (int tier = 1; tier <= PartDef.Of((PartKind)k).MaxTier; tier++)
+            {
+                int n = player.OwnedParts((PartKind)k, tier);
+                if (n > 0) heldParts.Add(new KeyValuePair<PartType, int>(new PartType((PartKind)k, tier), n));
+            }
+        return heldParts;
+    }
+
+    int PartsReady() { int n = 0; foreach (var kv in HeldParts()) n += kv.Value; return n; }
+
+    static int OwnedCount(PartKind kind, int tier) => Player.Active != null ? Player.Active.OwnedParts(kind, tier) : 0;
+
+    // The part shown before any is picked: the first one owned, else the first one sold.
+    int DefaultPart()
+    {
+        List<KeyValuePair<PartType, int>> held = HeldParts();
+        if (held.Count > 0) return (int)held[0].Key.Kind;
         return PalettePages.Count > 0 ? (int)PalettePages.Get(0).Kinds[0] : 0;
     }
 
-    static PartInventory Inventory => Player.Active != null && Player.Active.State != null ? Player.Active.State.Parts : null;
-
     int InventorySig()
     {
-        PartInventory inv = Inventory;
-        if (inv == null) return 0;
         unchecked
         {
             int h = 3;
-            foreach (int c in inv.ToArray()) h = h * 31 + c;
-            foreach (PartStockData d in inv.TierStock()) h = h * 31 + d.kind * 97 + d.tier * 13 + d.count;
+            foreach (var kv in HeldParts()) h = h * 31 + kv.Key.Slot * 1009 + kv.Value;
             return h;
         }
     }
@@ -96,24 +124,11 @@ public partial class CraftingWindow
 
     void BuildOwned(Region region)
     {
-        PartInventory inv = Inventory;
-        int rows = 0;
-        if (inv != null)
-            for (int k = 0; k < System.Enum.GetValues(typeof(PartKind)).Length; k++)
-            {
-                var kind = (PartKind)k;
-                PartDef def = PartDef.Of(kind);
-                for (int tier = 1; tier <= def.MaxTier; tier++)
-                {
-                    int count = inv.Count(kind, tier);
-                    if (count <= 0) continue;
-                    OwnedRow(region, kind, tier, count);
-                    rows++;
-                }
-            }
-        Ui.Note(region.Root, rows == 0
-            ? "You own no parts yet. Build mode buys a part when it places one; parts bought at a Trade station wait here, and build mode places from here first."
-            : "Build mode places from here first; a part you don't have is still bought when it is placed. Parts take no cargo space.", 80f);
+        List<KeyValuePair<PartType, int>> held = new List<KeyValuePair<PartType, int>>(HeldParts());
+        foreach (var kv in held) OwnedRow(region, kv.Key.Kind, kv.Key.Tier, kv.Value);
+        Ui.Note(region.Root, held.Count == 0
+            ? "No parts in the cargo. Buy them at a Trade station, or make them with a Factory; build mode places from here."
+            : "Build mode places parts from the cargo, and a part taken off goes back into it. Parts take cargo space: their Mass.", 80f);
     }
 
     void OwnedRow(Region region, PartKind kind, int tier, int count)
@@ -143,15 +158,14 @@ public partial class CraftingWindow
 
     void BuildPartGrid(Region region)
     {
-        PartInventory inv = Inventory;
         for (int p = 0; p < PalettePages.Count; p++)
         {
             if (partPage >= 0 && p != partPage) continue;
-            foreach (PartKind kind in PalettePages.Get(p).Kinds) PartCard(region, kind, inv);
+            foreach (PartKind kind in PalettePages.Get(p).Kinds) PartCard(region, kind);
         }
     }
 
-    void PartCard(Region region, PartKind kind, PartInventory inv)
+    void PartCard(Region region, PartKind kind)
     {
         PartDef def = PartDef.Of(kind);
         bool picked = (int)kind == partPick;
@@ -167,7 +181,7 @@ public partial class CraftingWindow
         cube.rectTransform.anchoredPosition = new Vector2(0f, -12f);
         cube.rectTransform.sizeDelta = new Vector2(44f, 46f);
         int owned = 0;
-        if (inv != null) for (int t = 1; t <= def.MaxTier; t++) owned += inv.Count(kind, t);
+        for (int t = 1; t <= def.MaxTier; t++) owned += OwnedCount(kind, t);
         Ui.Label(card, "x" + owned, 15f, owned > 0 ? Ui.Good : Ui.Faint, UiWeight.Bold, TextAlignmentOptions.MidlineRight).rectTransform.TopRight(8f, 4f, 40f, 20f);
         Ui.Label(card, def.Name, 18f, Ui.Text, UiWeight.SemiBold, TextAlignmentOptions.Midline).rectTransform.TopBand(6f, 6f, 64f, 26f);
         Ui.Label(card, PartShop.BuyPrice(kind, 1).ToString("N0", Ui.Culture) + " cr", 15f, Ui.Gold, UiWeight.SemiBold, TextAlignmentOptions.Midline).rectTransform.TopBand(6f, 6f, 92f, 22f);
@@ -221,19 +235,92 @@ public partial class CraftingWindow
         Button sell = Ui.Button(box, "Sell one", UiButton.Normal, () => player.TrySellPart(kind, partTier), 18f);
         ((RectTransform)sell.transform).TopLeft(228f, y, 130f, 38f);
         y += 46f;
-        Ui.Label(box, shop ? "Bought parts wait in Ready to place." : "Dock at a Trade station to buy or sell parts.", 15f, Ui.Dim).rectTransform.TopBand(0f, 0f, y, 22f);
-        y += 34f;
-        Caption(box, "PART MAKERS").rectTransform.TopBand(0f, 0f, y, 22f);
-        y += 24f;
-        Ui.Para(box, "Part makers come next: they will build parts from materials, by order or kept in stock, like the machines on the Make tab.", 16f, Ui.Dim)
-          .rectTransform.Stretch(0f, y, 0f, 0f);
+        Ui.Label(box, shop ? "Bought parts go into the cargo, by Mass." : "Dock at a Trade station to buy or sell parts.", 15f, Ui.Dim).rectTransform.TopBand(0f, 0f, y, 22f);
+        y += 32f;
+        y = PartMaking(region, box, kind, y);
         region.Refresh.Add(() =>
         {
-            PartInventory inv = Inventory;
-            int n = inv != null ? inv.Count(kind, partTier) : 0;
-            owned.text = n > 0 ? n + " at T" + partTier : Ui.Colored("none at T" + partTier, Ui.HexDim);
+            int n = OwnedCount(kind, partTier);
+            owned.text = n > 0 ? n + " at T" + partTier + " in the cargo" : Ui.Colored("none at T" + partTier, Ui.HexDim);
             sell.interactable = shop && n > 0;
         });
+    }
+
+    /// <summary>The blueprint and making block of the part detail: blueprint owned or for sale, what one takes, Order and Keep in stock.</summary>
+    float PartMaking(Region region, RectTransform box, PartKind kind, float y)
+    {
+        Player player = Player.Active;
+        var part = new PartType(kind, partTier);
+        CraftingSettings settings = crafting.Settings;
+        Caption(box, "BLUEPRINT").rectTransform.TopBand(0f, 0f, y, 22f);
+        if (!PartRecipes.CanMake(kind))
+        {
+            Ui.Label(box, Ui.Colored("Can't be made yet: it needs Moovium. Buy it finished.", Ui.HexDim), 17f, Ui.Text).rectTransform.TopBand(110f, 0f, y - 2f, 26f);
+            return y + 30f;
+        }
+        Blueprints bp = OwnedBlueprints;
+        bool creative = player != null && player.Creative;
+        bool has = creative || (bp != null && bp.Has(part));
+        int top = bp != null ? bp.Top(kind) : 0;
+        string owned = creative ? "every tier (Creative mode)" : top > 0 ? "owned up to T" + top + (top >= partTier ? "" : ": not T" + partTier) : "not owned";
+        Ui.Label(box, has ? Ui.Colored(owned, Ui.HexGood) : Ui.Colored(owned, Ui.HexAmber), 17f, Ui.Text, UiWeight.SemiBold).rectTransform.TopBand(110f, 0f, y - 2f, 26f);
+        y += 28f;
+        if (!has)
+        {
+            bool open = player != null && player.BlueprintShopClosedReason == null;
+            Button buyBp = Ui.Button(box, "Buy T" + partTier + " blueprint  ·  " + Blueprints.Price(kind, partTier).ToString("N0", Ui.Culture) + " cr",
+                                     open ? UiButton.Primary : UiButton.Normal, () => player.TryBuyBlueprint(kind, partTier), 17f);
+            ((RectTransform)buyBp.transform).TopLeft(0f, y, 320f, 36f);
+            buyBp.interactable = open;
+            Ui.Label(box, open ? "unlocks T1–T" + partTier : "at a Trade station", 15f, Ui.Dim).rectTransform.TopBand(328f, 0f, y, 36f);
+            y += 44f;
+        }
+
+        Caption(box, "EACH TAKES").rectTransform.TopBand(0f, 0f, y, 22f);
+        TMP_Text takes = Ui.Para(box, "", 16f, Ui.Text);
+        takes.rectTransform.TopBand(110f, 0f, y - 1f, 46f);
+        y += 50f;
+        Button minus = Ui.Button(box, "-", UiButton.Normal, () => partAmount = Mathf.Max(1, partAmount - 1), 20f);
+        ((RectTransform)minus.transform).TopLeft(0f, y, 36f, 36f);
+        TMP_InputField amount = Ui.Number(box, v => partAmount = Mathf.Clamp(Mathf.RoundToInt(v), 1, CraftingSettings.MaxParts), CraftingSettings.MaxParts, 19f);
+        amount.GetComponent<RectTransform>().TopLeft(40f, y, 56f, 36f);
+        Button plus = Ui.Button(box, "+", UiButton.Normal, () => partAmount = Mathf.Min(CraftingSettings.MaxParts, partAmount + 1), 20f);
+        ((RectTransform)plus.transform).TopLeft(100f, y, 36f, 36f);
+        Button order = Ui.Button(box, "Order", UiButton.Primary, () =>
+        {
+            if (settings.AddOrder(part, partAmount) == null && crafting.TryGetComponent(out ShipAssembly a))
+                a.Announce(settings.Orders.Count >= CraftingSettings.MaxOrders ? "Too many orders" : "Can't order that");
+        }, 18f);
+        ((RectTransform)order.transform).TopLeft(144f, y, 120f, 36f);
+        Button keep = Ui.Button(box, "", UiButton.Normal, () => settings.SetOn(part, !settings.IsOn(part)), 17f);
+        ((RectTransform)keep.transform).TopLeft(272f, y, 230f, 36f);
+        y += 42f;
+        TMP_Text who = Ui.Para(box, "", 15f, Ui.Dim);
+        who.rectTransform.TopBand(0f, 0f, y, 44f);
+        y += 48f;
+        region.Refresh.Add(() =>
+        {
+            Ui.SetNumber(amount, partAmount);
+            takes.text = PartNeedsText(part, 1, "    ");
+            Ui.LabelOf(order).text = "Order " + partAmount;
+            PartRule rule = settings.RuleOf(part);
+            Ui.LabelOf(keep).text = settings.IsOn(part) ? "Stop keeping it in stock" : "Keep " + (rule != null ? rule.Min : 1) + " – " + (rule != null ? rule.Max : 2) + " in stock";
+            who.text = FactoryNote(part);
+        });
+        return y;
+    }
+
+    /// <summary>Who would make a part: the Factories, or why none can.</summary>
+    string FactoryNote(PartType part)
+    {
+        int factories = 0, auto = 0;
+        foreach (CraftingMachine m in crafting.Bay.Machines)
+            if (m.Kind == CraftMachine.Factory) { factories++; if (!crafting.IsManual(m.Part)) auto++; }
+        if (factories == 0) return Ui.Colored("No Factory on this ship: build one (Industry) to make parts.", Ui.HexAmber);
+        if (!HasBlueprint(part)) return Ui.Colored("Factories need the " + part.Name + " blueprint to make it.", Ui.HexAmber);
+        string lack = MissingForPart(part);
+        string made = auto == 0 ? "Every Factory is Manual: orders wait for an Auto one." : auto + " Auto " + (auto == 1 ? "Factory makes" : "Factories make") + " orders top first, then stock rules";
+        return lack != null ? made + Ui.Colored("  ·  no " + lack + " in the cargo yet", Ui.HexAmber) : made + ".";
     }
 
     /// <summary>A part's numbers at a tier, the ones that apply to it.</summary>

@@ -53,6 +53,34 @@ public static class NetworkBuild
         return left;
     }
 
+    /// <summary>A storage bay was taken off: its parts go into the rest of the network, whole, even past its room (Force), so none is lost.</summary>
+    public static void RehomeParts(PartState removed, IPartStore into, Vec3 at)
+    {
+        if (removed == null || removed.Stock == null) return;
+        for (int slot = 0; slot < removed.Stock.Length; slot++)
+        {
+            int n = removed.Stock[slot];
+            if (n <= 0 || !PartType.TryFromSlot(slot, out PartType part)) continue;
+            if (into != null && into.DepositPart(part, n, at, true)) removed.TakeParts(part, n);
+        }
+    }
+
+    /// <summary>A storage bay was destroyed: each part it held turns into the materials it is made of (bought-only parts into Steel), added to its matter to spill.</summary>
+    public static void ScrapParts(PartState state)
+    {
+        if (state == null || state.Stock == null) return;
+        for (int slot = 0; slot < state.Stock.Length; slot++)
+        {
+            int n = state.Stock[slot];
+            if (n <= 0 || !PartType.TryFromSlot(slot, out PartType part)) continue;
+            IReadOnlyList<RecipePart> r = PartRecipes.For(part.Kind);
+            float mass = part.Mass * n;
+            if (r == null) state.SetAmount(Matter.Steel, state.Amount(Matter.Steel) + mass);
+            else foreach (RecipePart p in r) state.SetAmount(p.Matter, state.Amount(p.Matter) + mass * p.Share);
+        }
+        state.ClearParts();
+    }
+
     /// <summary>What a ship's own bays hold and can hold (its Fleet menu line; the bays of ships docked to it are not counted).</summary>
     public static void OwnCargo(ShipDesign design, PartStates states, out float used, out float capacity)
     {
