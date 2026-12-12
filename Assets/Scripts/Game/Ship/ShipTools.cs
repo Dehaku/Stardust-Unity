@@ -139,7 +139,7 @@ public class ShipTools : MonoBehaviour
         }
 
         bool blocked = building || HudArranger.Arranging || (crafting != null && crafting.PanelOpen) || GameHud.PointerOverPalette ||
-                       GameHud.PointerOverCrafting || PartPanels.PointerOver || Selected == ToolKind.None;
+                       CraftingWindow.PointerOver || PartPanels.PointerOver || Selected == ToolKind.None;
         bool held = piloted && !blocked && (FireOverride || (aFire != null && aFire.IsPressed()));
         FirePressed = held && !wasHeld;
         FireReleased = !held && wasHeld;

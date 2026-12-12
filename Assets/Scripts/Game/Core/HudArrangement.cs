@@ -1,22 +1,28 @@
 using System;
 using System.Collections.Generic;
 
-/// <summary>Where the player put one HUD panel: an offset from its default position (canvas units) and a scale on its default size.</summary>
+/// <summary>
+/// Where the player put one HUD panel: an offset from its default position (canvas units), a scale on its default size, and for a window
+/// the player can resize from its edges, its size (canvas units; 0 = its default size).
+/// </summary>
 public readonly struct HudPlacement
 {
-    public readonly float X, Y, Scale;
+    public readonly float X, Y, Scale, Width, Height;
 
-    public HudPlacement(float x, float y, float scale)
+    public HudPlacement(float x, float y, float scale, float width = 0f, float height = 0f)
     {
-        X = x; Y = y; Scale = scale;
+        X = x; Y = y; Scale = scale; Width = width; Height = height;
     }
 
     /// <summary>Where a panel sits until the player moves it: no offset, full size.</summary>
     public static HudPlacement Default => new HudPlacement(0f, 0f, 1f);
 
-    public bool IsDefault => X == 0f && Y == 0f && Scale == 1f;
-    public HudPlacement WithOffset(float x, float y) => new HudPlacement(x, y, Scale);
-    public HudPlacement WithScale(float scale) => new HudPlacement(X, Y, scale);
+    public bool IsDefault => X == 0f && Y == 0f && Scale == 1f && Width == 0f && Height == 0f;
+    /// <summary>The player resized it (a window).</summary>
+    public bool HasSize => Width > 0f && Height > 0f;
+    public HudPlacement WithOffset(float x, float y) => new HudPlacement(x, y, Scale, Width, Height);
+    public HudPlacement WithScale(float scale) => new HudPlacement(X, Y, scale, Width, Height);
+    public HudPlacement WithSize(float width, float height) => new HudPlacement(X, Y, Scale, width, height);
 }
 
 /// <summary>The saved HUD layout, as JSON (JsonUtility): a version and one entry for each panel that isn't at its default.</summary>
@@ -33,6 +39,8 @@ public sealed class HudPanelData
 {
     public string name;
     public float x, y, scale;
+    /// <summary>A resized window's size (0 = its default; older saves have none).</summary>
+    public float w, h;
 }
 
 /// <summary>
@@ -78,7 +86,7 @@ public sealed class HudArrangement
         for (int i = 0; i < panels.Length; i++)
         {
             HudPlacement p = placements[names[i]];
-            panels[i] = new HudPanelData { name = names[i], x = p.X, y = p.Y, scale = p.Scale };
+            panels[i] = new HudPanelData { name = names[i], x = p.X, y = p.Y, scale = p.Scale, w = p.Width, h = p.Height };
         }
         return new HudLayoutData { version = SaveVersion, panels = panels };
     }
@@ -96,7 +104,8 @@ public sealed class HudArrangement
         {
             if (panel == null || string.IsNullOrEmpty(panel.name)) continue;
             if (float.IsNaN(panel.x) || float.IsNaN(panel.y) || float.IsInfinity(panel.x) || float.IsInfinity(panel.y)) continue;
-            Set(panel.name, new HudPlacement(panel.x, panel.y, panel.scale));
+            bool sized = panel.w > 0f && panel.h > 0f && !float.IsInfinity(panel.w) && !float.IsInfinity(panel.h); // NaN fails the > tests
+            Set(panel.name, new HudPlacement(panel.x, panel.y, panel.scale, sized ? panel.w : 0f, sized ? panel.h : 0f));
         }
         return true;
     }

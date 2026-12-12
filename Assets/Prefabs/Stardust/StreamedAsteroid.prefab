@@ -542,7 +542,7 @@ MonoBehaviour:
   Initpoint: {x: 0, y: 0, z: 0}
   DebugMode: 0
   instanceID:
-    m_rawData: 7696581636597
+    m_rawData: 67070209502326
   __export_foldout: 0
   __export_savePath: Assets/
   __export_meshName: ExportedMesh

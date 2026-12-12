@@ -49,6 +49,7 @@ public static partial class StardustSceneBuilder
         var menu = fleet.AddComponent<FleetMenu>();
         Set(menu, "controls", p => p.objectReferenceValue = controls);
         fleet.AddComponent<FleetMarkers>();
+        fleet.AddComponent<CraftingWindow>(); // the crafting window (J), made in code
         EditorSceneManager.MarkSceneDirty(scene);
         Debug.Log($"[Stardust] Added Player, Pilot and the fleet (ship prefab {ShipPrefabPath}) to {scene.name}. Save the scene.");
     }

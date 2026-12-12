@@ -12,7 +12,7 @@ public sealed class ShipControls : System.IDisposable
 
     static readonly System.Collections.Generic.List<ShipControls> live = new System.Collections.Generic.List<ShipControls>();
     static readonly System.Collections.Generic.Dictionary<(InputActionAsset, string, bool), ShipControls> shared = new System.Collections.Generic.Dictionary<(InputActionAsset, string, bool), ShipControls>();
-    static bool blocked, panelsBlock;
+    static bool blocked, panelsBlock, craftingBlock;
 
     /// <summary>
     /// True while the Fleet menu has a text field focused (or the pointer is over it): every game action is switched off, in every
@@ -44,8 +44,20 @@ public sealed class ShipControls : System.IDisposable
         }
     }
 
+    /// <summary>True while a number field or a recipe list in the crafting window has focus: like PanelsBlock, set by the crafting window.</summary>
+    public static bool CraftingBlock
+    {
+        get => craftingBlock;
+        set
+        {
+            if (craftingBlock == value) return;
+            craftingBlock = value;
+            foreach (ShipControls c in live) c.Apply();
+        }
+    }
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() { live.Clear(); shared.Clear(); blocked = false; panelsBlock = false; }
+    static void ResetStatics() { live.Clear(); shared.Clear(); blocked = false; panelsBlock = false; craftingBlock = false; }
 
     readonly InputActionAsset copy;
     readonly InputActionMap map;
@@ -85,7 +97,7 @@ public sealed class ShipControls : System.IDisposable
 
     void Apply()
     {
-        if (wantsEnabled && (exempt || !(blocked || panelsBlock))) map.Enable(); else map.Disable();
+        if (wantsEnabled && (exempt || !(blocked || panelsBlock || craftingBlock))) map.Enable(); else map.Disable();
     }
 
     /// <summary>The named action; throws if the asset doesn't have it.</summary>

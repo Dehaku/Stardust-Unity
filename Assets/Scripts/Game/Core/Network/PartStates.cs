@@ -21,7 +21,34 @@ public readonly struct PartKey : IEquatable<PartKey>
     public override string ToString() => $"{Kind}@({Origin.X},{Origin.Y},{Origin.Z})";
 }
 
-/// <summary>What one part remembers: its switches, a battery's charge and a storage bay's matter. Plain C#.</summary>
+/// <summary>
+/// A crafting machine's own recipe. Manual: it keeps its one recipe stocked between Min and Max on its own (a Refinery or Electrolysis
+/// breaks down its one matter whenever there is some). Not Manual (Auto, the default): it shares the ship's orders and stock rules with the
+/// other Auto machines. The recipe and limits are kept while it is on Auto, so switching back restores them. Plain C#.
+/// </summary>
+public sealed class MachineSetup
+{
+    public const float DefaultMin = 10f, DefaultMax = 100f;
+
+    public bool Manual;
+    /// <summary>The Matter the recipe makes (or breaks down), as its enum index; -1 when none is picked.</summary>
+    public int Recipe = -1;
+    public float Min = DefaultMin, Max = DefaultMax;
+    /// <summary>Running: the stock fell to Min and has not reached Max yet (not saved: worked out again from the stock).</summary>
+    public bool Making;
+
+    public bool HasRecipe => Recipe >= 0;
+    public Matter Subject => (Matter)Recipe;
+
+    /// <summary>Sets the min, kept between 0 and the max.</summary>
+    public void SetMin(float value) => Min = Math.Max(0f, Math.Min(value, Max));
+    /// <summary>Sets the max, kept between the min and CraftingSettings.MaxTarget.</summary>
+    public void SetMax(float value) => Max = Math.Max(Min, Math.Min(value, CraftingSettings.MaxTarget));
+
+    public MachineSetup Copy() => new MachineSetup { Manual = Manual, Recipe = Recipe, Min = Min, Max = Max };
+}
+
+/// <summary>What one part remembers: its switches, a battery's charge, a storage bay's matter and a crafting machine's setup. Plain C#.</summary>
 public sealed class PartState
 {
     /// <summary>The part is switched on (default). A battery that is Off is left out of its network and keeps its charge.</summary>
@@ -36,6 +63,8 @@ public sealed class PartState
     public float ChargeKJ = -1f;
     /// <summary>A storage bay's Mass per Matter (index = the enum value). Null until something is stored.</summary>
     public float[] Matter;
+    /// <summary>A crafting machine's recipe, Manual or Auto. Null: never set (Auto).</summary>
+    public MachineSetup Machine;
 
     /// <summary>What is held of one kind of matter.</summary>
     public float Amount(Matter m) => Matter == null ? 0f : Matter[(int)m];
@@ -74,6 +103,10 @@ public sealed class PartStateData
     public bool on = true, crossfeed = true, doorOpen, dampenerOn = true;
     public float chargeKJ = -1f;
     public MatterAmountData[] matter;
+    /// <summary>A crafting machine's setup (MachineSetup); hasMachine false: none (Auto). The recipe is saved by the matter's name.</summary>
+    public bool hasMachine, manual;
+    public string recipe;
+    public float min = MachineSetup.DefaultMin, max = MachineSetup.DefaultMax;
 }
 
 /// <summary>An amount of one matter, saved by the matter's name so a reordered Matter enum doesn't corrupt a save.</summary>
@@ -150,6 +183,11 @@ public sealed class PartStates
                     if (s.Matter[i] > 0f) m.Add(new MatterAmountData { matter = ((Matter)i).ToString(), amount = s.Matter[i] });
                 if (m.Count > 0) d.matter = m.ToArray();
             }
+            if (s.Machine != null)
+            {
+                d.hasMachine = true; d.manual = s.Machine.Manual; d.min = s.Machine.Min; d.max = s.Machine.Max;
+                d.recipe = s.Machine.HasRecipe ? ((Matter)s.Machine.Recipe).ToString() : null;
+            }
             list.Add(d);
         }
         return list.ToArray();
@@ -169,6 +207,14 @@ public sealed class PartStates
                 foreach (MatterAmountData m in d.matter)
                     if (Enum.TryParse(m.matter, out Matter mk) && Enum.IsDefined(typeof(Matter), mk) && Fine(m.amount) && m.amount > 0f)
                         s.SetAmount(mk, s.Amount(mk) + m.amount);
+            if (d.hasMachine)
+            {
+                var setup = new MachineSetup { Manual = d.manual };
+                if (!string.IsNullOrEmpty(d.recipe) && Enum.TryParse(d.recipe, out Matter rm) && Enum.IsDefined(typeof(Matter), rm)) setup.Recipe = (int)rm;
+                setup.Max = Fine(d.max) ? Math.Max(0f, Math.Min(d.max, CraftingSettings.MaxTarget)) : MachineSetup.DefaultMax;
+                setup.Min = Fine(d.min) ? Math.Max(0f, Math.Min(d.min, setup.Max)) : Math.Min(MachineSetup.DefaultMin, setup.Max);
+                s.Machine = setup;
+            }
             states[new PartKey(new Int3(d.x, d.y, d.z), kind)] = s;
         }
     }

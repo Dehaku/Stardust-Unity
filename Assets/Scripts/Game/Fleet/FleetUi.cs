@@ -2,12 +2,16 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>The Fleet menu's widgets, made in code in the HUD's look (dark translucent panels, cyan accent, TextMeshPro).</summary>
+/// <summary>
+/// The Fleet menu's widgets, made in code in the HUD's look (dark translucent panels, cyan accent, TextMeshPro), with the Shift kit's font and
+/// cut-corner frames on buttons, fields and tick boxes when the UI skin is there (UiSkin). Newer windows use Ui.
+/// </summary>
 public static class FleetUi
 {
     public static readonly Color Accent = new Color(0.5f, 0.89f, 1f);
     public static readonly Color Dim = new Color(0.55f, 0.65f, 0.72f);
-    public static readonly Color PanelColor = new Color(0.03f, 0.06f, 0.09f, 0.92f);
+    // Opaque: the project blends in linear colour, where 8% see-through shows text behind at about a third of its brightness.
+    public static readonly Color PanelColor = new Color(0.03f, 0.06f, 0.09f, 1f);
     public static readonly Color FieldColor = new Color(0.12f, 0.2f, 0.27f, 1f);
     public static readonly Color HoverColor = new Color(0.2f, 0.34f, 0.44f, 1f);
 
@@ -37,6 +41,7 @@ public static class FleetUi
     {
         RectTransform rt = At(name, parent, position, box);
         var tmp = rt.gameObject.AddComponent<TextMeshProUGUI>();
+        Skin(tmp, ref style);
         tmp.text = text; tmp.fontSize = size; tmp.color = color; tmp.alignment = align; tmp.fontStyle = style;
         tmp.raycastTarget = false;
         tmp.textWrappingMode = TextWrappingModes.NoWrap;
@@ -48,6 +53,7 @@ public static class FleetUi
     {
         RectTransform rt = At(name, parent, position, size);
         Image image = Box(rt, FieldColor, true);
+        Frame(image);
         var button = rt.gameObject.AddComponent<Button>();
         button.targetGraphic = image;
         ColorBlock colors = button.colors;
@@ -65,6 +71,7 @@ public static class FleetUi
         RectTransform rt = At(name, parent, position, size);
         RectTransform boxRect = Rect("Box", rt, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(26f, 26f), new Vector2(0f, 0.5f));
         Image box = Box(boxRect, FieldColor, true);
+        Frame(box);
         RectTransform tickRect = Rect("Tick", boxRect, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, new Vector2(0.5f, 0.5f));
         tickRect.offsetMin = new Vector2(5f, 5f); tickRect.offsetMax = new Vector2(-5f, -5f);
         Image tick = Box(tickRect, Accent, false);
@@ -81,6 +88,7 @@ public static class FleetUi
     {
         RectTransform rt = At(name, parent, position, size);
         Image image = Box(rt, FieldColor, true);
+        Frame(image);
         RectTransform area = Rect("Text Area", rt, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, new Vector2(0.5f, 0.5f));
         area.offsetMin = new Vector2(8f, 2f); area.offsetMax = new Vector2(-8f, -2f);
         area.gameObject.AddComponent<RectMask2D>();
@@ -104,9 +112,31 @@ public static class FleetUi
         RectTransform rt = Rect(name, parent, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, new Vector2(0.5f, 0.5f));
         rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
         var tmp = rt.gameObject.AddComponent<TextMeshProUGUI>();
+        FontStyles style = FontStyles.Normal;
+        Skin(tmp, ref style);
         tmp.text = text; tmp.fontSize = size; tmp.color = color; tmp.alignment = TextAlignmentOptions.MidlineLeft;
         tmp.raycastTarget = false;
         tmp.textWrappingMode = TextWrappingModes.NoWrap;
         return tmp;
+    }
+
+    /// <summary>The skin's font (its bold weight for bold text, which then needs no faked bold).</summary>
+    static void Skin(TMP_Text tmp, ref FontStyles style)
+    {
+        bool bold = (style & FontStyles.Bold) != 0;
+        TMP_FontAsset font = UiSkin.Font(bold ? UiWeight.Bold : UiWeight.SemiBold);
+        if (font == null) return;
+        tmp.font = font;
+        if (bold) style &= ~FontStyles.Bold;
+    }
+
+    /// <summary>The skin's small cut-corner frame on a button, field or tick box.</summary>
+    static void Frame(Image image)
+    {
+        UiSkin s = UiSkin.Active;
+        if (s == null || s.boxFill == null) return;
+        image.sprite = s.boxFill;
+        image.type = Image.Type.Sliced;
+        image.pixelsPerUnitMultiplier = 1.6f;
     }
 }

@@ -53,6 +53,7 @@ public static partial class StardustSceneBuilder
 
     static void BuildInner()
     {
+        UiSkinBuilder.Build(); // the code-built UI's look (Resources/UiSkin), from the Shift kit
         EnsureFolder(PrefabFolder);
         EnsureFolder(PrefabFolder + "/Materials");
 
@@ -473,7 +474,6 @@ public static partial class StardustSceneBuilder
     static partial void ShipFuel(GameObject ship, InputActionAsset controls);
     static partial void ShipHeat(GameObject ship, InputActionAsset controls);
     static partial void ShipCargo(GameObject ship, InputActionAsset controls);
-    static partial void HudCrafting(Transform canvas, SerializedObject hud, List<Object> avoidPanels);
     static partial void HudFuel(Transform canvas, SerializedObject hud, List<Object> avoidPanels);
     static partial void HudHeat(Transform canvas, SerializedObject hud, List<Object> avoidPanels);
     static partial void HudCargo(Transform canvas, SerializedObject hud, List<Object> avoidPanels);
@@ -1128,7 +1128,6 @@ public static partial class StardustSceneBuilder
         HudEconomy(t, so, extraPanels);
         HudPower(t, so, extraPanels);
         HudBuilders(t, so, extraPanels);
-        HudCrafting(t, so, extraPanels);
         HudFuel(t, so, extraPanels);
         HudHeat(t, so, extraPanels);
         HudCargo(t, so, extraPanels);
@@ -1138,14 +1137,6 @@ public static partial class StardustSceneBuilder
         var panelList = new List<Object> { topLeft, bottomLeft, questRect, flight.rectTransform, palette, statsPanel };
         panelList.AddRange(extraPanels);
         HudLayout(t, so, panelList);
-        // The crafting panel opens over everything else, nearly opaque, so the panels under it don't show through.
-        Transform crafting = t.Find("Crafting");
-        if (crafting != null)
-        {
-            crafting.SetAsLastSibling();
-            Image craftingBack = crafting.GetComponent<Image>();
-            if (craftingBack != null) { Color c = PanelColor; c.a = 0.97f; craftingBack.color = c; }
-        }
         Object[] panels = panelList.ToArray();
         avoid.arraySize = panels.Length;
         for (int i = 0; i < panels.Length; i++) avoid.GetArrayElementAtIndex(i).objectReferenceValue = panels[i];

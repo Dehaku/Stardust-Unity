@@ -19,6 +19,6 @@ public partial class GameHud
         if (avoidRects != null) foreach (RectTransform rect in avoidRects) if (PointerIn(rect, pointer)) return true;
         return PointerIn(heatPanel, pointer) || PointerIn(fuelPanel, pointer) || PointerIn(powerPanel, pointer) || PointerIn(toolsPanel, pointer)
             || PointerIn(bayPanel, pointer) || PointerIn(buildersPanel, pointer) || PointerIn(shopPanel, pointer) || PointerIn(questPanel, pointer)
-            || PointerIn(craftingPanel, pointer) || PointerIn(buildPalette, pointer) || PointerIn(buildStats, pointer);
+            || CraftingWindow.PointerOver || PointerIn(buildPalette, pointer) || PointerIn(buildStats, pointer);
     }
 }

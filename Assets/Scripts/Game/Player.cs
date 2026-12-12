@@ -296,6 +296,28 @@ public class Player : MonoBehaviour
         return true;
     }
 
+    /// <summary>
+    /// Sells up to Mass of one kind of matter from the flown ship's cargo (its storage network) at the Trade station it is docked at, at the
+    /// station's buy rate. Says why (Notice, Refused) when it can't.
+    /// </summary>
+    public bool TrySellMatter(Matter matter, float mass)
+    {
+        string closed = DockReason("sell matter");
+        if (closed != null) return Refuse(closed);
+        IMatterStore cargo = Ship != null ? Ship.Storage : null;
+        if (cargo == null) return Refuse("You are not flying a ship");
+        float taken = cargo.Take(matter, Math.Min(mass, cargo.Amount(matter)));
+        if (!(taken > 0f)) return Refuse($"No {MatterInfo.DisplayName(matter)} to sell");
+        var amounts = new float[ShipStorage.MatterCount];
+        amounts[(int)matter] = taken;
+        SaleReceipt receipt = CargoSale.Sell(amounts, State, ((TradeStation)Station).BuyRate);
+        LastSale = receipt;
+        LastSaleTime = Time.time;
+        Sold?.Invoke(receipt);
+        Save();
+        return true;
+    }
+
     static readonly Unity.Profiling.ProfilerMarker ProfileUpdate = new Unity.Profiling.ProfilerMarker("Stardust.Player.Update");
     void Update()
     {

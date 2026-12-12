@@ -15,6 +15,8 @@ public enum MachineStatus
     NoInputs,
     /// <summary>The cargo is over its capacity, so there is no room for what it would make.</summary>
     StorageFull,
+    /// <summary>It is set to Manual but has no recipe picked.</summary>
+    NoRecipe,
 }
 
 /// <summary>
@@ -51,6 +53,10 @@ public sealed class CraftingMachine
 
     /// <summary>Mass it processes per second: see RateOf.</summary>
     public float Rate { get; }
+    /// <summary>It is set to Manual (its own recipe and limits) this step; otherwise it is Auto.</summary>
+    public bool Manual { get; internal set; }
+    /// <summary>The index of the order its job is for (the order itself or one of its ingredients), or -1 (a stock rule, or Manual).</summary>
+    public int ForOrder { get; internal set; } = -1;
 
     public CraftingMachine(ShipPart part, CraftMachine kind)
     {
@@ -86,6 +92,14 @@ public sealed class CraftingBay
     readonly Dictionary<int, CraftingMachine> byPart = new Dictionary<int, CraftingMachine>();
     readonly Dictionary<Recipe, int> load = new Dictionary<Recipe, int>();
     readonly List<Recipe> feasible = new List<Recipe>();
+    /// <summary>What the orders still need made, by matter: an order's own matter, and what its ingredients lack (worked out each step).</summary>
+    readonly float[] demand = new float[MatterInfo.Count];
+    /// <summary>The first order each demand is for (the order index).</summary>
+    readonly int[] demandOrder = new int[MatterInfo.Count];
+    /// <summary>Stock an earlier order already counts on, while the demand is worked out.</summary>
+    readonly float[] claimed = new float[MatterInfo.Count];
+    /// <summary>How deep the orders' ingredients are followed (step 3 parts take step 2 materials, made from step 1, made from elements).</summary>
+    const int MaxDepth = 4;
 
     public IReadOnlyList<CraftingMachine> Machines => machines;
 
@@ -107,14 +121,24 @@ public sealed class CraftingBay
     /// <summary>Says a machine is switched Off (PartState.On): it does nothing, draws nothing and makes no heat. Null: none is.</summary>
     public Func<ShipPart, bool> Off { get; set; }
 
+    /// <summary>A machine's own setup (PartState.Machine), or null: Auto. Null: every machine is Auto.</summary>
+    public Func<ShipPart, MachineSetup> SetupOf { get; set; }
+
+    /// <summary>What the orders still need made of a matter this step (its own order, or as an ingredient of one).</summary>
+    public float DemandOf(Matter m) => demand[(int)m];
+
     /// <summary>Runs every machine for a step of dt seconds. Power and heat may be null (everything runs, nothing heats).</summary>
     public void Step(float dt, CraftingSettings settings, IMatterStore storage, IPowerSource power, IShipHeat heat)
     {
         settings.Refresh(storage);
         load.Clear();
+        WorkOutDemand(settings, storage);
         foreach (CraftingMachine m in machines)
         {
             m.Job = null;
+            m.ForOrder = -1;
+            MachineSetup setup = SetupOf?.Invoke(m.Part);
+            m.Manual = setup != null && setup.Manual;
             if (Off != null && Off(m.Part)) { m.Status = MachineStatus.Idle; continue; }
             if (heat != null && heat.IsShutdown(m.Part)) { m.Status = MachineStatus.TooHot; continue; }
             Run(m, dt, settings, storage, power, heat);
@@ -124,13 +148,15 @@ public sealed class CraftingBay
     void Run(CraftingMachine m, float dt, CraftingSettings settings, IMatterStore storage, IPowerSource power, IShipHeat heat)
     {
         m.Status = MachineStatus.Idle;
-        if (!settings.MachineOn(m.Kind)) return;
-        Recipe job = Choose(m, settings, storage);
+        MachineSetup setup = m.Manual ? SetupOf(m.Part) : null;
+        if (setup != null && !setup.HasRecipe) { m.Status = MachineStatus.NoRecipe; return; }
+        if (setup == null && !settings.MachineOn(m.Kind)) return;
+        Recipe job = Choose(m, setup, settings, storage);
         if (job == null) return;
         m.Job = job;
         CountLoad(job);
         float budget = m.Rate * dt;
-        if (AmountFor(m, job, budget, settings, storage) <= Epsilon) { m.Status = MachineStatus.NoInputs; return; }
+        if (AmountFor(job, budget, setup, settings, storage) <= Epsilon) { m.Status = MachineStatus.NoInputs; return; }
         if (storage.Used > storage.Capacity + Epsilon) { m.Status = MachineStatus.StorageFull; return; }
         if (power != null && !(power is IPowerRequester req ? req.Draw(PowerUser.Machines, m.Part.Id, m.Part.PowerUse) : power.Draw(PowerUser.Machines, m.Part.PowerUse))) { m.Status = MachineStatus.NoPower; return; }
 
@@ -138,11 +164,17 @@ public sealed class CraftingBay
         float done = 0f;
         for (int pass = 0; pass < MaxPasses && job != null; pass++)
         {
-            float amount = AmountFor(m, job, budget - done, settings, storage);
+            float amount = AmountFor(job, budget - done, setup, settings, storage);
             if (amount <= Epsilon) break;
-            done += Process(job, amount, storage, m.Part.Center);
+            float made = Process(job, amount, storage, m.Part.Center);
+            done += made;
+            if (!job.Breaks)
+            {
+                demand[(int)job.Subject] = Math.Max(0f, demand[(int)job.Subject] - made);
+                settings.Credit(job.Subject, made);
+            }
             if (budget - done <= Epsilon) break;
-            job = Choose(m, settings, storage);
+            job = Choose(m, setup, settings, storage);
             if (job != null) CountLoad(job);
         }
         m.Status = MachineStatus.Working;
@@ -169,15 +201,68 @@ public sealed class CraftingBay
     }
 
     /// <summary>
-    /// What the machine works on: of the recipes it can run that are wanted and have their inputs, the one the fewest machines work on so far
-    /// this step (a lone machine takes them in table order). A wanted recipe that lacks an input is never chosen over one that can run; only
-    /// with nothing that can run is the job the first wanted recipe that lacks inputs, so the machine can say so. Null when nothing is wanted.
+    /// What the orders need made this step. Each order, top first, wants what is left of it; for each of its ingredients it counts on the
+    /// stock no earlier order counts on, and wants made what that stock lacks (followed down to MaxDepth). Breaking recipes are left out:
+    /// the Refinery and Electrolysis are not driven by orders.
     /// </summary>
-    Recipe Choose(CraftingMachine m, CraftingSettings settings, IMatterStore storage)
+    void WorkOutDemand(CraftingSettings settings, IMatterStore storage)
     {
+        Array.Clear(demand, 0, demand.Length);
+        Array.Clear(claimed, 0, claimed.Length);
+        for (int i = 0; i < demandOrder.Length; i++) demandOrder[i] = int.MaxValue;
+        IReadOnlyList<CraftOrder> orders = settings.Orders;
+        for (int i = 0; i < orders.Count; i++) Want(orders[i].Subject, orders[i].Left, i, 0, storage);
+    }
+
+    void Want(Matter m, float amount, int order, int depth, IMatterStore storage)
+    {
+        if (amount <= Epsilon) return;
+        demand[(int)m] += amount;
+        if (order < demandOrder[(int)m]) demandOrder[(int)m] = order;
+        Recipe r = Recipes.For(m);
+        if (r == null || depth >= MaxDepth) return;
+        foreach (RecipePart p in r.Parts)
+        {
+            float need = amount * p.Share;
+            float free = Math.Max(0f, storage.Amount(p.Matter) - claimed[(int)p.Matter]);
+            float use = Math.Min(need, free);
+            claimed[(int)p.Matter] += use;
+            if (need - use > Epsilon && Recipes.For(p.Matter) != null) Want(p.Matter, need - use, order, depth + 1, storage);
+        }
+    }
+
+    /// <summary>How far an Auto machine's making recipe is from what is wanted of it: the room to its stock rule's max while the rule runs, or the orders' demand, whichever is more.</summary>
+    float Wanted(Recipe r, CraftingSettings settings, IMatterStore storage)
+    {
+        float rule = settings.IsMaking(r.Subject) ? settings.Max(r.Subject) - storage.Amount(r.Subject) : 0f;
+        return Math.Max(rule, demand[(int)r.Subject]);
+    }
+
+    /// <summary>
+    /// What the machine works on. A Manual machine: its own recipe while its stock runs from its min up to its max (a breaking recipe while
+    /// there is some to break). An Auto machine: of the recipes it can run that are wanted and have their inputs, those for the first order
+    /// come first, then the next order's, then the stock rules'; among equals, the one the fewest machines work on so far this step (a lone
+    /// machine takes them in table order). A wanted recipe that lacks an input is never chosen over one that can run; only with nothing that
+    /// can run is the job the most urgent wanted recipe that lacks inputs, so the machine can say so. Null when nothing is wanted.
+    /// </summary>
+    Recipe Choose(CraftingMachine m, MachineSetup setup, CraftingSettings settings, IMatterStore storage)
+    {
+        IReadOnlyList<Recipe> recipes = Recipes.ForMachine(m.Kind);
+        if (setup != null)
+        {
+            Recipe own = null;
+            for (int i = 0; i < recipes.Count; i++) if ((int)recipes[i].Subject == setup.Recipe) { own = recipes[i]; break; }
+            if (own == null) { m.Status = MachineStatus.NoRecipe; return null; }
+            if (own.Breaks) return own;
+            float stock = storage.Amount(own.Subject);
+            if (stock <= setup.Min) setup.Making = true;
+            else if (stock >= setup.Max) setup.Making = false;
+            return setup.Making && setup.Max - stock > Epsilon ? own : null;
+        }
+
         feasible.Clear();
         Recipe lacking = null;
-        IReadOnlyList<Recipe> recipes = Recipes.ForMachine(m.Kind);
+        int lackingRank = int.MaxValue;
         for (int i = 0; i < recipes.Count; i++)
         {
             Recipe r = recipes[i];
@@ -186,20 +271,32 @@ public sealed class CraftingBay
                 if (storage.Amount(r.Subject) > Epsilon) feasible.Add(r);
                 continue;
             }
-            if (!settings.IsMaking(r.Subject) || settings.Max(r.Subject) - storage.Amount(r.Subject) <= Epsilon) continue;
+            if (Wanted(r, settings, storage) <= Epsilon) continue;
             if (HasInputs(r, storage)) feasible.Add(r);
-            else if (lacking == null) lacking = r;
+            else if (lacking == null || Rank(r) < lackingRank) { lacking = r; lackingRank = Rank(r); }
         }
-        if (feasible.Count == 0) return lacking;
+        if (feasible.Count == 0)
+        {
+            if (lacking != null) m.ForOrder = OrderOf(lacking);
+            return lacking;
+        }
         Recipe best = feasible[0];
-        int bestLoad = load.TryGetValue(best, out int first) ? first : 0;
+        int bestRank = Rank(best), bestLoad = load.TryGetValue(best, out int first) ? first : 0;
         for (int i = 1; i < feasible.Count; i++)
         {
+            int rank = Rank(feasible[i]);
             int n = load.TryGetValue(feasible[i], out int other) ? other : 0;
-            if (n < bestLoad) { best = feasible[i]; bestLoad = n; }
+            if (rank < bestRank || (rank == bestRank && n < bestLoad)) { best = feasible[i]; bestRank = rank; bestLoad = n; }
         }
+        m.ForOrder = OrderOf(best);
         return best;
     }
+
+    /// <summary>Which order a recipe is wanted for (its index), or -1 when only a stock rule (or nothing) wants it.</summary>
+    int OrderOf(Recipe r) => !r.Breaks && demand[(int)r.Subject] > Epsilon ? demandOrder[(int)r.Subject] : -1;
+
+    /// <summary>How urgent a recipe is: its order's index, or after every order for a stock rule.</summary>
+    int Rank(Recipe r) { int o = OrderOf(r); return o >= 0 ? o : int.MaxValue; }
 
     /// <summary>Whether the cargo has something of every input of a making recipe, or of the matter a breaking recipe takes down.</summary>
     public static bool HasInputs(Recipe r, IMatterStore storage)
@@ -209,13 +306,26 @@ public sealed class CraftingBay
         return true;
     }
 
-    /// <summary>The Mass the machine can process of a job out of Budget: no more than the inputs allow, and for a making recipe no more than is left to the max.</summary>
-    static float AmountFor(CraftingMachine m, Recipe job, float budget, CraftingSettings settings, IMatterStore storage)
+    /// <summary>
+    /// The Mass the machine can process of a job out of Budget: no more than the inputs allow, and for a making recipe no more than is
+    /// wanted (a Manual machine: up to its own max; an Auto one: see Wanted).
+    /// </summary>
+    float AmountFor(Recipe job, float budget, MachineSetup setup, CraftingSettings settings, IMatterStore storage)
     {
         float amount = budget;
         if (job.Breaks) return Math.Min(amount, storage.Amount(job.Subject));
         foreach (RecipePart p in job.Parts) amount = Math.Min(amount, storage.Amount(p.Matter) / p.Share);
-        return Math.Min(amount, settings.Max(job.Subject) - storage.Amount(job.Subject));
+        float wanted = setup != null ? setup.Max - storage.Amount(job.Subject) : Wanted(job, settings, storage);
+        return Math.Min(amount, wanted);
+    }
+
+    /// <summary>How much of a making recipe the cargo has the inputs for now (0 for a breaking recipe or a missing input).</summary>
+    public static float MaxFrom(Recipe r, IMatterStore storage)
+    {
+        if (r == null || r.Breaks) return 0f;
+        float amount = float.MaxValue;
+        foreach (RecipePart p in r.Parts) amount = Math.Min(amount, storage.Amount(p.Matter) / p.Share);
+        return amount;
     }
 
     /// <summary>Where a recipe stands now, from the machines' last step: for a making recipe its own switch and stock targets, for a breaking recipe its machine's switch.</summary>

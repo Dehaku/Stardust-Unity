@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9cdc17d4284557244a4c0f3a7ab9b6a9, type: 3}
+  m_Name: UiSkin
+  m_EditorClassIdentifier: Assembly-CSharp::UiSkin
+  regular: {fileID: 12800000, guid: 11524516bb0f95d4ba72a86cdd3756e0, type: 3}
+  medium: {fileID: 12800000, guid: 277effe82d58fa34c9041017eb398c45, type: 3}
+  semiBold: {fileID: 12800000, guid: 28b6d07166d6d8947a6671e5480cbf66, type: 3}
+  bold: {fileID: 12800000, guid: 09f5f6f2c59fdf2449740899f95946b9, type: 3}
+  windowFill: {fileID: 21300000, guid: ec5758608299d7640a970e6a2d3cc107, type: 3}
+  windowEdge: {fileID: 21300000, guid: 0547e3e376b85944993f12b7af334da1, type: 3}
+  boxFill: {fileID: 21300000, guid: dc2366542d8657842a8bf5378c77bee0, type: 3}
+  boxEdge: {fileID: 21300000, guid: eebeb331280e9b240b4179b24765298f, type: 3}
+  pillFill: {fileID: 21300000, guid: 5765424b27ee5f8408478922c82d99a2, type: 3}
+  pillEdge: {fileID: 21300000, guid: c04a63d54069e8f4bac378fe7ab6026c, type: 3}
+  circle: {fileID: 21300000, guid: c26a820b2129e2f4eb122efd27df5339, type: 3}
+  glow: {fileID: 21300000, guid: 3bbd2502d7b4158498063b1c4ade2b70, type: 3}
+  gradientTop: {fileID: 21300000, guid: 75fa4a67e7c28614a9f0ba6b8b5b4720, type: 3}
+  gradientBottom: {fileID: 21300000, guid: 0d2e29cba4df87941bd838d2d878f097, type: 3}
+  shadow: {fileID: 21300000, guid: ca22fc8f818131040b7a34d2faf2b203, type: 3}
+  iconClose: {fileID: 21300000, guid: 6efddec039515f245bfc9ddbbaa547fa, type: 3}
+  iconSearch: {fileID: 21300000, guid: bf6ad3010a5fd0d419648eb7b2b0519b, type: 3}
+  iconLeft: {fileID: 21300000, guid: 3489ba026a2008448a1bd95311e6f83e, type: 3}
+  iconRight: {fileID: 21300000, guid: f509a879e289aa1488148ff78277c5d9, type: 3}
+  iconAdd: {fileID: 21300000, guid: 7724d2fa1a180bc43968a0a414b55e79, type: 3}
+  iconLock: {fileID: 21300000, guid: a425b24d1df0f05429866e38afc635fa, type: 3}
+  iconSettings: {fileID: 21300000, guid: 45c30edd81bc3cb42899f666e30ef003, type: 3}
+  click: {fileID: 8300000, guid: bfc5803fa8fa8924bbeaa34f4f689bb1, type: 3}
+  hover: {fileID: 8300000, guid: a6473f5264a14804e992a7a4a29cd744, type: 3}
+  clickVolume: 0.35

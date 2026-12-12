@@ -5,7 +5,8 @@ using UnityEngine.InputSystem;
 /// The ship's refining and crafting (IDEAS.md Crafting screen). Runs Stardust.Core's CraftingBay each physics step: every built Refinery,
 /// Electrolysis, Fabricator and Assembler works on one job at a time from the player's cargo at 1 Mass a second per block, drawing
 /// electricity (PowerUser.Machines) and making heat while it works. The auto-production switches and stock targets are in the player's
-/// state (PlayerState.Crafting). It also owns the Crafting key (J), which opens and closes the crafting panel the HUD draws.
+/// state (VesselRecord.Crafting), with the orders; a machine set to Manual keeps its own recipe (PartState.Machine). It also owns the
+/// Crafting key (J), which opens and closes the crafting window (CraftingWindow).
 /// Put it on the ship root, next to Ship.
 /// </summary>
 [RequireComponent(typeof(ShipAssembly))]
@@ -31,7 +32,41 @@ public class ShipCrafting : MonoBehaviour, IPartPanelSource
         assembly = GetComponent<ShipAssembly>();
         player = GetComponent<Ship>();
         if (player != null) bay.Off = player.IsOff; // an Off machine does nothing
+        bay.SetupOf = SetupOf;
     }
+
+    // ------------------------------------------------------------------ Manual and Auto machines (PartState.Machine)
+
+    /// <summary>A machine's own setup, or null: it is Auto and has never been set.</summary>
+    public MachineSetup SetupOf(ShipPart part) =>
+        player != null && player.Record != null && part != null && player.Record.Parts.TryGet(PartKey.Of(part), out PartState s) ? s.Machine : null;
+
+    /// <summary>The machine is set to Manual.</summary>
+    public bool IsManual(ShipPart part) => SetupOf(part) is MachineSetup s && s.Manual;
+
+    /// <summary>Changes a machine's setup (made when it has none), then has the ship saved soon.</summary>
+    public void ChangeSetup(ShipPart part, System.Action<MachineSetup> change)
+    {
+        if (player == null || player.Record == null || part == null || !Recipes.TryMachine(part.Kind, out _)) return;
+        PartState s = player.Record.Parts.Get(part);
+        if (s.Machine == null) s.Machine = new MachineSetup();
+        change(s.Machine);
+        player.Fleet?.NoteChanged();
+    }
+
+    /// <summary>Switches a machine to Manual or Auto. A machine first set to Manual with no recipe gets the first one it can make.</summary>
+    public void SetManual(ShipPart part, bool manual) => ChangeSetup(part, s =>
+    {
+        s.Manual = manual;
+        if (manual && !s.HasRecipe && Recipes.TryMachine(part.Kind, out CraftMachine kind) && Recipes.ForMachine(kind).Count > 0)
+            s.Recipe = (int)Recipes.ForMachine(kind)[0].Subject;
+    });
+
+    /// <summary>The ship's orders and Auto stock rules (null before the ship has a record).</summary>
+    public CraftingSettings Settings => player != null && player.Record != null ? player.Record.Crafting : null;
+
+    /// <summary>The ship's cargo (its storage network).</summary>
+    public IMatterStore Storage => player != null ? player.Storage : null;
 
     void OnEnable()
     {
@@ -61,10 +96,71 @@ public class ShipCrafting : MonoBehaviour, IPartPanelSource
         if (toggle != null && player != null && player.IsPiloted && toggle.WasPressedThisFrame()) PanelOpen = !PanelOpen;
     }
 
-    /// <summary>A crafting machine's panel: what it is doing now (the On/Off switch is the Switch section's).</summary>
+    static readonly string[] ModeNames = { "Auto", "Manual" };
+    /// <summary>The stock limits a part panel steps through (the crafting window takes any number).</summary>
+    static readonly float[] LimitSteps = { 0f, 1f, 2f, 5f, 10f, 15f, 20f, 25f, 30f, 40f, 50f, 75f, 100f, 150f, 200f, 250f, 300f, 400f, 500f, 750f, 1000f, 1500f, 2000f, 3000f, 5000f };
+    /// <summary>A limit stepper's choices: the steps, with the value it has now among them (a value typed in the crafting window shows as it is).</summary>
+    sealed class Limits
+    {
+        public readonly System.Collections.Generic.List<float> Values = new System.Collections.Generic.List<float>();
+        public readonly System.Collections.Generic.List<string> Names = new System.Collections.Generic.List<string>();
+        float current = float.NaN;
+
+        public System.Collections.Generic.IReadOnlyList<string> For(float value)
+        {
+            if (value == current) return Names;
+            current = value;
+            Values.Clear(); Names.Clear();
+            Values.AddRange(LimitSteps);
+            if (!Values.Contains(value)) { Values.Add(value); Values.Sort(); }
+            foreach (float v in Values) Names.Add(v.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture));
+            return Names;
+        }
+
+        public int IndexOf(float value) { For(value); return Values.IndexOf(value); }
+    }
+
+    /// <summary>A crafting machine's names for its recipes (what it makes, or for a Refinery or Electrolysis what it breaks down).</summary>
+    public static string[] RecipeNames(CraftMachine kind)
+    {
+        System.Collections.Generic.IReadOnlyList<Recipe> list = Recipes.ForMachine(kind);
+        var names = new string[list.Count];
+        for (int i = 0; i < names.Length; i++) names[i] = MatterInfo.DisplayName(list[i].Subject);
+        return names;
+    }
+
+    /// <summary>
+    /// A crafting machine's panel: Manual or Auto; on Manual its recipe and the stock to keep (a Refinery or Electrolysis: the matter it
+    /// breaks down); what it is doing now and, on Auto, which order it works for (the On/Off switch is the Switch section's).
+    /// </summary>
     public void Describe(ShipPart part, PartPanel panel)
     {
         if (!Recipes.TryMachine(part.Kind, out CraftMachine kind)) return;
+        string[] recipes = RecipeNames(kind);
+        bool breaks = kind == CraftMachine.Refinery || kind == CraftMachine.Electrolysis;
+        panel.Section("Recipe");
+        panel.Choice("Mode", () => ModeNames, () => IsManual(part) ? 1 : 0, i => SetManual(part, i == 1));
+        panel.Dynamic(() => IsManual(part) ? 1 : 0, p =>
+        {
+            if (IsManual(part))
+            {
+                p.Choice(breaks ? "Breaks down" : "Makes", () => recipes, () => RecipeIndex(part, kind),
+                         i => ChangeSetup(part, s => { s.Recipe = (int)Recipes.ForMachine(kind)[i].Subject; s.Making = false; }));
+                if (!breaks)
+                {
+                    var lows = new Limits();
+                    var highs = new Limits();
+                    float Low() => SetupOf(part)?.Min ?? MachineSetup.DefaultMin;
+                    float High() => SetupOf(part)?.Max ?? MachineSetup.DefaultMax;
+                    p.Choice("Keep at least", () => lows.For(Low()), () => lows.IndexOf(Low()),
+                             i => { float v = lows.Values[i]; ChangeSetup(part, s => { s.SetMax(Mathf.Max(s.Max, v)); s.SetMin(v); }); });
+                    p.Choice("Up to", () => highs.For(High()), () => highs.IndexOf(High()),
+                             i => { float v = highs.Values[i]; ChangeSetup(part, s => { s.SetMin(Mathf.Min(s.Min, v)); s.SetMax(v); }); });
+                    p.Readout("Have", () => StockText(part));
+                }
+            }
+            else p.Readout("Works on", () => AutoText(part));
+        });
         panel.Section("Machine");
         panel.Readout("Status", () => MachineText(part));
         panel.Readout("Job", () =>
@@ -74,15 +170,46 @@ public class ShipCrafting : MonoBehaviour, IPartPanelSource
             return (m.Job.Breaks ? "Breaking down " : "Making ") + MatterInfo.DisplayName(m.Job.Subject);
         });
         panel.Readout("Rate", () => (MachineOf(part) is CraftingMachine m ? m.Rate : 0f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " Mass/s");
+        panel.Button("Open crafting (J)", () => PanelOpen = true, null, () => player != null && player.IsPiloted);
     }
 
-    CraftingMachine MachineOf(ShipPart part)
+    int RecipeIndex(ShipPart part, CraftMachine kind)
+    {
+        MachineSetup s = SetupOf(part);
+        System.Collections.Generic.IReadOnlyList<Recipe> list = Recipes.ForMachine(kind);
+        for (int i = 0; i < list.Count; i++) if (s != null && (int)list[i].Subject == s.Recipe) return i;
+        return 0;
+    }
+
+    string StockText(ShipPart part)
+    {
+        MachineSetup s = SetupOf(part);
+        if (s == null || !s.HasRecipe || Storage == null) return "-";
+        return Storage.Amount(s.Subject).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>What an Auto machine works on: the order its job is for, or the stock rules.</summary>
+    public string AutoText(ShipPart part)
+    {
+        CraftingMachine m = MachineOf(part);
+        CraftingSettings settings = Settings;
+        if (m != null && settings != null && m.ForOrder >= 0 && m.ForOrder < settings.Orders.Count)
+        {
+            CraftOrder o = settings.Orders[m.ForOrder];
+            return "Order: " + MatterInfo.DisplayName(o.Subject) + " " + o.Amount.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+        }
+        return "Orders and stock rules";
+    }
+
+    /// <summary>The machine on a part (null when the part is not a built crafting machine).</summary>
+    public CraftingMachine MachineOf(ShipPart part)
     {
         foreach (CraftingMachine m in bay.Machines) if (m.Part == part) return m;
         return null;
     }
 
-    string MachineText(ShipPart part)
+    /// <summary>A machine's status in a few words (rich text).</summary>
+    public string MachineText(ShipPart part)
     {
         if (!part.Built) return "Not built yet";
         if (player != null && player.IsOff(part)) return "Off";
@@ -95,6 +222,7 @@ public class ShipCrafting : MonoBehaviour, IPartPanelSource
             case MachineStatus.TooHot: return "<color=#FF6B6B>Shut down: too hot</color>";
             case MachineStatus.NoInputs: return "Waiting for inputs";
             case MachineStatus.StorageFull: return "<color=#FFB45A>Storage full</color>";
+            case MachineStatus.NoRecipe: return "<color=#FFB45A>Pick a recipe</color>";
             default: return "Idle";
         }
     }

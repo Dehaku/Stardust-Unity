@@ -116,7 +116,7 @@ public partial class GameHud : MonoBehaviour
         orbit = s.GetComponent<OrbitCamera>();
         build = s.Build;
         if (heat != null) heat.Notice -= OnNotice;
-        cargoBays = null; clampSet = null; crafting = null; heat = null; hyper = null; power = null; tools = null;
+        cargoBays = null; clampSet = null; heat = null; hyper = null; power = null; tools = null;
     }
 
     void Hook(Ship s)
@@ -205,7 +205,6 @@ public partial class GameHud : MonoBehaviour
     partial void UpdatePower(PlayerState state);
     partial void UpdateBuilders(PlayerState state);
     // Milestone 7 (GameHud.Crafting.cs, .Fuel.cs, .Heat.cs, .Cargo.cs, .Palette.cs).
-    partial void UpdateCrafting(PlayerState state);
     partial void UpdateFuel(PlayerState state);
     partial void UpdateHeat(PlayerState state);
     partial void UpdateCargoBays(PlayerState state);
@@ -242,7 +241,6 @@ public partial class GameHud : MonoBehaviour
         UpdateEconomy(state);
         UpdatePower(state);
         UpdateBuilders(state);
-        UpdateCrafting(state);
         UpdateFuel(state);
         UpdateHeat(state);
         UpdateCargoBays(state);
@@ -715,7 +713,7 @@ public partial class GameHud : MonoBehaviour
         if (controlsHint != null) controlsHint.gameObject.SetActive(!on);
         if (build == null) return;
         Vector2 pointer = Mouse.current != null ? Mouse.current.position.ReadValue() : Vector2.zero;
-        build.PointerOverUi = HudArranger.Arranging || (on && (PointerIn(buildPalette, pointer) || PointerIn(buildStats, pointer)));
+        build.PointerOverUi = HudArranger.Arranging || CraftingWindow.PointerOver || (on && (PointerIn(buildPalette, pointer) || PointerIn(buildStats, pointer)));
         if (!on) return;
 
         // The reason under the ghost (or what the last action said), coloured like the ghost.
