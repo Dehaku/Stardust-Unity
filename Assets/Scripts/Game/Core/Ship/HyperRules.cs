@@ -191,14 +191,17 @@ public static class MassLock
     public const double AsteroidSafe = 300.0;
     /// <summary>Clear distance kept from a live asteroid the physics sees (the generator's asteroids have their own: AsteroidScan.Clearance).</summary>
     public const double LiveRockSafe = AsteroidScan.ClearanceBase;
-    /// <summary>Clear distance kept from a moon or planet's surface.</summary>
-    public const double BigSafe = 1000.0;
+    /// <summary>Clear distance kept past a moon's surface: none (the lead's rule: its stand-in sphere is the zone).</summary>
+    public const double MoonSafe = 0.0;
+    /// <summary>Clear distance kept past a planet's surface (its stand-in sphere), in metres.</summary>
+    public const double PlanetSafe = 100.0;
 
     public static double SafeFor(LockKind kind)
     {
         switch (kind)
         {
-            case LockKind.Moon: case LockKind.Planet: return BigSafe;
+            case LockKind.Moon: return MoonSafe;
+            case LockKind.Planet: return PlanetSafe;
             case LockKind.Station: return StationSafe;
             default: return AsteroidSafe;
         }
@@ -222,7 +225,14 @@ public static class MassLock
         return found ? new LockVerdict(best, surface, kind) : LockVerdict.Clear;
     }
 
-    /// <summary>A moon or planet as a zone: its bounding radius, and a kilometre past it.</summary>
-    public static LockZone OfBigBody(GeneratedAsteroid body) =>
-        new LockZone(body.Position, body.BoundingRadius, BigSafe, BigBodyLayout.KindOf(body.Mass) == BigBodyKind.Planet ? LockKind.Planet : LockKind.Moon);
+    /// <summary>
+    /// A moon or planet as a zone: the sphere its far stand-in is drawn as (the body's mean surface, the radius of its Mass: BodyResolution.RadiusOfMass),
+    /// and its kind's safe distance past it (none for a moon, PlanetSafe for a planet). Peaks above the mean surface are left to the physics look
+    /// (HyperPhysicsLook), which sees the real ground once the body is loaded.
+    /// </summary>
+    public static LockZone OfBigBody(GeneratedAsteroid body)
+    {
+        LockKind kind = BigBodyLayout.KindOf(body.Mass) == BigBodyKind.Planet ? LockKind.Planet : LockKind.Moon;
+        return new LockZone(body.Position, BodyResolution.RadiusOfMass(body.Mass), SafeFor(kind), kind);
+    }
 }

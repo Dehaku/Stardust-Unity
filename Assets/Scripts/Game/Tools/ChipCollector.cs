@@ -96,6 +96,8 @@ public class ChipCollector : MonoBehaviour
         }
     }
 
+    Ship owner; // the ship this collector is on (for the harvest strip)
+
     void Collect(ChipBody chip, IHarvestSink sink, Transform zone)
     {
         CannonMakeup makeup = chip.Makeup;
@@ -104,7 +106,9 @@ public class ChipCollector : MonoBehaviour
         for (int k = 0; k < makeup.Count; k++)
         {
             float mass = chip.Mass * makeup.Share(k);
-            taken += sink is IMatterStore store ? store.Deposit(makeup.Kind(k), mass, from) : sink.Deposit(makeup.Kind(k), mass);
+            float took = sink is IMatterStore store ? store.Deposit(makeup.Kind(k), mass, from) : sink.Deposit(makeup.Kind(k), mass);
+            HarvestLog.Record(owner ??= GetComponentInParent<Ship>(), makeup.Kind(k), took); // the HUD's harvest strip
+            taken += took;
         }
         TotalCollected += taken;
         chip.Swallow(zone);

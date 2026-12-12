@@ -212,6 +212,7 @@ public partial class GameHud : MonoBehaviour
     partial void UpdatePalettePages(PlayerState state);
     partial void UpdateTools(PlayerState state);
     partial void UpdateHyper(PlayerState state);
+    partial void UpdateHarvest(PlayerState state); // GameHud.Harvest.cs: the harvest strip
     /// <summary>Extra text after a part's line in the build palette (owned count, price). Implemented by GameHud.Economy.cs.</summary>
     partial void PaletteSuffix(PartKind kind, ref string suffix);
 
@@ -248,6 +249,7 @@ public partial class GameHud : MonoBehaviour
         UpdatePalettePages(state);
         UpdateTools(state);
         UpdateHyper(state);
+        UpdateHarvest(state);
         if (notice != null) notice.gameObject.SetActive(Time.unscaledTime < noticeUntil);
         if (toast != null) toast.gameObject.SetActive(Time.unscaledTime < toastUntil);
     }

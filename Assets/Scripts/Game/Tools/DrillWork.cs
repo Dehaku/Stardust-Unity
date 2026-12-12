@@ -5,8 +5,9 @@ using UnityEngine;
 /// <summary>
 /// The Mining Drill, on any ship that has a drill part: the player's
 /// ship and fleet vessels alike. Every built drill works on its own. While its box touches a voxel body (a streamed asteroid, a chip's parent
-/// piece, a moon, a planet) it takes Mass from the nearest solid voxel to the part, one voxel after another, removes it from the body, and puts
-/// it into the ship's cargo (Sink). A touching chip is swallowed whole. With a full cargo, no power or a shut-down part it does nothing.
+/// piece, a moon, a planet) it takes Mass at the spot it touches: the body's surface nearest the bit's tip (Contact), and the solid voxels nearest
+/// that spot, one after another, found again every step so it bores where it presses (not around the edges of its box). It removes them from the
+/// body and puts the Mass into the ship's cargo (Sink). A touching chip is swallowed whole. With a full cargo, no power or a shut-down part it does nothing.
 ///
 /// The work is DrillRules (Core): a budget of Mass that fills at the part's rate (1 Mass a second per block times the size bonus), whole
 /// density units taken from the voxel, a voxel with no visible rock cleared right down. The voxel edit, the ore shares and the ledger follow
@@ -14,8 +15,8 @@ using UnityEngine;
 /// when it unloads, and removes it when it is used up, exactly as for a ground body).
 ///
 /// Floating origin (CLAUDE.md): nothing here keeps a Unity world position across frames. The current voxel is the chunk and its centre in the
-/// chunk's own space; the part's box is rebuilt from the ship's physics pose each step; the search and the edit happen in one FixedUpdate, so a
-/// shift (which happens first in a physics step) cannot fall in between.
+/// chunk's own space; the part's box and the contact are rebuilt from the ship's physics pose each step; the search and the edit happen in one
+/// FixedUpdate, so a shift (which happens first in a physics step) cannot fall in between.
 /// </summary>
 [RequireComponent(typeof(ShipAssembly))]
 public class DrillWork : MonoBehaviour, IPartPanelSource
@@ -93,6 +94,11 @@ public class DrillWork : MonoBehaviour, IPartPanelSource
     readonly NearestSet nearest = new NearestSet(DrillRules.NearestKept);
     readonly Collider[] overlaps = new Collider[48];
     readonly HashSet<VoxelGenerator> touchedChunks = new HashSet<VoxelGenerator>();
+    Vector3 contact; // this step: the point of the touched bodies' surface nearest the bit's tip (world space, used in the same step only)
+    Vector3 tipPoint, bitAxis; // this step: the bit's tip and the way it points (world space)
+    float bitRadius;            // half the drill's width: voxels within this of its axis are in front of the bit
+    /// <summary>How much a metre off the bit's width counts against a voxel, on top of its distance: the drill bores ahead, the width of its bit, before it widens the hole.</summary>
+    const float OffBitPenalty = 2f;
     readonly float[] shares = new float[AsteroidOres.MaxSlots];
     readonly float[] takenPerSlot = new float[AsteroidOres.MaxSlots];
     readonly Queue<(float time, float mass)> recent = new Queue<(float, float)>();
@@ -193,6 +199,10 @@ public class DrillWork : MonoBehaviour, IPartPanelSource
         Vector3 centre = shipToPhysics.MultiplyPoint3x4(local);
         Vector3 half = u.Part.Footprint.ToVector3() * 0.5f + Vector3.one * DrillRules.TouchMargin;
         int n = Physics.OverlapBoxNonAlloc(centre, half, overlaps, shipBody.rotation, ~0, QueryTriggerInteraction.Ignore);
+        Vector3 tip = Tip(u, centre);
+        contact = tip;
+        tipPoint = tip;
+        float nearest = float.MaxValue;
         for (int k = 0; k < n; k++)
         {
             Collider c = overlaps[k];
@@ -203,10 +213,26 @@ public class DrillWork : MonoBehaviour, IPartPanelSource
                 AsteroidBody b = g.GetComponentInParent<AsteroidBody>();
                 if (b != null && BodyWeld.IsHeld(b)) continue;      // a body in somebody's cargo bay or clamp is not a target
                 touchedChunks.Add(g);
+                // Where it touches: the surface point nearest the tip (ClosestPoint works on boxes, spheres, capsules and convex meshes, which every
+                // moving body's pieces are; a static body's whole-hull mesh isn't convex, and there the tip itself stands for the spot).
+                bool closestWorks = !(c is MeshCollider mesh) || mesh.convex;
+                Vector3 p = closestWorks ? c.ClosestPoint(tip) : tip;
+                float d = (p - tip).sqrMagnitude;
+                if (d < nearest) { nearest = d; contact = p; }
             }
             else if (c.GetComponentInParent<ChipBody>() != null) chip = true;
         }
         return touchedChunks.Count > 0 || chip;
+    }
+
+    /// <summary>The middle of the drill's front face (the bit points along the part's +Z), in world space, for the part's box centre given.</summary>
+    Vector3 Tip(Unit u, Vector3 boxCentre)
+    {
+        ShipAssembly.PoseOf(u.Part.Kind, u.Part.Tier, u.Part.Rotation, u.Part.Origin, out _, out Quaternion orientation);
+        Int3 size = PartDef.Of(u.Part.Kind).SizeAt(u.Part.Tier);
+        bitAxis = shipBody.rotation * orientation * Vector3.forward;
+        bitRadius = 0.5f * Mathf.Min(size.X, size.Y);
+        return boxCentre + bitAxis * (size.Z * 0.5f);
     }
 
     void Drill(Unit u, float seconds, bool chipTouched)
@@ -226,14 +252,17 @@ public class DrillWork : MonoBehaviour, IPartPanelSource
         Matrix4x4 shipToPhysics = Matrix4x4.TRS(shipBody.position, shipBody.rotation, transform.lossyScale);
         ShipAssembly.PoseOf(u.Part.Kind, u.Part.Tier, u.Part.Rotation, u.Part.Origin, out Vector3 local, out _);
         Vector3 partCentre = shipToPhysics.MultiplyPoint3x4(local);
-        Vector3 half = u.Part.Footprint.ToVector3() * 0.5f;
+
+        // Found again every step around where it touches now: the ship, the body and the hole all move, so an old list would dig where it was.
+        u.Queue.Clear();
+        u.HasVoxel = false;
 
         int guard = 0;
         bool tookAny = false;
         float bankMass = u.Budget.Mass;
         while (guard++ < DrillRules.MaxVoxelsPerStep)
         {
-            if (!NextVoxel(u, partCentre, half, out VoxelGenerator g, out Vector3 centre, out int depth, out int density, out float voxelMetres)) break;
+            if (!NextVoxel(u, out VoxelGenerator g, out Vector3 centre, out int depth, out int density, out float voxelMetres)) break;
             float unit = DrillRules.UnitMass(voxelMetres);
             u.Budget.Add(guard == 1 ? seconds : 0f, rate, DrillRules.BankLimit(rate, unit));
             int units = DrillRules.Take(u.Budget.Mass, unit, density - DrillRules.SurfaceLevel, room, out float mass);
@@ -257,10 +286,11 @@ public class DrillWork : MonoBehaviour, IPartPanelSource
     }
 
     /// <summary>
-    /// The nearest solid voxel to the part's box: the one it is working on, or, when that is used up or gone, the next of the nearest list, or a
-    /// new search of the voxels within reach of the box in the touched chunks. The density is read now, so a voxel somebody else took is dropped.
+    /// The nearest solid voxel to where the drill touches (Contact): the one it is working on, or, when that is used up or gone, the next of the
+    /// nearest list, or a new search of the voxels within reach of the contact in the touched chunks. The density is read now, so a voxel somebody
+    /// else took is dropped.
     /// </summary>
-    bool NextVoxel(Unit u, Vector3 partCentre, Vector3 half, out VoxelGenerator chunk, out Vector3 centre, out int depth, out int density, out float voxelMetres)
+    bool NextVoxel(Unit u, out VoxelGenerator chunk, out Vector3 centre, out int depth, out int density, out float voxelMetres)
     {
         chunk = null; centre = default; depth = 0; density = 0; voxelMetres = 0f;
         for (int attempt = 0; attempt < 2; attempt++)
@@ -285,18 +315,21 @@ public class DrillWork : MonoBehaviour, IPartPanelSource
                 voxelMetres = g.GetVoxelSize(depth) * g.transform.lossyScale.x;
                 return true;
             }
-            if (attempt == 0) Search(u, partCentre, half);
+            if (attempt == 0) Search(u);
             if (u.Queue.Count == 0) return false;
         }
         return false;
     }
 
-    /// <summary>Finds the nearest solid voxels to the part's box in every touched chunk and queues them, nearest first.</summary>
-    void Search(Unit u, Vector3 partCentre, Vector3 half)
+    /// <summary>
+    /// Finds the nearest solid voxels to the contact point in every touched chunk and queues them, nearest first. Within reach of the contact, a voxel
+    /// beside the bit (farther from its axis than half its width) counts as farther by OffBitPenalty times how far out it is, so the drill bores a hole
+    /// its own width ahead of the bit rather than a wide shallow dish; with nothing left in front of the bit it takes what is beside it.
+    /// </summary>
+    void Search(Unit u)
     {
         candidates.Clear();
         nearest.Clear();
-        Quaternion inverse = Quaternion.Inverse(shipBody.rotation);
         int reads = 0;
         foreach (VoxelGenerator g in touchedChunks)
         {
@@ -307,16 +340,10 @@ public class DrillWork : MonoBehaviour, IPartPanelSource
             float reach = DrillRules.Reach(metres);
             Transform t = g.transform;
 
-            // The box (grown by the reach) in the chunk's space.
-            Vector3 grown = half + Vector3.one * reach;
-            Vector3 min = Vector3.positiveInfinity, max = Vector3.negativeInfinity;
-            for (int c = 0; c < 8; c++)
-            {
-                Vector3 corner = new Vector3((c & 1) == 0 ? -grown.x : grown.x, (c & 2) == 0 ? -grown.y : grown.y, (c & 4) == 0 ? -grown.z : grown.z);
-                Vector3 p = t.InverseTransformPoint(partCentre + shipBody.rotation * corner);
-                min = Vector3.Min(min, p); max = Vector3.Max(max, p);
-            }
-            Vector3Int from = VoxelIndex(min, voxelSize, width, true), to = VoxelIndex(max, voxelSize, width, false);
+            // A cube round the contact (its half side the reach), in the chunk's space.
+            Vector3 at = t.InverseTransformPoint(contact);
+            float r = reach / Mathf.Max(1e-6f, t.lossyScale.x);
+            Vector3Int from = VoxelIndex(at - Vector3.one * r, voxelSize, width, true), to = VoxelIndex(at + Vector3.one * r, voxelSize, width, false);
             for (int x = from.x; x <= to.x; x++)
             for (int y = from.y; y <= to.y; y++)
             for (int z = from.z; z <= to.z; z++)
@@ -324,9 +351,12 @@ public class DrillWork : MonoBehaviour, IPartPanelSource
                 if (++reads > DrillRules.MaxSearchReads) goto done;
                 Vector3 centre = new Vector3((x + 0.5f) * voxelSize, (y + 0.5f) * voxelSize, (z + 0.5f) * voxelSize);
                 Vector3 world = t.TransformPoint(centre);
-                Vector3 inBox = inverse * (world - partCentre);
-                float d = DrillRules.DistanceToBox(inBox.x, inBox.y, inBox.z, half.x, half.y, half.z);
-                if (d > reach || d >= nearest.Worst) continue;
+                float d = Vector3.Distance(world, contact);
+                if (d > reach) continue;
+                Vector3 fromTip = world - tipPoint;
+                float off = (fromTip - bitAxis * Vector3.Dot(fromTip, bitAxis)).magnitude - bitRadius;
+                if (off > 0f) d += OffBitPenalty * off;
+                if (d >= nearest.Worst) continue;
                 Vector3Int inner = VoxelGenerator.ConvertLocalToInner(centre, g.RootSize);
                 if (!DrillRules.IsSolid(g.Data[0]._PeekVoxelId_InnerCoordinate(inner.x, inner.y, inner.z, (byte)depth))) continue;
                 candidates.Add(new Candidate { Chunk = g, Centre = centre });
@@ -354,8 +384,8 @@ public class DrillWork : MonoBehaviour, IPartPanelSource
     /// <summary>Stores matter in the ship's hold, in the bay nearest this drill that has room.</summary>
     void Put(Matter matter, float amount, Unit u)
     {
-        if (Sink is IMatterStore store) store.Deposit(matter, amount, u.Part.Center);
-        else Sink.Deposit(matter, amount);
+        float taken = Sink is IMatterStore store ? store.Deposit(matter, amount, u.Part.Center) : Sink.Deposit(matter, amount);
+        HarvestLog.Record(player, matter, taken); // the HUD's harvest strip
     }
 
     /// <summary>Takes Units of Remove from the voxel (the edit), gives its Mass to the cargo by the voxel's ore shares and the body's ledger.</summary>

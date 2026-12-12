@@ -226,7 +226,7 @@ public class HyperdriveTests
     public void ShipThatBrakesAtTheLookaheadStopsOutsideTheZone()
     {
         // Fly straight at a planet's lock zone at the top speed, dropping the moment the zone is within the lookahead (as the drive does).
-        LockZone planet = new LockZone(GalacticPosition.FromMetres(new Double3(0, 0, 20000)), 600.0, MassLock.BigSafe, LockKind.Planet);
+        LockZone planet = new LockZone(GalacticPosition.FromMetres(new Double3(0, 0, 20000)), 600.0, MassLock.PlanetSafe, LockKind.Planet);
         var zones = new List<LockZone> { planet };
         GalacticPosition at = GalacticPosition.Zero;
         float top = 2500f, speed = 0f;
@@ -241,13 +241,13 @@ public class HyperdriveTests
         Assert.AreEqual(0f, speed);
         Assert.Greater(planet.Gap(at), 0.0, "stopped outside the zone");
         Assert.Less(planet.Gap(at), 400.0, "and not far outside it: the margin is a couple of hundred metres");
-        Assert.Greater(planet.Surface(at), MassLock.BigSafe, "more than a kilometre from the surface");
+        Assert.Greater(planet.Surface(at), MassLock.PlanetSafe, "more than the planet's safe distance from its surface");
     }
 
     [Test]
     public void TheSameStopWorksFromTheTopSpeedOfFourDrives()
     {
-        LockZone moon = new LockZone(GalacticPosition.FromMetres(new Double3(0, 0, 40000)), 300.0, MassLock.BigSafe, LockKind.Moon);
+        LockZone moon = new LockZone(GalacticPosition.FromMetres(new Double3(0, 0, 40000)), 300.0, MassLock.MoonSafe, LockKind.Moon);
         var zones = new List<LockZone> { moon };
         GalacticPosition at = GalacticPosition.Zero;
         float top = HyperRules.TopSpeed(4), speed = 0f;
@@ -265,7 +265,7 @@ public class HyperdriveTests
     // ------------------------------------------------------------------ zones from the generator's data
 
     [Test]
-    public void AMoonOrPlanetIsAZoneAKilometrePastItsReach()
+    public void AMoonOrPlanetIsItsStandInSphereAndItsKindsSafeDistance()
     {
         var layout = new BigBodyLayout(777L);
         GeneratedAsteroid planet = default, moon = default;
@@ -279,8 +279,11 @@ public class HyperdriveTests
         LockZone p = MassLock.OfBigBody(planet), m = MassLock.OfBigBody(moon);
         Assert.AreEqual(LockKind.Planet, p.Kind);
         Assert.AreEqual(LockKind.Moon, m.Kind);
-        Assert.AreEqual(planet.BoundingRadius, p.Reach, 1e-3);
-        Assert.AreEqual(1000.0, p.Safe);
+        Assert.AreEqual(BodyResolution.RadiusOfMass(planet.Mass), p.Reach, 1e-3, "the sphere its stand-in is drawn as");
+        Assert.Less(p.Reach, planet.BoundingRadius, "inside the reach of its highest peaks");
+        Assert.AreEqual(100.0, p.Safe);
+        Assert.AreEqual(BodyResolution.RadiusOfMass(moon.Mass), m.Reach, 1e-3);
+        Assert.AreEqual(0.0, m.Safe, "no extra distance for a moon");
         Assert.AreEqual(planet.Position, p.Centre);
     }
 
@@ -289,8 +292,8 @@ public class HyperdriveTests
     {
         Assert.AreEqual(100.0, MassLock.SafeFor(LockKind.Station));
         Assert.AreEqual(300.0, MassLock.SafeFor(LockKind.Asteroid));
-        Assert.AreEqual(1000.0, MassLock.SafeFor(LockKind.Moon));
-        Assert.AreEqual(1000.0, MassLock.SafeFor(LockKind.Planet));
+        Assert.AreEqual(0.0, MassLock.SafeFor(LockKind.Moon));
+        Assert.AreEqual(100.0, MassLock.SafeFor(LockKind.Planet));
     }
 
     // ------------------------------------------------------------------ heat

@@ -378,13 +378,17 @@ public class Grinder : MonoBehaviour, IPartPanelSource
     }
 
     /// <summary>Hands the sink what was harvested since the last step, per kind of matter.</summary>
+    Ship owner; // the ship this grinder is on (for the harvest strip)
+
     void Deliver()
     {
         for (int i = 0; i < harvested.Length; i++)
         {
             float delta = harvested[i] - delivered[i];
             if (delta <= 0f) continue;
-            if (sink is IMatterStore store) store.Deposit((Matter)i, delta, SinkFrom); else sink.Deposit((Matter)i, delta);
+            float taken = sink is IMatterStore store ? store.Deposit((Matter)i, delta, SinkFrom) : sink.Deposit((Matter)i, delta);
+            if (owner == null) owner = GetComponentInParent<Ship>();
+            HarvestLog.Record(owner, (Matter)i, taken); // the HUD's harvest strip
             delivered[i] = harvested[i];
         }
     }
