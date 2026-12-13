@@ -309,6 +309,36 @@ public struct OreField
         return remaining;
     }
 
+    /// <summary>
+    /// Every slot's share at a point at once, each exactly as Sample gives it (same maths, same order): slot s is in a, b or c, at
+    /// [s % 4] of the s / 4th. Slots from SlotCount on are 0. One pass instead of one per slot, which repeats every slot before it.
+    /// </summary>
+    public void SampleAll(Vector3 p, ref PermutationTable_Native permutation, out Vector4 a, out Vector4 b, out Vector4 c)
+    {
+        a = b = c = default;
+        if (SlotCount <= 0) return;
+        float r = p.magnitude / BodyRadius;
+        float crustBlend = Crust > 0f ? Smooth(1f - Crust, 1f - Crust * 0.5f, r) : 0f;
+        float oreScale = 1f - crustBlend * CrustPurity;
+
+        float remaining = 1f;
+        for (int i = 1; i < SlotCount; i++)
+        {
+            OreLayer layer = Layer(i - 1);
+            float noise = Noise(p + layer.Offset, layer.Frequency, ref permutation) + layer.CoreBias * 0.3f * (1f - Mathf.Clamp01(r));
+            float zone = layer.OuterRadius >= 1.2f ? 1f : 1f - Smooth(layer.OuterRadius * 0.85f, layer.OuterRadius, r);
+            if (layer.InnerRadius > 0f) zone *= Smooth(layer.InnerRadius * 0.9f, layer.InnerRadius, r);
+            float scale = layer.Natural != 0 ? 1f : oreScale;
+            float share = Mathf.Min(Smooth(layer.Threshold - Softness, layer.Threshold + Softness, noise) * zone * scale, remaining);
+            if (i < 4) a[i] = share; else if (i < 8) b[i - 4] = share; else c[i - 8] = share;
+            remaining -= share;
+        }
+        a.x = remaining;
+    }
+
+    /// <summary>Slot s of a SampleAll result.</summary>
+    public static float Slot(int s, Vector4 a, Vector4 b, Vector4 c) => s < 4 ? a[s] : s < 8 ? b[s - 4] : s < 12 ? c[s - 8] : 0f;
+
     static float Smooth(float a, float b, float x)
     {
         float t = Mathf.Clamp01((x - a) / (b - a));

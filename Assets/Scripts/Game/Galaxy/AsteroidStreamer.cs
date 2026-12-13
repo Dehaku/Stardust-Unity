@@ -101,6 +101,8 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
         public StreamedBody Live;
         public AsteroidBody Body;
         public BodySaves.BodyLoad Load;
+        /// <summary>Its voxels being saved a chunk a frame (see Retire), or null.</summary>
+        public BodySaves.Saver Saver;
         public int SpawnFrame;
         public int ReadyCount;
         /// <summary>The body is generated and meshed and shows itself, so the stand-in is not drawn.</summary>

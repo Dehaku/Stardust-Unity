@@ -361,13 +361,8 @@ public class BodyStandIn : MonoBehaviour
             Positions[i] = d * r;
 
             Vector3 inside = d * Mathf.Max(0f, r - Inset);
-            Vector4 a = default, b = default, c = default;
-            for (int s = 0; s < Field.SlotCount && s < 12; s++)
-            {
-                float share = Field.Sample(inside, s, ref Permutation) * 255f;
-                if (s < 4) a[s] = share; else if (s < 8) b[s - 4] = share; else c[s - 8] = share;
-            }
-            SharesA[i] = a; SharesB[i] = b; SharesC[i] = c;
+            Field.SampleAll(inside, ref Permutation, out Vector4 a, out Vector4 b, out Vector4 c);
+            SharesA[i] = a * 255f; SharesB[i] = b * 255f; SharesC[i] = c * 255f;
         }
     }
 }

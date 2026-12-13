@@ -124,8 +124,11 @@ public class AsteroidBody : MonoBehaviour
     /// </summary>
     public bool Edited { get; private set; }
 
+    /// <summary>Goes up with every change to the voxels: a save that takes several frames checks nothing changed in between.</summary>
+    public int EditCount { get; private set; }
+
     /// <summary>Notes that the voxels were changed (see Edited).</summary>
-    public void NoteEdited() => Edited = true;
+    public void NoteEdited() { Edited = true; EditCount++; }
 
     void Awake() => chunksDirty = true;
 
@@ -269,6 +272,7 @@ public class AsteroidBody : MonoBehaviour
     public void RemoveEmptyChunksAfterCount()
     {
         Edited = true;
+        EditCount++;
         pruneAfterCount = true;
         MarkForRecount();
     }
@@ -310,6 +314,7 @@ public class AsteroidBody : MonoBehaviour
     public void RemoveMass(float[] perSlot, int slots)
     {
         Edited = true;
+        EditCount++;
         float total = 0f;
         for (int s = 0; s < slots && s < slotMass.Length; s++)
         {

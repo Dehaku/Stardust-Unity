@@ -333,39 +333,6 @@
                     "isPartOfComposite": true
                 },
                 {
-                    "name": "Ctrl/Space",
-                    "id": "3cb05bf7-8b01-44cb-84df-24a6c072bc14",
-                    "path": "1DAxis",
-                    "interactions": "",
-                    "processors": "",
-                    "groups": "",
-                    "action": "Vertical",
-                    "isComposite": true,
-                    "isPartOfComposite": false
-                },
-                {
-                    "name": "negative",
-                    "id": "c88c626a-806d-4f68-bf62-3b6b018853df",
-                    "path": "<Keyboard>/leftCtrl",
-                    "interactions": "",
-                    "processors": "",
-                    "groups": "",
-                    "action": "Vertical",
-                    "isComposite": false,
-                    "isPartOfComposite": true
-                },
-                {
-                    "name": "positive",
-                    "id": "10b256a5-25ef-4a86-932e-5d7470cda43c",
-                    "path": "<Keyboard>/space",
-                    "interactions": "",
-                    "processors": "",
-                    "groups": "",
-                    "action": "Vertical",
-                    "isComposite": false,
-                    "isPartOfComposite": true
-                },
-                {
                     "name": "C/Space",
                     "id": "cc8eb7c4-b47f-461c-ad5d-9aad801e142c",
                     "path": "1DAxis",

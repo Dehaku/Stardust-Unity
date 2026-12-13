@@ -167,7 +167,7 @@ public class GrinderPilot : MonoBehaviour
         if (keyboard.dKey.isPressed) move.x += 1f;
         if (keyboard.aKey.isPressed) move.x -= 1f;
         if (keyboard.spaceKey.isPressed) move.y += 1f;
-        if (keyboard.leftCtrlKey.isPressed || keyboard.cKey.isPressed) move.y -= 1f;
+        if (keyboard.cKey.isPressed) move.y -= 1f; // not Ctrl: Ctrl+W closes the browser tab
         moveInput = move;
         boosting = keyboard.shiftKey.isPressed;
         brake = keyboard.xKey.isPressed;
@@ -310,7 +310,7 @@ public class GrinderPilot : MonoBehaviour
         string help =
             $"<b>PILOTING GRINDER</b>  <color=#9AA0AA>{tier}</color>\n" +
             "<b>W / S</b>  forward / back    <b>A / D</b>  strafe\n" +
-            "<b>Space / Ctrl</b>  up / down    <b>Shift</b>  boost\n" +
+            "<b>Space / C</b>  up / down    <b>Shift</b>  boost\n" +
             "<b>Right drag</b> or <b>arrows</b>  pitch, yaw    <b>Q / E</b>  roll\n" +
             "<b>X</b>  brake    <b>Z</b>  flight assist: " + OnOff(flightAssist) +
                 (grinder != null ? "    <b>N</b>  nearest fallback: " + OnOff(grinder.NearestFallback) : "") + "\n" +

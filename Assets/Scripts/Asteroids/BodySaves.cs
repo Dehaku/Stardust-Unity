@@ -23,14 +23,16 @@ using UnityEngine.SceneManagement;
 /// serialized settings). A body without an up-to-date save generates as before, with a console line saying why.
 ///
 /// Saves are files in StreamingAssets/Body Saves/(scene)/(body).bytes, one per body (so builds carry them). Each
-/// holds the fingerprint, the count, and every chunk's layers, stored as an octree: a block whose voxels all hold
-/// one value is one entry, at the depth that covers it. Loading hands those entries to Voxelica as one batch per
+/// holds the fingerprint, the count, and every chunk's layers, each one run-length packed (version 2; version 1 saves,
+/// a deflated list of octree entries, still load). Packing is a Burst job and needs no compression, so saving a body
+/// takes a few milliseconds instead of a few hundred. Loading unpacks each layer into an octree (a block whose voxels
+/// all hold one value is one entry, at the depth that covers it) and hands those entries to Voxelica as one batch per
 /// layer (the same path its world generator uses), so a body loads in one tree update.
 /// </summary>
 [DefaultExecutionOrder(-1000)] // Awake before the bodies' and Voxelica's Starts
 public class BodySaves : MonoBehaviour
 {
-    const int Version = 1;
+    const int Version = 2; // 1: deflated octree entries (still read)
     const string Folder = "Body Saves";
     static readonly byte[] Magic = { (byte)'S', (byte)'D', (byte)'B', (byte)'S' };
 
@@ -197,7 +199,7 @@ public class BodySaves : MonoBehaviour
         if (!File.Exists(path)) return "no save";
         using var file = File.OpenRead(path);
         using var reader = new BinaryReader(file);
-        if (!ReadHeader(reader, out string fingerprint, out _, out count, out int chunks)) return "save from another version";
+        if (!ReadHeader(reader, out string fingerprint, out _, out count, out int chunks, out _)) return "save from another version";
         int bodyChunks = 0;
         foreach (Transform child in body.transform) if (child.TryGetComponent(out VoxelGenerator _)) bodyChunks++;
         if (chunks != bodyChunks) return $"save has {chunks} chunks, body has {bodyChunks}";
@@ -207,14 +209,17 @@ public class BodySaves : MonoBehaviour
         return null;
     }
 
-    static bool ReadHeader(BinaryReader reader, out string fingerprint, out string savedAt, out AsteroidBody.SavedCount count, out int chunks)
+    static bool ReadHeader(BinaryReader reader, out string fingerprint, out string savedAt, out AsteroidBody.SavedCount count, out int chunks,
+        out int version)
     {
         fingerprint = savedAt = null;
         count = null;
         chunks = 0;
+        version = 0;
         byte[] magic = reader.ReadBytes(4);
         if (magic.Length != 4 || magic[0] != Magic[0] || magic[1] != Magic[1] || magic[2] != Magic[2] || magic[3] != Magic[3]) return false;
-        if (reader.ReadInt32() != Version) return false;
+        version = reader.ReadInt32();
+        if (version != 1 && version != Version) return false;
         fingerprint = reader.ReadString();
         savedAt = reader.ReadString();
         count = new AsteroidBody.SavedCount { slotMass = new float[reader.ReadInt32()] };
@@ -248,10 +253,9 @@ public class BodySaves : MonoBehaviour
         var result = new List<ChunkData>();
         using var file = File.OpenRead(path);
         using var header = new BinaryReader(file, Encoding.UTF8, true);
-        if (!ReadHeader(header, out _, out _, out _, out int chunks)) throw new IOException("not a body save");
-        using var inflate = new DeflateStream(file, CompressionMode.Decompress);
-        using var reader = new BinaryReader(new BufferedStream(inflate, 1 << 16));
-        int half = NativeVoxelTree.INNERWIDTH / 2;
+        if (!ReadHeader(header, out _, out _, out _, out int chunks, out int version)) throw new IOException("not a body save");
+        Stream data = version == 1 ? new DeflateStream(file, CompressionMode.Decompress) : (Stream)file;
+        using var reader = new BinaryReader(new BufferedStream(data, 1 << 16));
         for (int c = 0; c < chunks; c++)
         {
             var chunk = new ChunkData
@@ -261,36 +265,100 @@ public class BodySaves : MonoBehaviour
                 Subdivision = reader.ReadInt32(),
                 Dimensions = reader.ReadInt32(),
             };
-            reader.ReadInt32(); // leaf depth
+            int leafDepth = reader.ReadInt32();
             chunk.Layers = new NativeVoxelModificationData_Inner[chunk.Dimensions][];
+            byte[] values = null;
             for (int d = 0; d < chunk.Dimensions; d++)
             {
+                if (version == 1) { chunk.Layers[d] = ReadEntries(reader, chunk); continue; }
+                int width = 1;
+                for (int k = 0; k < leafDepth; k++) width *= chunk.Subdivision;
+                values ??= new byte[width * width * width];
                 byte baseline = reader.ReadByte();
-                int count = reader.ReadInt32();
-                var entries = new NativeVoxelModificationData_Inner[count + 1];
-                // The whole tree to the baseline first (one root entry), then every block that differs from it.
-                entries[0] = new NativeVoxelModificationData_Inner { X = half, Y = half, Z = half, Depth = 0, ID = baseline };
-                for (int i = 1; i <= count; i++)
-                {
-                    int x = reader.ReadUInt16(), y = reader.ReadUInt16(), z = reader.ReadUInt16();
-                    byte depth = reader.ReadByte();
-                    byte id = reader.ReadByte();
-                    int width = 1;
-                    for (int k = 0; k < depth; k++) width *= chunk.Subdivision; // VoxelGenerator.GetBlockWidth
-                    float block = chunk.RootSize / width;
-                    entries[i] = new NativeVoxelModificationData_Inner
-                    {
-                        X = NativeVoxelTree.ConvertLocalToInner((x + 0.5f) * block, chunk.RootSize),
-                        Y = NativeVoxelTree.ConvertLocalToInner((y + 0.5f) * block, chunk.RootSize),
-                        Z = NativeVoxelTree.ConvertLocalToInner((z + 0.5f) * block, chunk.RootSize),
-                        Depth = depth, ID = id,
-                    };
-                }
-                chunk.Layers[d] = entries;
+                Unpack(reader.ReadBytes(reader.ReadInt32()), values);
+                chunk.Layers[d] = ToEntries(values, width, leafDepth, baseline, chunk);
             }
             result.Add(chunk);
         }
         return result;
+    }
+
+    /// <summary>A version 1 layer: its baseline and every block that differs from it, with its place and depth.</summary>
+    static NativeVoxelModificationData_Inner[] ReadEntries(BinaryReader reader, ChunkData chunk)
+    {
+        byte baseline = reader.ReadByte();
+        int count = reader.ReadInt32();
+        var entries = new NativeVoxelModificationData_Inner[count + 1];
+        entries[0] = RootEntry(baseline);
+        for (int i = 1; i <= count; i++)
+        {
+            int x = reader.ReadUInt16(), y = reader.ReadUInt16(), z = reader.ReadUInt16();
+            byte depth = reader.ReadByte();
+            byte id = reader.ReadByte();
+            entries[i] = Entry(x, y, z, depth, id, chunk);
+        }
+        return entries;
+    }
+
+    /// <summary>The whole tree set to the baseline: the first entry of every layer.</summary>
+    static NativeVoxelModificationData_Inner RootEntry(byte baseline)
+    {
+        int half = NativeVoxelTree.INNERWIDTH / 2;
+        return new NativeVoxelModificationData_Inner { X = half, Y = half, Z = half, Depth = 0, ID = baseline };
+    }
+
+    /// <summary>The entry for the block at (x, y, z), counted in blocks of its depth.</summary>
+    static NativeVoxelModificationData_Inner Entry(int x, int y, int z, byte depth, byte id, ChunkData chunk)
+    {
+        int width = 1;
+        for (int k = 0; k < depth; k++) width *= chunk.Subdivision; // VoxelGenerator.GetBlockWidth
+        float block = chunk.RootSize / width;
+        return new NativeVoxelModificationData_Inner
+        {
+            X = NativeVoxelTree.ConvertLocalToInner((x + 0.5f) * block, chunk.RootSize),
+            Y = NativeVoxelTree.ConvertLocalToInner((y + 0.5f) * block, chunk.RootSize),
+            Z = NativeVoxelTree.ConvertLocalToInner((z + 0.5f) * block, chunk.RootSize),
+            Depth = depth, ID = id,
+        };
+    }
+
+    /// <summary>Unpacks a layer written by PackLayersJob. Throws if it doesn't fill the chunk exactly.</summary>
+    internal static void Unpack(byte[] packed, byte[] values)
+    {
+        int i = 0, o = 0;
+        while (i < packed.Length)
+        {
+            int c = packed[i++];
+            if (c >= 128)
+            {
+                int run = c - 125;
+                byte value = packed[i++];
+                for (int k = 0; k < run; k++) values[o++] = value;
+            }
+            else
+            {
+                int length = c + 1;
+                System.Buffer.BlockCopy(packed, i, values, o, length);
+                i += length;
+                o += length;
+            }
+        }
+        if (o != values.Length) throw new IOException("a saved layer doesn't fill its chunk");
+    }
+
+    /// <summary>A layer's voxels as edit entries: the baseline first, then each block that differs from it (merged into octree blocks
+    /// when the tree is binary, Subdivision Power 2; otherwise one entry a voxel).</summary>
+    static NativeVoxelModificationData_Inner[] ToEntries(byte[] values, int width, int leafDepth, byte baseline, ChunkData chunk)
+    {
+        var entries = new List<NativeVoxelModificationData_Inner> { RootEntry(baseline) };
+        if (chunk.Subdivision == 2) Collapse(values, width, 0, 0, 0, width, 0, baseline, chunk, entries);
+        else
+            for (int z = 0; z < width; z++) for (int y = 0; y < width; y++) for (int x = 0; x < width; x++)
+            {
+                byte v = values[(z * width + y) * width + x];
+                if (v != baseline) entries.Add(Entry(x, y, z, (byte)leafDepth, v, chunk));
+            }
+        return entries.ToArray();
     }
 
     /// <summary>Makes the body's chunks' trees and queues the saved voxels into them (one batch per layer).</summary>
@@ -383,7 +451,7 @@ public class BodySaves : MonoBehaviour
         {
             using var file = File.OpenRead(path);
             using var reader = new BinaryReader(file);
-            if (!ReadHeader(reader, out _, out _, out count, out _)) return null;
+            if (!ReadHeader(reader, out _, out _, out count, out _, out _)) return null;
         }
         catch (System.Exception) { return null; }
         foreach (WorldGenerator world in body.GetComponentsInChildren<WorldGenerator>(true)) world.GenerateOnStart = false;
@@ -394,98 +462,126 @@ public class BodySaves : MonoBehaviour
 
     // ------------------------------------------------------------------ saving
 
-    /// <summary>Saves this body (it must be generated, with no edits waiting). Returns the save's size in bytes.</summary>
+    /// <summary>Saves this body (it must be generated, with no edits waiting) all at once. Returns the save's size in bytes.</summary>
     public static long Save(AsteroidBody body, string path, string fingerprint)
     {
-        var chunks = new List<VoxelGenerator>();
-        foreach (Transform child in body.transform)
-            if (child.TryGetComponent(out VoxelGenerator g)) chunks.Add(g);
-        foreach (VoxelGenerator g in chunks)
-            if (!g.IsInitialized || g.Data == null || g.VoxelTreeDirty || g.Locked || AsteroidBody.WorldPending(g))
-                throw new IOException($"{g.name} isn't generated yet");
+        var saver = new Saver(body, path, fingerprint);
+        while (!saver.Step()) { }
+        return saver.Size;
+    }
 
-        AsteroidBody.SavedCount count = body.CountNow();
-        Directory.CreateDirectory(Path.GetDirectoryName(path));
-        string temp = path + ".tmp";
-        using (var file = File.Create(temp))
+    /// <summary>
+    /// Saves a body a chunk at a time, so a big body doesn't stall a frame: call Step once a frame until it returns true (the file is
+    /// written then). Step throws IOException when the body can't be saved right now: it isn't generated, an edit is waiting, or it was
+    /// edited since the save began (its chunks would no longer agree). Start a new Saver later.
+    /// </summary>
+    public sealed class Saver
+    {
+        readonly AsteroidBody body;
+        readonly string path, fingerprint;
+        readonly List<VoxelGenerator> chunks = new List<VoxelGenerator>();
+        readonly int editCount;
+        readonly MemoryStream packed = new MemoryStream();
+        readonly BinaryWriter writer;
+        int next;
+
+        /// <summary>The save's size in bytes, once written.</summary>
+        public long Size { get; private set; }
+
+        public Saver(AsteroidBody body, string path, string fingerprint)
         {
-            using (var header = new BinaryWriter(file, Encoding.UTF8, true))
-            {
-                header.Write(Magic);
-                header.Write(Version);
-                header.Write(fingerprint ?? "");
-                header.Write(System.DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
-                header.Write(count.slotMass.Length);
-                foreach (float m in count.slotMass) header.Write(m);
-                header.Write(count.visibleMass);
-                header.Write(count.visibleVoxels);
-                WriteVector(header, count.centreOfMass);
-                WriteVector(header, count.inertia);
-                Quaternion q = count.inertiaRotation;
-                header.Write(q.x); header.Write(q.y); header.Write(q.z); header.Write(q.w);
-                header.Write(chunks.Count);
-            }
-            using var deflate = new DeflateStream(file, System.IO.Compression.CompressionLevel.Optimal);
-            using var writer = new BinaryWriter(new BufferedStream(deflate, 1 << 16));
-            foreach (VoxelGenerator g in chunks) WriteChunk(writer, g);
+            this.body = body;
+            this.path = path;
+            this.fingerprint = fingerprint;
+            editCount = body.EditCount;
+            foreach (Transform child in body.transform)
+                if (child.TryGetComponent(out VoxelGenerator g)) chunks.Add(g);
+            writer = new BinaryWriter(packed);
         }
-        if (File.Exists(path)) File.Delete(path);
-        File.Move(temp, path);
-        return new FileInfo(path).Length;
+
+        /// <summary>Packs the next chunk, or once all are packed writes the file. True when the file is written.</summary>
+        public bool Step()
+        {
+            if (body == null) throw new IOException("the body is gone");
+            if (body.EditCount != editCount) throw new IOException($"{body.name} was edited while it was being saved");
+            foreach (VoxelGenerator g in chunks)
+                if (g == null || !g.IsInitialized || g.Data == null || g.VoxelTreeDirty || g.Locked || AsteroidBody.WorldPending(g))
+                    throw new IOException($"{(g != null ? g.name : "a chunk")} isn't generated yet");
+            if (next < chunks.Count)
+            {
+                WriteChunk(writer, chunks[next++]);
+                return false;
+            }
+
+            AsteroidBody.SavedCount count = body.CountNow();
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            string temp = path + ".tmp";
+            writer.Flush();
+            using (var file = File.Create(temp, 1 << 16))
+            {
+                using (var header = new BinaryWriter(file, Encoding.UTF8, true))
+                {
+                    header.Write(Magic);
+                    header.Write(Version);
+                    header.Write(fingerprint ?? "");
+                    header.Write(System.DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+                    header.Write(count.slotMass.Length);
+                    foreach (float m in count.slotMass) header.Write(m);
+                    header.Write(count.visibleMass);
+                    header.Write(count.visibleVoxels);
+                    WriteVector(header, count.centreOfMass);
+                    WriteVector(header, count.inertia);
+                    Quaternion q = count.inertiaRotation;
+                    header.Write(q.x); header.Write(q.y); header.Write(q.z); header.Write(q.w);
+                    header.Write(chunks.Count);
+                }
+                packed.WriteTo(file);
+            }
+            if (File.Exists(path)) File.Delete(path);
+            File.Move(temp, path);
+            Size = new FileInfo(path).Length;
+            return true;
+        }
     }
 
     static void WriteChunk(BinaryWriter writer, VoxelGenerator g)
     {
         int depth = AsteroidCutter.EditDepth(g);
         int width = g.GetBlockWidth(depth);
+        int layers = g.DimensionCount, count = width * width * width;
+        int room = count + count / 128 + 16; // the most a layer can pack to (all literals)
         writer.Write(g.ChunkHash.x); writer.Write(g.ChunkHash.y); writer.Write(g.ChunkHash.z);
         writer.Write(g.RootSize);
         writer.Write(g.SubdivisionPower);
-        writer.Write(g.DimensionCount);
+        writer.Write(layers);
         writer.Write(depth);
 
-        var values = new NativeArray<byte>(width * width * width, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
-        var entries = new List<(int x, int y, int z, byte depth, byte id)>();
-        var histogram = new int[256];
-        // Blocks merge into their parent only when the tree is binary (Subdivision Power 2); otherwise every voxel is an entry.
-        bool octree = g.SubdivisionPower == 2;
+        var values = new NativeArray<byte>(count * layers, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
+        var packed = new NativeArray<byte>(room * layers, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
+        var lengths = new NativeArray<int>(layers, Allocator.TempJob);
+        var baselines = new NativeArray<byte>(layers, Allocator.TempJob);
         try
         {
-            for (int d = 0; d < g.DimensionCount; d++)
+            JobHandle handle = default;
+            for (int d = 0; d < layers; d++)
+                handle = new ReadLayerJob { Tree = g.Data[d], Values = values.GetSubArray(d * count, count), Width = width, Depth = (byte)depth, RootSize = g.RootSize }
+                    .Schedule(width, 1, handle);
+            new PackLayersJob { Values = values, Count = count, Room = room, Packed = packed, Lengths = lengths, Baselines = baselines }
+                .Schedule(layers, 1, handle).Complete();
+
+            for (int d = 0; d < layers; d++)
             {
-                new ReadLayerJob { Tree = g.Data[d], Values = values, Width = width, Depth = (byte)depth, RootSize = g.RootSize }
-                    .Schedule(width, 1).Complete();
-
-                System.Array.Clear(histogram, 0, 256);
-                for (int i = 0; i < values.Length; i++) histogram[values[i]]++;
-                byte baseline = 0;
-                for (int v = 1; v < 256; v++) if (histogram[v] > histogram[baseline]) baseline = (byte)v;
-
-                entries.Clear();
-                if (octree) Collapse(values, width, 0, 0, 0, width, 0, baseline, entries); // the whole chunk is the root, depth 0
-                else
-                    for (int z = 0; z < width; z++) for (int y = 0; y < width; y++) for (int x = 0; x < width; x++)
-                    {
-                        byte v = values[(z * width + y) * width + x];
-                        if (v != baseline) entries.Add((x, y, z, (byte)depth, v));
-                    }
-
-                writer.Write(baseline);
-                writer.Write(entries.Count);
-                foreach (var e in entries)
-                {
-                    writer.Write((ushort)e.x); writer.Write((ushort)e.y); writer.Write((ushort)e.z);
-                    writer.Write(e.depth);
-                    writer.Write(e.id);
-                }
+                writer.Write(baselines[d]);
+                writer.Write(lengths[d]);
+                writer.Write(packed.GetSubArray(d * room, lengths[d]).AsReadOnlySpan());
             }
         }
-        finally { values.Dispose(); }
+        finally { values.Dispose(); packed.Dispose(); lengths.Dispose(); baselines.Dispose(); }
     }
 
     /// <summary>Adds the block (size voxels a side, at voxel x0, y0, z0) as one entry if it's uniform, or its eight children.</summary>
-    static void Collapse(NativeArray<byte> values, int width, int x0, int y0, int z0, int size, int depth, byte baseline,
-        List<(int, int, int, byte, byte)> entries)
+    static void Collapse(byte[] values, int width, int x0, int y0, int z0, int size, int depth, byte baseline, ChunkData chunk,
+        List<NativeVoxelModificationData_Inner> entries)
     {
         byte first = values[(z0 * width + y0) * width + x0];
         bool uniform = true;
@@ -498,12 +594,59 @@ public class BodySaves : MonoBehaviour
         }
         if (uniform)
         {
-            if (first != baseline) entries.Add((x0 / size, y0 / size, z0 / size, (byte)depth, first));
+            if (first != baseline) entries.Add(Entry(x0 / size, y0 / size, z0 / size, (byte)depth, first, chunk));
             return;
         }
         int h = size / 2;
         for (int c = 0; c < 8; c++)
-            Collapse(values, width, x0 + ((c & 1) != 0 ? h : 0), y0 + ((c & 2) != 0 ? h : 0), z0 + ((c & 4) != 0 ? h : 0), h, depth + 1, baseline, entries);
+            Collapse(values, width, x0 + ((c & 1) != 0 ? h : 0), y0 + ((c & 2) != 0 ? h : 0), z0 + ((c & 4) != 0 ? h : 0), h, depth + 1, baseline,
+                chunk, entries);
+    }
+
+    /// <summary>
+    /// Run-length packs each layer (Count bytes each, one after another in Values) into its own Room bytes of Packed, and finds each
+    /// layer's commonest value. A control byte of 128-255 is a run: the next byte repeated (control - 125) times, 3 to 130. One of 0-127
+    /// is (control + 1) bytes as they are. Unpack reverses it. One layer per index.
+    /// </summary>
+    [BurstCompile]
+    internal struct PackLayersJob : IJobParallelFor
+    {
+        [ReadOnly] public NativeArray<byte> Values;
+        public int Count, Room;
+        [NativeDisableParallelForRestriction, WriteOnly] public NativeArray<byte> Packed;
+        [NativeDisableParallelForRestriction, WriteOnly] public NativeArray<int> Lengths;
+        [NativeDisableParallelForRestriction, WriteOnly] public NativeArray<byte> Baselines;
+
+        public void Execute(int layer)
+        {
+            NativeArray<byte> v = Values.GetSubArray(layer * Count, Count);
+            var histogram = new NativeArray<int>(256, Allocator.Temp);
+            for (int i = 0; i < Count; i++) histogram[v[i]]++;
+            int baseline = 0;
+            for (int i = 1; i < 256; i++) if (histogram[i] > histogram[baseline]) baseline = i;
+            Baselines[layer] = (byte)baseline;
+
+            int n = Count, i0 = 0, o = layer * Room;
+            while (i0 < n)
+            {
+                byte value = v[i0];
+                int run = 1;
+                while (i0 + run < n && run < 130 && v[i0 + run] == value) run++;
+                if (run >= 3)
+                {
+                    Packed[o++] = (byte)(125 + run);
+                    Packed[o++] = value;
+                    i0 += run;
+                    continue;
+                }
+                int start = i0;
+                i0 += run;
+                while (i0 < n && i0 - start < 128 && !(i0 + 2 < n && v[i0] == v[i0 + 1] && v[i0] == v[i0 + 2])) i0++;
+                Packed[o++] = (byte)(i0 - start - 1);
+                for (int k = start; k < i0; k++) Packed[o++] = v[k];
+            }
+            Lengths[layer] = o - layer * Room;
+        }
     }
 
     [BurstCompile]

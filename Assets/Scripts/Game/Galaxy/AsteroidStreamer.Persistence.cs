@@ -73,22 +73,32 @@ public sealed partial class AsteroidStreamer
 
     // ------------------------------------------------------------------ removing bodies
 
-    /// <summary>Removes the bodies that are due, within a small time budget (saving voxels takes a few milliseconds).</summary>
+    /// <summary>
+    /// Removes the bodies that are due, within a small time budget. An edited body's voxels are saved a chunk a frame first (a big body
+    /// is a few million voxels): while that goes on it stays at the front of the queue and is the frame's only work.
+    /// </summary>
     void Unload()
     {
         if (unloadQueue.Count == 0) return;
         using var marker = UnloadMarker.Auto();
         var clock = Stopwatch.StartNew();
         int done = 0;
+        bool worked = false;
         while (unloadQueue.Count > 0)
         {
-            if (done > 0 && clock.Elapsed.TotalMilliseconds >= 2.0) break;
+            if (worked && clock.Elapsed.TotalMilliseconds >= 2.0) break;
             Rock rock = unloadQueue[0];
             unloadQueue.RemoveAt(0);
             if (!rock.IsLive || rock.Body == null) continue;
-            if (Retire(rock, true)) done++;
+            if (Retire(rock, true)) { done++; worked = true; }
+            else if (rock.Saver != null)
+            {
+                unloadQueue.Insert(0, rock); // carry on next frame
+                worked = true;
+                break;
+            }
         }
-        if (done == 0) return;
+        if (!worked) return;
         unloadMs = (float)clock.Elapsed.TotalMilliseconds;
         workThisFrame += unloadMs;
         unloadMsMax = Mathf.Max(unloadMsMax, unloadMs);
@@ -132,6 +142,7 @@ public sealed partial class AsteroidStreamer
             {
                 if (loading || !CanSave(body))
                 {
+                    rock.Saver = null;
                     if (!closing && !WaitedLongEnough(rock)) return false;
                     Debug.LogWarning($"[Stardust] {rock.Id.Key} couldn't be saved: its voxels were still changing. Its last saved state is kept.");
                     if (!hadVoxels) changed = false; // nothing of its edits can be kept: it comes back as generated (or, for a piece, not at all)
@@ -140,14 +151,26 @@ public sealed partial class AsteroidStreamer
                 {
                     try
                     {
-                        BodySaves.Save(body, store.VoxelPath(rock.Id), "");
+                        if (closing)
+                        {
+                            rock.Saver = null;
+                            BodySaves.Save(body, store.VoxelPath(rock.Id), "");
+                        }
+                        else
+                        {
+                            // A chunk a frame: false until the file is written (the caller comes back next frame).
+                            rock.Saver ??= new BodySaves.Saver(body, store.VoxelPath(rock.Id), "");
+                            if (!rock.Saver.Step()) return false;
+                            rock.Saver = null;
+                        }
                         voxels = true;
                         savedTotal++;
                     }
                     catch (Exception e)
                     {
+                        rock.Saver = null;
+                        if (!closing && !WaitedLongEnough(rock)) return false; // edited mid-save, say: start again later
                         Debug.LogWarning($"[Stardust] Couldn't save {rock.Id.Key}'s voxels: {e.Message}");
-                        if (!closing && !WaitedLongEnough(rock)) return false;
                         if (!hadVoxels) changed = false;
                     }
                 }
@@ -204,14 +227,27 @@ public sealed partial class AsteroidStreamer
     const float HeldCheckpointSeconds = 30f;
     float nextHeldCheckpoint;
 
-    /// <summary>Records every held body's current state (without unloading it). The fleet save welds them back by id, so each must be in the world.</summary>
+    readonly System.Collections.Generic.List<Rock> checkpointing = new System.Collections.Generic.List<Rock>();
+
+    /// <summary>
+    /// Records every held body's current state (without unloading it). The fleet save welds them back by id, so each must be in the world.
+    /// One body a frame, its voxels a chunk a frame, so a checkpoint never stalls a frame.
+    /// </summary>
     void CheckpointHeld()
     {
-        if (Time.unscaledTime < nextHeldCheckpoint) return;
-        nextHeldCheckpoint = Time.unscaledTime + HeldCheckpointSeconds;
-        foreach (Rock rock in live)
-            if (rock.IsLive && rock.Body != null && !rock.Big && BodyWeld.IsHeld(rock.Body) && (rock.Load == null || rock.Load.IsDone) && (!rock.Body.Edited || CanSave(rock.Body)))
-                Retire(rock, false); // a body whose voxels are mid-change waits for the next checkpoint
+        if (checkpointing.Count == 0)
+        {
+            if (Time.unscaledTime < nextHeldCheckpoint) return;
+            nextHeldCheckpoint = Time.unscaledTime + HeldCheckpointSeconds;
+            foreach (Rock rock in live)
+                if (rock.IsLive && rock.Body != null && !rock.Big && BodyWeld.IsHeld(rock.Body)) checkpointing.Add(rock);
+            if (checkpointing.Count == 0) return;
+        }
+        Rock next = checkpointing[0];
+        bool ready = next.IsLive && next.Body != null && BodyWeld.IsHeld(next.Body) && (next.Load == null || next.Load.IsDone) &&
+                     (!next.Body.Edited || CanSave(next.Body));
+        // A body whose voxels are mid-change (or that changed mid-save) waits for the next checkpoint.
+        if (!ready || Retire(next, false) || next.Saver == null) checkpointing.RemoveAt(0);
     }
 
     void SaveWorldWhenDue()

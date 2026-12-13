@@ -8225,7 +8225,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: W S A D move   Space / Ctrl up, down   Q E roll   Hold right mouse and move to steer   Shift boost   X brake   Z assist   F latch / release tether   R G reel in / out   Tab camera   T sell or deliver   B build   J crafting   N radiators   M heat view   K cargo doors   L clamps   H hyperdrive   1 to 6 tools   Left mouse use tool
+  m_text: W S A D move   Space / C up, down   Q E roll   Hold right mouse and move to steer   Shift boost   X brake   Z assist   F latch / release tether   R G reel in / out   Tab camera   T sell or deliver   B build   J crafting   N radiators   M heat view   K cargo doors   L clamps   H hyperdrive   1 to 6 tools   Left mouse use tool
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
