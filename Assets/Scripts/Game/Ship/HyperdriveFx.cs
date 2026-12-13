@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -148,8 +149,10 @@ public class HyperdriveFx : MonoBehaviour
     void GlowParts(float strength)
     {
         if (assembly == null || assembly.Design == null) return;
-        foreach (ShipPart p in assembly.Design.Parts)
+        IReadOnlyList<ShipPart> parts = assembly.Design.Parts;
+        for (int i = 0; i < parts.Count; i++) // an index loop: foreach boxed the list's enumerator every frame
         {
+            ShipPart p = parts[i];
             if (p.Kind != PartKind.Hyperdrive) continue;
             PartView view = assembly.ViewOf(p);
             if (view != null) view.SetFlame(p.Built ? strength : 0f);

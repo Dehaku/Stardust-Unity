@@ -599,7 +599,7 @@ namespace Fraktalia.VoxelGen.Visualisation
 					if (synchronitylevel > 0)
 					{
 						synchronitylevel--;
-						yield return new YieldInstruction();
+						yield return Fraktalia.VoxelGen.StardustYield.Wait;
 					}
 				}
 
@@ -611,7 +611,7 @@ namespace Fraktalia.VoxelGen.Visualisation
 					if (synchronitylevel > 0)
 					{
 						synchronitylevel--;
-						yield return new YieldInstruction();
+						yield return Fraktalia.VoxelGen.StardustYield.Wait;
 					}
 				}
 
@@ -652,7 +652,7 @@ namespace Fraktalia.VoxelGen.Visualisation
 						if (synchronitylevel > 0)
 						{
 							synchronitylevel--;
-							yield return new YieldInstruction();
+							yield return Fraktalia.VoxelGen.StardustYield.Wait;
 						}
 					}
 				}
@@ -685,7 +685,7 @@ namespace Fraktalia.VoxelGen.Visualisation
 								if (synchronitylevel > 0)
 								{
 									synchronitylevel--;
-									yield return new YieldInstruction();
+									yield return Fraktalia.VoxelGen.StardustYield.Wait;
 								}
 							}
 
@@ -778,7 +778,7 @@ namespace Fraktalia.VoxelGen.Visualisation
 
 			while (!voxeltogpuhandle.IsCompleted)
 			{
-				yield return new YieldInstruction();
+				yield return Fraktalia.VoxelGen.StardustYield.Wait;
 			}
 
 			voxeltogpuhandle.Complete();

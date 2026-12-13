@@ -192,6 +192,7 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
 
     void Awake()
     {
+        useGUILayout = false; // its OnGUI uses no GUILayout; with layout on, IMGUI made garbage for it every frame even with the readout hidden
         Active = this;
         holder = NewRoot("Streamed Asteroid Prototypes");
         holder.gameObject.SetActive(false);

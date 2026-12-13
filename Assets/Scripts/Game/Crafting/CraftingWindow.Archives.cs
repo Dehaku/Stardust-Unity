@@ -96,6 +96,7 @@ public partial class CraftingWindow
         bool part = archivePick >= ArchivePartBase;
         string title, kind, about = null;
         List<string> sources, uses;
+        List<Archive.Link> usedIn, madeFrom;
         if (part)
         {
             var k = (PartKind)(archivePick - ArchivePartBase);
@@ -106,6 +107,8 @@ public partial class CraftingWindow
             about = def.Summary;
             sources = Archive.Sources(k);
             uses = null;
+            usedIn = null;
+            madeFrom = Archive.MadeFrom(k);
         }
         else
         {
@@ -115,6 +118,8 @@ public partial class CraftingWindow
             kind = Archive.KindOf(m) + (AsteroidFamily.InBodies(m) ? "  ·  " + Archive.Rarity(m) + " in bodies" : "");
             sources = Archive.Sources(m);
             uses = Archive.Uses(m);
+            usedIn = Archive.UsedIn(m);
+            madeFrom = Archive.MadeFrom(m);
         }
         Ui.Label(box, title, 28f, Ui.Text, UiWeight.Bold).rectTransform.TopBand(30f, 0f, y, 40f);
         y += 40f;
@@ -122,8 +127,37 @@ public partial class CraftingWindow
         y += 36f;
         if (!string.IsNullOrEmpty(about)) y = Block(box, null, about, y, width, Ui.Text);
         y = Block(box, "HOW TO GET IT", Bullets(sources), y, width, Ui.Text);
+        if (madeFrom.Count > 0) y = LinkChips(box, "MADE FROM", madeFrom, y, width);
+        if (usedIn != null)
+            y = usedIn.Count > 0 ? LinkChips(box, "USED IN", usedIn, y, width)
+                                 : Block(box, "USED IN", Ui.Colored("Nothing is made from it.", Ui.HexDim), y, width, Ui.Text);
         if (uses != null && uses.Count > 0) y = Block(box, "WHAT IT IS FOR", Bullets(uses), y, width, Ui.Text);
         height.preferredHeight = y + 10f;
+    }
+
+    /// <summary>A caption and a wrapping row of chips at Y, one per linked matter or part; clicking one opens its entry. Returns the Y below.</summary>
+    float LinkChips(RectTransform box, string caption, List<Archive.Link> links, float y, float width)
+    {
+        Caption(box, caption).rectTransform.TopBand(0f, 0f, y, 22f);
+        y += 28f;
+        float x = 0f;
+        const float h = 34f;
+        foreach (Archive.Link link in links)
+        {
+            Archive.Link l = link;
+            string text = l.Name + "  " + Ui.Colored(l.How, Ui.HexDim);
+            Button b = Ui.Button(box, text, UiButton.Chip, () => archivePick = l.IsPart ? ArchivePartBase + (int)l.Part : (int)l.Matter, 16f);
+            TMP_Text label = Ui.LabelOf(b);
+            label.alignment = TextAlignmentOptions.MidlineLeft;
+            label.rectTransform.offsetMin = new Vector2(30f, label.rectTransform.offsetMin.y);
+            float w = Mathf.Min(width, label.GetPreferredValues(text, 2000f, h).x + 44f);
+            if (x > 0f && x + w > width) { x = 0f; y += h + 6f; }
+            ((RectTransform)b.transform).TopLeft(x, y, w, h);
+            if (l.IsPart) Ui.Cube(b.transform, PartColor(l.Part)).rectTransform.TopLeft(8f, 7f, 18f, 20f);
+            else Ui.Swatch(b.transform, MatterColor(l.Matter), 12f).rectTransform.TopLeft(11f, 11f, 12f, 12f);
+            x += w + 6f;
+        }
+        return y + h + 20f;
     }
 
     static string Bullets(List<string> lines)

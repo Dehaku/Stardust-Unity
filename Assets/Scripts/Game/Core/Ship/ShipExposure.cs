@@ -25,16 +25,22 @@ public static class ShipExposure
         Bounds(design, out Int3 min, out Int3 max);
 
         // The face's corner blocks and its centre block, each once.
-        int[] us = { part.Origin[u], part.End[u] - 1, part.Origin[u] + (part.Footprint[u] - 1) / 2 };
-        int[] vs = { part.Origin[v], part.End[v] - 1, part.Origin[v] + (part.Footprint[v] - 1) / 2 };
-        var seen = new List<Int3>(5);
+        // Scratch space on the stack: solar panels are measured every few frames on every ship, so no garbage here.
+        Span<int> us = stackalloc int[3];
+        us[0] = part.Origin[u]; us[1] = part.End[u] - 1; us[2] = part.Origin[u] + (part.Footprint[u] - 1) / 2;
+        Span<int> vs = stackalloc int[3];
+        vs[0] = part.Origin[v]; vs[1] = part.End[v] - 1; vs[2] = part.Origin[v] + (part.Footprint[v] - 1) / 2;
+        Span<Int3> seenBlocks = stackalloc Int3[5];
+        int seenCount = 0;
         int total = 0, clear = 0;
         for (int k = 0; k < 5; k++)
         {
             int cu = k < 4 ? us[k & 1] : us[2], cv = k < 4 ? vs[k >> 1] : vs[2];
             Int3 block = new Int3(0, 0, 0).With(axis, plane).With(u, cu).With(v, cv);
-            if (seen.Contains(block)) continue;
-            seen.Add(block);
+            bool already = false;
+            for (int s = 0; s < seenCount; s++) if (seenBlocks[s].Equals(block)) { already = true; break; }
+            if (already) continue;
+            seenBlocks[seenCount++] = block;
             total++;
             if (Escapes(design, part, block, normal, dir, min, max)) clear++;
         }
@@ -78,9 +84,9 @@ public static class ShipExposure
     static bool Escapes(ShipDesign design, ShipPart part, Int3 block, Int3 normal, Vec3 dir, Int3 min, Int3 max)
     {
         const double Nudge = 1e-4; // starts just outside the face, so the first cell is the one in front of the block
-        double[] p = new double[3], d = { dir.X, dir.Y, dir.Z };
-        int[] cell = new int[3], step = new int[3];
-        double[] tMax = new double[3], tDelta = new double[3];
+        Span<double> p = stackalloc double[3], d = stackalloc double[3], tMax = stackalloc double[3], tDelta = stackalloc double[3];
+        Span<int> cell = stackalloc int[3], step = stackalloc int[3];
+        d[0] = dir.X; d[1] = dir.Y; d[2] = dir.Z;
         for (int a = 0; a < 3; a++)
         {
             p[a] = block[a] + 0.5 + normal[a] * 0.5 + d[a] * Nudge;

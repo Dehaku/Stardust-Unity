@@ -69,6 +69,7 @@ public class HullBudgetController : MonoBehaviour
 
     void OnEnable()
     {
+        useGUILayout = false; // its OnGUI uses no GUILayout; with layout on, IMGUI made garbage for it every frame even with the readout hidden
         active = this;
         hullRecorder = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Scripts, "Voxelica.TreesAndHulls");
     }

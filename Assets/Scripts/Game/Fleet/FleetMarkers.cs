@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using TMPro;
+using System;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -13,7 +14,7 @@ public class FleetMarkers : MonoBehaviour
     [SerializeField, Range(10f, 200f)] float margin = 60f;
     [SerializeField] Color color = new Color(0.55f, 1f, 0.7f);
 
-    sealed class Marker { public RectTransform Root; public TMP_Text Label; public int Id; }
+    sealed class Marker { public RectTransform Root; public TMP_Text Label; public int Id; public int ShownKey = int.MinValue; public string ShownName; }
 
     readonly List<Marker> markers = new List<Marker>();
     readonly List<int> dockedWithMe = new List<int>();
@@ -70,7 +71,14 @@ public class FleetMarkers : MonoBehaviour
             }
             m.Root.gameObject.SetActive(true);
             m.Root.anchoredPosition = new Vector2(screen.x, screen.y) / scale;
-            m.Label.text = $"{r.Name}\n{(distance < 1000.0 ? distance.ToString("0") + " m" : (distance / 1000.0).ToString("0.0") + " km")}";
+            // The text only when what it says changes: building it every frame was garbage every frame.
+            int key = distance < 1000.0 ? (int)Math.Round(distance) : 100000 + (int)Math.Round(distance / 100.0);
+            if (key != m.ShownKey || !ReferenceEquals(r.Name, m.ShownName))
+            {
+                m.ShownKey = key;
+                m.ShownName = r.Name;
+                m.Label.text = $"{r.Name}\n{(distance < 1000.0 ? distance.ToString("0") + " m" : (distance / 1000.0).ToString("0.0") + " km")}";
+            }
         }
     }
 

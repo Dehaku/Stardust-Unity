@@ -63,13 +63,18 @@ public static class BodyRaycast
             found = true;
         }
 
-        foreach (AsteroidBody b in AsteroidBody.All)
+        // Index loops: foreach over these IReadOnlyLists boxed an enumerator per body, every ray, every frame.
+        IReadOnlyList<AsteroidBody> bodies = AsteroidBody.All;
+        for (int bi = 0; bi < bodies.Count; bi++)
         {
+            AsteroidBody b = bodies[bi];
             if (b == null || !b.isActiveAndEnabled) continue;
             Rigidbody rb = b.GetComponent<Rigidbody>();
             if (ignore != null && rb == ignore) continue;
-            foreach (VoxelGenerator g in b.Chunks)
+            IReadOnlyList<VoxelGenerator> chunks = b.Chunks;
+            for (int ci = 0; ci < chunks.Count; ci++)
             {
+                VoxelGenerator g = chunks[ci];
                 if (g == null || !Readable(g)) continue;
                 if (!March(b, g, ray, Mathf.Min(range, hit.distance), out float t, out Vector3 normal)) continue;
                 hit = new BodyHit { point = ray.GetPoint(t), normal = normal, distance = t, body = b, chunk = g, rigidbody = rb };

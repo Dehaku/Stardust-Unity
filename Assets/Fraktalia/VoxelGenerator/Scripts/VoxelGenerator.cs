@@ -1114,6 +1114,14 @@ namespace Fraktalia.VoxelGen
 		/// Stardust edit: applies the queued voxel changes to the trees and marks the changed regions for the hulls
 		/// (was inline in updateVoxelTrees; updateHulls uses it too).
 		/// </summary>
+		/// <summary>Stardust edit: any of the trees has voxel changes queued.</summary>
+		bool AnyTreeWork()
+		{
+			for (int i = 0; i < Data.Length; i++)
+				if (setadditivejob[i].HasWork()) return true;
+			return false;
+		}
+
 		IEnumerator applyPendingTreeChanges()
 		{
 			for (int i = 0; i < Data.Length; i++)
@@ -1136,7 +1144,7 @@ namespace Fraktalia.VoxelGen
 					while (!jobHandles[i].IsCompleted)
 					{
 						IsUpdatingVoxelTree = true;
-						yield return new YieldInstruction();
+						yield return Fraktalia.VoxelGen.StardustYield.Wait;
 					}
 					jobHandles[i].Complete();
 
@@ -1214,6 +1222,16 @@ namespace Fraktalia.VoxelGen
 
 
 				
+				// Stardust edit: an idle generator (no edits queued, no regions to remesh, hulls clean) has nothing for the two
+				// routines below to do, but making them every frame was garbage for every generator of every loaded body (most of
+				// the game's per-frame garbage). Skip them then; what they would have done with no work is done here.
+				if (!VoxelTreeDirty && !HullsDirty && regionstoupdate.Count == 0 && !AnyTreeWork())
+				{
+					IsUpdatingVoxelTree = false;
+					updateLOD();
+					continue;
+				}
+
 				// Stardust edit: moved into applyPendingTreeChanges, which updateHulls also uses.
 				IEnumerator apply = applyPendingTreeChanges();
 				while (true) { bool more; using (ApplyEditsMarker.Auto()) more = apply.MoveNext(); if (!more) break; yield return null; } // Stardust edit: profiler marker
@@ -1292,12 +1310,12 @@ namespace Fraktalia.VoxelGen
 			{
 				while (ContainerStaticLibrary.AsyncLock && IsInitialized && asyncLockOwner != null && asyncLockOwner != this)
 				{
-					yield return new YieldInstruction();
+					yield return Fraktalia.VoxelGen.StardustYield.Wait;
 				}
 				if (!IsInitialized || !VoxelTreeDirty || appliedPending) break;
 				appliedPending = true;
 				IEnumerator apply = applyPendingTreeChanges();
-				while (true) { bool more; using (ApplyEditsMarker.Auto()) more = apply.MoveNext(); if (!more) break; yield return new YieldInstruction(); } // Stardust edit: profiler marker
+				while (true) { bool more; using (ApplyEditsMarker.Auto()) more = apply.MoveNext(); if (!more) break; yield return Fraktalia.VoxelGen.StardustYield.Wait; } // Stardust edit: profiler marker
 			}
 			// Stardust edit: a generator being cleaned up doesn't build hulls (its visuals are cleared right after).
 			if (!IsInitialized)
@@ -1337,7 +1355,7 @@ namespace Fraktalia.VoxelGen
 					else
 					{
 
-						yield return new YieldInstruction();
+						yield return Fraktalia.VoxelGen.StardustYield.Wait;
 					}
 				}
 			}
@@ -2195,4 +2213,12 @@ namespace Fraktalia.VoxelGen
 	}
 
 #endif
+	/// <summary>
+	/// Stardust edit: the "wait a frame" value Voxelica's routines yield. They only check it isn't null, so one shared instance does the job of
+	/// the new YieldInstruction() each of them made every frame (garbage the web build pays for in GC pauses and heap growth).
+	/// </summary>
+	public static class StardustYield
+	{
+		public static readonly UnityEngine.YieldInstruction Wait = new UnityEngine.YieldInstruction();
+	}
 }

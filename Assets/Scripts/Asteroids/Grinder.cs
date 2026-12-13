@@ -812,6 +812,15 @@ public class Grinder : MonoBehaviour, IPartPanelSource
 
         if (readout == null) return;
 
+        Camera cam = Camera.main;
+        if (cam != null)
+            readout.transform.rotation = Quaternion.LookRotation(readout.transform.position - cam.transform.position, cam.transform.up);
+
+        // The readout's text a few times a second: rebuilt every frame (numbers formatted, colours turned to hex) it was garbage every frame.
+        readoutTimer -= Time.deltaTime;
+        if (readoutTimer > 0f) { UpdateComposition(cam); return; }
+        readoutTimer = 0.125f;
+
         text.Clear();
         text.Append("<b>GRINDER</b>  <size=75%>tier ").Append(tier).Append(" · ").Append(Width).Append(" wide</size>\n");
         if (currentTarget != null) text.Append("<size=80%>Grinding ").Append(currentTarget).Append("</size>\n");
@@ -829,10 +838,6 @@ public class Grinder : MonoBehaviour, IPartPanelSource
         }
         text.Append("<b>Total</b><pos=58%><b>").Append(TotalHarvested.ToString("N1")).Append("</b> Mass");
         readout.SetText(text);
-
-        Camera cam = Camera.main;
-        if (cam != null)
-            readout.transform.rotation = Quaternion.LookRotation(readout.transform.position - cam.transform.position, cam.transform.up);
 
         UpdateComposition(cam);
     }
@@ -881,6 +886,8 @@ public class Grinder : MonoBehaviour, IPartPanelSource
         if (b.Recounting) compositionText.Append("\n<size=70%><color=#8A8F99>recounting…</color></size>");
         compositionReadout.SetText(compositionText);
     }
+
+    float readoutTimer;
 
     static string FormatMass(float mass) =>
         mass >= 1e6f ? (mass / 1e6f).ToString("0.00") + " M" :

@@ -353,12 +353,13 @@ public partial class GameHud : MonoBehaviour
         if (prompt != null)
         {
             prompt.gameObject.SetActive(main != null);
-            if (main != null) { prompt.SetText(main); prompt.color = color; }
+            // Only when it changes: TMP's SetText makes a fresh copy of the text every call (garbage every frame).
+            if (main != null) { if (main != promptShown) { promptShown = main; prompt.SetText(main); } prompt.color = color; }
         }
         if (promptSub != null)
         {
             promptSub.gameObject.SetActive(sub != null);
-            if (sub != null) promptSub.SetText(sub);
+            if (sub != null && sub != promptSubShown) { promptSubShown = sub; promptSub.SetText(sub); }
         }
     }
 
@@ -633,6 +634,9 @@ public partial class GameHud : MonoBehaviour
     void UpdateQuest()
     {
         if (questPanel == null || questText == null) return;
+        // A few times a second is plenty, and building the text every frame was garbage every frame.
+        if (Time.unscaledTime < nextQuestText) return;
+        nextQuestText = Time.unscaledTime + 0.25f;
         QuestStation station = QuestStation.Active;
         questPanel.gameObject.SetActive(station != null);
         if (station == null) return;
@@ -670,6 +674,8 @@ public partial class GameHud : MonoBehaviour
     }
 
     string questShown;
+    string promptShown, promptSubShown;
+    float nextQuestText;
 
     void UpdateSale()
     {

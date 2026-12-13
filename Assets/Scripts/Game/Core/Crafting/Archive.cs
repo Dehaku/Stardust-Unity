@@ -8,6 +8,62 @@ using System.Collections.Generic;
 /// </summary>
 public static class Archive
 {
+    /// <summary>A link from one entry to another: a matter or a part, and how they are joined ("Fabricator · 50%").</summary>
+    public readonly struct Link
+    {
+        public readonly bool IsPart;
+        public readonly Matter Matter;
+        public readonly PartKind Part;
+        public readonly string How;
+        Link(bool isPart, Matter matter, PartKind part, string how) { IsPart = isPart; Matter = matter; Part = part; How = how; }
+        public static Link To(Matter m, string how) => new Link(false, m, default, how);
+        public static Link To(PartKind k, string how) => new Link(true, default, k, how);
+        public string Name => IsPart ? PartDef.Of(Part).Name : MatterInfo.DisplayName(Matter);
+    }
+
+    /// <summary>
+    /// Every matter and part made with the matter: the materials whose recipes take it (with the machine and its share of the product's
+    /// Mass), the parts a Factory makes from it, and what a Refinery or Electrolysis breaks it down into.
+    /// </summary>
+    public static List<Link> UsedIn(Matter m)
+    {
+        var links = new List<Link>();
+        foreach (Recipe r in Recipes.Making)
+            foreach (RecipePart p in r.Parts)
+                if (p.Matter == m) { links.Add(Link.To(r.Subject, $"{r.Machine} · {Percent(p.Share)}")); break; }
+        foreach (PartKind k in (PartKind[])Enum.GetValues(typeof(PartKind)))
+        {
+            IReadOnlyList<RecipePart> recipe = PartRecipes.For(k);
+            if (recipe == null) continue;
+            foreach (RecipePart p in recipe) if (p.Matter == m) { links.Add(Link.To(k, $"Factory · {Percent(p.Share)}")); break; }
+        }
+        foreach (Recipe r in Recipes.Breaking)
+            if (r.Subject == m)
+                foreach (RecipePart p in r.Parts) links.Add(Link.To(p.Matter, $"{r.Machine} · {Percent(p.Share)}"));
+        return links;
+    }
+
+    /// <summary>What the matter is made from: its making recipe's inputs, or the natural materials a Refinery or Electrolysis gets it from.</summary>
+    public static List<Link> MadeFrom(Matter m)
+    {
+        var links = new List<Link>();
+        Recipe made = Recipes.For(m);
+        if (made != null) foreach (RecipePart p in made.Parts) links.Add(Link.To(p.Matter, $"{made.Machine} · {Percent(p.Share)}"));
+        foreach (Recipe r in Recipes.Breaking)
+            foreach (RecipePart p in r.Parts)
+                if (p.Matter == m) links.Add(Link.To(r.Subject, $"{r.Machine} · {Percent(p.Share)}"));
+        return links;
+    }
+
+    /// <summary>What a Factory makes the part from (none when it can only be bought).</summary>
+    public static List<Link> MadeFrom(PartKind kind)
+    {
+        var links = new List<Link>();
+        IReadOnlyList<RecipePart> recipe = PartRecipes.For(kind);
+        if (recipe != null) foreach (RecipePart p in recipe) links.Add(Link.To(p.Matter, $"Factory · {Percent(p.Share)}"));
+        return links;
+    }
+
     /// <summary>What kind of matter it is, as a heading says it.</summary>
     public static string KindOf(Matter m) => MatterInfo.Group(m) switch
     {

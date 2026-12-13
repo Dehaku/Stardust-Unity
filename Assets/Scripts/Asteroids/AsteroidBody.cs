@@ -91,8 +91,12 @@ public class AsteroidBody : MonoBehaviour
     {
         get
         {
-            foreach (VoxelGenerator g in Chunks)
+            RefreshChunksIfNeeded();
+            for (int i = 0; i < chunks.Count; i++) // an index loop: foreach over the IReadOnlyList boxed its enumerator (garbage every frame)
+            {
+                VoxelGenerator g = chunks[i];
                 if (g == null || !g.IsInitialized || g.Data == null || g.VoxelTreeDirty || g.Locked || WorldPending(g)) return false;
+            }
             return chunks.Count > 0;
         }
     }

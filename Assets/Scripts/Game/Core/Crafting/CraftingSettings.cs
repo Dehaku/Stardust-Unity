@@ -116,6 +116,10 @@ public sealed class CraftingSettings
     readonly List<CraftOrder> orders = new List<CraftOrder>();
     /// <summary>Part stock rules by PartType.Slot.</summary>
     readonly SortedDictionary<int, PartRule> partRules = new SortedDictionary<int, PartRule>();
+    // RefreshParts runs every crafting step; enumerating the SortedDictionary there made garbage each time. It walks this copy instead,
+    // remade when a rule is added or removed.
+    readonly List<KeyValuePair<int, PartRule>> partRuleList = new List<KeyValuePair<int, PartRule>>();
+    bool partRuleListDirty = true;
 
     /// <summary>A switch or a target changed (not raised as stock moves the recipes on and off).</summary>
     public event Action Changed;
@@ -135,6 +139,7 @@ public sealed class CraftingSettings
         max[(int)Matter.Propellant] = 200f;
         machineOn[(int)CraftMachine.Electrolysis] = true;
         partRules.Clear();
+        partRuleListDirty = true;
         Changed?.Invoke();
     }
 
@@ -226,14 +231,14 @@ public sealed class CraftingSettings
     {
         if (!PartRecipes.CanMake(part.Kind)) return;
         PartRule r = RuleOf(part);
-        if (r == null) { if (!value) return; r = new PartRule(); partRules[part.Slot] = r; }
+        if (r == null) { if (!value) return; r = new PartRule(); partRules[part.Slot] = r; partRuleListDirty = true; }
         r.On = value;
         if (!value) r.Making = false;
         Changed?.Invoke();
     }
 
     /// <summary>Drops a part's stock rule altogether.</summary>
-    public void RemoveRule(PartType part) { if (partRules.Remove(part.Slot)) Changed?.Invoke(); }
+    public void RemoveRule(PartType part) { if (partRules.Remove(part.Slot)) { partRuleListDirty = true; Changed?.Invoke(); } }
 
     public void SetMin(PartType part, int value)
     {
@@ -254,8 +259,15 @@ public sealed class CraftingSettings
     /// <summary>Starts or stops each part rule from the parts held, as Refresh does for matter.</summary>
     public void RefreshParts(IPartStore parts)
     {
-        foreach (var kv in partRules)
+        if (partRuleListDirty)
         {
+            partRuleList.Clear();
+            foreach (var pair in partRules) partRuleList.Add(pair);
+            partRuleListDirty = false;
+        }
+        for (int i = 0; i < partRuleList.Count; i++)
+        {
+            var kv = partRuleList[i];
             PartRule r = kv.Value;
             if (!r.On || parts == null || !PartType.TryFromSlot(kv.Key, out PartType p)) { r.Making = false; continue; }
             int held = parts.PartCount(p);
@@ -317,8 +329,10 @@ public sealed class CraftingSettings
     /// </summary>
     public void Refresh(IMatterStore storage)
     {
-        foreach (Recipe r in Recipes.Making)
+        IReadOnlyList<Recipe> recipes = Recipes.Making;
+        for (int k = 0; k < recipes.Count; k++) // an index loop: foreach over the IReadOnlyList boxed an enumerator every crafting step
         {
+            Recipe r = recipes[k];
             int i = (int)r.Subject;
             float stock = storage.Amount(r.Subject);
             if (!on[i]) making[i] = false;
@@ -410,6 +424,7 @@ public sealed class CraftingSettings
                 if (!PartKindNames.TryParse(r.kind, out PartKind pk) || !PartRecipes.CanMake(pk)) continue;
                 int max = Math.Max(0, Math.Min(r.max, MaxParts));
                 partRules[new PartType(pk, r.tier).Slot] = new PartRule { On = r.on, Max = max, Min = Math.Max(0, Math.Min(r.min, max)) };
+                partRuleListDirty = true;
             }
     }
 }

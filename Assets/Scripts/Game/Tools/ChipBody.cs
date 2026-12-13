@@ -20,6 +20,7 @@ public class ChipBody : MonoBehaviour
     static readonly List<ChipBody> all = new List<ChipBody>();
     static readonly List<ChipBody> sweep = new List<ChipBody>();
     static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
+    static readonly int Smoothness = Shader.PropertyToID("_Smoothness");
     static MaterialPropertyBlock block;
 
     /// <summary>Every chip that exists.</summary>
@@ -83,6 +84,8 @@ public class ChipBody : MonoBehaviour
         Transform rock = transform.childCount > 0 ? transform.GetChild(0) : null;
         if (rock != null)
         {
+            // A partly melted, faceted chunk instead of the template's cube (ChipMeshes).
+            if (rock.TryGetComponent(out MeshFilter filter)) filter.sharedMesh = ChipMeshes.Pick(random);
             Vector3 squash = new Vector3(Roll(random, 0.7f, 1.25f), Roll(random, 0.7f, 1.25f), Roll(random, 0.7f, 1.25f));
             squash /= Mathf.Pow(squash.x * squash.y * squash.z, 1f / 3f); // keeps the volume
             rock.localScale = squash;
@@ -101,6 +104,7 @@ public class ChipBody : MonoBehaviour
         tint = new Color(tint.r * shade, tint.g * shade, tint.b * shade, 1f);
         block ??= new MaterialPropertyBlock();
         block.SetColor(BaseColor, tint);
+        block.SetFloat(Smoothness, Roll(random, 0.55f, 0.75f)); // glassy where it melted, bright on the facets
         foreach (Renderer r in GetComponentsInChildren<Renderer>(true)) r.SetPropertyBlock(block);
     }
 

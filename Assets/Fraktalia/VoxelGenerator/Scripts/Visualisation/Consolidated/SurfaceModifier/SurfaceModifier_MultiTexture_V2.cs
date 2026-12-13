@@ -149,7 +149,7 @@ namespace Fraktalia.VoxelGen.Visualisation
                 while (!handles[i].IsCompleted)
                 {
                     if (HullGenerator.synchronitylevel <= 0) break;
-                    yield return new YieldInstruction();
+                    yield return Fraktalia.VoxelGen.StardustYield.Wait;
                 }
                 handles[i].Complete();
             }

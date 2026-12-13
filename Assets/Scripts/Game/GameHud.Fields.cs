@@ -22,6 +22,8 @@ public partial class GameHud
     const float FieldLabelReach = 90f;
     static readonly Color FieldTint = new Color(0.55f, 0.85f, 1f);
 
+    static readonly System.Comparison<FieldMark> ByEdge = (a, b) => a.Edge.CompareTo(b.Edge);
+
     sealed class FieldMark
     {
         public GalaxyField Field;
@@ -32,6 +34,8 @@ public partial class GameHud
     readonly MarkerView[] fieldViews = new MarkerView[FieldMarkers];
     readonly List<FieldMark> nearestFields = new List<FieldMark>();
     readonly List<FieldMark> fieldCandidates = new List<FieldMark>();
+    // The marks are reused search to search (125 a search, twice a second, were garbage).
+    readonly List<FieldMark> fieldMarkPool = new List<FieldMark>();
     readonly Dictionary<Long3, GalaxyField> fieldCache = new Dictionary<Long3, GalaxyField>();
     long fieldCacheSeed;
     float fieldSearchStamp = float.NegativeInfinity;
@@ -118,7 +122,11 @@ public partial class GameHud
         {
             GalaxyField field = CachedField(seed, home + new Long3(dx, dy, dz));
             if (field == null) continue;
-            var mark = new FieldMark { Field = field, Edge = double.MaxValue };
+            if (fieldMarkPool.Count <= fieldCandidates.Count) fieldMarkPool.Add(new FieldMark());
+            FieldMark mark = fieldMarkPool[fieldCandidates.Count];
+            mark.Field = field;
+            mark.Edge = double.MaxValue;
+            mark.Target = default;
             foreach (FieldLobe lobe in field.Lobes)
             {
                 GalacticPosition lobeCentre = field.Centre + lobe.Offset;
@@ -129,7 +137,7 @@ public partial class GameHud
             }
             fieldCandidates.Add(mark);
         }
-        fieldCandidates.Sort((a, b) => a.Edge.CompareTo(b.Edge));
+        fieldCandidates.Sort(ByEdge);
         nearestFields.Clear();
         for (int i = 0; i < fieldCandidates.Count && i < FieldMarkers; i++) nearestFields.Add(fieldCandidates[i]);
     }

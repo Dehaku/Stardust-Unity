@@ -146,4 +146,15 @@ public class ScanPulseTests
             Assert.IsTrue(seen.Contains(m), MatterInfo.DisplayName(m) + " never turned up");
         foreach (Matter m in seen) Assert.IsFalse(MatterInfo.IsGas(m), "a gas in a body: " + m);
     }
+    [Test]
+    public void ArchiveListsWhatUsesAnEntryAndWhatItIsMadeFrom()
+    {
+        var iron = Archive.UsedIn(Matter.Iron);
+        Assert.IsTrue(iron.Exists(l => !l.IsPart && l.Matter == Matter.Steel), "Iron goes into Steel");
+        Assert.IsTrue(Archive.MadeFrom(Matter.Steel).Exists(l => !l.IsPart && l.Matter == Matter.Iron), "Steel is made from Iron");
+        Assert.IsTrue(Archive.UsedIn(Matter.WaterIce).Exists(l => l.Matter == Matter.Oxygen), "Electrolysis gets Oxygen from Water ice");
+        Assert.IsTrue(Archive.MadeFrom(Matter.Nitrogen).Exists(l => l.Matter == Matter.Ammonia));
+        Assert.IsTrue(Archive.UsedIn(Matter.TitaniumAlloy).Exists(l => l.IsPart && l.Part == PartKind.Hull), "the Factory makes Hull from Titanium Alloy");
+        Assert.IsEmpty(Archive.MadeFrom(PartKind.Hyperdrive));
+    }
 }
