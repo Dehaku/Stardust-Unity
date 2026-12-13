@@ -75,7 +75,11 @@ public sealed class WebShell : MonoBehaviour
         {
             nextMemoryLog = Time.unscaledTime + 60f;
             AsteroidStreamer streamer = AsteroidStreamer.Active;
-            Debug.Log($"[Stardust] {MemoryLine()}; bodies {(streamer != null ? streamer.LiveBodies : 0)} live");
+            // What a leak would pile up: meshes (collider pieces most of all) and Unity's own native memory.
+            long native = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() >> 20;
+            int meshes = Resources.FindObjectsOfTypeAll<Mesh>().Length;
+            Debug.Log($"[Stardust] {MemoryLine()}; bodies {(streamer != null ? streamer.LiveBodies : 0)} live; meshes {meshes}" +
+                      (native > 0 ? $"; native {native} MB" : ""));
         }
         // Not while the HUD is being arranged: the right button drags panels there.
         bool allowed = !HudArranger.Arranging;

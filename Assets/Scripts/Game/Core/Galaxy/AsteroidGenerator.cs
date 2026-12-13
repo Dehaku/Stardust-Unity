@@ -16,25 +16,45 @@ using System.Collections.Generic;
 /// adjacent cells are checked.
 ///
 /// Candidates too near the start (galactic zero) or a home station (GalaxyRules.ClearOfHome) are dropped before any of this.
+///
+/// Planets have loose asteroids of their own too (Satellites): 0 to 20 of them, each of a family of its own (not a field's), scattered
+/// SatelliteMinAltitude to SatelliteMaxAltitude above the planet's surface. They are in the sector they sit in, at indices from
+/// SatelliteFirstIndex (above any cell's, below a moon's or planet's), so they are asteroids to everything else.
 /// </summary>
 public sealed class AsteroidGenerator
 {
     readonly long seed;
+    // The planets, for their satellites: shared by the threads that generate, so behind a lock.
+    readonly object planetGate = new object();
+    BigBodyLayout planets;
+    readonly Dictionary<Long3, GeneratedAsteroid[]> satellitesOfCell = new Dictionary<Long3, GeneratedAsteroid[]>();
+
+    /// <summary>A planet's satellites: how many at most, the first index, and how high above its surface they sit (metres, surface to surface).</summary>
+    public const int MaxSatellites = 20, SatelliteFirstIndex = 1 << 20;
+    public const double SatelliteMinAltitude = 100.0, SatelliteMaxAltitude = 900.0;
 
     public AsteroidGenerator(long galaxySeed) { seed = galaxySeed; }
 
     public long Seed => seed;
 
-    /// <summary>The asteroids of a sector, in index order. Empty for a sector in a void.</summary>
+    /// <summary>The asteroids of a sector, in index order: a field's, then any planet's satellites in it. Empty for a sector in a void.</summary>
     public GeneratedAsteroid[] Generate(Long3 sector)
+    {
+        var result = new List<GeneratedAsteroid>();
+        GenerateField(sector, result);
+        foreach (GeneratedAsteroid a in SatellitesOfCell(GalaxyLayout.CellOf(sector)))
+            if (a.Position.Sector == sector) result.Add(a);
+        return result.Count == 0 ? Array.Empty<GeneratedAsteroid>() : result.ToArray();
+    }
+
+    void GenerateField(Long3 sector, List<GeneratedAsteroid> result)
     {
         var run = new Run(seed);
         // A sector in a void (the common case: most space is) has no field at all.
         GalaxyField field = run.FieldOfSector(sector);
-        if (field == null) return Array.Empty<GeneratedAsteroid>();
+        if (field == null) return;
 
         const int n = CellsPerAxis;
-        var result = new List<GeneratedAsteroid>();
         long baseX = sector.X * n, baseY = sector.Y * n, baseZ = sector.Z * n;
         for (int k = 0; k < n; k++)
             for (int j = 0; j < n; j++)
@@ -44,7 +64,101 @@ public sealed class AsteroidGenerator
                     if (!run.Stays(cell)) continue;
                     result.Add(run.Build(sector, i + n * j + n * n * k, cell));
                 }
-        return result.ToArray();
+    }
+
+    /// <summary>The satellites of the planet in a field cell (none when it has no planet), worked out once per cell.</summary>
+    public GeneratedAsteroid[] SatellitesOfCell(Long3 cell)
+    {
+        lock (planetGate)
+        {
+            if (satellitesOfCell.TryGetValue(cell, out GeneratedAsteroid[] known)) return known;
+            planets ??= new BigBodyLayout(seed);
+            if (planets.CachedCells > 4000) planets.Trim();
+            if (satellitesOfCell.Count > 4000) satellitesOfCell.Clear();
+            GeneratedAsteroid[] bodies = planets.BodiesOfCell(cell);
+            var made = new List<GeneratedAsteroid>();
+            foreach (GeneratedAsteroid planet in bodies)
+                if (BigBodyLayout.KindOf(planet.Mass) == BigBodyKind.Planet) Satellites(seed, planet, bodies, made);
+            GeneratedAsteroid[] array = made.ToArray();
+            satellitesOfCell[cell] = array;
+            return array;
+        }
+    }
+
+    /// <summary>
+    /// A planet's 0 to MaxSatellites loose asteroids, each of a family of its own: placed by rejection sampling, MinGap clear of each other and
+    /// of the cell's moons, and clear of the home area as field asteroids are. Everything follows from the planet's id.
+    /// </summary>
+    static void Satellites(long seed, GeneratedAsteroid planet, GeneratedAsteroid[] neighbours, List<GeneratedAsteroid> into)
+    {
+        ulong planetHash = SeedHash.Combine(SeedHash.Hash(seed, planet.Id.Sector.X, planet.Id.Sector.Y, planet.Id.Sector.Z, planet.Id.Index), 0x534154);
+        var count = new Rng(planetHash);
+        int n = count.Range(0, MaxSatellites + 1);
+        int first = into.Count;
+        for (int i = 0; i < n; i++)
+        {
+            ulong hash = SeedHash.Combine(planetHash, i + 1);
+            var rng = new Rng(hash);
+            AsteroidFamily family = AsteroidFamily.Make(SeedHash.Combine(hash, 0x46414D53));
+            double massRoll = rng.NextDouble(), lumpRoll = rng.NextDouble(), frequencyRoll = rng.NextDouble(), roughRoll = rng.NextDouble();
+            double mass = Math.Min(GalaxyRules.MaxMass, Math.Max(GalaxyRules.MinMass, family.MassAt(massRoll)));
+            Shape(mass, family, lumpRoll, frequencyRoll, roughRoll, out double bound, out float lump, out float frequency);
+
+            bool placed = false;
+            GalacticPosition position = default;
+            for (int attempt = 0; attempt < 16 && !placed; attempt++)
+            {
+                Double3 direction = rng.Direction();
+                double altitude = rng.Range(SatelliteMinAltitude, SatelliteMaxAltitude);
+                position = planet.Position + direction * (planet.BoundingRadius + altitude + bound);
+                placed = Clear(position, bound, planet, neighbours, into, first);
+            }
+            if (!placed) continue;
+
+            var shape = new Rng(SeedHash.Combine(hash, 0x4C4F4F4B));
+            ulong shapeSeed = shape.NextULong();
+            ulong paletteSeed = shape.NextULong();
+            double u1 = shape.NextDouble(), u2 = shape.NextDouble() * 2.0 * Math.PI, u3 = shape.NextDouble() * 2.0 * Math.PI;
+            double a = Math.Sqrt(1.0 - u1), b = Math.Sqrt(u1);
+            var rotation = new Quat4((float)(a * Math.Sin(u2)), (float)(a * Math.Cos(u2)), (float)(b * Math.Sin(u3)), (float)(b * Math.Cos(u3)));
+            Double3 spin = Double3.Zero;
+            double spinRoll = shape.NextDouble();
+            double rate = shape.Range(GalaxyRules.MinSpin, GalaxyRules.MaxSpin);
+            Double3 axis = shape.Direction();
+            if (spinRoll < GalaxyRules.SpinChance) spin = axis * rate;
+
+            family.MakeupFor(paletteSeed, out byte mask);
+            into.Add(new GeneratedAsteroid(new BodyId(position.Sector, SatelliteFirstIndex + i), position, mass, (float)bound, (float)BodyResolution.SpacingFor(mass), family, mask,
+                                           shapeSeed, paletteSeed, lump, frequency, rotation, spin));
+        }
+    }
+
+    /// <summary>A satellite there would be MinGap clear of the planet's other satellites so far, of the cell's moons, and of the home area.</summary>
+    static bool Clear(GalacticPosition at, double bound, GeneratedAsteroid planet, GeneratedAsteroid[] neighbours, List<GeneratedAsteroid> made, int first)
+    {
+        for (int k = first; k < made.Count; k++)
+            if (GalacticPosition.Distance(at, made[k].Position) < bound + made[k].BoundingRadius + GalaxyRules.MinGap) return false;
+        foreach (GeneratedAsteroid body in neighbours)
+            if (body.Id != planet.Id && GalacticPosition.Distance(at, body.Position) < bound + body.BoundingRadius + GalaxyRules.MinGap) return false;
+        Double3 metres = at - GalacticPosition.Zero;
+        if (metres.Length - bound < GalaxyRules.HomeAreaReach && !GalaxyRules.ClearOfHome(metres.X, metres.Y, metres.Z, bound)) return false;
+        return true;
+    }
+
+    /// <summary>An asteroid's shape from its Mass, its family and its rolls: how far it reaches, how lumpy it is and how many lumps go round it.</summary>
+    static void Shape(double mass, AsteroidFamily family, double lumpRoll, double frequencyRoll, double roughRoll, out double bound, out float lump, out float frequency)
+    {
+        // Smooth shape first, then pulled toward the home asteroids' roughness by how rough this one is.
+        double smoothLump = Math.Min(GalaxyRules.MaxLump * 1.25, (GalaxyRules.MinLump + (GalaxyRules.MaxLump - GalaxyRules.MinLump) * lumpRoll) * family.LumpBias);
+        double smoothLumps = GalaxyRules.MinLumpsPerRadius + (GalaxyRules.MaxLumpsPerRadius - GalaxyRules.MinLumpsPerRadius) * frequencyRoll;
+        double rough = GalaxyRules.Roughness(roughRoll, mass);
+        double lumpValue = smoothLump + (GalaxyRules.HomeLump - smoothLump) * rough;
+        double lumpsPerRadius = smoothLumps + (GalaxyRules.HomeLumpsPerRadius - smoothLumps) * rough;
+        lump = (float)lumpValue;
+        BodyLayout layout = BodyResolution.LayoutFor(mass, lump, BodyResolution.SpacingFor(mass));
+        bound = layout.BoundingRadius;
+        // Body Shape's Lump Frequency counts cycles across the whole body volume, which is snapped to a power of two voxels.
+        frequency = (float)(lumpsPerRadius / layout.RadiusFraction);
     }
 
     const int CellsPerAxis = GalaxyRules.CellsPerSector;
@@ -123,17 +237,7 @@ public sealed class AsteroidGenerator
             if (roll >= density * family.Tightness) return none;
 
             double mass = Math.Min(GalaxyRules.MaxMass, Math.Max(GalaxyRules.MinMass, family.MassAt(massRoll)));
-            // Smooth shape first, then pulled toward the home asteroids' roughness by how rough this one is.
-            double smoothLump = Math.Min(GalaxyRules.MaxLump * 1.25, (GalaxyRules.MinLump + (GalaxyRules.MaxLump - GalaxyRules.MinLump) * lumpRoll) * family.LumpBias);
-            double smoothLumps = GalaxyRules.MinLumpsPerRadius + (GalaxyRules.MaxLumpsPerRadius - GalaxyRules.MinLumpsPerRadius) * frequencyRoll;
-            double rough = GalaxyRules.Roughness(roughRoll, mass);
-            double lump = smoothLump + (GalaxyRules.HomeLump - smoothLump) * rough;
-            double lumpsPerRadius = smoothLumps + (GalaxyRules.HomeLumpsPerRadius - smoothLumps) * rough;
-            float lumpValue = (float)lump;
-            BodyLayout layout = BodyResolution.LayoutFor(mass, lumpValue, BodyResolution.SpacingFor(mass));
-            double bound = layout.BoundingRadius;
-            // Body Shape's Lump Frequency counts cycles across the whole body volume, which is snapped to a power of two voxels.
-            double frequency = lumpsPerRadius / layout.RadiusFraction;
+            Shape(mass, family, lumpRoll, frequencyRoll, roughRoll, out double bound, out float lumpValue, out float frequency);
 
             // The home area: clear of the start and the home stations. (Only cells near zero can be that close.)
             if (Math.Abs(cell.X) < 400 && Math.Abs(cell.Y) < 400 && Math.Abs(cell.Z) < 400)
@@ -147,7 +251,7 @@ public sealed class AsteroidGenerator
 
             return new Raw
             {
-                Present = true, Mass = mass, Bound = (float)bound, Lump = lumpValue, LumpFrequency = (float)frequency,
+                Present = true, Mass = mass, Bound = (float)bound, Lump = lumpValue, LumpFrequency = frequency,
                 Jx = jx, Jy = jy, Jz = jz, Priority = priority, Hash = hash, Family = family,
             };
         }

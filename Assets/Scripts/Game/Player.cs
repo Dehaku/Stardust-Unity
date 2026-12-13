@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
@@ -302,17 +303,21 @@ public class Player : MonoBehaviour
     }
 
     /// <summary>Sells one part of the flown ship's cargo back at the docked Trade station's buy rate. Says why when it can't.</summary>
-    public bool TrySellPart(PartKind kind, int tier = 1)
+    public bool TrySellPart(PartKind kind, int tier = 1) => TrySellParts(kind, tier, 1);
+
+    /// <summary>Sells up to Count of a part (all the cargo holds if fewer) at the docked Trade station, with one notice and one save. Says why when it can't.</summary>
+    public bool TrySellParts(PartKind kind, int tier, int count)
     {
         string closed = ShopClosedReason();
         if (closed != null) return Refuse(closed);
         Ship ship = Ship;
         if (ship == null || ship.Hold == null) return Refuse("You are not flying a ship");
-        PartDef def = PartDef.Of(kind);
-        string name = def.NameAt(tier);
+        string name = PartDef.Of(kind).NameAt(tier);
         int value = PartShop.SellValue(kind, ((TradeStation)Station).BuyRate, tier);
-        if (PartShop.Sell(State, ship.Hold, kind, ((TradeStation)Station).BuyRate, tier, CargoDoor(ship)) != ShopResult.Ok) return Refuse($"No {name} in the cargo to sell");
-        Notice?.Invoke($"Sold {name} +{value:N0} cr");
+        int sold = 0;
+        while (sold < count && PartShop.Sell(State, ship.Hold, kind, ((TradeStation)Station).BuyRate, tier, CargoDoor(ship)) == ShopResult.Ok) sold++;
+        if (sold == 0) return Refuse($"No {name} in the cargo to sell");
+        Notice?.Invoke(sold == 1 ? $"Sold {name} +{value:N0} cr" : $"Sold {sold} {name} +{value * sold:N0} cr");
         Save();
         return true;
     }
@@ -382,6 +387,68 @@ public class Player : MonoBehaviour
         Sold?.Invoke(receipt);
         Save();
         return true;
+    }
+
+    /// <summary>
+    /// Throws up to Mass of one kind of matter out of the flown ship's cargo as chips, just under its hull, drifting away slowly. Anywhere, docked
+    /// or not; a grinder can collect them again. Says why (Notice, Refused) when it can't.
+    /// </summary>
+    public bool TryEjectMatter(Matter matter, float mass)
+    {
+        Ship ship = Ship;
+        IMatterStore cargo = ship != null ? ship.Storage : null;
+        if (cargo == null || ship.Body == null) return Refuse("You are not flying a ship");
+        string name = MatterInfo.DisplayName(matter);
+        float want = Math.Min(mass, cargo.Amount(matter));
+        if (!(want >= CannonChips.MinMass)) return Refuse($"No {name} to eject");
+        float taken = cargo.Take(matter, want);
+        var amounts = new float[ShipStorage.MatterCount];
+        amounts[(int)matter] = taken;
+        List<MatterSpill.Chip> chips = PartSpill.ChipsOf(amounts);
+        float thrown = 0f;
+        foreach (MatterSpill.Chip c in chips) thrown += c.Mass;
+        if (taken - thrown > 1e-4f) cargo.Deposit(matter, taken - thrown, Vec3.Zero); // too little for a chip: it stays
+        if (chips.Count > 0) StartCoroutine(EjectChips(ship, chips));
+        Notice?.Invoke($"Ejected {thrown:0.#} {name}");
+        Save();
+        return true;
+    }
+
+    /// <summary>Shows a line on the HUD (the notices strip).</summary>
+    public void Say(string message) => Notice?.Invoke(message);
+
+    /// <summary>Seconds between ejected chips, so a big eject is a short stream rather than one burst.</summary>
+    const float EjectInterval = 0.12f;
+    /// <summary>Ejected chips pass through the ship they came out of this long (and until they are clear of it).</summary>
+    const float EjectNoCollideSeconds = 3f;
+
+    /// <summary>Throws the chips one at a time from just under the ship's hull (read again for each, as the ship moves).</summary>
+    IEnumerator EjectChips(Ship ship, List<MatterSpill.Chip> chips)
+    {
+        var random = new System.Random(UnityEngine.Random.Range(int.MinValue, int.MaxValue));
+        for (int i = 0; i < chips.Count; i++)
+        {
+            if (i > 0) yield return new WaitForSeconds(EjectInterval);
+            if (ship == null || ship.Body == null) yield break; // the ship is gone: what it still held went with it
+            PartSpill.SpawnChip(ship, chips[i], EjectPoint(ship), random, EjectNoCollideSeconds);
+            PartSpill.CountSpilled(chips[i].Mass);
+        }
+    }
+
+    /// <summary>Where ejected cargo comes out: just under the ship's hull, below its centre of mass (read now, never kept).</summary>
+    static Vector3 EjectPoint(Ship ship)
+    {
+        Rigidbody body = ship.Body;
+        Vector3 centre = body.worldCenterOfMass, down = -ship.transform.up;
+        float reach = 4f;
+        foreach (Collider c in ship.GetComponentsInChildren<Collider>())
+            if (!c.isTrigger && c.attachedRigidbody == body) reach = Math.Max(reach, (c.bounds.center - centre).magnitude + c.bounds.extents.magnitude);
+        // From well below, back up to the hull: the first of the ship's own colliders hit is its underside there.
+        var ray = new Ray(centre + down * (reach + 2f), -down);
+        float best = float.MaxValue;
+        foreach (RaycastHit h in Physics.RaycastAll(ray, reach + 2f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            if (h.rigidbody == body && h.distance < best) best = h.distance;
+        return best < float.MaxValue ? ray.GetPoint(best) + down * 0.6f : centre + down * (reach + 0.6f);
     }
 
     static readonly Unity.Profiling.ProfilerMarker ProfileUpdate = new Unity.Profiling.ProfilerMarker("Stardust.Player.Update");

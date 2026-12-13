@@ -173,8 +173,9 @@ public sealed class PartPanel
         header.gameObject.AddComponent<LayoutElement>().preferredHeight = HeaderHeight;
         header.gameObject.AddComponent<PanelDrag>().Panel = this;
         FleetUi.Box(FleetUi.Rect("Accent line", header, new Vector2(0f, 1f), new Vector2(1f, 1f), Vector2.zero, new Vector2(0f, 3f)), FleetUi.Accent, false);
-        FleetUi.Label("Title", header, title, 25f, Color.white, new Vector2(14f, -7f), new Vector2(Width - 70f, 28f), TextAlignmentOptions.MidlineLeft, FontStyles.Bold).overflowMode = TextOverflowModes.Truncate;
-        FleetUi.Label("Ship", header, shipName, 19f, FleetUi.Dim, new Vector2(14f, -35f), new Vector2(Width - 70f, 24f)).overflowMode = TextOverflowModes.Truncate;
+        // Boxes a little taller than a line of the UI font: Truncate drops a line that is taller than its box.
+        FleetUi.Label("Title", header, title, 25f, Color.white, new Vector2(14f, -3f), new Vector2(Width - 70f, 34f), TextAlignmentOptions.MidlineLeft, FontStyles.Bold).overflowMode = TextOverflowModes.Truncate;
+        FleetUi.Label("Ship", header, shipName, 19f, FleetUi.Dim, new Vector2(14f, -34f), new Vector2(Width - 70f, 27f)).overflowMode = TextOverflowModes.Truncate;
         Button close = FleetUi.MakeButton("Close", header, "X", Vector2.zero, new Vector2(36f, 36f), out _, 20f);
         var closeRect = (RectTransform)close.transform;
         closeRect.anchorMin = closeRect.anchorMax = new Vector2(1f, 1f);

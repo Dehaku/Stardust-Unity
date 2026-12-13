@@ -1,0 +1,154 @@
+using System.Collections.Generic;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+/// <summary>
+/// The Archives tab: every matter and every part, searchable, and for the one picked how to get it and what it is for (Archive, in
+/// Stardust.Core, works the lines out from the game's own tables).
+/// </summary>
+public partial class CraftingWindow
+{
+    const int ArchivePartBase = 1000;   // archivePick: a Matter index, or this plus a PartKind index
+    int archiveGroup;                   // 0 all, 1 natural, 2 elements, 3 materials, 4 parts
+    int archivePick = (int)Matter.Nitrogen;
+    string archiveFilter = "";
+
+    void BuildArchives(RectTransform page)
+    {
+        RectTransform listBox = Ui.Node("Entries", page).Anchors(new Vector2(0f, 0f), new Vector2(0.4f, 1f), Vector2.zero, new Vector2(-8f, 0f));
+        RectTransform list = Ui.Section(listBox, "", "");
+        TMP_InputField search = Ui.Search(list, "search matter and parts...");
+        search.GetComponent<RectTransform>().TopBand(14f, 14f, 8f, 38f);
+        search.onValueChanged.AddListener(s => archiveFilter = s ?? "");
+        fields.Add(search);
+        string[] groups = { "All", "Natural", "Elements", "Materials", "Parts" };
+        var buttons = new Button[groups.Length];
+        float gx = 14f;
+        for (int i = 0; i < groups.Length; i++)
+        {
+            int index = i;
+            buttons[i] = Ui.Button(list, groups[i], UiButton.Chip, () => archiveGroup = index, 16f);
+            float w = 30f + groups[i].Length * 9f;
+            ((RectTransform)buttons[i].transform).TopLeft(gx, 54f, w, 30f);
+            gx += w + 6f;
+        }
+        tabRefresh[(int)Tab.Archives].Add(() => { for (int i = 0; i < buttons.Length; i++) Ui.Style(buttons[i], archiveGroup == i ? UiButton.ChipOn : UiButton.Chip); });
+        RectTransform rows = Ui.Scroll(Ui.Node("Rows", list).Stretch(10f, 94f, 6f, 10f), 3f);
+        AddRegion(Tab.Archives, rows, () => unchecked(archiveGroup * 31 + archivePick * 7 + archiveFilter.ToLowerInvariant().GetHashCode() * 17), r => BuildArchiveRows(r));
+
+        RectTransform detailBox = Ui.Node("Entry", page).Anchors(new Vector2(0.4f, 0f), new Vector2(1f, 1f), new Vector2(8f, 0f), Vector2.zero);
+        RectTransform detail = Ui.Section(detailBox, "", "");
+        RectTransform body = Ui.Scroll(Ui.Node("Body", detail).Stretch(22f, 8f, 8f, 14f));
+        AddRegion(Tab.Archives, body, () => archivePick, r => BuildArchiveDetail(r));
+        TopChip(Tab.Archives, () => MatterInfo.Count + " matters  ·  " + System.Enum.GetValues(typeof(PartKind)).Length + " parts");
+    }
+
+    bool ArchiveShows(string name, string kind)
+    {
+        string f = archiveFilter.Trim();
+        if (f.Length == 0) return true;
+        return name.IndexOf(f, System.StringComparison.OrdinalIgnoreCase) >= 0 || kind.IndexOf(f, System.StringComparison.OrdinalIgnoreCase) >= 0;
+    }
+
+    void BuildArchiveRows(Region region)
+    {
+        int shown = 0;
+        if (archiveGroup != 4)
+            for (int i = 0; i < MatterInfo.Count; i++)
+            {
+                var m = (Matter)i;
+                MatterGroup g = MatterInfo.Group(m);
+                if (archiveGroup == 1 && g != MatterGroup.Natural || archiveGroup == 2 && g != MatterGroup.Element || archiveGroup == 3 && g != MatterGroup.Material) continue;
+                string name = MatterInfo.DisplayName(m), kind = Archive.KindOf(m);
+                if (!ArchiveShows(name, kind)) continue;
+                ArchiveRow(region, i, name, kind, MatterColor(m), false);
+                shown++;
+            }
+        if (archiveGroup == 0 || archiveGroup == 4)
+            foreach (PartKind k in (PartKind[])System.Enum.GetValues(typeof(PartKind)))
+            {
+                string name = PartDef.Of(k).Name;
+                if (!ArchiveShows(name, "Part")) continue;
+                ArchiveRow(region, ArchivePartBase + (int)k, name, "Part", PartColor(k), true);
+                shown++;
+            }
+        if (shown == 0) Ui.Note(region.Root, "Nothing matches.");
+    }
+
+    void ArchiveRow(Region region, int pick, string name, string kind, Color color, bool part)
+    {
+        bool picked = pick == archivePick;
+        RectTransform row = Ui.Row(region.Root, 34f, picked ? Ui.Selected : new Color(1f, 1f, 1f, 0.025f), picked ? new Color(Ui.Accent.r, Ui.Accent.g, Ui.Accent.b, 0.5f) : new Color(0f, 0f, 0f, 0f));
+        Clickable(row, () => archivePick = pick);
+        if (part) Ui.Cube(row, color).rectTransform.TopLeft(8f, 5f, 22f, 24f);
+        else { Image s = Ui.Swatch(row, color, 14f); s.rectTransform.TopLeft(12f, 10f, 14f, 14f); }
+        Ui.Label(row, name, 19f, Ui.Text, UiWeight.SemiBold).rectTransform.Stretch(40f, 0f, 150f, 0f);
+        Ui.Label(row, kind, 15f, Ui.Dim, UiWeight.Medium, TextAlignmentOptions.MidlineRight).rectTransform.TopRight(12f, 0f, 150f, 34f);
+    }
+
+    void BuildArchiveDetail(Region region)
+    {
+        RectTransform box = Ui.Node("Detail", region.Root);
+        var height = box.gameObject.AddComponent<LayoutElement>();
+        float width = Mathf.Max(240f, region.Root.rect.width - 10f);
+        float y = 6f;
+        bool part = archivePick >= ArchivePartBase;
+        string title, kind, about = null;
+        List<string> sources, uses;
+        if (part)
+        {
+            var k = (PartKind)(archivePick - ArchivePartBase);
+            PartDef def = PartDef.Of(k);
+            Ui.Cube(box, PartColor(k)).rectTransform.TopLeft(0f, y + 8f, 22f, 24f);
+            title = def.Name;
+            kind = "Part" + (def.MaxTier > 1 ? $"  ·  tiers 1 to {def.MaxTier}" : "") + $"  ·  {Num(def.MassAt(1))} Mass at tier 1";
+            about = def.Summary;
+            sources = Archive.Sources(k);
+            uses = null;
+        }
+        else
+        {
+            var m = (Matter)Mathf.Clamp(archivePick, 0, MatterInfo.Count - 1);
+            Swatch(box, m, 0f, y + 12f, 16f);
+            title = MatterInfo.DisplayName(m);
+            kind = Archive.KindOf(m) + (AsteroidFamily.InBodies(m) ? "  ·  " + Archive.Rarity(m) + " in bodies" : "");
+            sources = Archive.Sources(m);
+            uses = Archive.Uses(m);
+        }
+        Ui.Label(box, title, 28f, Ui.Text, UiWeight.Bold).rectTransform.TopBand(30f, 0f, y, 40f);
+        y += 40f;
+        Ui.Label(box, kind, 17f, Ui.Dim).rectTransform.TopBand(0f, 0f, y, 24f);
+        y += 36f;
+        if (!string.IsNullOrEmpty(about)) y = Block(box, null, about, y, width, Ui.Text);
+        y = Block(box, "HOW TO GET IT", Bullets(sources), y, width, Ui.Text);
+        if (uses != null && uses.Count > 0) y = Block(box, "WHAT IT IS FOR", Bullets(uses), y, width, Ui.Text);
+        height.preferredHeight = y + 10f;
+    }
+
+    static string Bullets(List<string> lines)
+    {
+        var sb = new System.Text.StringBuilder();
+        for (int i = 0; i < lines.Count; i++)
+        {
+            if (i > 0) sb.Append('\n');
+            sb.Append(Ui.Colored("•  ", Ui.HexAccent)).Append(lines[i]);
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>A caption (if any) and a wrapped paragraph under it at Y, as tall as its text. Returns the Y below it.</summary>
+    static float Block(RectTransform box, string caption, string text, float y, float width, Color color)
+    {
+        if (caption != null)
+        {
+            Caption(box, caption).rectTransform.TopBand(0f, 0f, y, 22f);
+            y += 26f;
+        }
+        TMP_Text t = Ui.Para(box, text, 18f, color);
+        t.lineSpacing = 6f;
+        float h = Mathf.Max(24f, t.GetPreferredValues(text, width, 0f).y) + 6f;
+        t.rectTransform.TopBand(0f, 0f, y, h);
+        return y + h + 18f;
+    }
+}

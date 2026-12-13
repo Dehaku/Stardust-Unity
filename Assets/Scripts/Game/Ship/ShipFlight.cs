@@ -167,7 +167,7 @@ public class ShipFlight : MonoBehaviour
 
         // Chase camera: scroll to zoom, middle-drag to look around the ship.
         if (externalCamera) return;
-        float scroll = PartPanels.PointerOver ? 0f : aZoom.ReadValue<Vector2>().y;
+        float scroll = PartPanels.PointerOver || CraftingWindow.PointerOver ? 0f : aZoom.ReadValue<Vector2>().y;
         if (Mathf.Abs(scroll) > 0.01f) zoom = Mathf.Clamp(zoom * (scroll > 0f ? 1f / 1.12f : 1.12f), 0.35f, 6f);
         if (aLookAround.IsPressed() && !PartPanels.LookBlocked)
         {

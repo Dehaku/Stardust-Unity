@@ -10,7 +10,8 @@ using UnityEngine.InputSystem;
 /// amber when it can but won't work (a thruster with its exhaust blocked), red when it can't, and Reason says why (a part you don't
 /// own is red too). Left click places it as a scaffold for a Builder drone to build, X or Delete removes the part under the cursor (a
 /// built part is queued for a drone to take off, a scaffold is cancelled and refunded), R turns the ghost about the face normal, T tips
-/// it 90° about a perpendicular axis (together they reach all 24 orientations), 1 to 9 and 0 pick the part, Backspace twice resets to the
+/// it 90° about a perpendicular axis (together they reach all 24 orientations), 1 to 9 and 0 pick the part, a quick middle click on a part
+/// picks that part, its tier and how it is turned (a pipette; a middle drag still orbits), Backspace twice resets to the
 /// starter ship, B or Esc leaves. [ and ] (or Shift + the wheel) change the tier of the selected part, 1 to 10: a bigger part that does more
 /// (each tier is its own stock of parts). , and . turn the palette's pages.
 /// Removing many: with a selection, holding X for a second queues every selected part; with no selection, X on a part that others hang
@@ -109,6 +110,8 @@ public class ShipBuildMode : MonoBehaviour
     Int3 normal = Int3.Up;
     Int3 ghostOrigin;
     ShipPart hoverPart;
+    TapDetector pipetteTap;   // a quick middle click picks the part under the cursor
+    ShipPart pipettePart;     // the part under the cursor when the middle button went down
     bool removeHolding, removeDependents;
     float removeStart;
     ShipPart removeTarget;
@@ -138,6 +141,8 @@ public class ShipBuildMode : MonoBehaviour
     public int Page { get; private set; }
     /// <summary>How the selected part is turned (what the ghost shows).</summary>
     public Rot24 Rotation { get; private set; } = Rot24.Identity;
+    /// <summary>Where the ghost's part would go: the origin cell of its footprint in the ship's grid (meaningful while GhostShown).</summary>
+    public Int3 GhostOriginCell => ghostOrigin;
     /// <summary>The ghost is on a face (when false, nothing is pointed at).</summary>
     public bool GhostShown { get; private set; }
     /// <summary>The ghost could be placed.</summary>
@@ -262,6 +267,37 @@ public class ShipBuildMode : MonoBehaviour
         Say($"{def.NameAt(tier)}: {size.X}x{size.Y}x{size.Z}, {def.CellsAt(tier):N0} blocks");
     }
 
+    /// <summary>A quick middle click (a tap, not an orbiting drag) on a part picks it: its kind, tier and turn.</summary>
+    void UpdatePipette()
+    {
+        Mouse mouse = Mouse.current;
+        if (mouse == null) return;
+        Vector2 at = mouse.position.ReadValue();
+        float now = Time.unscaledTime;
+        if (mouse.middleButton.wasPressedThisFrame)
+        {
+            if (!PointerOverUi && hoverPart != null) { pipetteTap.Press(now, at.x, at.y); pipettePart = hoverPart; }
+            else pipetteTap.Cancel();
+        }
+        if (mouse.middleButton.isPressed) pipetteTap.Move(at.x, at.y);
+        if (mouse.middleButton.wasReleasedThisFrame && pipetteTap.Release(now, at.x, at.y) && pipettePart != null) Pipette(pipettePart);
+    }
+
+    /// <summary>Picks a part of the ship as the one to build: its kind, its tier and how it is turned.</summary>
+    public void Pipette(ShipPart part)
+    {
+        if (part == null) return;
+        Int3 before = Rotation.Footprint(PartDef.Of(Selected).SizeAt(Tier));
+        PartDef def = PartDef.Of(part.Kind);
+        Selected = part.Kind;
+        Page = PalettePages.PageOf(part.Kind);
+        tiers[(int)part.Kind] = def.ClampTier(part.Tier);
+        Rotation = part.Rotation;
+        if (fine.Locked) fine.Resize(before, Rotation.Footprint(def.SizeAt(Tier))); // the lock stays, the middle too
+        StopPaste();
+        Say("Picked " + def.NameAt(Tier));
+    }
+
     /// <summary>Changes the selected part's tier by a step (the keys [ and ], and the wheel with Shift).</summary>
     public void StepTier(int step) => SetTier(Tier + step);
 
@@ -285,7 +321,7 @@ public class ShipBuildMode : MonoBehaviour
         if (aPageNext != null && aPageNext.WasPressedThisFrame()) TurnPage(1);
         if (aTierPrev != null && aTierPrev.WasPressedThisFrame()) StepTier(-1);
         if (aTierNext != null && aTierNext.WasPressedThisFrame()) StepTier(1);
-        if (WheelIsTier && Mouse.current != null)
+        if (WheelIsTier && Mouse.current != null && !CraftingWindow.PointerOver)
         {
             Vector2 wheel = Mouse.current.scroll.ReadValue();
             float turn = Mathf.Abs(wheel.y) > 0.01f ? wheel.y : wheel.x; // some systems turn Shift + wheel sideways
@@ -308,6 +344,7 @@ public class ShipBuildMode : MonoBehaviour
 
         PruneSelection();
         ShowEdges(!pasting && !box.IsEmpty);
+        UpdatePipette();
         // The ghost, the part pointed at and the anchor are worked out in LateUpdate: a click here acts on what was drawn last frame.
         if (PointerOverUi) { StopRemoveHold(); return; }
         if (aPlace.WasPressedThisFrame())

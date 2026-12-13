@@ -2,9 +2,11 @@ using System;
 using System.Collections.Generic;
 
 /// <summary>
-/// The parent of one asteroid field. Every asteroid in the field is a child of it: they share its natural material and its elements (so a
-/// titanium-rich field is titanium-rich all through), its look, and its bias toward small or big rocks. Each asteroid then varies a little
-/// (see AsteroidMakeup). The makeup follows BODIES.md: one natural material (regolith, water ice or basalt) and 2 to 5 elements.
+/// The parent of one asteroid field. Every asteroid in the field is a child of it: they share its natural material and its signature element
+/// (so a titanium-rich water ice field is titanium-rich water ice all through), its look, and its bias toward small or big rocks. The rest of
+/// each asteroid's elements are its own, picked at random in trace amounts (see MakeupFor), so a field also turns up a little of anything.
+/// The makeup follows BODIES.md: one natural material (regolith, water ice or basalt) and 2 to 5 elements. A planet's family (MakeWide) is a
+/// wide fixed mix instead.
 /// </summary>
 public sealed class AsteroidFamily
 {
@@ -25,6 +27,10 @@ public sealed class AsteroidFamily
     public readonly double Tightness;
     /// <summary>Scales how lumpy the field's shapes are (1 is typical).</summary>
     public readonly double LumpBias;
+    /// <summary>A planet's wide mix (MakeWide): every body of it has the family's own elements, none picked at random.</summary>
+    public readonly bool Wide;
+    /// <summary>The richness of a trace element of an asteroid (its share against the ore's usual one), lowest and highest.</summary>
+    public const float TraceMin = 0.25f, TraceMax = 0.6f;
 
     /// <summary>Words for the field, e.g. "Titanium-rich water ice field".</summary>
     public string Name => $"{MatterInfo.DisplayName(Signature)}-rich {MatterInfo.DisplayName(Natural).ToLowerInvariant()} field";
@@ -38,12 +44,25 @@ public sealed class AsteroidFamily
             case Matter.Silicon: return 8f;
             case Matter.Nickel: return 6f;
             case Matter.Carbon: return 6f;
+            case Matter.Calcium: return 6f;
             case Matter.Magnesium: return 5f;
             case Matter.Aluminum: return 5f;
+            case Matter.Sulfur: return 4f;
             case Matter.Copper: return 3f;
+            case Matter.Chromium: return 3f;
+            case Matter.Manganese: return 3f;
             case Matter.Titanium: return 2.5f;
+            case Matter.Zinc: return 2.5f;
+            case Matter.Phosphorus: return 2.5f;
+            case Matter.Potassium: return 2.5f;
+            case Matter.Lead: return 2f;
+            case Matter.Boron: return 1.5f;
+            case Matter.Lithium: return 1.5f;
             case Matter.Gold: return 1f;
+            case Matter.Tungsten: return 1f;
+            case Matter.Beryllium: return 0.8f;
             case Matter.Platinum: return 0.7f;
+            case Matter.Neodymium: return 0.5f;
             case Matter.Uranium: return 0.4f;
             default: return 0f;
         }
@@ -52,32 +71,37 @@ public sealed class AsteroidFamily
     /// <summary>Rare elements first: they claim rock before the common ones, otherwise the common ones would leave them nothing.</summary>
     public static int Rarity(Matter m)
     {
-        switch (m)
-        {
-            case Matter.Uranium: return 0;
-            case Matter.Platinum: return 1;
-            case Matter.Gold: return 2;
-            case Matter.Copper: return 3;
-            case Matter.Titanium: return 4;
-            case Matter.Nickel: return 5;
-            case Matter.Magnesium: return 6;
-            case Matter.Aluminum: return 7;
-            case Matter.Iron: return 8;
-            case Matter.Silicon: return 9;
-            default: return 10;
-        }
+        int i = Array.IndexOf(RarestFirst, m);
+        return i >= 0 ? i : 100; // the natural materials last: they fill what the elements leave
     }
 
+    /// <summary>The element turns up in bodies: as a field's signature and as traces (the Archive says so).</summary>
+    public static bool InBodies(Matter m) => Array.IndexOf(ElementKinds, m) >= 0;
+
+    /// <summary>How often the element is picked for a field or a trace (Commonness): 10 for Iron down to 0.4 for Uranium, 0 for any other.</summary>
+    public static float CommonnessOf(Matter m) => Commonness(m);
+
+    /// <summary>Every element bodies hold (MatterInfo.IsOre: none of the gases).</summary>
     static readonly Matter[] ElementKinds =
     {
         Matter.Iron, Matter.Gold, Matter.Nickel, Matter.Copper, Matter.Titanium, Matter.Platinum, Matter.Silicon, Matter.Carbon,
         Matter.Magnesium, Matter.Aluminum, Matter.Uranium,
+        Matter.Lithium, Matter.Beryllium, Matter.Boron, Matter.Phosphorus, Matter.Sulfur, Matter.Potassium, Matter.Calcium, Matter.Chromium,
+        Matter.Manganese, Matter.Zinc, Matter.Tungsten, Matter.Lead, Matter.Neodymium,
     };
 
-    AsteroidFamily(ulong id, Matter natural, Matter[] elements, float[] richness, double sizeBias, double alpha, double minMass, double maxMass, double tightness, double lumpBias)
+    /// <summary>The elements in the order they claim rock: the rarest first (Rarity).</summary>
+    static readonly Matter[] RarestFirst =
+    {
+        Matter.Uranium, Matter.Neodymium, Matter.Platinum, Matter.Beryllium, Matter.Gold, Matter.Tungsten, Matter.Lithium, Matter.Boron,
+        Matter.Lead, Matter.Copper, Matter.Titanium, Matter.Zinc, Matter.Phosphorus, Matter.Potassium, Matter.Chromium, Matter.Manganese,
+        Matter.Nickel, Matter.Magnesium, Matter.Aluminum, Matter.Sulfur, Matter.Calcium, Matter.Iron, Matter.Silicon, Matter.Carbon,
+    };
+
+    AsteroidFamily(ulong id, Matter natural, Matter[] elements, float[] richness, double sizeBias, double alpha, double minMass, double maxMass, double tightness, double lumpBias, bool wide = false)
     {
         Id = id; Natural = natural; Elements = elements; Richness = richness;
-        SizeBias = sizeBias; SizeAlpha = alpha; MinMass = minMass; MaxMass = maxMass; Tightness = tightness; LumpBias = lumpBias;
+        SizeBias = sizeBias; SizeAlpha = alpha; MinMass = minMass; MaxMass = maxMass; Tightness = tightness; LumpBias = lumpBias; Wide = wide;
     }
 
     /// <summary>The family a field with this id has: always the same one for the same id.</summary>
@@ -155,7 +179,7 @@ public sealed class AsteroidFamily
             elements[i] = others[i - 1];
             richness[i] = (float)rng.Range(0.7, 1.3);
         }
-        return new AsteroidFamily(id, natural, elements, richness, 0.0, 0.45, GalaxyRules.MinMass, GalaxyRules.MaxMass, 0.8, 1.0);
+        return new AsteroidFamily(id, natural, elements, richness, 0.0, 0.45, GalaxyRules.MinMass, GalaxyRules.MaxMass, 0.8, 1.0, true);
     }
 
     static Matter TakeWeighted(List<Matter> pool, ref Rng rng)
@@ -184,10 +208,39 @@ public sealed class AsteroidFamily
     }
 
     /// <summary>
-    /// One asteroid's makeup from this family: the same natural material and elements, each element's richness varied by up to a quarter
-    /// each way, and (about one time in seven for each, never the signature) an element left out, though never fewer than two remain.
+    /// One asteroid's makeup from this family. Its two main matters are the family's: the natural material (the bulk) and the signature
+    /// element, its richness varied by up to a quarter each way. Then 1 to 4 trace elements of its own, picked at random (the common ones more
+    /// often, rare ones rarely), each at TraceMin to TraceMax of the ore's usual share. ElementMask has bit i set for each of the family's
+    /// elements it has. A wide family (a planet's) keeps its own elements instead: see WideMakeup.
     /// </summary>
     public AsteroidMakeup MakeupFor(ulong paletteSeed, out byte elementMask)
+    {
+        if (Wide) return WideMakeup(paletteSeed, out elementMask);
+        var rng = new Rng(SeedHash.Combine(paletteSeed, 0x54524345));
+        var matter = new List<Matter> { Signature };
+        var richness = new List<float> { (float)(Richness[0] * rng.Range(0.75, 1.25)) };
+        var pool = new List<Matter>(ElementKinds);
+        pool.Remove(Signature);
+        double countRoll = rng.NextDouble();
+        int traces = countRoll < 0.3 ? 1 : countRoll < 0.65 ? 2 : countRoll < 0.9 ? 3 : 4;
+        var picked = new List<Matter>();
+        for (int i = 0; i < traces; i++) picked.Add(TakeWeighted(pool, ref rng));
+        picked.Sort((a, b) => Rarity(a).CompareTo(Rarity(b))); // rare ones claim rock first, as in a family
+        foreach (Matter m in picked)
+        {
+            matter.Add(m);
+            richness.Add((float)rng.Range(TraceMin, TraceMax));
+        }
+        elementMask = 0;
+        for (int i = 0; i < Elements.Length && i < 8; i++) if (matter.Contains(Elements[i])) elementMask |= (byte)(1 << i);
+        return new AsteroidMakeup(Natural, matter.ToArray(), richness.ToArray());
+    }
+
+    /// <summary>
+    /// A body of a wide family (a planet): the same natural material and elements, each element's richness varied by up to a quarter each
+    /// way, and (about one time in seven for each, never the signature) an element left out, though never fewer than two remain.
+    /// </summary>
+    AsteroidMakeup WideMakeup(ulong paletteSeed, out byte elementMask)
     {
         var rng = new Rng(SeedHash.Combine(paletteSeed, 0x4D4B));
         int n = Elements.Length;

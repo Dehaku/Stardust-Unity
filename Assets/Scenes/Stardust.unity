@@ -1124,7 +1124,7 @@ MonoBehaviour:
   maxLoadsPerFrame: 1
   loadBudgetMs: 4
   maxLiveBodies: 120
-  webMaxLiveBodies: 50
+  webMaxLiveBodies: 25
   maxGenerating: 3
   maxGenerationTasks: 3
   showReadout: 0

@@ -14,6 +14,7 @@ public partial class CraftingWindow
     int partPick = -1;         // the chosen part, as its PartKind index
     int partTier = 1;
     int partAmount = 1;
+    string partFilter = "";    // the search under the group chips
     static readonly List<KeyValuePair<PartType, int>> heldParts = new List<KeyValuePair<PartType, int>>();
 
     void BuildParts(RectTransform page)
@@ -34,7 +35,11 @@ public partial class CraftingWindow
             groupButtons.Add(Ui.Button(mid, name, UiButton.Chip, () => partPage = index, 16f));
             groupWidths.Add(24f + name.Length * 8.5f);
         }
-        RectTransform gridBox = Ui.Node("Grid", mid).Stretch(12f, 48f, 6f, 12f);
+        TMP_InputField search = Ui.Search(mid, "search parts...");
+        RectTransform searchRect = search.GetComponent<RectTransform>();
+        search.onValueChanged.AddListener(s => partFilter = s ?? "");
+        fields.Add(search);
+        RectTransform gridBox = Ui.Node("Grid", mid).Stretch(12f, 88f, 6f, 12f);
         RectTransform grid = Ui.ScrollGrid(gridBox, 136f, 128f, 8f);
         tabRefresh[(int)Tab.Parts].Add(() =>
         {
@@ -48,14 +53,17 @@ public partial class CraftingWindow
                 x += w + 6f;
                 Ui.Style(groupButtons[i], i - 1 == partPage ? UiButton.ChipOn : UiButton.Chip);
             }
-            gridBox.offsetMax = new Vector2(-6f, -(y + 42f));
+            searchRect.TopBand(12f, 18f, y + 38f, 34f);
+            gridBox.offsetMax = new Vector2(-6f, -(y + 80f));
             if (partPick < 0) partPick = DefaultPart();
         });
-        AddRegion(Tab.Parts, grid, () => unchecked(partPage * 131 + partPick * 7 + InventorySig()), r => BuildPartGrid(r));
+        AddRegion(Tab.Parts, grid, () => unchecked(partPage * 131 + partPick * 7 + InventorySig() + partFilter.ToLowerInvariant().GetHashCode() * 17), r => BuildPartGrid(r));
 
         RectTransform rightBox = Ui.Node("Part", page).Anchors(new Vector2(0.64f, 0f), new Vector2(1f, 1f), new Vector2(8f, 0f), Vector2.zero);
         RectTransform right = Ui.Section(rightBox, "", "");
-        AddRegion(Tab.Parts, Ui.Node("Body", right).Stretch(20f, 8f, 20f, 14f),
+        // The detail scrolls when the window is too short for all of it.
+        RectTransform detail = Ui.Scroll(Ui.Node("Body", right).Stretch(20f, 8f, 8f, 14f));
+        AddRegion(Tab.Parts, detail,
                   () => unchecked(partPick * 31 + partTier * 7 + (Player.Active != null && Player.Active.CanBuyMatter ? 1 : 0) * 2 + BlueprintSig() * 131), r => BuildPartDetail(r));
 
         TopChip(Tab.Parts, () => { int n = 0; foreach (CraftingMachine m in crafting.Bay.Machines) if (m.Kind == CraftMachine.Factory) n++; return n == 0 ? "no Factory" : n + (n == 1 ? " Factory" : " Factories"); });
@@ -136,10 +144,7 @@ public partial class CraftingWindow
         PartDef def = PartDef.Of(kind);
         bool picked = (int)kind == partPick && tier == partTier;
         RectTransform row = Ui.Row(region.Root, 52f, picked ? Ui.Selected : Ui.Card, picked ? Ui.Accent : Ui.CardEdge);
-        var button = row.gameObject.AddComponent<Button>();
-        button.targetGraphic = row.GetComponent<Image>();
-        button.navigation = new Navigation { mode = Navigation.Mode.None };
-        button.onClick.AddListener(() => { UiSkin.Click(); partPick = (int)kind; partTier = tier; });
+        Clickable(row, () => { partPick = (int)kind; partTier = tier; });
         Ui.Cube(row, PartColor(kind)).rectTransform.TopLeft(10f, 8f, 34f, 36f);
         TMP_Text name = Ui.Label(row, def.Name, 20f, Ui.Text, UiWeight.SemiBold);
         name.rectTransform.TopBand(54f, 170f, 0f, 52f);
@@ -161,8 +166,19 @@ public partial class CraftingWindow
         for (int p = 0; p < PalettePages.Count; p++)
         {
             if (partPage >= 0 && p != partPage) continue;
-            foreach (PartKind kind in PalettePages.Get(p).Kinds) PartCard(region, kind);
+            foreach (PartKind kind in PalettePages.Get(p).Kinds)
+                if (MatchesPartFilter(kind)) PartCard(region, kind);
         }
+    }
+
+    /// <summary>The part's name or its group has the search text in it.</summary>
+    bool MatchesPartFilter(PartKind kind)
+    {
+        string f = partFilter.Trim();
+        if (f.Length == 0) return true;
+        if (PartDef.Of(kind).Name.IndexOf(f, System.StringComparison.OrdinalIgnoreCase) >= 0) return true;
+        if (PalettePages.Get(PalettePages.PageOf(kind)).Name.IndexOf(f, System.StringComparison.OrdinalIgnoreCase) >= 0) return true;
+        return kind.ToString().IndexOf(f, System.StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
     void PartCard(Region region, PartKind kind)
@@ -189,7 +205,10 @@ public partial class CraftingWindow
 
     void BuildPartDetail(Region region)
     {
-        RectTransform box = region.Root;
+        // One block in the scroll list, as tall as what's laid out in it.
+        RectTransform box = Ui.Node("Detail", region.Root);
+        var height = box.gameObject.AddComponent<LayoutElement>();
+        height.preferredHeight = 200f;
         if (partPick < 0)
         {
             Ui.Para(box, "Pick a part to see it by tier: its size, Mass, price and what it does.", 18f, Ui.Dim).rectTransform.Stretch(0f, 10f, 0f, 0f);
@@ -202,7 +221,8 @@ public partial class CraftingWindow
         Ui.Cube(box, PartColor(kind)).rectTransform.TopLeft(0f, 4f, 62f, 66f);
         Ui.Label(box, def.NameAt(partTier), 28f, Ui.Text, UiWeight.Bold).rectTransform.TopBand(78f, 0f, 2f, 38f);
         // The tier chips run right of the block, wrapping to more rows when the pane is too narrow for them all.
-        int perRow = box.rect.width > 0f ? Mathf.Max(1, Mathf.FloorToInt((box.rect.width - 78f) / 44f)) : def.MaxTier;
+        float width = region.Root.rect.width;
+        int perRow = width > 0f ? Mathf.Max(1, Mathf.FloorToInt((width - 78f) / 44f)) : def.MaxTier;
         for (int t = 1; t <= def.MaxTier; t++)
         {
             int tier = t;
@@ -238,6 +258,7 @@ public partial class CraftingWindow
         Ui.Label(box, shop ? "Bought parts go into the cargo, by Mass." : "Dock at a Trade station to buy or sell parts.", 15f, Ui.Dim).rectTransform.TopBand(0f, 0f, y, 22f);
         y += 32f;
         y = PartMaking(region, box, kind, y);
+        height.preferredHeight = y + 6f;
         region.Refresh.Add(() =>
         {
             int n = OwnedCount(kind, partTier);

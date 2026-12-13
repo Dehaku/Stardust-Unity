@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -27,6 +28,9 @@ public class SensorArray : MonoBehaviour
     /// <summary>Distance from the sensor to the aim point on Target, in metres.</summary>
     public float TargetDistance { get; private set; }
     Vector3 targetLocal;
+    /// <summary>The element of the rock right under the aim on Target (TargetMatterKnown says whether it could be read).</summary>
+    public Matter TargetMatter { get; private set; }
+    public bool TargetMatterKnown { get; private set; }
     /// <summary>Where the aim hit Target, now: kept local to the body, so an origin shift cannot move it.</summary>
     public Vector3 TargetPoint => Target != null ? Target.transform.TransformPoint(targetLocal) : Vector3.zero;
     /// <summary>A built sensor is on the ship.</summary>
@@ -75,10 +79,137 @@ public class SensorArray : MonoBehaviour
     void FixedUpdate()
     {
         using var profileFixedUpdate = ProfileFixedUpdate.Auto();
-        if (!Installed) return;
+        if (!Installed) { if (Scanning) CancelScan(); return; }
+        ChargeScan();
         if (SwitchedOff) { powered = true; return; }
         bool reading = Target != null || (tether != null && tether.Latched);
         powered = !reading || power == null || power.Draw(PowerUser.Sensor, part.PowerUse);
+    }
+
+    // ------------------------------------------------------------------ the scan pulse (ScanRules)
+
+    /// <summary>What the last finished scan found.</summary>
+    public struct ScanResult
+    {
+        public Matter Matter;
+        /// <summary>Bodies within range holding it.</summary>
+        public int Found;
+        /// <summary>Metres to the nearest one's surface (when Found is above 0).</summary>
+        public double Nearest;
+        /// <summary>When it went out (Time.time).</summary>
+        public float Time;
+    }
+
+    /// <summary>A scan is charging.</summary>
+    public bool Scanning => scanMatter >= 0;
+    /// <summary>What the charging scan looks for (when Scanning).</summary>
+    public Matter ScanMatter => (Matter)Mathf.Max(0, scanMatter);
+    /// <summary>The scan's charge so far, in kJ (of ScanRules.EnergyKJ).</summary>
+    public float ScanCharge { get; private set; }
+    /// <summary>Why the charge did not grow in the last physics step (null: it did): no power, switched off or overheated.</summary>
+    public string ScanStall { get; private set; }
+    /// <summary>The last scan that went out (HasScanned says whether there was one).</summary>
+    public ScanResult LastScan { get; private set; }
+    public bool HasScanned { get; private set; }
+
+    int scanMatter = -1;
+    readonly List<AsteroidStreamer.ScanHit> scanHits = new List<AsteroidStreamer.ScanHit>();
+
+    /// <summary>Starts charging a scan for a matter (a charge under way carries over to it). Returns why it can't (null: it started).</summary>
+    public string StartScan(Matter matter)
+    {
+        if (!Installed) return "No Sensor Array";
+        if (!ScanRules.Scannable(matter)) return MatterInfo.DisplayName(matter) + " is not found in bodies";
+        scanMatter = (int)matter;
+        ScanStall = null;
+        return null;
+    }
+
+    /// <summary>Stops a charging scan; its charge is lost.</summary>
+    public void CancelScan()
+    {
+        scanMatter = -1;
+        ScanCharge = 0f;
+        ScanStall = null;
+    }
+
+    void ChargeScan()
+    {
+        if (!Scanning) return;
+        if (SwitchedOff) { ScanStall = "Sensor Array switched off"; return; }
+        if (Hot) { ScanStall = "Sensor Array overheated"; return; }
+        bool granted = power == null || power.Draw(PowerUser.Sensor, part.Id, ScanRules.ChargeKW);
+        ScanStall = granted ? null : "waiting for power";
+        if (!granted) return;
+        ScanCharge = ScanRules.Charged(ScanCharge, Time.fixedDeltaTime);
+        if (ScanCharge >= ScanRules.EnergyKJ) FireScan();
+    }
+
+    /// <summary>Lets the pulse out: the ship's wave, and an answering pulse from every body within range holding the matter.</summary>
+    void FireScan()
+    {
+        Matter matter = ScanMatter;
+        scanMatter = -1;
+        ScanCharge = 0f;
+        Vector3 from = shipBody != null ? shipBody.worldCenterOfMass : transform.position;
+        GalacticPosition origin = WorldOrigin.ToGalactic(from);
+        float size = 4f;
+        foreach (Collider c in GetComponentsInChildren<Collider>())
+            if (!c.isTrigger && c.attachedRigidbody == shipBody) size = Mathf.Max(size, (c.bounds.center - from).magnitude + c.bounds.extents.magnitude * 0.5f);
+        ScanPulses.ShipPulse(origin, transform.rotation, size);
+
+        int found = 0;
+        double nearest = double.MaxValue;
+        foreach (AsteroidBody b in AsteroidBody.All)
+        {
+            if (b == null || !BodyHolds(b, matter)) continue;
+            Rigidbody rb = b.GetComponent<Rigidbody>();
+            Vector3 centre = rb != null ? rb.worldCenterOfMass : b.transform.position;
+            float radius = MeanRadius(b.VisibleMass);
+            double distance = Vector3.Distance(from, centre);
+            if (!ScanRules.InRange(distance, radius)) continue;
+            ScanPulses.BodyPulse(WorldOrigin.ToGalactic(centre), b.transform, b.transform.InverseTransformPoint(centre), radius, (float)ScanRules.Delay(distance, radius));
+            found++;
+            nearest = System.Math.Min(nearest, System.Math.Max(0.0, distance - radius));
+        }
+        scanHits.Clear();
+        if (AsteroidStreamer.Active != null) AsteroidStreamer.Active.ScanStandIns(origin, matter, scanHits);
+        foreach (AsteroidStreamer.ScanHit h in scanHits)
+        {
+            ScanPulses.BodyPulse(h.At, null, Vector3.zero, h.Radius, (float)ScanRules.Delay(h.Distance, h.Radius));
+            found++;
+            nearest = System.Math.Min(nearest, System.Math.Max(0.0, h.Distance - h.Radius));
+        }
+        scanHits.Clear();
+        LastScan = new ScanResult { Matter = matter, Found = found, Nearest = nearest, Time = Time.time };
+        HasScanned = true;
+        if (Pilot.Ship != null && Pilot.Ship.gameObject == gameObject && Player.Active != null) Player.Active.Say(ScanLine(LastScan));
+    }
+
+    /// <summary>What a scan found, in a line: "Iron in 12 bodies, nearest 340 m" or "No Iron within 4 km".</summary>
+    public static string ScanLine(ScanResult r)
+    {
+        string name = MatterInfo.DisplayName(r.Matter);
+        if (r.Found == 0) return $"Scan: no {name} within {ScanRules.Range / 1000.0:0.#} km";
+        return $"Scan: {name} in {r.Found} {(r.Found == 1 ? "body" : "bodies")}, nearest {Distance(r.Nearest)}";
+    }
+
+    static string Distance(double metres) => metres >= 1000.0 ? $"{metres / 1000.0:0.0} km" : $"{metres:0} m";
+
+    /// <summary>A live body holds the matter: one of its palette's slots is it (and, once counted, still has some).</summary>
+    static bool BodyHolds(AsteroidBody b, Matter matter)
+    {
+        for (int slot = 0; slot < b.SlotCount; slot++)
+            if (b.SlotMatter(slot) == matter && (!b.HasComposition || b.SlotMass(slot) > 0.01f)) return true;
+        return false;
+    }
+
+    /// <summary>The radius of a sphere of this Mass, in metres (as stand-ins are drawn).</summary>
+    static float MeanRadius(float mass)
+    {
+        if (!(mass > 0f)) return 8f;
+        double volume = mass / BodyResolution.MassPerCubicMetre;
+        return (float)System.Math.Pow(3.0 * volume / (4.0 * System.Math.PI), 1.0 / 3.0);
     }
 
     static readonly Unity.Profiling.ProfilerMarker ProfileUpdate = new Unity.Profiling.ProfilerMarker("Stardust.SensorArray.Update");
@@ -89,6 +220,7 @@ public class SensorArray : MonoBehaviour
         if (SwitchedOff) { Target = null; return; }
         nextScan = Time.time + ScanInterval;
         Target = null;
+        TargetMatterKnown = false;
         Camera cam = Camera.main;
         Vector3 from = From;
         Ray ray;
@@ -101,5 +233,8 @@ public class SensorArray : MonoBehaviour
         Target = hit.body;
         TargetDistance = distance;
         targetLocal = hit.body.transform.InverseTransformPoint(hit.point);
+        // What the aim is on: the rock just inside the surface (half a voxel in along the ray).
+        TargetMatterKnown = BodyRefill.MatterAt(hit.body, hit.point + ray.direction * (0.5f * BodyRefill.SpacingOf(hit.body)), out Matter m);
+        TargetMatter = m;
     }
 }

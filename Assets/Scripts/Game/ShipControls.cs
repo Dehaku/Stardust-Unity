@@ -12,7 +12,7 @@ public sealed class ShipControls : System.IDisposable
 
     static readonly System.Collections.Generic.List<ShipControls> live = new System.Collections.Generic.List<ShipControls>();
     static readonly System.Collections.Generic.Dictionary<(InputActionAsset, string, bool), ShipControls> shared = new System.Collections.Generic.Dictionary<(InputActionAsset, string, bool), ShipControls>();
-    static bool blocked, panelsBlock, craftingBlock;
+    static bool blocked, panelsBlock, craftingBlock, catalogBlock;
 
     /// <summary>
     /// True while the Fleet menu has a text field focused (or the pointer is over it): every game action is switched off, in every
@@ -56,8 +56,20 @@ public sealed class ShipControls : System.IDisposable
         }
     }
 
+    /// <summary>True while the build catalog's search box has focus (BuildCatalog), so typing doesn't pick parts, leave build mode or toggle Creative.</summary>
+    public static bool CatalogBlock
+    {
+        get => catalogBlock;
+        set
+        {
+            if (catalogBlock == value) return;
+            catalogBlock = value;
+            foreach (ShipControls c in live) c.Apply();
+        }
+    }
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() { live.Clear(); shared.Clear(); blocked = false; panelsBlock = false; craftingBlock = false; }
+    static void ResetStatics() { live.Clear(); shared.Clear(); blocked = false; panelsBlock = false; craftingBlock = false; catalogBlock = false; }
 
     readonly InputActionAsset copy;
     readonly InputActionMap map;
@@ -97,7 +109,7 @@ public sealed class ShipControls : System.IDisposable
 
     void Apply()
     {
-        if (wantsEnabled && (exempt || !(blocked || panelsBlock || craftingBlock))) map.Enable(); else map.Disable();
+        if (wantsEnabled && (exempt || !(blocked || panelsBlock || craftingBlock || catalogBlock))) map.Enable(); else map.Disable();
     }
 
     /// <summary>The named action; throws if the asset doesn't have it.</summary>

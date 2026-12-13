@@ -90,10 +90,31 @@ public class AsteroidOres : MonoBehaviour
         new MatterSettings(0.35f, 6.0f, 0.3f, 0.9f, new Color(0.62f, 0.62f, 0.66f), 0.10f, 0.30f), // Basalt
         new MatterSettings(0.30f, 5.0f, 0f,   1.2f, new Color(0.70f, 0.90f, 1.00f), 0.00f, 0.85f, 0.75f), // Water ice: a surface shell
         new MatterSettings(0.15f, 3.0f, 0f,   1.0f, new Color(0.95f, 0.95f, 0.75f), 0.00f, 0.60f, 0.6f),  // Ammonia: under the ice
+        Gas(), Gas(),                                                                                   // Hydrogen, Helium
+        new MatterSettings(0.12f, 1.5f, 0f,   1.2f, new Color(0.86f, 0.89f, 0.96f), 0.70f, 0.55f), // Lithium
+        new MatterSettings(0.12f, 1.0f, 0f,   0.9f, new Color(0.72f, 0.80f, 0.82f), 0.75f, 0.55f), // Beryllium
+        new MatterSettings(0.12f, 1.5f, 0f,   1.2f, new Color(0.62f, 0.46f, 0.38f), 0.30f, 0.35f), // Boron
+        Gas(), Gas(), Gas(), Gas(),                                                                     // Nitrogen, Oxygen, Fluorine, Neon
+        new MatterSettings(0.12f, 2.0f, 0f,   1.2f, new Color(0.92f, 0.42f, 0.36f), 0.00f, 0.30f), // Phosphorus
+        new MatterSettings(0.15f, 2.5f, 0f,   1.2f, new Color(0.98f, 0.88f, 0.30f), 0.00f, 0.40f), // Sulfur
+        Gas(), Gas(),                                                                                   // Chlorine, Argon
+        new MatterSettings(0.12f, 1.5f, 0f,   1.2f, new Color(0.82f, 0.74f, 0.95f), 0.60f, 0.45f), // Potassium
+        new MatterSettings(0.18f, 3.0f, 0f,   1.2f, new Color(0.94f, 0.92f, 0.84f), 0.40f, 0.30f), // Calcium
+        new MatterSettings(0.12f, 1.5f, 0.3f, 1.2f, new Color(0.78f, 0.86f, 0.98f), 1.00f, 0.80f), // Chromium
+        new MatterSettings(0.12f, 2.0f, 0.3f, 1.2f, new Color(0.86f, 0.64f, 0.70f), 0.80f, 0.45f), // Manganese
+        new MatterSettings(0.12f, 2.0f, 0f,   1.2f, new Color(0.66f, 0.76f, 0.88f), 0.85f, 0.50f), // Zinc
+        new MatterSettings(0.12f, 1.2f, 0.5f, 1.0f, new Color(0.55f, 0.57f, 0.62f), 0.90f, 0.55f), // Tungsten
+        new MatterSettings(0.12f, 1.5f, 0.3f, 1.2f, new Color(0.56f, 0.60f, 0.72f), 0.70f, 0.30f), // Lead
+        new MatterSettings(0.12f, 1.0f, 0f,   0.85f,new Color(0.90f, 0.85f, 0.66f), 0.90f, 0.65f), // Neodymium
     };
 
-    static readonly int SurfaceId = Shader.PropertyToID("_MatterSurface");
-    static readonly Vector4[] surfaces = new Vector4[16];
+    /// <summary>A gas's entry: the shader and palettes index matter up to Neodymium, but no body ever holds a gas.</summary>
+    static MatterSettings Gas() => new MatterSettings(0f, 2f, 0f, 1.2f, new Color(0.7f, 0.85f, 1f), 0f, 0.3f);
+
+    /// <summary>One look per matter index, read by AsteroidOre.shader (its array is MatterSlices long: keep the two in step).</summary>
+    static readonly int SurfaceId = Shader.PropertyToID("_MatterSurfaces");
+    public const int MatterSlices = 36;
+    static readonly Vector4[] surfaces = new Vector4[MatterSlices];
 
     void OnEnable() { active = this; FixList(); PushToShaders(); }
     void OnDisable() { if (active == this) active = null; }

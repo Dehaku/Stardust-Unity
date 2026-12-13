@@ -395,6 +395,47 @@ public class PartCraftingTests
     }
 
     [Test]
+    public void ABlockedPartOrderDoesNotHoldUpTheOnesBelowIt()
+    {
+        var rig = new Rig(1000f, PartKind.Factory);
+        var battery = new PartType(PartKind.Battery, 1);
+        rig.Owned.Add(battery);
+        rig.Cargo.Deposit(Matter.TitaniumAlloy, 12f, Vec3.Zero);
+        rig.Cargo.Deposit(Matter.CarbonFiber, 12f, Vec3.Zero);
+        rig.Settings.AddOrder(battery, 1); // no Lithium, Copper wire or Polymer: it can't be made
+        rig.Settings.AddOrder(HullT1, 1);
+
+        rig.Run(1);
+        Assert.AreEqual(HullT1, rig.Machine(0).PartJob, "the Hull below it can be made: the Factory takes it");
+        Assert.AreEqual(1, rig.Machine(0).ForOrder);
+        rig.Run(12);
+        Assert.AreEqual(1, rig.Cargo.PartCount(HullT1));
+        Assert.AreEqual(1, rig.Settings.Orders.Count, "the Battery order still waits");
+        Assert.AreEqual(battery, rig.Machine(0).PartJob);
+        Assert.AreEqual(MachineStatus.NoInputs, rig.Machine(0).Status);
+    }
+
+    [Test]
+    public void MovingAnOrderUpChangesWhatTheFactoryMakesNext()
+    {
+        var rig = new Rig(100000f, PartKind.Factory);
+        var hullT2 = new PartType(PartKind.Hull, 2);
+        rig.Owned.Add(hullT2);
+        float each = hullT2.Mass + 40f; // enough for the T2 and the T1s
+        rig.Cargo.Deposit(Matter.TitaniumAlloy, each, Vec3.Zero);
+        rig.Cargo.Deposit(Matter.CarbonFiber, each, Vec3.Zero);
+        rig.Settings.AddOrder(HullT1, 3);
+        CraftOrder second = rig.Settings.AddOrder(hullT2, 1);
+        rig.Run(1);
+        Assert.AreEqual(HullT1, rig.Machine(0).PartJob);
+        rig.Run(9); // the first Hull is done
+        Assert.AreEqual(1, rig.Cargo.PartCount(HullT1));
+        rig.Settings.MoveOrder(second, -1);
+        rig.Run(1);
+        Assert.AreEqual(hullT2, rig.Machine(0).PartJob, "the order moved to the top is next");
+    }
+
+    [Test]
     public void AnAutoFactoryKeepsAPartRuleBetweenItsLimits()
     {
         var rig = new Rig(1000f, PartKind.Factory);

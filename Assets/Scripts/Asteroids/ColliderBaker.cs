@@ -122,6 +122,7 @@ public class ColliderBaker : MonoBehaviour
         public readonly List<Mesh> meshes = new List<Mesh>(); // cut so far
         public int scheduled;      // meshes 0..scheduled-1 went to bake jobs
         public int baked;          // of those, how many have finished
+        public int partsInFlight;  // bake jobs still holding some of its meshes
         public bool cutDone, cancelled, queued;
         public float cell, voxel;  // the cube width, and the body's voxel (no cube is smaller)
         public List<Vector3> vertices;   // the hull mesh as it was when asked
@@ -255,13 +256,33 @@ public class ColliderBaker : MonoBehaviour
     /// <summary>True when a request's piece has been given a newer mesh, dropped or destroyed since: nothing more should be done for it.</summary>
     bool Stale(Request r) => r.cancelled || r.piece == null || !states.TryGetValue(r.piece, out PieceState s) || s.version != r.version;
 
-    /// <summary>Drops a request that is no longer wanted. Meshes already in a bake job go when the job finishes; the others now.</summary>
+    /// <summary>
+    /// Drops a request that is no longer wanted. Meshes still in a bake job go when the last of its jobs finishes (DropBaked); all the others
+    /// now, those from jobs that already finished included (a planet piece's meshes go in several jobs, and dropping only the last job's
+    /// leaked the rest: thousands of meshes each time a planet being ground changed).
+    /// </summary>
     void Cancel(Request r)
     {
         r.cancelled = true;
         for (int i = r.scheduled; i < r.meshes.Count; i++) if (r.meshes[i] != null) Destroy(r.meshes[i]);
         r.meshes.RemoveRange(r.scheduled, r.meshes.Count - r.scheduled);
+        if (r.partsInFlight == 0) DestroyMeshes(r);
         Recycle(r);
+    }
+
+    /// <summary>A stale request's bake job came back: once none of its jobs is out, every mesh it made is destroyed.</summary>
+    void DropBaked(Request r)
+    {
+        r.cancelled = true;
+        if (r.partsInFlight == 0) DestroyMeshes(r);
+    }
+
+    /// <summary>Destroys every mesh a request made (it may still be in the cutting list, so its counts start again from none).</summary>
+    static void DestroyMeshes(Request r)
+    {
+        DestroyAll(r.meshes);
+        r.scheduled = 0;
+        r.baked = 0;
     }
 
     /// <summary>Gives a request's cutting scratch back (once it is cut or dropped).</summary>
@@ -490,6 +511,7 @@ public class ColliderBaker : MonoBehaviour
                 if (r.cancelled || n == 0) continue;
                 for (int k = r.scheduled; k < r.meshes.Count; k++) batch.ids[i++] = r.meshes[k].GetEntityId();
                 batch.parts.Add((r, r.scheduled, n));
+                r.partsInFlight++;
                 r.scheduled = r.meshes.Count;
                 if (r.piece != null) options = r.piece.meshcollider.cookingOptions;
             }
@@ -513,12 +535,8 @@ public class ColliderBaker : MonoBehaviour
             foreach ((Request request, int first, int count) part in batch.parts)
             {
                 Request r = part.request;
-                if (Stale(r))
-                {
-                    r.cancelled = true;
-                    for (int k = part.first; k < part.first + part.count; k++) if (r.meshes[k] != null) Destroy(r.meshes[k]);
-                    continue;
-                }
+                r.partsInFlight--;
+                if (Stale(r)) { DropBaked(r); continue; }
                 r.baked += part.count;
                 TryFinish(r);
             }

@@ -15,10 +15,18 @@ public static class MatterInfo
 {
     /// <summary>Every kind of matter.</summary>
     public static readonly int Count = Enum.GetValues(typeof(Matter)).Length;
-    /// <summary>The kinds bodies are made of come first (Regolith to Ammonia): voxels, palettes and the matter shader use only these.</summary>
-    public const int OreCount = (int)Matter.Ammonia + 1;
+    /// <summary>
+    /// Voxels, palettes and the matter shader index matter below this (Regolith to Neodymium): one texture slice and one look each. The gases in
+    /// that range (Hydrogen, Helium, Nitrogen, Oxygen, Fluorine, Neon, Chlorine, Argon) are never in a body: IsOre says what is.
+    /// </summary>
+    public const int OreCount = (int)Matter.Neodymium + 1;
 
-    public static bool IsOre(Matter m) => (int)m < OreCount;
+    /// <summary>A gas: never part of a body's rock.</summary>
+    public static bool IsGas(Matter m) => m == Matter.Hydrogen || m == Matter.Helium || m == Matter.Nitrogen || m == Matter.Oxygen || m == Matter.Fluorine
+                                          || m == Matter.Neon || m == Matter.Chlorine || m == Matter.Argon;
+
+    /// <summary>What bodies can be made of: the natural materials and every element that isn't a gas.</summary>
+    public static bool IsOre(Matter m) => (int)m >= 0 && (int)m < OreCount && !IsGas(m);
     public static bool IsNatural(Matter m) => m == Matter.Regolith || m == Matter.Basalt || m == Matter.WaterIce || m == Matter.Ammonia;
     public static MatterGroup Group(Matter m) => IsNatural(m) ? MatterGroup.Natural : m >= Matter.TitaniumAlloy ? MatterGroup.Material : MatterGroup.Element;
 

@@ -67,7 +67,7 @@ Shader "Stardust/AsteroidOre"
             CBUFFER_END
 
             // Per-matter look, indexed by the Matter enum (set globally by AsteroidOres).
-            float4 _MatterSurface[16]; // x = metallic, y = smoothness
+            float4 _MatterSurfaces[36]; // x = metallic, y = smoothness (one per matter index: AsteroidOres.MatterSlices)
 
             struct Attributes
             {
@@ -141,7 +141,7 @@ Shader "Stardust/AsteroidOre"
                     {
                         float slice = max(matter[k], 0);
                         half4 tex = Triplanar(uvw + frac(slice * 0.37), axis, slice); // offset so neighbouring matter doesn't line up
-                        float4 surface = _MatterSurface[(int)slice];
+                        float4 surface = _MatterSurfaces[(int)slice];
                         albedo += tex.rgb * w;
                         metallic += tex.a * surface.x * w;
                         smoothness += lerp(0.08, surface.y, tex.a) * w;

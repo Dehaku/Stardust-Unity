@@ -391,10 +391,14 @@ public class GenerationTests
             Assert.IsTrue(IsAsteroidNatural(makeup.Natural));
             Assert.That(makeup.Elements.Length, Is.InRange(2, 5));
             Assert.AreEqual(a.Family.Signature, makeup.Elements[0], "the signature is in every asteroid");
-            foreach (Matter m in makeup.Elements) CollectionAssert.Contains(a.Family.Elements, m);
             Assert.AreEqual(makeup.Elements.Length, makeup.Richness.Length);
             Assert.AreEqual(makeup.Elements.Length, new HashSet<Matter>(makeup.Elements).Count, "no element twice");
-            foreach (float r in makeup.Richness) Assert.That(r, Is.InRange(0.5f, 3.2f));
+            Assert.That(makeup.Richness[0], Is.InRange(1.3f, 3.2f), "the signature is rich");
+            for (int i = 1; i < makeup.Richness.Length; i++)
+            {
+                Assert.That(makeup.Richness[i], Is.InRange(AsteroidFamily.TraceMin, AsteroidFamily.TraceMax), "the rest are traces");
+                Assert.AreEqual(MatterGroup.Element, MatterInfo.Group(makeup.Elements[i]));
+            }
             Matter[] palette = makeup.Palette();
             Assert.AreEqual(makeup.Elements.Length + 1, palette.Length);
             Assert.LessOrEqual(palette.Length, AsteroidMakeupLimits.MaxSlots);
@@ -402,6 +406,21 @@ public class GenerationTests
         }
         // One field is one family, and the three fields around its centre sector's neighbours stay in it.
         Assert.AreEqual(1, families.Count, "the home field's sectors all belong to one family");
+    }
+
+    [Test]
+    public void AFieldsTraceElementsAreRandomPerAsteroid_SoAFieldHasALittleOfMuch()
+    {
+        var generator = new AsteroidGenerator(Seed);
+        GeneratedAsteroid[] all = Around(generator, DenseSector(Seed), 1);
+        var traces = new HashSet<Matter>();
+        foreach (GeneratedAsteroid a in all)
+        {
+            AsteroidMakeup mk = a.Makeup();
+            Assert.AreEqual(a.Family.Natural, mk.Natural, "the family's natural material is every rock's bulk");
+            for (int i = 1; i < mk.Elements.Length; i++) traces.Add(mk.Elements[i]);
+        }
+        Assert.GreaterOrEqual(traces.Count, 6, "across a field the trace elements cover most of the elements");
     }
 
     [Test]

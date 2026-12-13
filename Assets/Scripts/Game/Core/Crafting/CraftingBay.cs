@@ -319,10 +319,15 @@ public sealed class CraftingBay
             return setup.Making && setup.Max - held > Epsilon;
         }
 
-        // Keep the part already started while it is still wanted, so no work is lost.
-        if (PartType.TryFromSlot(state.JobSlot, out PartType current) && PartWanted(current, settings, parts, out order) > 0) { part = current; return true; }
+        // Keep a part already under way (some work done) while it is still wanted and can go on, so no work is lost. One that can't go on (its
+        // materials ran out) gives way to the first order or rule that can, so a blocked order never holds up the ones below it.
+        bool started = PartType.TryFromSlot(state.JobSlot, out PartType current) && PartWanted(current, settings, parts, out order) > 0;
+        if (started && state.JobDone > Epsilon && Ready(current, storage)) { part = current; return true; }
+        int currentOrder = order;
+        order = -1;
 
-        // The orders top first, then the stock rules. A part that can't be made now (no blueprint, no materials) is only taken when nothing can.
+        // The orders top first, then the stock rules. A part that can't be made now (no blueprint, no materials) is only taken when nothing can:
+        // then the one under way (its work kept), else the most urgent.
         PartType fallback = default; int fallbackOrder = -1; bool hasFallback = false;
         IReadOnlyList<CraftOrder> orders = settings.Orders;
         for (int i = 0; i < orders.Count; i++)
@@ -338,6 +343,7 @@ public sealed class CraftingBay
             if (Ready(p, storage)) { part = p; return true; }
             if (!hasFallback) { fallback = p; fallbackOrder = -1; hasFallback = true; }
         }
+        if (started && state.JobDone > Epsilon) { part = current; order = currentOrder; return true; }
         part = fallback; order = fallbackOrder;
         return hasFallback;
     }

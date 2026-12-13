@@ -53,7 +53,7 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
     [Tooltip("The most real bodies at once. Past this nothing more loads until one is removed.")]
     [SerializeField, Range(4, 400)] int maxLiveBodies = 120;
     [Tooltip("The most real bodies at once in a web build, which has far less memory (each body holds voxels, meshes and colliders).")]
-    [SerializeField, Range(4, 400)] int webMaxLiveBodies = 50;
+    [SerializeField, Range(4, 400)] int webMaxLiveBodies = 25;
     [Tooltip("The most bodies generating or meshing at once. A body's voxels and meshes are made over several frames; starting few at a time keeps the frame time steady.")]
     [SerializeField, Range(1, 16)] int maxGenerating = 3;
     [Tooltip("Sectors generated at the same time, on worker threads.")]

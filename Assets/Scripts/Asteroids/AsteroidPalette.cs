@@ -59,7 +59,10 @@ public class AsteroidPalette : MonoBehaviour
         var naturals = new List<Matter>();
         var elements = new List<Matter>();
         for (int i = 0; i < AsteroidOres.MatterCount; i++)
+        {
+            if (!MatterInfo.IsOre((Matter)i)) continue;
             (AsteroidOres.IsNatural((Matter)i) ? naturals : elements).Add((Matter)i);
+        }
         int count = random.Next(2, AsteroidOres.MaxAsteroidSlots);
         var picked = new List<Matter>();
         for (int i = 0; i < count; i++)
@@ -116,11 +119,7 @@ public class AsteroidPalette : MonoBehaviour
         array = null;
     }
 
-    static int Rarity(Matter m) => m switch
-    {
-        Matter.Uranium => 0, Matter.Platinum => 1, Matter.Gold => 2, Matter.Copper => 3, Matter.Titanium => 4,
-        Matter.Nickel => 5, Matter.Magnesium => 6, Matter.Aluminum => 7, Matter.Iron => 8, Matter.Silicon => 9, _ => 10,
-    };
+    static int Rarity(Matter m) => AsteroidFamily.Rarity(m);
 
     [ContextMenu("Randomize Palette")]
     void RandomizeFromMenu()

@@ -129,6 +129,7 @@ public partial class GameHud : MonoBehaviour
         player.BodyDelivered += OnBodyDelivered;
         player.QuestCompleted += OnQuestCompleted;
         player.Notice += OnNotice;
+        BuildCatalog.Ensure(); // build mode's part catalog window, made in code
         if (marker != null) marker.gameObject.SetActive(false); // the template
     }
 
@@ -590,7 +591,11 @@ public partial class GameHud : MonoBehaviour
         else
         {
             float shown = bySensor ? sensor.TargetDistance : tetherOn ? Vector3.Distance(beam.EmitterPosition, beam.TargetPoint) : 0f;
-            sb.Append("\n<size=70%>").Append(shown.ToString("0", Culture)).Append(" m").Append(tetherOn ? "   [F] latch" : "").Append("</size>");
+            sb.Append("\n<size=70%>").Append(shown.ToString("0", Culture)).Append(" m");
+            // What the sensor's aim is on (a reticle for the other tools): the element of the rock under it.
+            if (known && sensorOn && sensor.Target == body && sensor.TargetMatterKnown)
+                sb.Append("   aim on <color=#").Append(Hex(AsteroidOres.UiColor(sensor.TargetMatter))).Append("><b>").Append(MatterInfo.DisplayName(sensor.TargetMatter)).Append("</b></color>");
+            sb.Append(tetherOn ? "   [F] latch" : "").Append("</size>");
         }
 
         // What it's made of: one compact table, the biggest kinds first.
@@ -699,6 +704,7 @@ public partial class GameHud : MonoBehaviour
     // ------------------------------------------------------------------ build mode
 
     float buildStamp = -1f;
+    readonly Vector3[] statsCorners = new Vector3[4];
 
     static bool PointerIn(RectTransform rect, Vector2 screen) =>
         rect != null && rect.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(rect, screen, null);
@@ -706,14 +712,20 @@ public partial class GameHud : MonoBehaviour
     void UpdateBuild()
     {
         bool on = build != null && build.Active;
-        if (buildPalette != null) buildPalette.gameObject.SetActive(on);
+        if (buildPalette != null) buildPalette.gameObject.SetActive(false); // the part catalog (BuildCatalog) took its place
         if (buildStats != null) buildStats.gameObject.SetActive(on);
         if (buildReason != null) buildReason.gameObject.SetActive(on);
         if (buildHelp != null) buildHelp.gameObject.SetActive(on);
         if (controlsHint != null) controlsHint.gameObject.SetActive(!on);
         if (build == null) return;
+        BuildCatalog.StatsLeft = 0f;
+        if (on && buildStats != null && buildStats.gameObject.activeInHierarchy)
+        {
+            buildStats.GetWorldCorners(statsCorners); // screen pixels: the HUD canvas is Screen Space Overlay
+            BuildCatalog.StatsLeft = statsCorners[0].x;
+        }
         Vector2 pointer = Mouse.current != null ? Mouse.current.position.ReadValue() : Vector2.zero;
-        build.PointerOverUi = HudArranger.Arranging || CraftingWindow.PointerOver || (on && (PointerIn(buildPalette, pointer) || PointerIn(buildStats, pointer)));
+        build.PointerOverUi = HudArranger.Arranging || CraftingWindow.PointerOver || (on && (BuildCatalog.PointerOver || PointerIn(buildStats, pointer)));
         if (!on) return;
 
         // The reason under the ghost (or what the last action said), coloured like the ghost.
@@ -730,61 +742,19 @@ public partial class GameHud : MonoBehaviour
         // The rest changes slowly: a few times a second is plenty.
         if (Time.unscaledTime - buildStamp < 0.1f) return;
         buildStamp = Time.unscaledTime;
-        BuildPalette();
         BuildStats();
-    }
-
-    void BuildPalette()
-    {
-        if (paletteText == null) return;
-        sb.Clear();
-        PalettePages.Page page = PalettePages.Get(build.Page);
-        sb.Append("<size=70%><color=#7B8794>").Append(page.Name.ToUpperInvariant()).Append(' ').Append(PalettePages.Wrap(build.Page) + 1).Append('/').Append(PalettePages.Count)
-          .Append("<pos=44%>SIZE<pos=68%>MASS</color></size>\n");
-        for (int slot = 0; slot < page.Kinds.Count; slot++)
-        {
-            PartDef def = PartDef.Of(page.Kinds[slot]);
-            bool selected = def.Kind == build.Selected;
-            int tier = build.TierOf(def.Kind); // each part shows the tier it is set to
-            Int3 size = def.SizeAt(tier);
-            if (selected) sb.Append("<color=#").Append(Hex(accent)).Append("><b>");
-            sb.Append('[').Append(PalettePages.KeyLabel(slot)).Append("] ").Append(def.NameAt(tier)) // the tenth part is on key 0
-              .Append("<pos=44%>").Append(size.X).Append('x').Append(size.Y).Append('x').Append(size.Z)
-              .Append("<pos=68%>").Append(def.MassAt(tier).ToString("N0", Culture));
-            string suffix = null;
-            PaletteSuffix(def.Kind, ref suffix);
-            if (!string.IsNullOrEmpty(suffix)) sb.Append(suffix);
-            if (selected) sb.Append("</b></color>");
-            sb.Append('\n');
-        }
-        sb.Append("<size=70%><color=#7B8794>, . other pages, or the wheel   [ ] tier, or Shift + wheel</color></size>");
-        Put(paletteText, sb);
-
-        if (partInfoText == null) return;
-        PartDef sel = PartDef.Of(build.Selected);
-        sb.Clear();
-        int selTier = build.Tier;
-        if (sel.MaxTier > 1)
-        {
-            sb.Append("<size=80%><b>T").Append(selTier).Append("</b>/").Append(sel.MaxTier).Append("  ")
-              .Append(sel.CellsAt(selTier).ToString("N0", Culture)).Append(" blocks");
-            if (selTier > 1) sb.Append("  x").Append(sel.ScaleAt(selTier).ToString("0.#", Culture)).Append(" cost  x")
-                .Append(sel.OutputScaleAt(selTier).ToString("0.#", Culture)).Append(" output");
-            sb.Append("</size>\n");
-        }
-        if (sel.Kind == PartKind.BuilderBay)
-            sb.Append("<size=80%>").Append(sel.DronesAt(selTier)).Append(" drones, tier ").Append(selTier).Append(selTier > 1 ? ": T" + selTier + " parts at T1 speed, lower ones in 1 s" : ": the part's own tier time").Append("</size>\n");
-        sb.Append(sel.Summary).Append("\n<size=75%><color=#9AA7B3>faces ").Append(ShipDirs.Name(ShipDirs.Index(build.Rotation.Rotate(Int3.Forward)))).Append("   [R] turn  [T] tip</color></size>");
-        Put(partInfoText, sb);
     }
 
     void BuildStats()
     {
         if (statsText == null || ship.Assembly == null || ship.Assembly.Stats == null) return;
         ShipStats stats = ship.Assembly.Stats;
+        UpdatePreview();
         sb.Clear();
         sb.Append("<size=70%><color=#7B8794>SHIP</color></size>\n");
-        sb.Append("Mass <b>").Append(stats.Mass.ToString("N0", Culture)).Append("</b><pos=48%>Parts <b>").Append(stats.PartCount).Append("</b>");
+        sb.Append("Mass <b>").Append(stats.Mass.ToString("N0", Culture)).Append("</b>");
+        if (Previewing) sb.Append(" <color=#FFB340>+").Append((previewAfter.Mass - previewBefore.Mass).ToString("N0", Culture)).Append("</color>");
+        sb.Append("<pos=48%>Parts <b>").Append(stats.PartCount).Append("</b>");
         if (ship.Assembly.ScaffoldCount > 0) sb.Append(" <size=70%><color=#").Append(Hex(accent)).Append(">+").Append(ship.Assembly.ScaffoldCount).Append(" building</color></size>");
         sb.Append("\nCargo <b>").Append(stats.StorageCapacity.ToString("N0", Culture)).Append("</b><pos=48%>COM <size=80%>")
           .Append(stats.Com.X.ToString("0.0", Culture)).Append(' ').Append(stats.Com.Y.ToString("0.0", Culture)).Append(' ').Append(stats.Com.Z.ToString("0.0", Culture)).Append("</size>");
@@ -796,6 +766,7 @@ public partial class GameHud : MonoBehaviour
             int dir = order[i];
             float a = stats.MaxAcceleration(dir);
             sb.Append(i % 2 == 0 ? "\n" : "<pos=48%>").Append(ShipDirs.Name(dir)).Append(" <color=#").Append(Hex(a > 0f ? good : alert)).Append("><b>").Append(a.ToString("0.0", Culture)).Append("</b></color>");
+            if (Previewing) sb.Append(Changed(a, PreviewAcceleration(stats, dir), "0.0"));
         }
         if (stats.PhotonCount > 0)
         {
@@ -814,7 +785,24 @@ public partial class GameHud : MonoBehaviour
         {
             float a = stats.MaxAngularAcceleration(axis) * Mathf.Rad2Deg;
             sb.Append(axis == 0 ? "" : "<pos=" + (axis * 33) + "%>").Append(axes[axis]).Append(" <color=#").Append(Hex(a > 0f ? good : alert)).Append("><b>").Append(a.ToString("0", Culture)).Append("</b></color>");
+            if (Previewing) sb.Append(Changed(a, PreviewTurning(stats, axis) * Mathf.Rad2Deg, "0"));
         }
+
+        // Power: what the generators make, and the most the parts could draw at once.
+        float made = stats.SolarOutput + stats.ThermalOutput;
+        sb.Append("\n\n<size=70%><color=#7B8794>POWER  kW</color></size>\nmade <b>").Append(made.ToString("N0", Culture)).Append("</b>");
+        if (Previewing)
+        {
+            float dMade = previewAfter.SolarOutput + previewAfter.ThermalOutput - previewBefore.SolarOutput - previewBefore.ThermalOutput;
+            if (Mathf.Abs(dMade) >= 0.5f) sb.Append(" <color=#FFB340>").Append(dMade > 0f ? "+" : "").Append(dMade.ToString("N0", Culture)).Append("</color>");
+        }
+        sb.Append("<pos=48%>peak use <b>").Append(stats.PeakPowerUse.ToString("N0", Culture)).Append("</b>");
+        if (Previewing)
+        {
+            float dUse = previewAfter.PeakPowerUse - previewBefore.PeakPowerUse;
+            if (Mathf.Abs(dUse) >= 0.5f) sb.Append(" <color=#FFB340>").Append(dUse > 0f ? "+" : "").Append(dUse.ToString("N0", Culture)).Append("</color>");
+        }
+        if (Previewing) sb.Append("\n<size=65%><color=#7B8794>Orange: what the part on the cursor would change</color></size>");
 
         // Things that won't work.
         string warn = "<color=#" + Hex(alert) + ">";

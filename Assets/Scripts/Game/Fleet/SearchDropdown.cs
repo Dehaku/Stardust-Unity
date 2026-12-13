@@ -53,6 +53,7 @@ public class SearchDropdown : MonoBehaviour
         canvas.sortingOrder = 40;
         popup.gameObject.AddComponent<GraphicRaycaster>();
         search = FleetUi.MakeInput("Search", popup, new Vector2(4f, -4f), new Vector2(popup.sizeDelta.x - 8f, 36f), "Search...");
+        Ui.Clearable(search);
         search.onValueChanged.AddListener(_ => Refill());
 
         RectTransform view = FleetUi.At("List", popup, new Vector2(4f, -44f), new Vector2(popup.sizeDelta.x - 8f, listHeight));
@@ -81,6 +82,9 @@ public class SearchDropdown : MonoBehaviour
     {
         if (IsOpen) { Close(); return; }
         popup.gameObject.SetActive(true);
+        // A nested canvas made while its window was hidden loses Override Sorting when it first wakes, and the list then draws under the
+        // window's own text (the Scan tab's). Set it again each time it opens.
+        if (popup.TryGetComponent(out Canvas canvas)) { canvas.overrideSorting = true; canvas.sortingOrder = 40; }
         search.SetTextWithoutNotify("");
         Refill();
         EventSystem.current?.SetSelectedGameObject(search.gameObject);
@@ -119,6 +123,7 @@ public class SearchDropdown : MonoBehaviour
         if (slot < 0 || slot >= shownIndexes.Count) return;
         int index = shownIndexes[slot];
         Close();
+        if (index >= 0 && index < labels.Count) caption.text = labels[index]; // the choice shows at once, whether or not the owner rebuilds it
         picked?.Invoke(index);
     }
 

@@ -33,7 +33,8 @@ public partial class CraftingWindow
         // Right: search, the recipe cards, the chosen recipe.
         RectTransform rightBox = Ui.Node("Recipes", page).Anchors(new Vector2(0.45f, 0f), new Vector2(1f, 1f), new Vector2(8f, 0f), Vector2.zero);
         RectTransform right = Ui.Section(rightBox, "", "");
-        makeSearch = Ui.Field(right, "search what to make...");
+        makeSearch = Ui.Search(right, "search what to make...");
+        fields.Add(makeSearch);
         makeSearch.GetComponent<RectTransform>().TopBand(16f, 300f, 6f, 42f);
         makeSearch.onValueChanged.AddListener(s => makeFilter = s ?? "");
         Button now = Ui.Button(right, "Can make now", UiButton.ChipOn, () => showAll = false, 17f);

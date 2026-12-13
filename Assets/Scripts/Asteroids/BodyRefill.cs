@@ -95,6 +95,24 @@ public static partial class BodyRefill
     /// <summary>The body's voxel spacing in metres (the world scale applied), or 0 when it can't be read yet.</summary>
     public static float SpacingOf(AsteroidBody body) => GridOf(body, out BodyGrid grid) ? grid.Voxel * body.transform.lossyScale.x : 0f;
 
+    /// <summary>
+    /// The element of the rock at (or just under) WorldPoint on the body: the nearest rock voxel's main element. False when the body can't be read
+    /// now or there's no rock within a couple of voxels. Reads a tiny box, so it's cheap enough to call several times a second.
+    /// </summary>
+    public static bool MatterAt(AsteroidBody body, Vector3 worldPoint, out Matter matter)
+    {
+        matter = default;
+        if (!GridOf(body, out BodyGrid grid)) return false;
+        Vector3 local = body.transform.InverseTransformPoint(worldPoint);
+        float reach = 2f * grid.Voxel;
+        BodyRead read = Read(body, grid, local - Vector3.one * reach, local + Vector3.one * reach, out bool busy);
+        if (busy || read == null) return false;
+        int i = VoxelVeins.NearestRock(read.Block, local.ToVec3(), reach * 1.5f);
+        if (i < 0) return false;
+        matter = body.SlotMatter(VoxelVeins.DominantSlot(read.Block, i));
+        return true;
+    }
+
     /// <summary>True when the body can be edited this frame.</summary>
     public static bool Ready(AsteroidBody body) => body != null && body.Settled && !AsteroidPoly.Regenerating;
 

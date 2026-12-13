@@ -6,12 +6,12 @@ using UnityEngine.UI;
 
 /// <summary>
 /// The Cargo tab: the whole storage network (the flown ship and the ships docked to it with crossfeed on), what each matter is, where it is,
-/// how fast it comes in or is used (over the last minute), what it is worth and what it is set aside for; the chosen one's details, and
-/// selling and buying at a Trade station.
+/// how fast it comes in or is used (over the last minute), what it is worth and what it is set aside for, then the parts in it; the chosen
+/// one's details, selling and buying at a Trade station (where everything the station sells is listed, held or not), and ejecting matter as chips.
 /// </summary>
 public partial class CraftingWindow
 {
-    enum CargoGroup { All, Natural, Element, Material }
+    enum CargoGroup { All, Natural, Element, Material, Parts }
     enum CargoSort { Mass, Name, Value }
 
     const int HistorySeconds = 60;
@@ -24,6 +24,8 @@ public partial class CraftingWindow
     CargoSort cargoSort;
     string cargoFilter = "";
     int cargoPick = -1;
+    int cargoPartPick = -1;    // a part picked instead of a matter: its PartType.Slot
+    static readonly List<KeyValuePair<PartType, int>> cargoParts = new List<KeyValuePair<PartType, int>>();
     static readonly Color[] ShipColors = { new Color(0.42f, 0.78f, 0.88f), new Color(0.72f, 0.5f, 0.86f), new Color(0.95f, 0.7f, 0.35f), new Color(0.5f, 0.86f, 0.5f) };
 
     // ------------------------------------------------------------------ the last minute
@@ -122,14 +124,14 @@ public partial class CraftingWindow
         // The list.
         RectTransform listBox = Ui.Node("Matter", page).Anchors(new Vector2(0f, 0f), new Vector2(0.68f, 1f), Vector2.zero, new Vector2(-8f, -120f));
         RectTransform list = Ui.Section(listBox, "", "");
-        TMP_InputField search = Ui.Field(list, "search...");
+        TMP_InputField search = Ui.Search(list, "search...");
         search.GetComponent<RectTransform>().TopLeft(14f, 6f, 260f, 38f);
         search.onValueChanged.AddListener(s => cargoFilter = s ?? "");
         fields.Add(search);
-        string[] groups = { "All", "Natural", "Elements", "Materials" };
-        var groupButtons = new Button[4];
+        string[] groups = { "All", "Natural", "Elements", "Materials", "Parts" };
+        var groupButtons = new Button[groups.Length];
         float gx = 288f;
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < groups.Length; i++)
         {
             int index = i;
             groupButtons[i] = Ui.Button(list, groups[i], UiButton.Chip, () => cargoGroup = (CargoGroup)index, 16f);
@@ -141,7 +143,7 @@ public partial class CraftingWindow
         ((RectTransform)sort.transform).TopRight(12f, 10f, 140f, 30f);
         tabRefresh[(int)Tab.Cargo].Add(() =>
         {
-            for (int i = 0; i < 4; i++) Ui.Style(groupButtons[i], (int)cargoGroup == i ? UiButton.ChipOn : UiButton.Chip);
+            for (int i = 0; i < groupButtons.Length; i++) Ui.Style(groupButtons[i], (int)cargoGroup == i ? UiButton.ChipOn : UiButton.Chip);
             Ui.LabelOf(sort).text = "sort: " + cargoSort;
         });
 
@@ -157,7 +159,9 @@ public partial class CraftingWindow
         // The chosen matter.
         RectTransform detailBox = Ui.Node("Detail", page).Anchors(new Vector2(0.68f, 0f), new Vector2(1f, 1f), new Vector2(8f, 0f), new Vector2(0f, -120f));
         RectTransform detail = Ui.Section(detailBox, "", "");
-        AddRegion(Tab.Cargo, Ui.Node("Body", detail).Stretch(18f, 6f, 18f, 12f), () => unchecked(cargoPick * 31 + (Player.Active != null && Player.Active.CanBuyMatter ? 1 : 0)),
+        // The detail scrolls when the window is too short for all of it.
+        RectTransform detailList = Ui.Scroll(Ui.Node("Body", detail).Stretch(18f, 6f, 8f, 12f));
+        AddRegion(Tab.Cargo, detailList, () => unchecked(cargoPick * 31 + cargoPartPick * 7919 + (Player.Active != null && Player.Active.CanBuyMatter ? 1 : 0)),
                   r => BuildCargoDetail(r));
 
         TopChip(Tab.Cargo, () => crafting.GetComponent<Ship>() is Ship s && s.Record != null ? s.Record.Name : "");
@@ -195,11 +199,27 @@ public partial class CraftingWindow
             h = h * 31 + cargoFilter.GetHashCode();
             h = h * 31 + cargoPick;
             IMatterStore store = crafting.Storage;
+            h = h * 31 + cargoPartPick;
+            h = h * 31 + (ShopListed() ? 1 : 0);
             if (store != null) for (int i = 0; i < MatterInfo.Count; i++) h = h * 3 + (store.Amount((Matter)i) > 0.005f ? 1 : 0);
+            foreach (var kv in CargoParts()) h = h * 31 + kv.Key.Slot * 1009 + kv.Value;
             // The order by value or mass changes as amounts change: re-sort now and then.
             if (cargoSort != CargoSort.Name) h = h * 31 + Mathf.FloorToInt(Time.unscaledTime / 3f);
             return h;
         }
+    }
+
+    /// <summary>Matter not held is listed too: everything the station sells while docked at a Trade station, and anything while searching.</summary>
+    bool ShopListed() => Player.Active != null && Player.Active.CanBuyMatter && Player.Active.Station is TradeStation;
+
+    /// <summary>The parts in the flown ship's cargo, filled into cargoParts.</summary>
+    List<KeyValuePair<PartType, int>> CargoParts()
+    {
+        cargoParts.Clear();
+        Ship own = crafting != null ? crafting.GetComponent<Ship>() : null;
+        if (own != null && own.Hold != null) own.Hold.PartsHeld(cargoParts);
+        cargoParts.Sort((a, b) => a.Key.Slot.CompareTo(b.Key.Slot));
+        return cargoParts;
     }
 
     void BuildCargoRows(Region region)
@@ -208,34 +228,97 @@ public partial class CraftingWindow
         if (store == null) return;
         var shown = new List<Matter>();
         string filter = cargoFilter.Trim();
-        for (int i = 0; i < MatterInfo.Count; i++)
-        {
-            Matter m = (Matter)i;
-            if (store.Amount(m) <= 0.005f) continue;
-            if (cargoGroup != CargoGroup.All && (int)MatterInfo.Group(m) != (int)cargoGroup - 1) continue;
-            if (filter.Length > 0 && MatterInfo.DisplayName(m).IndexOf(filter, StringComparison.OrdinalIgnoreCase) < 0) continue;
-            shown.Add(m);
-        }
+        bool shop = ShopListed();
+        if (cargoGroup != CargoGroup.Parts)
+            for (int i = 0; i < MatterInfo.Count; i++)
+            {
+                Matter m = (Matter)i;
+                bool has = store.Amount(m) > 0.005f;
+                if (!has && !(filter.Length > 0 || (shop && MatterShop.IsForSale(m)))) continue;
+                if (cargoGroup != CargoGroup.All && (int)MatterInfo.Group(m) != (int)cargoGroup - 1) continue;
+                if (filter.Length > 0 && MatterInfo.DisplayName(m).IndexOf(filter, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                shown.Add(m);
+            }
         switch (cargoSort)
         {
             case CargoSort.Mass: shown.Sort((a, b) => store.Amount(b).CompareTo(store.Amount(a))); break;
             case CargoSort.Value: shown.Sort((a, b) => Economy.SaleValue(b, store.Amount(b)).CompareTo(Economy.SaleValue(a, store.Amount(a)))); break;
             default: shown.Sort((a, b) => string.CompareOrdinal(MatterInfo.DisplayName(a), MatterInfo.DisplayName(b))); break;
         }
+        // Held matter first; then what isn't held (the station's goods, or search hits), by name.
+        var held = shown.FindAll(m => store.Amount(m) > 0.005f);
+        var notHeld = shown.FindAll(m => store.Amount(m) <= 0.005f);
+        notHeld.Sort((a, b) => string.CompareOrdinal(MatterInfo.DisplayName(a), MatterInfo.DisplayName(b)));
+        var parts = new List<KeyValuePair<PartType, int>>();
+        if (cargoGroup == CargoGroup.All || cargoGroup == CargoGroup.Parts)
+            foreach (var kv in CargoParts())
+                if (filter.Length == 0 || kv.Key.Name.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0) parts.Add(kv);
         // Show the top row before anything is picked, like the mockup: the detail pane is never blank while there is cargo.
-        if (cargoPick < 0 && shown.Count > 0) cargoPick = (int)shown[0];
-        foreach (Matter m in shown) CargoRow(region, m);
-        if (shown.Count == 0) Ui.Note(region.Root, store.IsEmpty ? "The cargo is empty." : "Nothing matches.");
+        if (cargoPick < 0 && cargoPartPick < 0)
+        {
+            if (held.Count > 0) cargoPick = (int)held[0];
+            else if (parts.Count > 0) cargoPartPick = parts[0].Key.Slot;
+        }
+        foreach (Matter m in held) CargoRow(region, m);
+        if (parts.Count > 0)
+        {
+            Caption(Ui.Row(region.Root, 26f, new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f)), "PARTS").rectTransform.Stretch(6f, 6f, 0f, 0f);
+            foreach (var kv in parts) CargoPartRow(region, kv.Key, kv.Value);
+        }
+        if (notHeld.Count > 0)
+        {
+            Caption(Ui.Row(region.Root, 26f, new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f)), shop ? "NOT HELD: FOR SALE HERE" : "NOT HELD").rectTransform.Stretch(6f, 6f, 0f, 0f);
+            foreach (Matter m in notHeld) CargoRow(region, m);
+        }
+        if (held.Count + notHeld.Count + parts.Count == 0) Ui.Note(region.Root, store.IsEmpty && parts.Count == 0 && filter.Length == 0 ? "The cargo is empty." : "Nothing matches.");
+    }
+
+    /// <summary>A part in the cargo: how many, their Mass and worth, and what they're kept for.</summary>
+    void CargoPartRow(Region region, PartType part, int count)
+    {
+        bool picked = part.Slot == cargoPartPick;
+        RectTransform row = Ui.Row(region.Root, 34f, picked ? Ui.Selected : new Color(1f, 1f, 1f, 0.025f), picked ? new Color(Ui.Accent.r, Ui.Accent.g, Ui.Accent.b, 0.5f) : new Color(0f, 0f, 0f, 0f));
+        Clickable(row, () => { cargoPartPick = part.Slot; cargoPick = -1; });
+        RectTransform cells = Ui.Node("Cells", row).Stretch(4f, 0f, 12f, 0f);
+        RectTransform Cell(float x, float w) => Ui.Node("Cell", cells).Anchors(new Vector2(x, 0f), new Vector2(x + w, 1f));
+        RectTransform name = Cell(0f, 0.2f);
+        Ui.Cube(name, PartColor(part.Kind)).rectTransform.TopLeft(2f, 5f, 22f, 24f);
+        Ui.Label(name, part.Name, 19f, Ui.Text, UiWeight.SemiBold).rectTransform.Stretch(28f, 0f, 0f, 0f);
+        Ui.Label(Cell(0.2f, 0.09f), Num(part.Mass * count), 19f, Ui.Text, UiWeight.Bold, TextAlignmentOptions.MidlineRight);
+        Ui.Label(Cell(0.31f, 0.22f), "x" + count + Ui.Colored("  ·  " + Num(part.Mass) + " each", Ui.HexDim), 16f, Ui.Text, UiWeight.SemiBold);
+        Ui.Label(Cell(0.62f, 0.12f), (PartShop.SellValue(part.Kind, Economy.StationBuyRate, part.Tier) * count).ToString("N0", Ui.Culture) + " cr", 18f, Ui.Gold, UiWeight.SemiBold, TextAlignmentOptions.MidlineRight);
+        TMP_Text aside = Ui.Label(Cell(0.76f, 0.24f), "", 15f, Ui.Dim, UiWeight.SemiBold);
+        region.Refresh.Add(() => aside.text = PartAsideText(part));
+    }
+
+    /// <summary>What a part is kept for: its stock rule and its orders.</summary>
+    string PartAsideText(PartType part)
+    {
+        CraftingSettings settings = crafting.Settings;
+        var parts = new List<string>();
+        PartRule rule = settings.RuleOf(part);
+        if (rule != null && settings.IsOn(part)) parts.Add(Ui.Colored("keep " + rule.Min + "–" + rule.Max, Ui.HexAccent));
+        foreach (CraftOrder o in settings.Orders)
+            if (o.IsPart && o.Part.Slot == part.Slot) parts.Add(Ui.Colored("ordered " + Mathf.CeilToInt(o.Left - 0.001f) + " more", Ui.HexAccent));
+        return string.Join(", ", parts);
+    }
+
+    /// <summary>Makes a list row clickable: its fill takes the pointer (Ui.Row's doesn't) and a click runs Pick.</summary>
+    static void Clickable(RectTransform row, Action pick)
+    {
+        if (!row.TryGetComponent(out Image image)) image = Ui.Flat(row, new Color(0f, 0f, 0f, 0f));
+        image.raycastTarget = true;
+        var button = row.gameObject.AddComponent<Button>();
+        button.targetGraphic = image;
+        button.navigation = new Navigation { mode = Navigation.Mode.None };
+        button.onClick.AddListener(() => { UiSkin.Click(); pick(); });
     }
 
     void CargoRow(Region region, Matter m)
     {
-        bool picked = (int)m == cargoPick;
+        bool picked = (int)m == cargoPick && cargoPartPick < 0;
         RectTransform row = Ui.Row(region.Root, 34f, picked ? Ui.Selected : new Color(1f, 1f, 1f, 0.025f), picked ? new Color(Ui.Accent.r, Ui.Accent.g, Ui.Accent.b, 0.5f) : new Color(0f, 0f, 0f, 0f));
-        var button = row.gameObject.AddComponent<Button>();
-        button.targetGraphic = row.GetComponent<Image>();
-        button.navigation = new Navigation { mode = Navigation.Mode.None };
-        button.onClick.AddListener(() => { UiSkin.Click(); cargoPick = (int)m; });
+        Clickable(row, () => { cargoPick = (int)m; cargoPartPick = -1; });
         RectTransform cells = Ui.Node("Cells", row).Stretch(4f, 0f, 12f, 0f);
         RectTransform Cell(float x, float w) => Ui.Node("Cell", cells).Anchors(new Vector2(x, 0f), new Vector2(x + w, 1f));
 
@@ -360,7 +443,15 @@ public partial class CraftingWindow
 
     void BuildCargoDetail(Region region)
     {
-        RectTransform box = region.Root;
+        // One block in the scroll list, as tall as what's laid out in it.
+        RectTransform box = Ui.Node("Detail", region.Root);
+        var height = box.gameObject.AddComponent<LayoutElement>();
+        height.preferredHeight = 200f;
+        if (cargoPartPick >= 0 && PartType.TryFromSlot(cargoPartPick, out PartType part))
+        {
+            height.preferredHeight = CargoPartDetail(region, box, part);
+            return;
+        }
         if (cargoPick < 0 || cargoPick >= MatterInfo.Count)
         {
             Ui.Para(box, "Pick a matter on the left to see where it is held, what uses it, and to sell or buy it at a Trade station.", 18f, Ui.Dim).rectTransform.Stretch(0f, 10f, 0f, 0f);
@@ -385,10 +476,22 @@ public partial class CraftingWindow
         Caption(box, "SELL / BUY").rectTransform.TopBand(0f, 0f, y, 22f);
         y += 26f;
         bool trade = player != null && player.CanBuyMatter && player.Station is TradeStation;
-        Button sell = Ui.Button(box, "", trade ? UiButton.Primary : UiButton.Normal, () => player.TrySellMatter(m, Have(m)), 18f);
-        ((RectTransform)sell.transform).TopLeft(0f, y, 250f, 38f);
-        sell.interactable = trade;
-        y += 44f;
+        // Sell 1, 10, 100 or all of it, like Eject; the line beside them says what all of it is worth.
+        var sells = new List<(Button button, float amount)>();
+        float sx = 0f;
+        foreach (float n in new[] { 1f, 10f, 100f, -1f })
+        {
+            float amount = n;
+            Button b = Ui.Button(box, "Sell " + (n < 0f ? "All" : n.ToString("0", Ui.Culture)), n < 0f && trade ? UiButton.Primary : UiButton.Normal,
+                                 () => player.TrySellMatter(m, amount < 0f ? Have(m) : amount), 17f);
+            ((RectTransform)b.transform).TopLeft(sx, y, 96f, 34f);
+            sx += 102f;
+            b.interactable = trade;
+            sells.Add((b, n));
+        }
+        TMP_Text worth = Ui.Label(box, "", 16f, Ui.Gold, UiWeight.SemiBold);
+        worth.rectTransform.TopLeft(sx + 6f, y, 200f, 34f);
+        y += 40f;
         if (trade && MatterShop.IsForSale(m))
         {
             var station = (TradeStation)player.Station;
@@ -407,10 +510,29 @@ public partial class CraftingWindow
         shopNote.rectTransform.TopBand(0f, 0f, y, 22f);
         y += 34f;
 
+        // Eject: out of the cargo as chips, anywhere.
+        Caption(box, "EJECT AS CHIPS").rectTransform.TopBand(0f, 0f, y, 22f);
+        y += 26f;
+        var ejects = new List<Button>();
+        float ex = 0f;
+        foreach (float n in new[] { 1f, 10f, 100f, -1f })
+        {
+            float amount = n;
+            Button b = Ui.Button(box, n < 0f ? "All" : n.ToString("0", Ui.Culture), UiButton.Normal, () => player.TryEjectMatter(m, amount < 0f ? Have(m) : amount), 17f);
+            ((RectTransform)b.transform).TopLeft(ex, y, 72f, 34f);
+            ex += 78f;
+            ejects.Add(b);
+        }
+        y += 44f;
+
         Caption(box, "USED BY").rectTransform.TopBand(0f, 0f, y, 22f);
         y += 24f;
         TMP_Text usedBy = Ui.Para(box, UsedByText(m), 17f, Ui.Text);
-        usedBy.rectTransform.Stretch(0f, y, 0f, 0f);
+        usedBy.rectTransform.TopBand(0f, 0f, y, 10f);
+        usedBy.ForceMeshUpdate();
+        float usedHeight = Mathf.Max(24f, usedBy.GetPreferredValues(usedBy.text, Mathf.Max(200f, region.Root.rect.width), 0f).y);
+        usedBy.rectTransform.Height(usedHeight + 4f);
+        height.preferredHeight = y + usedHeight + 12f;
 
         region.Refresh.Add(() =>
         {
@@ -419,8 +541,60 @@ public partial class CraftingWindow
             var lines = new List<string>();
             foreach ((int ship, float amount) in HeldBy(m)) lines.Add(ShipName(ship) + Ui.Colored("  ·  ", Ui.HexDim) + Num(amount));
             held.text = lines.Count > 0 ? string.Join("\n", lines) : Ui.Colored("none held", Ui.HexDim);
-            Ui.LabelOf(sell).text = "Sell " + Num(have) + "  ·  " + Economy.SaleValue(m, have, trade ? ((TradeStation)player.Station).BuyRate : Economy.StationBuyRate).ToString("N0", Ui.Culture) + " cr";
+            worth.text = "all: " + Economy.SaleValue(m, have, trade ? ((TradeStation)player.Station).BuyRate : Economy.StationBuyRate).ToString("N0", Ui.Culture) + " cr";
+            foreach ((Button b, float amount) in sells) b.interactable = trade && have > 0.005f && (amount < 0f || have >= amount * 0.999f);
+            foreach (Button b in ejects) b.interactable = player != null && have >= CannonChips.MinMass;
         });
+    }
+
+    /// <summary>A part picked in the cargo list: how many, their Mass, selling and buying at a Trade station, and a way to the Parts tab. Returns its height.</summary>
+    float CargoPartDetail(Region region, RectTransform box, PartType part)
+    {
+        Player player = Player.Active;
+        float y = 6f;
+        Ui.Cube(box, PartColor(part.Kind)).rectTransform.TopLeft(0f, y, 40f, 42f);
+        Ui.Label(box, part.Name, 28f, Ui.Text, UiWeight.Bold).rectTransform.TopBand(50f, 0f, y, 40f);
+        y += 46f;
+        TMP_Text sub = Ui.Label(box, "", 17f, Ui.Dim);
+        sub.rectTransform.TopBand(0f, 0f, y, 24f);
+        y += 36f;
+        Caption(box, "SELL / BUY").rectTransform.TopBand(0f, 0f, y, 22f);
+        y += 26f;
+        bool trade = player != null && player.CanBuyMatter && player.Station is TradeStation;
+        float rate = trade ? ((TradeStation)player.Station).BuyRate : Economy.StationBuyRate;
+        var sells = new List<(Button button, int count)>();
+        float sx = 0f;
+        foreach (int n in new[] { 1, 10, 100, -1 })
+        {
+            int count = n;
+            Button b = Ui.Button(box, "Sell " + (n < 0 ? "All" : n.ToString(Ui.Culture)), n == 1 && trade ? UiButton.Primary : UiButton.Normal,
+                                 () => player.TrySellParts(part.Kind, part.Tier, count < 0 ? int.MaxValue : count), 17f);
+            ((RectTransform)b.transform).TopLeft(sx, y, 96f, 34f);
+            sx += 102f;
+            sells.Add((b, n));
+        }
+        Ui.Label(box, PartShop.SellValue(part.Kind, rate, part.Tier).ToString("N0", Ui.Culture) + " cr each", 16f, Ui.Gold, UiWeight.SemiBold)
+          .rectTransform.TopLeft(sx + 6f, y, 160f, 34f);
+        y += 40f;
+        Button buy = Ui.Button(box, "Buy one  ·  " + PartShop.BuyPrice(part.Kind, part.Tier).ToString("N0", Ui.Culture) + " cr", UiButton.Normal, () => player.TryBuyPart(part.Kind, part.Tier), 18f);
+        ((RectTransform)buy.transform).TopLeft(0f, y, 220f, 38f);
+        buy.interactable = trade;
+        y += 46f;
+        if (!trade)
+        {
+            Ui.Label(box, "Dock at a Trade station to buy or sell parts.", 15f, Ui.Dim).rectTransform.TopBand(0f, 0f, y, 22f);
+            y += 30f;
+        }
+        Button show = Ui.Button(box, "Show on the Parts tab", UiButton.Ghost, () => { partPick = (int)part.Kind; partTier = part.Tier; ShowTab(Tab.Parts); }, 17f);
+        ((RectTransform)show.transform).TopLeft(0f, y, 240f, 34f);
+        y += 44f;
+        region.Refresh.Add(() =>
+        {
+            int n = player != null ? player.OwnedParts(part.Kind, part.Tier) : 0;
+            sub.text = "Part  ·  x" + n + "  ·  " + Num(part.Mass * n) + " Mass  ·  " + PartAsideText(part);
+            foreach ((Button b, int count) in sells) b.interactable = trade && n > 0 && (count < 0 || n >= count);
+        });
+        return y;
     }
 
     /// <summary>The recipes that take a matter, and what makes it.</summary>

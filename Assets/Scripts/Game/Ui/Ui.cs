@@ -165,7 +165,11 @@ public static class Ui
         Image(rt, Window, s != null ? s.windowFill : null, true, 0.75f);
         if (s != null && s.gradientTop != null)
         {
-            RectTransform top = Node("Top glow", rt).TopBand(18f, 18f, 0f, 70f);
+            // The glow is clipped to the window's own cut-corner shape, just inside its outline, so its corners never show past the frame.
+            RectTransform clip = Node("Top glow", rt).Stretch(5f, 5f, 5f, 5f);
+            Image(clip, Color.white, s.windowFill, false, 0.75f); // the mask's shape (no fill sprite: the plain rect)
+            clip.gameObject.AddComponent<Mask>().showMaskGraphic = false;
+            RectTransform top = Node("Glow", clip).TopBand(0f, 0f, 0f, 66f);
             Image glow = Image(top, new Color(Accent.r, Accent.g, Accent.b, 0.07f), null, false);
             glow.sprite = s.gradientTop; glow.type = UnityEngine.UI.Image.Type.Simple;
         }
@@ -317,6 +321,51 @@ public static class Ui
         colors.highlightedColor = new Color(1.3f, 1.3f, 1.3f); colors.selectedColor = new Color(1.4f, 1.4f, 1.4f); colors.colorMultiplier = 1.5f;
         input.colors = colors;
         return input;
+    }
+
+    /// <summary>A search field (Field) with a faint X at its end that empties it; the X shows only while the field holds text.</summary>
+    public static TMP_InputField Search(Transform parent, string placeholder, float size = 19f) => Clearable(Field(parent, placeholder, TMP_InputField.ContentType.Standard, size));
+
+    /// <summary>Gives a text field a faint X at its end that empties it (shown only while it holds text). The text area makes room for it.</summary>
+    public static TMP_InputField Clearable(TMP_InputField f)
+    {
+        if (f == null) return f;
+        if (f.textViewport != null) f.textViewport.offsetMax = new Vector2(f.textViewport.offsetMax.x - 26f, f.textViewport.offsetMax.y);
+        RectTransform x = Node("Clear", f.transform);
+        x.anchorMin = new Vector2(1f, 0f); x.anchorMax = new Vector2(1f, 1f); x.pivot = new Vector2(1f, 0.5f);
+        x.offsetMin = new Vector2(-30f, 0f); x.offsetMax = new Vector2(-2f, 0f);
+        var hit = x.gameObject.AddComponent<Image>();
+        hit.color = new Color(0f, 0f, 0f, 0f);
+        Color faint = new Color(1f, 1f, 1f, 0.35f);
+        Sprite icon = UiSkin.Active != null ? UiSkin.Active.iconClose : null;
+        Graphic mark;
+        if (icon != null)
+        {
+            RectTransform rt = Node("Icon", x);
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = new Vector2(12f, 12f);
+            var image = rt.gameObject.AddComponent<Image>();
+            image.sprite = icon; image.preserveAspect = true; image.raycastTarget = false; image.color = faint;
+            mark = image;
+        }
+        else
+        {
+            TMP_Text t = Label(x, "x", 18f, faint, UiWeight.SemiBold, TextAlignmentOptions.Midline);
+            t.rectTransform.Stretch();
+            t.raycastTarget = false;
+            mark = t;
+        }
+        var button = x.gameObject.AddComponent<Button>();
+        button.targetGraphic = mark;
+        ColorBlock colors = button.colors;
+        colors.normalColor = Color.white; colors.highlightedColor = new Color(2f, 2f, 2f); colors.pressedColor = new Color(1.5f, 1.5f, 1.5f);
+        colors.colorMultiplier = 2f;
+        button.colors = colors;
+        button.navigation = new Navigation { mode = Navigation.Mode.None };
+        button.onClick.AddListener(() => { f.text = ""; UiSkin.Click(); });
+        x.gameObject.SetActive(!string.IsNullOrEmpty(f.text));
+        f.onValueChanged.AddListener(s => x.gameObject.SetActive(!string.IsNullOrEmpty(s)));
+        return f;
     }
 
     /// <summary>A number field: Set gets the typed number (0 to Max) when the player finishes typing.</summary>

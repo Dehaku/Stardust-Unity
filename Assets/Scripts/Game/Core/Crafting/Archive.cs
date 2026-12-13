@@ -1,0 +1,134 @@
+using System;
+using System.Collections.Generic;
+
+/// <summary>
+/// The crafting window's Archives tab: every matter and part, with how to get it and what it is for, worked out from the game's own tables
+/// (the asteroid families, Recipes, PartRecipes, MatterShop, PartShop, Blueprints), so it can never say something the game doesn't do.
+/// Plain text: the window colours it.
+/// </summary>
+public static class Archive
+{
+    /// <summary>What kind of matter it is, as a heading says it.</summary>
+    public static string KindOf(Matter m) => MatterInfo.Group(m) switch
+    {
+        MatterGroup.Natural => "Natural material",
+        MatterGroup.Element => "Element",
+        _ => "Made material",
+    };
+
+    /// <summary>How common an element is in bodies, in a word (for the ones bodies hold).</summary>
+    public static string Rarity(Matter m)
+    {
+        float c = AsteroidFamily.CommonnessOf(m);
+        return c >= 6f ? "common" : c >= 2.5f ? "uncommon" : c >= 1f ? "rare" : "very rare";
+    }
+
+    /// <summary>Every way to get the matter, one line each.</summary>
+    public static List<string> Sources(Matter m)
+    {
+        var lines = new List<string>();
+        switch (m)
+        {
+            case Matter.Regolith:
+                lines.Add("Asteroids and moons: the bulk of about half of all fields (regolith fields).");
+                lines.Add("Planets: the bulk of about 4 in 10, and in veins and pockets of many others.");
+                break;
+            case Matter.Basalt:
+                lines.Add("Asteroids and moons: the bulk of about 3 fields in 10 (basalt fields).");
+                lines.Add("Planets: the bulk of about 1 in 3, and in veins and pockets of many others.");
+                break;
+            case Matter.WaterIce:
+                lines.Add("Asteroids and moons: the bulk of about 1 field in 5 (water ice fields).");
+                lines.Add("Planets: the bulk of about 1 in 4, and in veins and pockets of many others.");
+                break;
+            case Matter.Ammonia:
+                lines.Add("Planets only: in veins and pockets of about half of them. No asteroid or moon holds it.");
+                break;
+        }
+        if (MatterInfo.Group(m) == MatterGroup.Natural)
+            lines.Add("Mine it with a Grinder, Drill or Ooze beam. A Sensor Array scan (Scan tab) shows which bodies nearby hold it.");
+
+        if (AsteroidFamily.InBodies(m))
+        {
+            string name = MatterInfo.DisplayName(m);
+            lines.Add($"Asteroids, moons and planets ({Rarity(m)}): the main element of \"{name}-rich\" fields, and a trace in bodies of any field.");
+            lines.Add("Mine it with a Grinder, Drill or Ooze beam. A Sensor Array scan (Scan tab) shows which bodies nearby hold it.");
+        }
+
+        foreach (Recipe r in Recipes.Breaking)
+            foreach (RecipePart p in r.Parts)
+                if (p.Matter == m) lines.Add($"{r.Machine}: {Percent(p.Share)} of the {MatterInfo.DisplayName(r.Subject)} it breaks down.");
+
+        Recipe made = Recipes.For(m);
+        if (made != null) lines.Add($"{Article(made.Machine)} {made.Machine} makes it from {Inputs(made.Parts)}.");
+
+        if (MatterShop.IsForSale(m)) lines.Add($"Trade stations sell it: {MatterShop.UnitPrice(m):0.0#} cr a Mass.");
+
+        if (lines.Count == 0) lines.Add("Nothing makes or sells it yet.");
+        return lines;
+    }
+
+    /// <summary>What the matter is for: the recipes and parts that take it, what it breaks down into, and selling it.</summary>
+    public static List<string> Uses(Matter m)
+    {
+        var lines = new List<string>();
+        var makes = new List<string>();
+        foreach (Recipe r in Recipes.Making)
+            foreach (RecipePart p in r.Parts)
+                if (p.Matter == m) { makes.Add($"{MatterInfo.DisplayName(r.Subject)} ({r.Machine})"); break; }
+        if (makes.Count > 0) lines.Add("Goes into " + string.Join(", ", makes) + ".");
+
+        var parts = new List<string>();
+        foreach (PartKind k in (PartKind[])Enum.GetValues(typeof(PartKind)))
+        {
+            IReadOnlyList<RecipePart> recipe = PartRecipes.For(k);
+            if (recipe == null) continue;
+            foreach (RecipePart p in recipe) if (p.Matter == m) { parts.Add(PartDef.Of(k).Name); break; }
+        }
+        if (parts.Count > 0) lines.Add("A Factory makes " + string.Join(", ", parts) + " with it.");
+
+        foreach (Recipe r in Recipes.Breaking)
+            if (r.Subject == m)
+            {
+                var outs = new List<string>();
+                foreach (RecipePart p in r.Parts) outs.Add($"{MatterInfo.DisplayName(p.Matter)} {Percent(p.Share)}");
+                lines.Add($"{Article(r.Machine)} {r.Machine} breaks it down into {string.Join(", ", outs)}.");
+            }
+
+        if (m == Matter.Propellant) lines.Add("Thrusters burn it.");
+        lines.Add($"Sells for {Economy.BasePrice(m) * Economy.StationBuyRate:0.0#} cr a Mass at a Trade station.");
+        return lines;
+    }
+
+    /// <summary>Every way to get a part, one line each.</summary>
+    public static List<string> Sources(PartKind kind)
+    {
+        var lines = new List<string>();
+        PartDef def = PartDef.Of(kind);
+        lines.Add($"Trade stations sell it: {PartShop.BuyPrice(kind, 1):N0} cr at tier 1" + (def.MaxTier > 1 ? $", up to tier {def.MaxTier}." : "."));
+        IReadOnlyList<RecipePart> recipe = PartRecipes.For(kind);
+        if (recipe != null)
+        {
+            lines.Add($"A Factory makes it from {Inputs(recipe)}, once you own its blueprint.");
+            lines.Add(kind == PartKind.Hull
+                ? "You start with its blueprints up to tier 3. Trade stations sell the rest: 10x the part's price at the same tier."
+                : $"Blueprints: Trade stations sell them, 10x the part's price at the same tier ({Blueprints.Price(kind, 1):N0} cr for tier 1).");
+        }
+        else lines.Add("No Factory can make it yet: only bought.");
+        lines.Add($"Trade stations buy it back for {PartShop.SellValue(kind):N0} cr at tier 1.");
+        return lines;
+    }
+
+    static string Inputs(IReadOnlyList<RecipePart> parts)
+    {
+        var names = new List<string>();
+        foreach (RecipePart p in parts) names.Add($"{MatterInfo.DisplayName(p.Matter)} {Percent(p.Share)}");
+        return Join(names);
+    }
+
+    static string Join(List<string> items) => items.Count <= 1 ? string.Join("", items) : string.Join(", ", items.GetRange(0, items.Count - 1)) + " and " + items[items.Count - 1];
+
+    static string Percent(float share) => $"{Math.Round(share * 100f)}%";
+
+    static string Article(CraftMachine machine) => machine == CraftMachine.Assembler || machine == CraftMachine.Electrolysis ? "An" : "A";
+}

@@ -37,6 +37,9 @@ public class ChipBody : MonoBehaviour
 
     float born, fullSize, swallow;
     bool shrinking;
+    /// <summary>The ship's colliders this chip passes through for now (IgnoreShip), and when it may collide with them again.</summary>
+    readonly List<Collider> ignored = new List<Collider>();
+    float ignoreUntil;
     Transform swallowParent;
     Vector3 swallowLocal;
 
@@ -149,8 +152,46 @@ public class ChipBody : MonoBehaviour
         swallow = 0f;
     }
 
+    /// <summary>
+    /// The chip passes through the ship's own colliders for Seconds (an ejected chip must not hit the hull it came out of), and after that until
+    /// it is clear of them, so it never comes back into a hull it overlaps and knocks the part away.
+    /// </summary>
+    public void IgnoreShip(Rigidbody ship, float seconds)
+    {
+        if (ship == null) return;
+        foreach (Collider mine in GetComponentsInChildren<Collider>())
+            foreach (Collider c in ship.GetComponentsInChildren<Collider>())
+                if (!c.isTrigger && c.attachedRigidbody == ship)
+                {
+                    Physics.IgnoreCollision(mine, c, true);
+                    if (!ignored.Contains(c)) ignored.Add(c);
+                }
+        ignoreUntil = Time.time + seconds;
+    }
+
+    /// <summary>Collides with the ship again once its time is up and nothing of the ship overlaps it (checked twice a second until then).</summary>
+    void EndIgnore()
+    {
+        Collider[] mine = GetComponentsInChildren<Collider>();
+        foreach (Collider c in ignored)
+        {
+            if (c == null || !c.enabled) continue;
+            foreach (Collider m in mine)
+                if (m.bounds.Intersects(c.bounds)
+                    && Physics.ComputePenetration(m, m.transform.position, m.transform.rotation, c, c.transform.position, c.transform.rotation, out _, out _))
+                {
+                    ignoreUntil = Time.time + 0.5f;
+                    return;
+                }
+        }
+        foreach (Collider c in ignored)
+            if (c != null) foreach (Collider m in mine) Physics.IgnoreCollision(m, c, false);
+        ignored.Clear();
+    }
+
     void Update()
     {
+        if (ignored.Count > 0 && !Collected && Time.time >= ignoreUntil) EndIgnore();
         if (Collected)
         {
             swallow += Time.deltaTime / 0.18f;

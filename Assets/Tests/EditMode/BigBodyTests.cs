@@ -84,6 +84,72 @@ public class BigBodyTests
     }
 
     [Test]
+    public void PlanetsHaveUpTo20SatellitesOfTheirOwnFamilies_ClearOfEachOtherAndOfTheMoons()
+    {
+        int planets = 0, total = 0, most = 0;
+        var families = new HashSet<ulong>();
+        foreach (long seed in Seeds)
+        {
+            var layout = new BigBodyLayout(seed);
+            var generator = new AsteroidGenerator(seed);
+            for (int x = -2; x <= 2; x++)
+                for (int y = -2; y <= 2; y++)
+                    for (int z = -2; z <= 2; z++)
+                    {
+                        var cell = new Long3(x, y, z);
+                        GeneratedAsteroid[] bodies = layout.BodiesOfCell(cell);
+                        GeneratedAsteroid[] sats = generator.SatellitesOfCell(cell);
+                        GeneratedAsteroid planet = bodies.FirstOrDefault(b => BigBodyLayout.KindOf(b.Mass) == BigBodyKind.Planet);
+                        if (planet.Family == null) { Assert.AreEqual(0, sats.Length, "no planet, no satellites"); continue; }
+                        planets++;
+                        total += sats.Length;
+                        most = Math.Max(most, sats.Length);
+                        Assert.LessOrEqual(sats.Length, AsteroidGenerator.MaxSatellites);
+                        for (int i = 0; i < sats.Length; i++)
+                        {
+                            GeneratedAsteroid s = sats[i];
+                            families.Add(s.Family.Id);
+                            Assert.IsFalse(BigBodyLayout.IsBigId(s.Id), "an asteroid to everything else");
+                            Assert.GreaterOrEqual(s.Id.Index, AsteroidGenerator.SatelliteFirstIndex);
+                            Assert.AreEqual(s.Position.Sector, s.Id.Sector);
+                            double altitude = GalacticPosition.Distance(s.Position, planet.Position) - planet.BoundingRadius - s.BoundingRadius;
+                            Assert.That(altitude, Is.InRange(AsteroidGenerator.SatelliteMinAltitude - 1e-6, AsteroidGenerator.SatelliteMaxAltitude + 1e-6));
+                            foreach (GeneratedAsteroid b in bodies)
+                                if (b.Id != planet.Id) Assert.Greater(GalacticPosition.Distance(s.Position, b.Position), s.BoundingRadius + b.BoundingRadius + GalaxyRules.MinGap);
+                            for (int j = 0; j < i; j++)
+                                Assert.Greater(GalacticPosition.Distance(s.Position, sats[j].Position), s.BoundingRadius + sats[j].BoundingRadius + GalaxyRules.MinGap);
+                            // It is generated with its sector.
+                            if (i == 0) CollectionAssert.Contains(generator.Generate(s.Position.Sector).Select(a => a.Id).ToArray(), s.Id);
+                        }
+                    }
+        }
+        Assert.Greater(planets, 10);
+        Assert.Greater(total, planets * 5, "about 10 a planet on average");
+        Assert.Greater(most, 15);
+        Assert.Greater(families.Count, total / 2, "each of its own family, not a field's");
+    }
+
+    [Test]
+    public void SatellitesAreTheSameEveryTime()
+    {
+        var a = new AsteroidGenerator(Seed);
+        var b = new AsteroidGenerator(Seed);
+        for (int x = -1; x <= 1; x++)
+            for (int z = -1; z <= 1; z++)
+            {
+                GeneratedAsteroid[] sa = a.SatellitesOfCell(new Long3(x, 0, z)), sb = b.SatellitesOfCell(new Long3(x, 0, z));
+                Assert.AreEqual(sa.Length, sb.Length);
+                for (int i = 0; i < sa.Length; i++)
+                {
+                    Assert.AreEqual(sa[i].Id, sb[i].Id);
+                    Assert.AreEqual(sa[i].Position, sb[i].Position);
+                    Assert.AreEqual(sa[i].Mass, sb[i].Mass);
+                    CollectionAssert.AreEqual(sa[i].Makeup().Elements, sb[i].Makeup().Elements);
+                }
+            }
+    }
+
+    [Test]
     public void IdsRoundTripThroughTheirKey()
     {
         GeneratedAsteroid b = new BigBodyLayout(Seed).BodiesOfCell(Long3.Zero)[0];

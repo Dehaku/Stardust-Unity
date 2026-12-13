@@ -11,14 +11,15 @@ using UnityEngine.UI;
 /// The crafting window (J), in the Shift look (Ui, UiSkin): tabs for Make (the orders, the stock rules and what the cargo can make now),
 /// Parts (every part and what it costs; the Part makers come later), Machines (every crafting machine, Manual ones with their own recipe and
 /// limits, Auto ones with what they work for) and Cargo (what the ship's storage network holds, where, how fast it changes, and the matter
-/// shop at a Trade station). It works on the ship that is flown; ShipCrafting.PanelOpen opens it. Drag its title bar to move it and its
+/// shop at a Trade station), Scan (the Sensor Array's scan pulse for a matter) and Archives (every matter and part, and how to get it). It works on the ship that is flown; ShipCrafting.PanelOpen opens it. Drag its title bar to move it and its
 /// edges to resize it (WindowFrame); the contents follow its size. Each part of a page is a region, made again when what it lists changes
 /// (its signature), and its texts follow the game about 5 times a second. While a field or a list has focus the game's keys are off
 /// (ShipControls.CraftingBlock); the pointer over the window keeps the mouse from steering, zooming, building or firing (PointerOver).
 /// </summary>
 public partial class CraftingWindow : MonoBehaviour
 {
-    enum Tab { Make, Parts, Machines, Cargo }
+    enum Tab { Make, Parts, Machines, Cargo, Scan, Archives }
+    const int TabCount = 6;
 
     const float DefaultW = 1680f, DefaultH = 880f, MinW = 1280f, MinH = 640f, Bar = 60f;
 
@@ -38,11 +39,11 @@ public partial class CraftingWindow : MonoBehaviour
     GameObject root;
     Canvas canvas;
     RectTransform panel;
-    readonly RectTransform[] pages = new RectTransform[4];
-    readonly Button[] tabButtons = new Button[4];
-    readonly RectTransform[] chipRows = new RectTransform[4];
-    readonly List<Region>[] regions = { new List<Region>(), new List<Region>(), new List<Region>(), new List<Region>() };
-    readonly List<Action>[] tabRefresh = { new List<Action>(), new List<Action>(), new List<Action>(), new List<Action>() };
+    readonly RectTransform[] pages = new RectTransform[TabCount];
+    readonly Button[] tabButtons = new Button[TabCount];
+    readonly RectTransform[] chipRows = new RectTransform[TabCount];
+    readonly List<Region>[] regions = { new List<Region>(), new List<Region>(), new List<Region>(), new List<Region>(), new List<Region>(), new List<Region>() };
+    readonly List<Action>[] tabRefresh = { new List<Action>(), new List<Action>(), new List<Action>(), new List<Action>(), new List<Action>(), new List<Action>() };
     readonly List<SearchDropdown> dropdowns = new List<SearchDropdown>();
     readonly List<TMP_InputField> fields = new List<TMP_InputField>();
     Tab tab = Tab.Make;
@@ -175,12 +176,12 @@ public partial class CraftingWindow : MonoBehaviour
         TMP_Text title = Ui.Label(bar, "CRAFTING", 20f, Ui.Accent, UiWeight.Bold);
         title.characterSpacing = 10f;
         title.rectTransform.TopLeft(28f, 0f, 160f, Bar);
-        string[] names = { "Make", "Parts", "Machines", "Cargo" };
-        for (int i = 0; i < 4; i++)
+        string[] names = { "Make", "Parts", "Machines", "Cargo", "Scan", "Archives" };
+        for (int i = 0; i < TabCount; i++)
         {
             int index = i;
             tabButtons[i] = Ui.Button(bar, names[i], UiButton.Tab, () => ShowTab((Tab)index), 23f);
-            ((RectTransform)tabButtons[i].transform).TopLeft(190f + i * 150f, 6f, 144f, Bar - 6f);
+            ((RectTransform)tabButtons[i].transform).TopLeft(190f + i * 128f, 6f, 122f, Bar - 6f);
             chipRows[i] = Ui.Node("Chips " + names[i], bar);
             chipRows[i].anchorMin = new Vector2(0.5f, 0f); chipRows[i].anchorMax = new Vector2(1f, 1f);
             chipRows[i].offsetMin = new Vector2(0f, 14f); chipRows[i].offsetMax = new Vector2(-64f, -14f);
@@ -193,7 +194,7 @@ public partial class CraftingWindow : MonoBehaviour
         Icon(close.transform, UiSkin.Active != null ? UiSkin.Active.iconClose : null, "X", Ui.Dim, 18f);
         Ui.Flat(Ui.Node("Bar line", panel).TopBand(14f, 14f, Bar, 2f), new Color(Ui.Accent.r, Ui.Accent.g, Ui.Accent.b, 0.8f));
 
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < TabCount; i++)
         {
             pages[i] = Ui.Node("Page " + names[i], panel).Stretch(18f, Bar + 16f, 18f, 18f);
             pages[i].gameObject.SetActive(false);
@@ -202,6 +203,8 @@ public partial class CraftingWindow : MonoBehaviour
         BuildParts(pages[(int)Tab.Parts]);
         BuildMachines(pages[(int)Tab.Machines]);
         BuildCargo(pages[(int)Tab.Cargo]);
+        BuildScan(pages[(int)Tab.Scan]);
+        BuildArchives(pages[(int)Tab.Archives]);
         ShowTab(Tab.Make);
         panel.gameObject.SetActive(false);
         HudArranger.AddWindow(panel, canvas, new Vector2(MinW, MinH));
@@ -211,7 +214,7 @@ public partial class CraftingWindow : MonoBehaviour
     void ShowTab(Tab t)
     {
         tab = t;
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < TabCount; i++)
         {
             pages[i].gameObject.SetActive(i == (int)t);
             chipRows[i].gameObject.SetActive(i == (int)t);
