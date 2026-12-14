@@ -45,6 +45,9 @@ public partial class FleetMenu
     void BuildTransport()
     {
         RectTransform page = transportPage;
+        SectionAt("Flights back", page, new Vector2(8f, -FlightTop + 10f), new Vector2(TableWidth + 8f, BayTop - FlightTop - 18f));
+        SectionAt("Bays back", page, new Vector2(8f, -BayTop + 10f), new Vector2(TableWidth + 8f, RecentTop - BayTop - 18f));
+        SectionAt("Recent back", page, new Vector2(8f, -RecentTop + 10f), new Vector2(TableWidth + 8f, PanelHeight - RecentTop - 6f));
         // In flight.
         Title(page, "IN FLIGHT", 24f, FlightTop);
         flightCount = FleetUi.Label("Flight count", page, "", 16, FleetUi.Dim, new Vector2(150f, -FlightTop), new Vector2(400f, 26f));
@@ -84,7 +87,7 @@ public partial class FleetMenu
     void BuildSend(RectTransform page)
     {
         RectTransform side = FleetUi.At("Send now", page, new Vector2(SideX, -Top), new Vector2(SideWidth, PanelHeight - Top - 16f));
-        FleetUi.Box(side, new Color(0.045f, 0.085f, 0.125f, 1f), true);
+        SectionBack(side);
         FleetUi.Label("Send title", side, "Send now", 26, Color.white, new Vector2(16f, -12f), new Vector2(SideInner, 36f), TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
         FleetUi.Label("From label", side, "From", 17, FleetUi.Dim, new Vector2(16f, -54f), new Vector2(SideInner, 24f));
         sendFrom = SearchDropdown.Create("Send from", side, new Vector2(16f, -80f), new Vector2(SideInner, 40f));
@@ -95,12 +98,12 @@ public partial class FleetMenu
         for (int i = 0; i < MatterChips; i++)
         {
             int index = i;
-            chips[i] = FleetUi.MakeButton("Chip " + i, side, "", new Vector2(16f + (i % 3) * (chipWidth + 6f), -230f - (i / 3) * 42f), new Vector2(chipWidth, 36f), out chipLabels[i], 17f);
+            chips[i] = Btn("Chip " + i, side, "", new Vector2(16f + (i % 3) * (chipWidth + 6f), -230f - (i / 3) * 42f), new Vector2(chipWidth, 36f), out chipLabels[i], 17f);
             chipLabels[i].alignment = TextAlignmentOptions.Center;
             chips[i].onClick.AddListener(() => sendOnly = chipMatter[index]);
         }
         RectTransform box = FleetUi.At("Estimate", side, new Vector2(16f, -324f), new Vector2(SideInner, 112f));
-        FleetUi.Box(box, new Color(0.03f, 0.06f, 0.09f, 1f), false);
+        Ui.Frame(box, Ui.Card, Ui.CardEdge, false, 0.6f);
         string[] names = { "DISTANCE", "FLIGHT", "LAUNCH COSTS", "SELLS FOR" };
         for (int i = 0; i < 4; i++)
         {
@@ -112,7 +115,7 @@ public partial class FleetMenu
             16, FleetUi.Dim, new Vector2(16f, -448f), new Vector2(SideInner, 60f));
         float bottom = PanelHeight - Top - 16f;
         sendWhy = Para("Send why", side, "", 17, Warm, new Vector2(16f, -(bottom - 120f)), new Vector2(SideInner, 50f));
-        sendLaunch = FleetUi.MakeButton("Launch", side, "Launch", new Vector2(16f, -(bottom - 66f)), new Vector2(SideInner, 52f), out sendLaunchLabel, 21f);
+        sendLaunch = Btn("Launch", side, "Launch", new Vector2(16f, -(bottom - 66f)), new Vector2(SideInner, 52f), out sendLaunchLabel, 21f);
         sendLaunchLabel.alignment = TextAlignmentOptions.Center;
         sendLaunch.onClick.AddListener(() =>
         {
@@ -327,6 +330,6 @@ public partial class FleetMenu
         chipMatter[i] = matter;
         if (!chips[i].gameObject.activeSelf) chips[i].gameObject.SetActive(true);
         Set(chipLabels[i], label);
-        chips[i].targetGraphic.color = sendOnly == matter ? OrderPicked : FleetUi.FieldColor;
+        Picked(chips[i], sendOnly == matter);
     }
 }

@@ -9,6 +9,9 @@
 - Fleet menu Groups tab: docked groups and groups you make (saved), one order for the whole group, docked sharing and undock all
 - Docked ships share their Builder drones: a ship with no bay is built by the drones of the ships docked to it
 - Docking arm panel: Build a new ship here, a new ship of one docking arm that you fly and build while docked
+- Fleet menu restyled to match the Crafting window
+- Fleet menu Catalog tab: save ships as blueprints (settings and orders kept), share them as text between games, import them
+- Catalog debug button: spawn a catalog ship whole and built beside you
 - Build mode warns before taking off a part with nowhere to go: it would be lost
 - Lost-part and ship-reset confirmations show in the middle of the screen
 - Web: impact and blast sounds no longer cut off the first time they play

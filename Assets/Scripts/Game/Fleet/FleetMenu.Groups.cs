@@ -79,11 +79,12 @@ public partial class FleetMenu
     void BuildGroups()
     {
         RectTransform page = groupsPage;
+        SectionAt("List back", page, new Vector2(8f, -Top + 10f), new Vector2(ListWidth + 8f, PanelHeight - Top - 6f));
         Title(page, "GROUPS", 24f, Top);
         for (int i = 0; i < GroupListRows; i++)
         {
             var row = new GroupRow();
-            row.Button = FleetUi.MakeButton("Group " + i, page, "", new Vector2(12f, -Top - 32f - i * 60f), new Vector2(ListWidth, 56f), out TMP_Text unused, 18f);
+            row.Button = Btn("Group " + i, page, "", new Vector2(12f, -Top - 32f - i * 60f), new Vector2(ListWidth, 56f), out TMP_Text unused, 18f);
             unused.text = "";
             row.Back = (Image)row.Button.targetGraphic;
             row.Name = FleetUi.Label("Name", row.Button.transform, "", 20, Color.white, new Vector2(14f, -4f), new Vector2(ListWidth - 28f, 28f), TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
@@ -92,7 +93,7 @@ public partial class FleetMenu
             row.Button.onClick.AddListener(() => { groupKey = row.Key; shownGroup = null; });
             groupRows.Add(row);
         }
-        Button create = FleetUi.MakeButton("New group", page, "+ New group", new Vector2(12f, -(PanelHeight - 68f)), new Vector2(ListWidth, 52f), out TMP_Text createLabel, 20f);
+        Button create = Btn("New group", page, "+ New group", new Vector2(12f, -(PanelHeight - 68f)), new Vector2(ListWidth, 52f), out TMP_Text createLabel, 20f);
         createLabel.alignment = TextAlignmentOptions.Center;
         create.onClick.AddListener(() =>
         {
@@ -105,11 +106,11 @@ public partial class FleetMenu
         });
 
         detail = FleetUi.At("Group detail", page, new Vector2(DetailX, -Top), new Vector2(DetailWidth, PanelHeight - Top - 16f));
-        FleetUi.Box(detail, new Color(0.045f, 0.085f, 0.125f, 1f), true);
+        SectionBack(detail);
         detailEmpty = Para("Empty", page, "Pick a group on the left, or make one with + New group.\n\nShips docked together form a group by themselves.",
             20, FleetUi.Dim, new Vector2(DetailX + 24f, -Top - 24f), new Vector2(DetailWidth - 48f, 120f));
 
-        groupName = FleetUi.MakeInput("Group name", detail, new Vector2(16f, -16f), new Vector2(420f, 46f), "Group name", TMP_InputField.ContentType.Standard, 26);
+        groupName = Field("Group name", detail, new Vector2(16f, -16f), new Vector2(420f, 46f), "Group name", TMP_InputField.ContentType.Standard, 26);
         groupName.characterLimit = FleetGroups.MaxNameLength;
         groupName.onEndEdit.AddListener(text =>
         {
@@ -134,9 +135,9 @@ public partial class FleetMenu
             row.Order = FleetUi.Label("Order", rt, "", 16, FleetUi.Dim, new Vector2(196f, 0f), new Vector2(110f, 40f));
             row.Status = FleetUi.Label("Status", rt, "", 15, FleetUi.Dim, new Vector2(306f, 0f), new Vector2(112f, 40f));
             row.Status.overflowMode = TextOverflowModes.Ellipsis;
-            row.Lead = FleetUi.MakeButton("Lead", rt, "Lead", new Vector2(MemberWidth - 88f, -4f), new Vector2(54f, 32f), out TMP_Text leadLabel, 15f);
+            row.Lead = Btn("Lead", rt, "Lead", new Vector2(MemberWidth - 88f, -4f), new Vector2(54f, 32f), out TMP_Text leadLabel, 15f);
             leadLabel.alignment = TextAlignmentOptions.Center;
-            row.Remove = FleetUi.MakeButton("Remove", rt, "X", new Vector2(MemberWidth - 30f, -4f), new Vector2(30f, 32f), out TMP_Text removeLabel, 15f);
+            row.Remove = Btn("Remove", rt, "X", new Vector2(MemberWidth - 30f, -4f), new Vector2(30f, 32f), out TMP_Text removeLabel, 15f);
             removeLabel.alignment = TextAlignmentOptions.Center;
             row.Lead.onClick.AddListener(() => EditMade((groups, g) => groups.MakeLead(g, row.Id)));
             row.Remove.onClick.AddListener(() => EditMade((groups, g) => groups.Remove(g, row.Id)));
@@ -147,10 +148,10 @@ public partial class FleetMenu
         madeTools = FleetUi.At("Made tools", detail, new Vector2(16f, toolsY), new Vector2(MemberWidth, 134f));
         FleetUi.Label("Add label", madeTools, "Add a ship", 17, FleetUi.Dim, new Vector2(0f, 0f), new Vector2(MemberWidth, 24f));
         groupAdd = SearchDropdown.Create("Add ship", madeTools, new Vector2(0f, -26f), new Vector2(MemberWidth, 40f), true);
-        Button markers = FleetUi.MakeButton("Markers", madeTools, "Markers on", new Vector2(0f, -80f), new Vector2(MemberWidth / 2f - 4f, 46f), out markersLabel, 18f);
+        Button markers = Btn("Markers", madeTools, "Markers on", new Vector2(0f, -80f), new Vector2(MemberWidth / 2f - 4f, 46f), out markersLabel, 18f);
         markersLabel.alignment = TextAlignmentOptions.Center;
         markers.onClick.AddListener(ToggleGroupMarkers);
-        Button breakUp = FleetUi.MakeButton("Break up", madeTools, "Break up group", new Vector2(MemberWidth / 2f + 4f, -80f), new Vector2(MemberWidth / 2f - 4f, 46f), out TMP_Text breakLabel, 18f);
+        Button breakUp = Btn("Break up", madeTools, "Break up group", new Vector2(MemberWidth / 2f + 4f, -80f), new Vector2(MemberWidth / 2f - 4f, 46f), out TMP_Text breakLabel, 18f);
         breakLabel.alignment = TextAlignmentOptions.Center;
         breakUp.onClick.AddListener(() => EditMade((groups, g) => { groups.Delete(g); groupKey = null; }));
 
@@ -158,13 +159,13 @@ public partial class FleetMenu
         Para("Sharing note", dockedTools, "Sharing lets power and storage flow between the docked ships through their arms.", 16, FleetUi.Dim,
             new Vector2(0f, 0f), new Vector2(MemberWidth, 50f));
         float third = (MemberWidth - 12f) / 3f;
-        Button sharing = FleetUi.MakeButton("Sharing", dockedTools, "Sharing", new Vector2(0f, -80f), new Vector2(third, 46f), out sharingLabel, 18f);
+        Button sharing = Btn("Sharing", dockedTools, "Sharing", new Vector2(0f, -80f), new Vector2(third, 46f), out sharingLabel, 18f);
         sharingLabel.alignment = TextAlignmentOptions.Center;
         sharing.onClick.AddListener(ToggleSharing);
-        Button undock = FleetUi.MakeButton("Undock all", dockedTools, "Undock all", new Vector2(third + 6f, -80f), new Vector2(third, 46f), out TMP_Text undockLabel, 18f);
+        Button undock = Btn("Undock all", dockedTools, "Undock all", new Vector2(third + 6f, -80f), new Vector2(third, 46f), out TMP_Text undockLabel, 18f);
         undockLabel.alignment = TextAlignmentOptions.Center;
         undock.onClick.AddListener(UndockAll);
-        Button pilotLead = FleetUi.MakeButton("Pilot lead", dockedTools, "Pilot the lead", new Vector2(2f * third + 12f, -80f), new Vector2(third, 46f), out TMP_Text pilotLabel, 18f);
+        Button pilotLead = Btn("Pilot lead", dockedTools, "Pilot the lead", new Vector2(2f * third + 12f, -80f), new Vector2(third, 46f), out TMP_Text pilotLabel, 18f);
         pilotLabel.alignment = TextAlignmentOptions.Center;
         pilotLead.onClick.AddListener(() =>
         {
@@ -179,13 +180,13 @@ public partial class FleetMenu
         {
             OrderKind kind = OrderInfo.All[i];
             var at = new Vector2((i % 2) * (GroupOrderWidth / 2f + 4f), -30f - (i / 2) * 48f);
-            groupOrderButtons[i] = FleetUi.MakeButton("Group " + kind, orders, ShortName(kind), at, new Vector2(GroupOrderWidth / 2f - 4f, 42f), out TMP_Text label, 19f);
+            groupOrderButtons[i] = Btn("Group " + kind, orders, ShortName(kind), at, new Vector2(GroupOrderWidth / 2f - 4f, 42f), out TMP_Text label, 19f);
             label.alignment = TextAlignmentOptions.Center;
             groupOrderButtons[i].onClick.AddListener(() => { groupKind = kind; groupChoicesShown = ""; groupWhy.text = ""; });
         }
         groupTargetLabel = FleetUi.Label("Target label", orders, "", 17, FleetUi.Dim, new Vector2(0f, -134f), new Vector2(GroupOrderWidth, 24f));
         groupTarget = SearchDropdown.Create("Group target", orders, new Vector2(0f, -160f), new Vector2(GroupOrderWidth, 40f));
-        groupGo = FleetUi.MakeButton("Give order", orders, "Order the group", new Vector2(0f, -214f), new Vector2(GroupOrderWidth, 50f), out groupGoLabel, 20f);
+        groupGo = Btn("Give order", orders, "Order the group", new Vector2(0f, -214f), new Vector2(GroupOrderWidth, 50f), out groupGoLabel, 20f);
         groupGoLabel.alignment = TextAlignmentOptions.Center;
         groupGo.onClick.AddListener(GiveGroupOrder);
         groupOrderHint = Para("Order hint", orders, "", 17, FleetUi.Dim, new Vector2(0f, -276f), new Vector2(GroupOrderWidth, 140f));
@@ -260,7 +261,7 @@ public partial class FleetMenu
             Set(row.Name, GroupTitle(fleet, lg));
             int count = RealCount(lg);
             Set(row.Sub, (lg.Docked ? "Docked, flies as one" : "Made by you") + $"  ·  {count} ship{(count == 1 ? "" : "s")}");
-            row.Back.color = lg.Key == groupKey ? OrderPicked : FleetUi.FieldColor;
+            Picked(row.Button, lg.Key == groupKey);
         }
 
         bool any = g != null;
@@ -440,7 +441,7 @@ public partial class FleetMenu
     void UpdateGroupOrder(FleetManager fleet, ListedGroup g, int real)
     {
         for (int i = 0; i < groupOrderButtons.Length; i++)
-            groupOrderButtons[i].targetGraphic.color = OrderInfo.All[i] == groupKind ? OrderPicked : FleetUi.FieldColor;
+            Picked(groupOrderButtons[i], OrderInfo.All[i] == groupKind);
 
         bool needsTarget = groupKind == OrderKind.Follow || groupKind == OrderKind.DockWith;
         bool needsUnload = groupKind == OrderKind.HarvestNearestAsteroids;

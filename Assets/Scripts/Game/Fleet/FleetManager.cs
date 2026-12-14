@@ -730,6 +730,66 @@ public class FleetManager : MonoBehaviour
         return true;
     }
 
+    // ------------------------------------------------------------------ the Ship catalog
+
+    /// <summary>A ship's save data as it is now (the live ships' poses, charge and welds read first), for the Ship catalog. Null: no such ship.</summary>
+    public ShipSaveData ShipData(int id)
+    {
+        VesselRecord r = Roster.Find(Roster.Resolve(id));
+        if (r == null) return null;
+        SyncRecords();
+        return ShipsSave.ShipToData(r);
+    }
+
+    /// <summary>
+    /// The catalog's debug button: a catalog ship made whole and built beside the flown ship, facing its way, with the blueprint's settings, crafting
+    /// and order (given again where it is: Hold position holds there, Harvest mines from there). Null, with the reason, when it can't be made.
+    /// </summary>
+    public VesselRecord SpawnFromCatalog(CatalogShipData entry, out string why)
+    {
+        Ship player = Pilot.Ship;
+        if (player == null) { why = "Fly a ship first: the new one is made beside it"; return null; }
+        Quaternion rotation = player.transform.rotation;
+        Quat4 q4 = ToQuat4(rotation);
+        VesselRecord r = ShipCatalog.ToRecord(entry, Roster.NextId, Roster.UniqueName(entry.name, -1), WorldOrigin.ToGalactic(player.transform.position), q4, out why);
+        if (r == null) return null;
+        float radius = 2f;
+        foreach (ShipPart p in r.Design.Parts) radius = Mathf.Max(radius, new Vector3(p.Center.X, p.Center.Y, p.Center.Z).magnitude + 1f);
+        Vector3 spot = SpotFor(player, radius);
+        GalacticPosition at = WorldOrigin.ToGalactic(spot);
+        r.Position = at;
+        if (r.Order.Kind == OrderKind.HarvestNearestAsteroids) r.Order.SetHarvest(at, q4); else r.Order.SetMaintain(at, q4);
+        Roster.AddLoaded(r);
+        Ship ship = Spawn(r, spot);
+        ship.Place(spot, rotation, player.Body.linearVelocity);
+        dirty = true;
+        MarkDirty();
+        Save();
+        return r;
+    }
+
+    /// <summary>A free spot beside the flown ship for a ship of this radius (to its right, left, above, below or behind), clear of bodies and ships.</summary>
+    Vector3 SpotFor(Ship player, float radius)
+    {
+        Transform t = player.transform;
+        float own = 4f;
+        if (player.Assembly != null)
+            foreach (ShipPart p in player.Assembly.Design.Parts) own = Mathf.Max(own, new Vector3(p.Center.X, p.Center.Y, p.Center.Z).magnitude + 1f);
+        Vector3[] sides = { t.right, -t.right, t.up, -t.up, -t.forward };
+        Vector3 centre = player.Body.worldCenterOfMass;
+        foreach (float extra in new[] { 12f, 30f, 60f, 120f })
+            foreach (Vector3 side in sides)
+            {
+                Vector3 p = centre + side * (own + radius + extra);
+                if (Physics.CheckSphere(p, radius + 2f, ~0, QueryTriggerInteraction.Ignore)) continue;
+                GalacticPosition g = WorldOrigin.ToGalactic(p);
+                bool free = true;
+                foreach (VesselRecord v in Roster.Vessels) if ((v.Position - g).Length < radius + 6.0) free = false;
+                if (free) return p;
+            }
+        return centre + sides[0] * (own + radius + 200f);
+    }
+
     /// <summary>The ships that can launch by hand now: live, with a built Transport bay (the flown ship first).</summary>
     public void LaunchSources(List<int> into)
     {

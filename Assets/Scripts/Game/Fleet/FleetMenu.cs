@@ -44,7 +44,7 @@ public partial class FleetMenu : MonoBehaviour
         public TMP_Text Name, Order, Status, Dist, Cargo;
     }
 
-    enum Tab { Ships, Transport, Groups }
+    enum Tab { Ships, Transport, Groups, Catalog }
 
     ShipControls actions;
     InputAction aFleet;
@@ -52,8 +52,8 @@ public partial class FleetMenu : MonoBehaviour
     RectTransform panel, content;
     RectTransform shipsPage, transportPage, groupsPage;
     Tab tab = Tab.Ships;
-    readonly Button[] tabButtons = new Button[3];
-    readonly TMP_Text[] tabLabels = new TMP_Text[3];
+    readonly Button[] tabButtons = new Button[4];
+    readonly TMP_Text[] tabLabels = new TMP_Text[4];
     readonly List<Row> rows = new List<Row>();
     readonly List<(int id, int depth)> listing = new List<(int, int)>();
     readonly List<int> group = new List<int>();
@@ -125,34 +125,96 @@ public partial class FleetMenu : MonoBehaviour
         scaler.matchWidthOrHeight = 0.5f;
 
         panel = FleetUi.Rect("Fleet menu", root.transform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-32f, -90f), new Vector2(PanelWidth, PanelHeight), new Vector2(1f, 1f));
-        FleetUi.Box(panel, FleetUi.PanelColor, true);
-        FleetUi.Box(FleetUi.Rect("Accent line", panel, new Vector2(0f, 1f), new Vector2(1f, 1f), Vector2.zero, new Vector2(0f, 3f)), FleetUi.Accent, false);
-        FleetUi.Label("Title", panel, "FLEET", 30, Color.white, new Vector2(24f, -12f), new Vector2(200f, 40f), TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
-        hint = FleetUi.Label("Hint", panel, "", 20, FleetUi.Dim, new Vector2(140f, -12f), new Vector2(1000f, 40f));
-        Button close = FleetUi.MakeButton("Close", panel, "X", new Vector2(PanelWidth - 56f, -10f), new Vector2(44f, 44f), out TMP_Text x, 22f);
-        x.alignment = TextAlignmentOptions.Center;
-        close.onClick.AddListener(() => SetOpen(false));
-
+        // The Crafting window's look (Ui, the Shift kit): the window frame, a title bar with the tabs on it, a glowing line under it.
+        Ui.WindowBack(panel);
+        RectTransform bar = Ui.Node("Title bar", panel).TopBand(0f, 0f, 0f, Bar);
+        TMP_Text title = Ui.Label(bar, "FLEET", 20f, Ui.Accent, UiWeight.Bold);
+        title.characterSpacing = 10f;
+        title.rectTransform.TopLeft(28f, 0f, 120f, Bar);
         for (int i = 0; i < tabButtons.Length; i++)
         {
             Tab t = (Tab)i;
-            tabButtons[i] = FleetUi.MakeButton("Tab " + t, panel, t.ToString(), new Vector2(24f + i * 236f, -60f), new Vector2(230f, 44f), out tabLabels[i], 20f);
-            tabLabels[i].alignment = TextAlignmentOptions.Center;
-            tabButtons[i].onClick.AddListener(() => ShowTab(t));
+            tabButtons[i] = Ui.Button(bar, t.ToString(), UiButton.Tab, () => ShowTab(t), 23f);
+            ((RectTransform)tabButtons[i].transform).TopLeft(150f + i * 230f, 6f, 224f, Bar - 6f);
+            tabLabels[i] = Ui.LabelOf(tabButtons[i]);
         }
+        Button close = Ui.Button(bar, UiSkin.Active != null && UiSkin.Active.iconClose != null ? "" : "X", UiButton.Ghost, () => SetOpen(false));
+        ((RectTransform)close.transform).TopRight(14f, 12f, 36f, 36f);
+        if (UiSkin.Active != null && UiSkin.Active.iconClose != null)
+        {
+            Image icon = Ui.Flat(Ui.Node("Icon", close.transform).Stretch(9f, 9f, 9f, 9f), Ui.Dim);
+            icon.sprite = UiSkin.Active.iconClose; icon.preserveAspect = true;
+        }
+        Ui.Flat(Ui.Node("Bar line", panel).TopBand(14f, 14f, Bar, 2f), new Color(Ui.Accent.r, Ui.Accent.g, Ui.Accent.b, 0.8f));
+        hint = Ui.Label(panel, "", 18f, Ui.Dim);
+        hint.rectTransform.TopBand(28f, 28f, Bar + 12f, 30f);
         shipsPage = Page("Ships");
         transportPage = Page("Transport");
         groupsPage = Page("Groups");
+        catalogTab = Page("Catalog");
         BuildTable();
         BuildSide();
         BuildTransport();
         BuildGroups();
+        BuildCatalog();
         ShowTab(Tab.Ships);
         panel.gameObject.SetActive(false);
         HudArranger.AddPanel(panel, canvas); // hold Tab to move and scale it like the HUD's panels
     }
 
     TMP_Text hint;
+    const float Bar = 60f;
+
+    // ------------------------------------------------------------------ the Shift look (Ui), placed like FleetUi (top left, y down negative)
+
+    /// <summary>A Ui button at a FleetUi position.</summary>
+    static Button Btn(string name, Transform parent, string text, Vector2 position, Vector2 size, out TMP_Text label, float fontSize = 20f)
+    {
+        Button b = Ui.Button(parent, text, UiButton.Normal, () => { }, fontSize); // an empty action: Ui.Button plays the click
+        b.name = name;
+        ((RectTransform)b.transform).TopLeft(position.x, -position.y, size.x, size.y);
+        label = Ui.LabelOf(b);
+        return b;
+    }
+
+    /// <summary>A Ui text field at a FleetUi position.</summary>
+    static TMP_InputField Field(string name, Transform parent, Vector2 position, Vector2 size, string placeholder,
+                                TMP_InputField.ContentType type = TMP_InputField.ContentType.Standard, float fontSize = 20f)
+    {
+        TMP_InputField f = Ui.Field(parent, placeholder, type, fontSize);
+        f.name = name;
+        ((RectTransform)f.transform).TopLeft(position.x, -position.y, size.x, size.y);
+        return f;
+    }
+
+    /// <summary>A Ui tick box at a FleetUi position, its label to the right (a click on the label ticks it too).</summary>
+    static Toggle Tick(string name, Transform parent, string text, Vector2 position, Vector2 size, float fontSize = 20f)
+    {
+        RectTransform rt = FleetUi.At(name, parent, position, size);
+        Toggle t = Ui.Check(rt, true, null);
+        ((RectTransform)t.transform).TopLeft(0f, (size.y - 26f) * 0.5f, 26f, 26f);
+        TMP_Text label = Ui.Label(t.transform, text, fontSize, Ui.Text, UiWeight.SemiBold);
+        label.rectTransform.anchorMin = label.rectTransform.anchorMax = new Vector2(0f, 0.5f);
+        label.rectTransform.pivot = new Vector2(0f, 0.5f);
+        label.rectTransform.anchoredPosition = new Vector2(36f, 0f);
+        label.rectTransform.sizeDelta = new Vector2(size.x - 36f, size.y);
+        label.raycastTarget = true;
+        t.onValueChanged.AddListener(_ => UiSkin.Click());
+        return t;
+    }
+
+    /// <summary>A section panel behind a part of a page (Ui.Section's frame and top line, no header).</summary>
+    static void SectionBack(RectTransform rt)
+    {
+        Ui.Frame(rt, Ui.SectionColor, new Color(1f, 1f, 1f, 0.05f), true, 0.6f);
+        Ui.Flat(Ui.Node("Top line", rt).TopBand(0f, 0f, 0f, 2f), new Color(Ui.Accent.r, Ui.Accent.g, Ui.Accent.b, 0.85f));
+    }
+
+    /// <summary>A section panel at a FleetUi position, made first so the page's contents lie on it.</summary>
+    static void SectionAt(string name, RectTransform page, Vector2 position, Vector2 size) => SectionBack(FleetUi.At(name, page, position, size));
+
+    /// <summary>Shows a button as the picked choice (or not).</summary>
+    static void Picked(Button b, bool on) => Ui.Style(b, on ? UiButton.ChipOn : UiButton.Normal);
 
     /// <summary>A page: the whole panel under the tabs (positions in it are from the panel's top left, as before the tabs).</summary>
     RectTransform Page(string name)
@@ -168,10 +230,12 @@ public partial class FleetMenu : MonoBehaviour
         shipsPage.gameObject.SetActive(t == Tab.Ships);
         transportPage.gameObject.SetActive(t == Tab.Transport);
         groupsPage.gameObject.SetActive(t == Tab.Groups);
-        for (int i = 0; i < tabButtons.Length; i++) tabButtons[i].targetGraphic.color = i == (int)t ? OrderPicked : FleetUi.FieldColor;
+        catalogTab.gameObject.SetActive(t == Tab.Catalog);
+        for (int i = 0; i < tabButtons.Length; i++) Ui.Style(tabButtons[i], i == (int)t ? UiButton.TabOn : UiButton.Tab);
         hint.text = t == Tab.Ships ? "U closes   Click a ship to give it orders   Click its square to show it on the HUD"
             : t == Tab.Transport ? "U closes   Every drone in the air, every Transport bay, and a launch from any ship nearby"
-            : "U closes   Order several ships at once   Docked ships form a group by themselves";
+            : t == Tab.Groups ? "U closes   Order several ships at once   Docked ships form a group by themselves"
+            : "U closes   Ships kept as blueprints: save one, share it as text, import one from another game";
         CloseDropdowns();
         sideFor = -1;
     }
@@ -183,10 +247,12 @@ public partial class FleetMenu : MonoBehaviour
         Set(tabLabels[0], $"Ships  {fleet.Roster.Vessels.Count + 1}");
         Set(tabLabels[1], flying > 0 ? $"Transport  {flying} in flight" : "Transport");
         Set(tabLabels[2], $"Groups  {GroupCount(fleet)}");
+        Set(tabLabels[3], $"Catalog  {ShipCatalogStore.Ships.Count}");
     }
 
     void BuildTable()
     {
+        SectionAt("Table back", shipsPage, new Vector2(8f, -Top + 10f), new Vector2(TableWidth + 8f, PanelHeight - Top - 6f));
         RectTransform head = FleetUi.At("Table head", shipsPage, new Vector2(12f, -Top), new Vector2(TableWidth, 30f));
         Header(head, "SHIP", ColName, NameWidth);
         Header(head, "ORDER", ColOrder, OrderWidth);
@@ -222,10 +288,10 @@ public partial class FleetMenu : MonoBehaviour
     void BuildSide()
     {
         RectTransform side = FleetUi.At("Order panel", shipsPage, new Vector2(SideX, -Top), new Vector2(SideWidth, PanelHeight - Top - 16f));
-        FleetUi.Box(side, new Color(0.045f, 0.085f, 0.125f, 1f), true);
+        SectionBack(side);
         FleetManager Fleet() => FleetManager.Active;
 
-        nameField = FleetUi.MakeInput("Name", side, new Vector2(16f, -16f), new Vector2(SideInner, 46f), "Name", TMP_InputField.ContentType.Standard, 26);
+        nameField = Field("Name", side, new Vector2(16f, -16f), new Vector2(SideInner, 46f), "Name", TMP_InputField.ContentType.Standard, 26);
         nameField.characterLimit = FleetRoster.MaxNameLength;
         nameField.onEndEdit.AddListener(text =>
         {
@@ -241,7 +307,7 @@ public partial class FleetMenu : MonoBehaviour
         {
             OrderKind kind = OrderInfo.All[i];
             var at = new Vector2(16f + (i % 2) * (SideInner / 2f + 4f), -152f - (i / 2) * 48f);
-            orderButtons[i] = FleetUi.MakeButton("Order " + kind, side, ShortName(kind), at, new Vector2(SideInner / 2f - 4f, 42f), out TMP_Text label, 20f);
+            orderButtons[i] = Btn("Order " + kind, side, ShortName(kind), at, new Vector2(SideInner / 2f - 4f, 42f), out TMP_Text label, 20f);
             label.alignment = TextAlignmentOptions.Center;
             orderButtons[i].onClick.AddListener(() => ChooseOrder(kind));
         }
@@ -250,15 +316,15 @@ public partial class FleetMenu : MonoBehaviour
         targetLabel = FleetUi.Label("Target label", side, "Follow", 17, FleetUi.Dim, new Vector2(16f, -256f), new Vector2(SideInner, 24f));
         target = SearchDropdown.Create("Target", side, new Vector2(16f, -282f), new Vector2(SideInner, 40f));
         minLabel = FleetUi.Label("Min label", side, "Min m", 17, FleetUi.Dim, new Vector2(16f, -330f), new Vector2(60f, 40f));
-        min = FleetUi.MakeInput("Min", side, new Vector2(78f, -330f), new Vector2(130f, 40f), "30", TMP_InputField.ContentType.DecimalNumber);
+        min = Field("Min", side, new Vector2(78f, -330f), new Vector2(130f, 40f), "30", TMP_InputField.ContentType.DecimalNumber);
         maxLabel = FleetUi.Label("Max label", side, "Max m", 17, FleetUi.Dim, new Vector2(232f, -330f), new Vector2(60f, 40f));
-        max = FleetUi.MakeInput("Max", side, new Vector2(294f, -330f), new Vector2(130f, 40f), "80", TMP_InputField.ContentType.DecimalNumber);
+        max = Field("Max", side, new Vector2(294f, -330f), new Vector2(130f, 40f), "80", TMP_InputField.ContentType.DecimalNumber);
         min.onEndEdit.AddListener(_ => ApplyBand());
         max.onEndEdit.AddListener(_ => ApplyBand());
         unloadLabel = FleetUi.Label("Unload label", side, "Unload at", 17, FleetUi.Dim, new Vector2(16f, -256f), new Vector2(SideInner, 24f));
         unload = SearchDropdown.Create("Unload", side, new Vector2(16f, -282f), new Vector2(SideInner, 40f));
         sendLabel = FleetUi.Label("Send label", side, "Transport when Mass is above", 17, FleetUi.Dim, new Vector2(16f, -330f), new Vector2(270f, 40f));
-        send = FleetUi.MakeInput("Send at", side, new Vector2(294f, -330f), new Vector2(130f, 40f), "100", TMP_InputField.ContentType.DecimalNumber);
+        send = Field("Send at", side, new Vector2(294f, -330f), new Vector2(130f, 40f), "100", TMP_InputField.ContentType.DecimalNumber);
         send.onEndEdit.AddListener(_ => ApplySend());
         sendHint = FleetUi.Label("Send hint", side, "", 16, FleetUi.Dim, new Vector2(16f, -374f), new Vector2(SideInner, 26f));
         sideHint = Para("Order hint", side, "", 18, FleetUi.Dim, new Vector2(16f, -406f), new Vector2(SideInner, 64f));
@@ -266,11 +332,11 @@ public partial class FleetMenu : MonoBehaviour
         // The Transport bay's manual launch: the flown ship only.
         RectTransform strip = FleetUi.At("Transport", side, new Vector2(16f, -476f), new Vector2(SideInner, 132f));
         transport = strip.gameObject;
-        FleetUi.Box(strip, new Color(1f, 1f, 1f, 0.04f), false);
+        Ui.Frame(strip, Ui.Card, Ui.CardEdge, false, 0.6f);
         FleetUi.Label("Transport title", strip, "TRANSPORT BAY", 15, FleetUi.Accent, new Vector2(10f, -4f), new Vector2(200f, 26f), TextAlignmentOptions.MidlineLeft, FontStyles.Bold).characterSpacing = 8f;
         FleetUi.Label("Transport what", strip, "send or sell your cargo", 15, FleetUi.Dim, new Vector2(170f, -4f), new Vector2(SideInner - 180f, 26f));
         manualTarget = SearchDropdown.Create("Transport target", strip, new Vector2(10f, -32f), new Vector2(SideInner - 150f, 40f), true);
-        manualLaunch = FleetUi.MakeButton("Launch", strip, "Launch", new Vector2(SideInner - 132f, -32f), new Vector2(122f, 40f), out TMP_Text launchLabel, 20f);
+        manualLaunch = Btn("Launch", strip, "Launch", new Vector2(SideInner - 132f, -32f), new Vector2(122f, 40f), out TMP_Text launchLabel, 20f);
         launchLabel.alignment = TextAlignmentOptions.Center;
         manualLaunch.onClick.AddListener(() =>
         {
@@ -289,14 +355,14 @@ public partial class FleetMenu : MonoBehaviour
         cargoFill = FleetUi.Box(fill, FleetUi.Accent, false);
 
         float buttonY = -(bottom - 52f), third = (SideInner - 16f) / 3f;
-        pilot = FleetUi.MakeButton("Pilot", side, "Pilot", new Vector2(16f, buttonY), new Vector2(third, 44f), out TMP_Text pilotLabel, 20f);
+        pilot = Btn("Pilot", side, "Pilot", new Vector2(16f, buttonY), new Vector2(third, 44f), out TMP_Text pilotLabel, 20f);
         pilotLabel.alignment = TextAlignmentOptions.Center;
         pilot.onClick.AddListener(() =>
         {
             FleetManager fleet = Fleet();
             if (fleet != null && !fleet.RequestPilot(picked, out string why)) Announce(why);
         });
-        autopilot = FleetUi.MakeToggle("Autopilot", side, "Autopilot", new Vector2(16f, buttonY), new Vector2(third + 30f, 44f));
+        autopilot = Tick("Autopilot", side, "Autopilot", new Vector2(16f, buttonY), new Vector2(third + 30f, 44f));
         autopilot.onValueChanged.AddListener(on =>
         {
             FleetManager fleet = Fleet();
@@ -308,14 +374,14 @@ public partial class FleetMenu : MonoBehaviour
             VesselRecord r = fleet.Roster.Find(picked);
             autopilot.SetIsOnWithoutNotify(r != null && r.Autopilot);
         });
-        marker = FleetUi.MakeToggle("Marker", side, "Marker", new Vector2(24f + third, buttonY), new Vector2(third, 44f));
+        marker = Tick("Marker", side, "Marker", new Vector2(24f + third, buttonY), new Vector2(third, 44f));
         marker.onValueChanged.AddListener(on =>
         {
             FleetManager fleet = Fleet();
             VesselRecord r = fleet != null ? fleet.Roster.Find(picked) : null;
             if (r != null) fleet.SetMarker(r, on);
         });
-        undock = FleetUi.MakeButton("Undock", side, "Undock", new Vector2(32f + 2f * third, buttonY), new Vector2(third, 44f), out TMP_Text undockLabel, 20f);
+        undock = Btn("Undock", side, "Undock", new Vector2(32f + 2f * third, buttonY), new Vector2(third, 44f), out TMP_Text undockLabel, 20f);
         undockLabel.alignment = TextAlignmentOptions.Center;
         undockLabel.color = Warm;
         undock.onClick.AddListener(() => Fleet()?.Undock(picked));
@@ -406,6 +472,7 @@ public partial class FleetMenu : MonoBehaviour
         row.Name = FleetUi.Label("Name", rt, "", 21, Color.white, new Vector2(ColName + indent, 0f), new Vector2(NameWidth - indent, RowHeight), TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
         RectTransform chip = FleetUi.At("Order", rt, new Vector2(ColOrder, -11f), new Vector2(OrderWidth, 26f));
         row.Chip = FleetUi.Box(chip, FleetUi.FieldColor, false);
+        if (UiSkin.Active != null && UiSkin.Active.pillFill != null) { row.Chip.sprite = UiSkin.Active.pillFill; row.Chip.type = Image.Type.Sliced; row.Chip.pixelsPerUnitMultiplier = 2f; }
         row.Order = FleetUi.Label("Text", chip, "", 16, Color.white, Vector2.zero, new Vector2(OrderWidth, 26f), TextAlignmentOptions.Center, FontStyles.Bold);
         row.Status = FleetUi.Label("Status", rt, "", 18, new Color(0.79f, 0.84f, 0.87f), new Vector2(ColStatus, 0f), new Vector2(StatusWidth, RowHeight));
         row.Dist = FleetUi.Label("Dist", rt, "", 18, new Color(0.79f, 0.84f, 0.87f), new Vector2(ColDist, 0f), new Vector2(DistWidth, RowHeight), TextAlignmentOptions.MidlineRight);
@@ -572,7 +639,7 @@ public partial class FleetMenu : MonoBehaviour
         OrderKind shown = pending ?? r.Order.Kind;
         bool waiting = pending != null;
         for (int i = 0; i < orderButtons.Length; i++)
-            if (orderButtons[i] != null) orderButtons[i].targetGraphic.color = OrderInfo.All[i] == shown ? OrderPicked : FleetUi.FieldColor;
+            if (orderButtons[i] != null) Picked(orderButtons[i], OrderInfo.All[i] == shown);
 
         bool follow = shown == OrderKind.Follow, harvest = shown == OrderKind.HarvestNearestAsteroids, dock = shown == OrderKind.DockWith;
         targetLabel.gameObject.SetActive(follow || dock);
@@ -706,7 +773,8 @@ public partial class FleetMenu : MonoBehaviour
                 UpdateSide(fleet, player);
             }
             else if (tab == Tab.Transport) UpdateTransport(fleet, player);
-            else UpdateGroups(fleet, player);
+            else if (tab == Tab.Groups) UpdateGroups(fleet, player);
+            else UpdateCatalog(fleet);
         }
 
         bool block = open && (typing || PointerOverMenu() || AnyDropdownOpen());
@@ -727,12 +795,12 @@ public partial class FleetMenu : MonoBehaviour
     }
 
     bool AnyDropdownOpen() => (target != null && target.IsOpen) || (unload != null && unload.IsOpen) || (manualTarget != null && manualTarget.IsOpen)
-        || TransportDropdownOpen() || GroupDropdownOpen();
+        || TransportDropdownOpen() || GroupDropdownOpen() || CatalogDropdownOpen();
 
     void CloseDropdowns()
     {
         target?.Close(); unload?.Close(); manualTarget?.Close();
-        CloseTransportDropdowns(); CloseGroupDropdowns();
+        CloseTransportDropdowns(); CloseGroupDropdowns(); CloseCatalogDropdowns();
     }
 
     void SetOpen(bool on)
