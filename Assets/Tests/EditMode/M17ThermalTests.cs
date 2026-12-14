@@ -124,6 +124,10 @@ public class M17ThermalTests
         Assert.AreEqual((int)PartKind.CombustionHeater + 1, (int)PartKind.RadioisotopeHeater);
         Assert.AreEqual((int)PartKind.RadioisotopeHeater + 1, (int)PartKind.OozeBeam); // the Ooze beam came after
         Assert.AreEqual((int)PartKind.OozeBeam + 1, (int)PartKind.Factory); // then the Factory
-        Assert.AreEqual(PartDef.All.Count - 1, (int)PartKind.Factory);
+        Assert.AreEqual((int)PartKind.Factory + 1, (int)PartKind.PropellantOmniThruster); // then the omni-thrusters
+        Assert.AreEqual((int)PartKind.PropellantOmniThruster + 1, (int)PartKind.MooviumOmniThruster);
+        Assert.AreEqual(PartDef.All.Count - 1, (int)PartKind.MooviumOmniThruster);
+        Assert.AreEqual(HeatGroup.HotParts, PartHeat.Group(PartKind.PropellantOmniThruster));
+        Assert.AreEqual(HeatGroup.Electronics, PartHeat.Group(PartKind.MooviumOmniThruster));
     }
 }

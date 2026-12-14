@@ -138,6 +138,7 @@ public partial class CraftingWindow
         Ui.Label(box, kind, 17f, Ui.Dim).rectTransform.TopBand(0f, 0f, y, 24f);
         y += 36f;
         if (!string.IsNullOrEmpty(about)) y = Block(box, null, about, y, width, Ui.Text);
+        if (part) y = Block(box, "HOW ITS NUMBERS GROW", Formulas((PartKind)(archivePick - ArchivePartBase)), y, width, Ui.Text);
         y = Block(box, "HOW TO GET IT", Bullets(sources), y, width, Ui.Text);
         if (madeFrom.Count > 0) y = LinkChips(box, "MADE FROM", madeFrom, y, width);
         if (usedIn != null)
@@ -170,6 +171,29 @@ public partial class CraftingWindow
             x += w + 6f;
         }
         return y + h + 20f;
+    }
+
+    /// <summary>
+    /// Each of the part's numbers as the rule it follows across tiers, with its tier 1 value: "Thrust  3 kN × blocks × size bonus (T1: 3 kN)".
+    /// Blocks and the size bonus are explained once under them.
+    /// </summary>
+    static string Formulas(PartKind kind)
+    {
+        var sb = new System.Text.StringBuilder();
+        bool blocks = false, bonus = false;
+        foreach (PartFact f in PartFacts.At(kind, 1))
+        {
+            if (sb.Length > 0) sb.Append('\n');
+            sb.Append(Ui.Colored("•  ", Ui.HexAccent)).Append(Ui.Colored(f.Label, Ui.HexDim)).Append("  ").Append(f.Formula)
+              .Append(Ui.Colored("   (T1: " + f.Value + ")", Ui.HexFaint));
+            blocks |= f.Formula.Contains("blocks");
+            bonus |= f.Formula.Contains("size bonus");
+        }
+        PartDef def = PartDef.Of(kind);
+        if (def.MaxTier > 1 && (blocks || bonus))
+            sb.Append('\n').Append(Ui.Colored((blocks ? "Blocks: how many tier 1 parts it is as big as (1 at tier 1, " + PartFacts.Num(def.ScaleAt(2)) + " at tier 2, " + PartFacts.Num(def.ScaleAt(def.MaxTier)) + " at tier " + def.MaxTier + "). " : "")
+                + (bonus ? "Size bonus: +" + PartFacts.Num(PartDef.OutputBonusPerTier * 100f) + "% for each tier above 1." : ""), Ui.HexDim));
+        return sb.ToString();
     }
 
     static string Bullets(List<string> lines)

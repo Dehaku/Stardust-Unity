@@ -10,7 +10,7 @@ using UnityEngine;
 /// Nothing here is saved: a vessel loaded mid-harvest looks at its cargo and its surroundings and carries on from there.
 /// </summary>
 [RequireComponent(typeof(Ship))]
-public class HarvestRunner : MonoBehaviour, IStreamFocus
+public class HarvestRunner : MonoBehaviour, IStreamTarget
 {
     [Tooltip("Seconds between looks for the nearest asteroid while there is no target.")]
     [SerializeField, Range(0.2f, 5f)] float searchEvery = 1f;
@@ -25,6 +25,7 @@ public class HarvestRunner : MonoBehaviour, IStreamFocus
     readonly List<StreamRock> found = new List<StreamRock>();
     readonly List<RockCandidate> candidates = new List<RockCandidate>();
     readonly List<(StreamRock rock, ChipBody chip)> sources = new List<(StreamRock, ChipBody)>();
+    /// <summary>Asteroids (and chips) it gave up on, each left alone until its time (banSeconds after). Moons and planets are never picked.</summary>
     readonly Dictionary<string, float> banned = new Dictionary<string, float>();
     readonly List<ShipPart> readyBays = new List<ShipPart>();
 
@@ -60,15 +61,29 @@ public class HarvestRunner : MonoBehaviour, IStreamFocus
         vessel.HarvestGoal = Goal;
     }
 
-    void OnEnable() => AsteroidStreamer.AddFocus(this);
-    void OnDisable() => AsteroidStreamer.RemoveFocus(this);
+    /// <summary>Every harvesting vessel's runner, for VoxelLod (its target rock is meshed exactly near the drill).</summary>
+    public static readonly List<HarvestRunner> All = new List<HarvestRunner>();
 
-    public bool TryGetStreamFocus(out GalacticPosition at)
+    void OnEnable() { AsteroidStreamer.AddTarget(this); All.Add(this); }
+    void OnDisable() { AsteroidStreamer.RemoveTarget(this); All.Remove(this); }
+
+    bool Harvesting => vessel != null && vessel.Record != null && isActiveAndEnabled && !vessel.Carried && vessel.Autonomous
+                       && vessel.Record.Order.Kind == OrderKind.HarvestNearestAsteroids;
+
+    /// <summary>Only the rock it is going for loads (not everything round the vessel).</summary>
+    public bool TryGetStreamTarget(out BodyId id)
     {
-        at = GalacticPosition.Zero;
-        if (vessel == null || vessel.Record == null || !isActiveAndEnabled || vessel.Carried || !vessel.Autonomous) return false;
-        if (vessel.Record.Order.Kind != OrderKind.HarvestNearestAsteroids) return false;
-        at = WorldOrigin.ToGalactic(vessel.Body.position);
+        id = rockId;
+        return hasRock && Harvesting;
+    }
+
+    /// <summary>The loaded rock it is going for, and where the vessel is: VoxelLod meshes that rock exactly near it (and no other).</summary>
+    public bool TryGetDetail(out AsteroidBody rock, out Vector3 near)
+    {
+        rock = null; near = default;
+        if (!hasRock || !Harvesting || AsteroidStreamer.Active == null || !AsteroidStreamer.Active.TryGetRock(rockId, out StreamRock r) || r.Body == null) return false;
+        rock = r.Body;
+        near = vessel.Body.worldCenterOfMass;
         return true;
     }
 
@@ -99,15 +114,21 @@ public class HarvestRunner : MonoBehaviour, IStreamFocus
             CargoUsed = cargo.Used, CargoCapacity = cargo.Capacity, CargoFull = cargo.IsFull,
             Unload = unload.Kind,
         };
-        if (drill != null) { input.Touching = drill.Touching; input.DrillTookMass = drill.Working; }
+        if (drill != null) { input.Touching = drill.Touching; input.DrillTookMass = drill.Working; input.Stall = drill.Stall; }
 
-        // Looking for an asteroid.
-        if (brain.Stage == HarvestStage.Seeking)
+        // Looking for an asteroid; on the way to one, looking again now and then for a nearer one.
+        if (brain.Stage == HarvestStage.Seeking || brain.Stage == HarvestStage.Approaching)
         {
-            if (Time.time >= nextSearch) { Search(here, cargo.Free); nextSearch = Time.time + searchEvery; }
+            if (Time.time >= nextSearch)
+            {
+                Search(here, cargo.Free);
+                nextSearch = Time.time + (brain.Stage == HarvestStage.Seeking ? searchEvery : searchEvery * 3f);
+            }
             input.CandidateFound = foundOne;
             input.CandidateKey = 1;
             input.CandidateName = targetNameOfPick;
+            input.CandidateGap = pickedGap;
+            input.CandidateIsTarget = foundOne && pickedIndex >= 0 && pickedIndex < sources.Count && IsTarget(sources[pickedIndex]);
         }
 
         // The chosen asteroid.
@@ -115,6 +136,7 @@ public class HarvestRunner : MonoBehaviour, IStreamFocus
         input.TargetValid = valid;
         input.TargetName = targetName;
         input.TargetGap = gap;
+        if (brain.Stage == HarvestStage.Repositioning) input.RepositionDone = !hasSide || targetBody == null || (SidePoint(targetBody) - v.Body.worldCenterOfMass).magnitude < SideArrive;
 
         // The unload target.
         float range = transferRange;
@@ -168,8 +190,10 @@ public class HarvestRunner : MonoBehaviour, IStreamFocus
         v.HarvestStatus = cmd.Status;
 
         if (cmd.AbandonTarget && (hasRock || hasChip)) Ban();
-        if (cmd.WantCandidate && input.CandidateFound && (brain.Stage == HarvestStage.Approaching)) AcceptPick();
-        else if (cmd.WantCandidate && !searched) { Status = v.HarvestStatus = "Looking for an asteroid"; }
+        if (cmd.TakeCandidate && input.CandidateFound) AcceptPick();
+        if (cmd.NewSide) PickSide(targetBody);
+        else if (cmd.WantCandidate && !searched && brain.Stage == HarvestStage.Seeking) { Status = v.HarvestStatus = "Looking for an asteroid"; }
+        if (brain.Stage == HarvestStage.Approaching && foundOne && input.CandidateIsTarget) foundOne = false; // the pick is the target already: nothing to switch to
 
         switch (cmd.Act)
         {
@@ -211,6 +235,10 @@ public class HarvestRunner : MonoBehaviour, IStreamFocus
     }
 
     string targetNameOfPick = "asteroid";
+    float pickedGap;
+    const double StandOff = 100.0;
+
+    bool IsTarget((StreamRock rock, ChipBody chip) s) => s.chip != null ? hasChip && s.chip == chip : hasRock && s.rock.Id.Equals(rockId);
 
     AutopilotGoal MakeGoal(in HarvestCommand cmd, GalacticPosition here, UnloadTarget unload, GalacticPosition unloadAt, float range, Rigidbody targetBody, Vector3 targetCentre, bool valid)
     {
@@ -227,13 +255,20 @@ public class HarvestRunner : MonoBehaviour, IStreamFocus
                     return holdGoalFor(approach, targetBody);
                 }
                 {
-                    // Not a real body yet: fly to a point 100 m off its surface, which is inside the load radius.
+                    // Not a real body yet: fly to a point 100 m off its surface, which is inside the load radius. Already nearer than that
+                    // (it was a body a moment ago, or it is loading): hold here until it is one, rather than backing away from it.
                     ResolveFar(here, out GalacticPosition at, out float radius);
                     Double3 away = here - at;
                     double len = away.Length;
-                    GalacticPosition stand = len > 1e-3 ? at + away * ((radius + 100.0) / len) : at;
+                    if (len - radius - vessel.Radius <= StandOff + 20.0) break;
+                    GalacticPosition stand = len > 1e-3 ? at + away * ((radius + StandOff) / len) : at;
                     return AutopilotGoal.FlyTo(stand);
                 }
+            case HarvestMove.Reposition:
+                holding = false;
+                if (!valid || targetBody == null || !hasSide) break;
+                sideGoal.Point = WorldOrigin.ToGalactic(SidePoint(targetBody)); // re-read every step: the rock drifts and turns
+                return sideGoal;
             case HarvestMove.ToUnloadTarget:
                 holding = false;
                 if (unload.Kind == UnloadKind.Vessel) return followGoal(unload.VesselId);
@@ -249,6 +284,35 @@ public class HarvestRunner : MonoBehaviour, IStreamFocus
         }
         return holdGoal;
     }
+
+    // ------------------------------------------------------------------ a fresh spot on the same rock
+
+    /// <summary>How far round the rock each fresh spot is from the last, in degrees.</summary>
+    const float SideTurn = 60f;
+    /// <summary>Metres clear of the rock's surface the vessel moves round at, and how near the spot counts as there.</summary>
+    const float SideClearance = 3f, SideArrive = 2.5f;
+
+    readonly AutopilotGoal sideGoal = AutopilotGoal.FlyTo(GalacticPosition.Zero);
+    bool hasSide;
+    Vector3 sideLocal; // the direction from the rock's centre, in the rock's own frame (so it turns with the rock and needs nothing on a shift)
+    float rockRadius;
+
+    /// <summary>A side of the rock SideTurn degrees round from where the vessel is now, about a random axis across that direction.</summary>
+    void PickSide(Rigidbody rock)
+    {
+        hasSide = false;
+        if (rock == null) return;
+        Vector3 from = vessel.Body.worldCenterOfMass - rock.worldCenterOfMass;
+        if (from.sqrMagnitude < 1e-6f) from = rock.rotation * Vector3.up;
+        Vector3 across = Vector3.Cross(from, Random.onUnitSphere);
+        if (across.sqrMagnitude < 1e-6f) across = Vector3.Cross(from, Vector3.right);
+        Vector3 to = Quaternion.AngleAxis(SideTurn, across.normalized) * from.normalized;
+        sideLocal = Quaternion.Inverse(rock.rotation) * to;
+        hasSide = true;
+    }
+
+    /// <summary>Where the fresh side is now, in Unity space (only used within this step).</summary>
+    Vector3 SidePoint(Rigidbody rock) => rock.worldCenterOfMass + rock.rotation * sideLocal * (rockRadius + vessel.Radius + SideClearance);
 
     Rigidbody lastApproachBody;
     AutopilotGoal lastApproach;
@@ -276,7 +340,7 @@ public class HarvestRunner : MonoBehaviour, IStreamFocus
         return null;
     }
 
-    void ClearTarget() { hasRock = hasChip = false; chip = null; foundOne = false; searched = false; pickedIndex = -1; lastApproach = null; lastApproachBody = null; }
+    void ClearTarget() { hasSide = false; hasRock = hasChip = false; chip = null; foundOne = false; searched = false; pickedIndex = -1; lastApproach = null; lastApproachBody = null; }
 
     void Ban()
     {
@@ -322,6 +386,7 @@ public class HarvestRunner : MonoBehaviour, IStreamFocus
         }
         pickedIndex = AsteroidPicker.Pick(candidates, freeCapacity);
         foundOne = pickedIndex >= 0;
+        pickedGap = foundOne ? candidates[pickedIndex].Gap : 0f;
         if (foundOne)
         {
             targetNameOfPick = candidates[pickedIndex].Kind == RockKind.Chip ? "chip" : candidates[pickedIndex].Kind == RockKind.Piece ? "piece" : "asteroid";
@@ -347,7 +412,7 @@ public class HarvestRunner : MonoBehaviour, IStreamFocus
         if (hasChip)
         {
             if (chip == null || chip.Collected) { hasChip = false; return; }
-            valid = true; body = chip.Body; centre = chip.transform.position;
+            valid = true; body = chip.Body; centre = chip.transform.position; rockRadius = 0.5f;
             gap = Mathf.Max(0f, (centre - vessel.Body.worldCenterOfMass).magnitude - vessel.Radius);
             return;
         }
@@ -355,6 +420,7 @@ public class HarvestRunner : MonoBehaviour, IStreamFocus
         AsteroidStreamer streamer = AsteroidStreamer.Active;
         if (streamer == null || !streamer.TryGetRock(rockId, out StreamRock r)) { hasRock = false; return; }
         Ship player = Pilot.Ship;
+        rockRadius = r.Radius;
         if (r.Body != null)
         {
             if (BodyWeld.IsHeld(r.Body) || (player != null && player.Tether != null && player.Tether.LatchedBody == r.Body)) return; // the player has it

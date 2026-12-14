@@ -38,13 +38,14 @@ public static class PartHeat
         {
             case PartKind.Gyroscope: case PartKind.Battery: case PartKind.TowingTether: case PartKind.BuilderBay: case PartKind.Cockpit:
             case PartKind.PhotonThruster: case PartKind.Fabricator: case PartKind.Assembler: case PartKind.Electrolysis: case PartKind.Factory:
+            case PartKind.MooviumOmniThruster:
             case PartKind.LaserCutter: case PartKind.Hyperdrive: case PartKind.TransportBay: case PartKind.SensorArray: case PartKind.OozeBeam:
                 return HeatGroup.Electronics;
             case PartKind.SolarGenerator: case PartKind.Grinder: case PartKind.Refinery: case PartKind.CargoBay: case PartKind.MooringClamp:
             case PartKind.MassCannon: case PartKind.ChargeLauncher: case PartKind.Drill:
             case PartKind.ThermalGenerator: case PartKind.RadioisotopeHeater:
                 return HeatGroup.Machinery;
-            case PartKind.Thruster: case PartKind.ReinforcedHull: case PartKind.CombustionHeater:
+            case PartKind.Thruster: case PartKind.ReinforcedHull: case PartKind.CombustionHeater: case PartKind.PropellantOmniThruster:
                 return HeatGroup.HotParts;
             default:
                 return HeatGroup.Structure;
@@ -100,6 +101,7 @@ public static class PartHeat
             case PartKind.Hyperdrive: return HyperKW;
             case PartKind.MassCannon: case PartKind.ChargeLauncher: return LowKW;
             case PartKind.PhotonThruster: case PartKind.Fabricator: case PartKind.Assembler: case PartKind.Refinery: case PartKind.Drill: case PartKind.Factory: return MediumKW;
+            case PartKind.MooviumOmniThruster: case PartKind.PropellantOmniThruster: return MediumKW; // each way it pushes
             case PartKind.TowingTether: case PartKind.BuilderBay: case PartKind.Cockpit: case PartKind.Electrolysis: case PartKind.Battery: case PartKind.SensorArray:
             case PartKind.SolarGenerator: case PartKind.Gyroscope:
                 return LowKW;

@@ -1,0 +1,220 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+
+/// <summary>One noteworthy number of a part: its name, its value at a tier, and the rule it follows across tiers.</summary>
+public readonly struct PartFact
+{
+    public readonly string Label;
+    /// <summary>The value at the tier asked for, with its unit.</summary>
+    public readonly string Value;
+    /// <summary>How it grows with the tier, for the Archives ("3 kN × blocks × size bonus").</summary>
+    public readonly string Formula;
+
+    public PartFact(string label, string value, string formula) { Label = label; Value = value; Formula = formula; }
+
+    public override string ToString() => Label + " " + Value;
+}
+
+/// <summary>
+/// Every noteworthy number of a part at a tier, read from the rules the game runs on (PartDef, PartHeat, DrillRules, HyperRules and the rest),
+/// never typed out, so the build menu, the Parts tab and the Archives can't drift from what a part really does. Each fact also carries its
+/// formula. "Blocks" in a formula is how many tier 1 parts' worth of blocks the part holds (PartDef.ScaleAt); the size bonus is
+/// +5% per tier above the first (PartDef.BonusAt). Plain C#.
+/// </summary>
+public static class PartFacts
+{
+    static readonly CultureInfo C = CultureInfo.InvariantCulture;
+
+    /// <summary>A number for people: thousands separated, at most two decimals, trailing zeros dropped.</summary>
+    public static string Num(double v)
+    {
+        double a = Math.Abs(v);
+        string f = a >= 100 ? "N0" : a >= 10 ? "#,0.#" : "#,0.##";
+        return v.ToString(f, C);
+    }
+
+    const string Out = " × blocks × size bonus";
+    const string Use = " × blocks";
+
+    /// <summary>The facts of a part at a tier (clamped to the tiers it comes in), most telling first.</summary>
+    public static List<PartFact> At(PartKind kind, int tier)
+    {
+        PartDef d = PartDef.Of(kind);
+        tier = d.ClampTier(tier);
+        var f = new List<PartFact>();
+        float o = d.OutputScaleAt(tier), u = d.UseScaleAt(tier);
+        int blocks = d.CellsAt(tier);
+        void Add(string label, string value, string formula) => f.Add(new PartFact(label, value, formula));
+
+        // What it does.
+        switch (kind)
+        {
+            case PartKind.Thruster:
+                Add("Thrust", Num(d.Thrust * o / 1000f) + " kN", Num(d.Thrust / 1000f) + " kN" + Out);
+                Add("Propellant", Num(ShipFuel.FullBurnPerSecond * o) + " a second at full push", Num(ShipFuel.FullBurnPerSecond) + Out);
+                break;
+            case PartKind.PhotonThruster:
+                Add("Thrust", Num(d.Thrust * o / 1000f) + " kN", Num(d.Thrust / 1000f) + " kN" + Out + " (a twentieth of a Thruster)");
+                break;
+            case PartKind.PropellantOmniThruster:
+                Add("Thrust", Num(d.Thrust * o / 1000f) + " kN each way", Num(d.Thrust / 1000f) + " kN" + Out + ", in all six directions");
+                Add("Propellant", Num(ShipFuel.FullBurnPerSecond * d.Thrust / PartDef.ThrusterForce * o) + " a second for each way at full push",
+                    "a Thruster's burn × its share of a Thruster's push" + Out);
+                break;
+            case PartKind.MooviumOmniThruster:
+                Add("Thrust", Num(d.Thrust * o / 1000f) + " kN each way", Num(d.Thrust / 1000f) + " kN" + Out + ", in all six directions");
+                break;
+            case PartKind.Gyroscope:
+                Add("Torque", Num(d.Torque * o / 1000f) + " kNm", Num(d.Torque / 1000f) + " kNm" + Out);
+                break;
+            case PartKind.StorageBay:
+                Add("Cargo room", Num(d.Storage * o) + " Mass", Num(d.Storage) + " Mass" + Out);
+                break;
+            case PartKind.Battery:
+                Add("Charge", Num(d.EnergyCapacity * o) + " kJ", Num(d.EnergyCapacity) + " kJ" + Out);
+                break;
+            case PartKind.SolarGenerator:
+                Add("Makes", Num(d.PowerOutput * o) + " kW facing the star, unshaded", Num(d.PowerOutput) + " kW" + Out + " × how clear its face is");
+                break;
+            case PartKind.Grinder:
+                Add("Melt speed", Num(tier) + "x tier 1", "the tier (a full voxel melts in " + Num(10) + " s ÷ tier)");
+                Add("Mouth", Grid(d.SizeAt(tier)), "its size: the rock in front of its face");
+                break;
+            case PartKind.BuilderBay:
+            case PartKind.Cockpit:
+                Add("Builder drones", d.DronesAt(tier).ToString(C), kind == PartKind.BuilderBay ? "blocks + tier" : "always 1");
+                Add("Drone tier", tier.ToString(C), "the part's tier: a drone builds parts of its tier at tier 1 speed, lower ones in " + Num(PartDef.OutTieredSeconds) + " s");
+                break;
+            case PartKind.Radiator:
+                Add("Sheds", Num(ShipThermal.RadiatorFullKWPerC * o) + " kW for each °C above space", Num(ShipThermal.RadiatorFullKWPerC) + " kW per °C" + Out + " × how clear its face is");
+                break;
+            case PartKind.HeatSink:
+                Add("Conducts", Num(ShipThermal.HeatSinkConductFactor) + "x a normal part", "always " + Num(ShipThermal.HeatSinkConductFactor) + "x");
+                break;
+            case PartKind.Insulation:
+                Add("Lets through", Num(ShipThermal.InsulationFactor * 100f) + "% of the heat", "always " + Num(ShipThermal.InsulationFactor * 100f) + "%");
+                break;
+            case PartKind.Fabricator: case PartKind.Assembler: case PartKind.Electrolysis: case PartKind.Factory:
+                Add("Works at", Num(CraftingMachine.RateOf(CraftMachine.Fabricator, blocks)) + " Mass a second", "1 Mass a second × blocks");
+                break;
+            case PartKind.Refinery:
+                Add("Works at", Num(CraftingMachine.RateOf(CraftMachine.Refinery, blocks, tier)) + " Mass a second", "an Assembler of the same tier's speed");
+                break;
+            case PartKind.CargoBay:
+                Add("Holds a body up to", Grid(PartDef.Inner(d.SizeAt(tier))), "its size less one block each side (hollow inside)");
+                break;
+            case PartKind.MooringClamp:
+                Add("Reach", Num(ClampBeam.MaxLength) + " m", "always " + Num(ClampBeam.MaxLength) + " m");
+                break;
+            case PartKind.MassCannon:
+                Add("Crater", Num(CannonRules.CraterMass(blocks, CannonAmmo.Kinetic)) + " Mass a shot (Kinetic ammo)", Num(CannonRules.CraterMassPerBlock) + " Mass × blocks; Regolith slugs " + Num(CannonRules.SlugEffect * 100f) + "%");
+                Add("Ammo", Num(CannonRules.AmmoPerShot(blocks)) + " a shot", Num(CannonRules.AmmoPerBlock) + " × blocks");
+                Add("Fires", "a shot every " + Num(CannonRules.ShotSeconds) + " s at " + Num(CannonRules.MuzzleSpeed) + " m/s", "always");
+                break;
+            case PartKind.LaserCutter:
+                Add("Cuts", Num(LaserCutting.AreaPerBlockSecond * blocks) + " m² of the plane a second", Num(LaserCutting.AreaPerBlockSecond) + " m² a second × blocks");
+                break;
+            case PartKind.ChargeLauncher:
+                Add("Blast radius", Num(ChargeRules.RadiusFor(blocks)) + " m", Num(ChargeRules.TierOneRadius) + " m × cube root of blocks");
+                Add("Charge cost", Num(ChargeRules.CostFor(blocks)) + " Explosive charge", "grows with the blast's area; Vein 2x, Seam 4x");
+                Add("Fuse and range", Num(ChargeRules.FuseSeconds) + " s, " + Num(ChargeRules.FlightRange) + " m", "always");
+                break;
+            case PartKind.Hyperdrive:
+                Add("Top speed", Num(HyperRules.TopSpeed(blocks)) + " m/s", Num(HyperRules.TopSpeedPerBlock) + " m/s × square root of the drive blocks on the ship, up to " + Num(HyperRules.MaxSpeed));
+                Add("Spool up", Num(HyperRules.SpoolSecondsAt(tier)) + " s", Num(HyperRules.SpoolSeconds) + " s ÷ tier");
+                break;
+            case PartKind.Drill:
+                Add("Drills", Num(DrillRules.Rate(d, tier)) + " Mass a second", Num(DrillRules.MassPerSecond) + " Mass a second" + Out);
+                break;
+            case PartKind.TransportBay:
+                Add("Load", Num(TransportRules.LoadAt(d, tier)) + " Mass a launch", Num(TransportRules.LoadPerLaunch) + " Mass" + Out);
+                Add("Launch cost", Num(TransportRules.BaseCostKJ) + " kJ up to " + Num(TransportRules.FlatRangeMetres) + " m",
+                    "doubles every " + Num(TransportRules.DoublingMetres) + " m past that; one launch every " + Num(TransportRules.CooldownSeconds) + " s");
+                break;
+            case PartKind.SensorArray:
+                Add("Range", Num(SensorRules.Range) + " m", "always " + Num(SensorRules.Range) + " m");
+                break;
+            case PartKind.DockingArm:
+                Add("Reach", Num(DockRules.Reach(tier)) + " m", Num(DockRules.ReachBase) + " m + " + Num(DockRules.ReachPerTier) + " m per tier above 1");
+                break;
+            case PartKind.ThermalGenerator:
+                Add("Takes heat", "up to " + Num(ThermalRules.GenCapKW * o) + " kW", Num(ThermalRules.GenCapKW) + " kW" + Out + "; none under " + Num(ThermalRules.GenStartC) + " °C, all from " + Num(ThermalRules.GenFullC) + " °C");
+                Add("Makes", "up to " + Num(ThermalRules.GenCapKW * ThermalRules.ConversionEfficiency * o) + " kW", Num(ThermalRules.ConversionEfficiency * 100f) + "% of the heat it takes");
+                break;
+            case PartKind.CombustionHeater:
+                Add("Heat", "up to " + Num(ThermalRules.HeaterKW * o) + " kW", Num(ThermalRules.HeaterKW) + " kW" + Out + ", only with a Thermal generator touching it");
+                Add("Propellant", Num(ThermalRules.HeaterBurnPerSecond * o) + " a second at full heat", Num(ThermalRules.HeaterBurnPerSecond) + Out + "; leaves " + Num(ThermalRules.HeaterReserve) + " for the thrusters");
+                Add("Holds", Num(ThermalRules.HoldLowC) + " to " + Num(ThermalRules.HoldHighC) + " °C", "always");
+                break;
+            case PartKind.RadioisotopeHeater:
+                Add("Heat", Num(ThermalRules.RadioKW * o) + " kW, always", Num(ThermalRules.RadioKW) + " kW" + Out);
+                break;
+            case PartKind.OozeBeam:
+                Add("Melts", Num(OozeRules.RateFor(blocks)) + " Mass a second", Num(OozeRules.RatePerBlock) + " Mass a second × blocks");
+                Add("Range", Num(OozeRules.Range) + " m", "always " + Num(OozeRules.Range) + " m");
+                break;
+        }
+
+        // What it costs to run.
+        float power = d.HoldsDrones ? PartDef.PowerPerDrone * d.DronesAt(tier) : d.PowerUse * u;
+        if (power > 0f)
+            Add("Power", Num(power) + " kW " + PowerWhen(kind),
+                d.HoldsDrones ? Num(PartDef.PowerPerDrone) + " kW × drones" : kind == PartKind.Hyperdrive ? Num(d.PowerUse) + " kW × tier" : Num(d.PowerUse) + " kW" + Use);
+        float heat = PartHeat.WorkKW(kind) * u;
+        if (heat > 0f) Add("Heat made", Num(heat) + " kW while working", Num(PartHeat.WorkKW(kind)) + " kW" + (kind == PartKind.Hyperdrive ? " × tier" : Use));
+        Add("Heat held", Num(PartHeat.Capacity(d, tier)) + " kJ per °C, shuts down at " + Num(PartHeat.ShutdownC(kind)) + " °C",
+            kind == PartKind.HeatSink ? "Mass × " + Num(PartHeat.SpecificHeat) + " × " + Num(PartHeat.HeatSinkFactor) + " × size bonus" : "Mass × " + Num(PartHeat.SpecificHeat));
+
+        // Its body.
+        Add("Size", Grid(d.SizeAt(tier)) + (d.Hollow ? " (hollow)" : ""), SizeFormula(d));
+        Add("Mass", Num(d.MassAt(tier)), Num(d.MassPerBlock) + " a block × " + (d.Hollow ? "the shell's blocks" : "blocks") + " (" + blocks.ToString("N0", C) + " here)");
+        Add("Build time", Num(d.BuildSecondsAt(tier)) + " s", Num(d.BuildSeconds) + " s × tier, with a drone of its tier");
+        if (d.Unique) Add("Limit", "one per ship", "always");
+        return f;
+    }
+
+    /// <summary>The facts at a tier as one line each, "Label  value", leaving out any whose label is in skip (shown elsewhere).</summary>
+    public static string Lines(PartKind kind, int tier, string labelOpen = "", string labelClose = "", params string[] skip)
+    {
+        var sb = new System.Text.StringBuilder();
+        foreach (PartFact p in At(kind, tier))
+        {
+            if (skip != null && Array.IndexOf(skip, p.Label) >= 0) continue;
+            if (sb.Length > 0) sb.Append('\n');
+            sb.Append(labelOpen).Append(p.Label).Append(labelClose).Append("  ").Append(p.Value);
+        }
+        return sb.ToString();
+    }
+
+    static string PowerWhen(PartKind kind)
+    {
+        switch (kind)
+        {
+            case PartKind.Thruster: case PartKind.PhotonThruster: case PartKind.MooviumOmniThruster: return "while pushing";
+            case PartKind.PropellantOmniThruster: return "";
+            case PartKind.Gyroscope: return "while turning";
+            case PartKind.BuilderBay: case PartKind.Cockpit: return "while its drones are out";
+            case PartKind.Grinder: return "while grinding";
+            case PartKind.TowingTether: return "while latched";
+            case PartKind.MooringClamp: return "while clamped";
+            case PartKind.CargoBay: return "";
+            case PartKind.LaserCutter: return "while cutting";
+            case PartKind.Hyperdrive: return "while on";
+            case PartKind.Drill: return "while drilling";
+            case PartKind.SensorArray: return "while reading";
+            case PartKind.DockingArm: return "while engaged or linked";
+            case PartKind.OozeBeam: return "while melting";
+            default: return "while working";
+        }
+    }
+
+    static string Grid(Int3 s) => s.X + " x " + s.Y + " x " + s.Z;
+
+    static string SizeFormula(PartDef d)
+    {
+        if (d.MaxTier <= 1) return "one size";
+        string step = d.WidthStep == 1 ? "1 block" : d.WidthStep + " blocks";
+        return Grid(d.Size) + " at tier 1, +" + step + " a tier" + (d.Flat ? " in width (it stays " + d.Size.Z + " deep)" : " on every side");
+    }
+}

@@ -22,7 +22,9 @@ public partial class FleetMenu : MonoBehaviour
     [SerializeField, Range(0f, 1f)] float releaseDelay = 0.25f;
 
     const float PanelWidth = 1320f, PanelHeight = 860f;
-    const float TableWidth = 820f, SideX = 844f, SideWidth = 464f, Top = 116f, RowHeight = 48f;
+    const float TableWidth = 820f, SideX = 844f, SideWidth = 444f, Top = 116f, RowHeight = 48f;
+    /// <summary>The pages keep this far in from the window's left and right edges, clear of its glowing outline (the Crafting window's look).</summary>
+    const float PageInset = 10f, PageWidth = PanelWidth - 2f * PageInset;
     const float SideInner = SideWidth - 32f;
 
     // The table's columns: left edge and width.
@@ -134,10 +136,10 @@ public partial class FleetMenu : MonoBehaviour
         for (int i = 0; i < tabButtons.Length; i++)
         {
             Tab t = (Tab)i;
-            tabButtons[i] = Ui.Button(bar, t.ToString(), UiButton.Tab, () => ShowTab(t), 23f);
-            ((RectTransform)tabButtons[i].transform).TopLeft(150f + i * 230f, 6f, 224f, Bar - 6f);
+            tabButtons[i] = Ui.Button(bar, t.ToString(), UiButton.Tab, () => ShowTab(t), 21f);
             tabLabels[i] = Ui.LabelOf(tabButtons[i]);
         }
+        Ui.TabRow(tabButtons, 150f, 12f, Bar - 12f, 8f, 64f, 150f);
         Button close = Ui.Button(bar, UiSkin.Active != null && UiSkin.Active.iconClose != null ? "" : "X", UiButton.Ghost, () => SetOpen(false));
         ((RectTransform)close.transform).TopRight(14f, 12f, 36f, 36f);
         if (UiSkin.Active != null && UiSkin.Active.iconClose != null)
@@ -159,7 +161,10 @@ public partial class FleetMenu : MonoBehaviour
         BuildCatalog();
         ShowTab(Tab.Ships);
         panel.gameObject.SetActive(false);
-        HudArranger.AddPanel(panel, canvas); // hold Tab to move and scale it like the HUD's panels
+        Reflow();
+        // Like the Crafting window: drag the title bar to move it, an edge or corner to make it bigger (never smaller than it was made).
+        HudArranger.AddWindow(panel, canvas, new Vector2(PanelWidth, PanelHeight));
+        WindowFrame.Attach(panel, canvas, bar).WithMinSize(new Vector2(PanelWidth, PanelHeight));
     }
 
     TMP_Text hint;
@@ -213,6 +218,81 @@ public partial class FleetMenu : MonoBehaviour
     /// <summary>A section panel at a FleetUi position, made first so the page's contents lie on it.</summary>
     static void SectionAt(string name, RectTransform page, Vector2 position, Vector2 size) => SectionBack(FleetUi.At(name, page, position, size));
 
+    // ------------------------------------------------------------------ a bigger window
+
+    /// <summary>
+    /// The pages are laid out at the window's made size (PanelWidth by PanelHeight); this makes them follow a bigger one: the right-hand panels
+    /// widen, the panels and lists reach down to the bottom, and what sits at the bottom of a page or panel stays at the bottom.
+    /// </summary>
+    void Reflow()
+    {
+        RectTransform Part(RectTransform page, string name) => page.Find(name) as RectTransform;
+        Follow(Part(shipsPage, "Table back"), down: true);
+        Follow(Part(shipsPage, "Order panel"), right: true, down: true);
+        PinBelow(shipsPage, 600f);
+        PinBelow(Part(shipsPage, "Order panel"), 470f);
+
+        Follow(Part(transportPage, "Recent back"), down: true);
+        Follow(Part(transportPage, "Send now"), right: true, down: true);
+        PinBelow(Part(transportPage, "Send now"), 580f);
+
+        Follow(Part(groupsPage, "List back"), down: true);
+        Follow(Part(groupsPage, "Group detail"), right: true, down: true);
+        PinBelow(groupsPage, 760f);
+        PinBelow(Part(groupsPage, "Group detail"), 560f);
+
+        Follow(Part(catalogTab, "List back"), down: true);
+        Follow(Part(catalogTab, "Catalog detail"), right: true, down: true);
+        PinBelow(catalogTab, 600f);
+
+        // What runs the full width of a right-hand panel widens with it.
+        Widen(Part(shipsPage, "Order panel"), SideWidth - 16f);
+        Widen(Part(transportPage, "Send now"), SideWidth - 16f);
+        Widen(Part(groupsPage, "Group detail"), DetailWidth - 16f);
+        Widen(Part(catalogTab, "Catalog detail"), DetailWidth - 16f);
+        Widen(catalogTab, DetailX + DetailWidth - 16f);
+    }
+
+    /// <summary>Every child of Parent that is wide (over half of it) and ends at RightEdge: its right edge follows the parent's.</summary>
+    static void Widen(RectTransform parent, float rightEdge)
+    {
+        if (parent == null) return;
+        float width = ((RectTransform)parent).rect.width;
+        foreach (Transform child in parent)
+        {
+            var rt = (RectTransform)child;
+            if (rt.anchorMax.x != 0f) continue;
+            float right = rt.offsetMax.x, w = rt.offsetMax.x - rt.offsetMin.x;
+            if (Mathf.Abs(right - rightEdge) < 2f && w > width * 0.5f) Follow(rt, right: true);
+        }
+    }
+
+    /// <summary>A part laid out from its parent's top left: its right edge follows the parent's right edge, its bottom the parent's bottom, or all of it the bottom.</summary>
+    static void Follow(RectTransform rt, bool right = false, bool down = false, bool bottom = false)
+    {
+        if (rt == null || rt.anchorMin.x != 0f || rt.anchorMax.x != 0f || (bottom || down ? rt.anchorMin.y != 1f || rt.anchorMax.y != 1f : false)) return;
+        Vector2 size = ((RectTransform)rt.parent).rect.size;
+        Vector2 min = rt.offsetMin, max = rt.offsetMax, aMin = rt.anchorMin, aMax = rt.anchorMax;
+        if (right) { aMax.x = 1f; max.x -= size.x; }
+        if (bottom) { aMin.y = 0f; aMax.y = 0f; min.y += size.y; max.y += size.y; }
+        else if (down) { aMin.y = 0f; min.y += size.y; }
+        // (right alone works on a part already pinned to the bottom too)
+        rt.anchorMin = aMin; rt.anchorMax = aMax;
+        rt.offsetMin = min; rt.offsetMax = max;
+    }
+
+    /// <summary>Everything in a page or panel whose top is this far down or more stays that far from its bottom.</summary>
+    static void PinBelow(RectTransform parent, float fromTop)
+    {
+        if (parent == null) return;
+        foreach (Transform child in parent)
+        {
+            var rt = (RectTransform)child;
+            if (rt.anchorMin != new Vector2(0f, 1f) || rt.anchorMax != new Vector2(0f, 1f)) continue;
+            if (-rt.offsetMax.y >= fromTop - 0.5f) Follow(rt, bottom: true);
+        }
+    }
+
     /// <summary>Shows a button as the picked choice (or not).</summary>
     static void Picked(Button b, bool on) => Ui.Style(b, on ? UiButton.ChipOn : UiButton.Normal);
 
@@ -220,7 +300,7 @@ public partial class FleetMenu : MonoBehaviour
     RectTransform Page(string name)
     {
         RectTransform page = FleetUi.Rect(name + " page", panel, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-        page.offsetMin = Vector2.zero; page.offsetMax = Vector2.zero;
+        page.offsetMin = new Vector2(PageInset, 0f); page.offsetMax = new Vector2(-PageInset, 0f);
         return page;
     }
 
@@ -231,6 +311,7 @@ public partial class FleetMenu : MonoBehaviour
         transportPage.gameObject.SetActive(t == Tab.Transport);
         groupsPage.gameObject.SetActive(t == Tab.Groups);
         catalogTab.gameObject.SetActive(t == Tab.Catalog);
+        if (t == Tab.Catalog && FleetManager.Active != null) { catalogFromId = FleetManager.Active.Roster.PilotedId; saveableShown = ""; } // Save a ship: the flown one
         for (int i = 0; i < tabButtons.Length; i++) Ui.Style(tabButtons[i], i == (int)t ? UiButton.TabOn : UiButton.Tab);
         hint.text = t == Tab.Ships ? "U closes   Click a ship to give it orders   Click its square to show it on the HUD"
             : t == Tab.Transport ? "U closes   Every drone in the air, every Transport bay, and a launch from any ship nearby"
@@ -327,7 +408,7 @@ public partial class FleetMenu : MonoBehaviour
         send = Field("Send at", side, new Vector2(294f, -330f), new Vector2(130f, 40f), "100", TMP_InputField.ContentType.DecimalNumber);
         send.onEndEdit.AddListener(_ => ApplySend());
         sendHint = FleetUi.Label("Send hint", side, "", 16, FleetUi.Dim, new Vector2(16f, -374f), new Vector2(SideInner, 26f));
-        sideHint = Para("Order hint", side, "", 18, FleetUi.Dim, new Vector2(16f, -406f), new Vector2(SideInner, 64f));
+        sideHint = Para("Order hint", side, "", 18, FleetUi.Dim, new Vector2(16f, -400f), new Vector2(SideInner, 74f));
 
         // The Transport bay's manual launch: the flown ship only.
         RectTransform strip = FleetUi.At("Transport", side, new Vector2(16f, -476f), new Vector2(SideInner, 132f));
@@ -428,6 +509,60 @@ public partial class FleetMenu : MonoBehaviour
         return signature * 31 + fleet.Roster.PilotedId;
     }
 
+    // ------------------------------------------------------------------ dragging rows to reorder
+
+    RectTransform dropLine;
+
+    /// <summary>Where a row dragged to this screen point would go: the vessel list index, and the line's height in the table (null: nowhere).</summary>
+    int DropIndex(Vector2 screen, Camera cam, out float lineY)
+    {
+        lineY = 0f;
+        FleetManager fleet = FleetManager.Active;
+        if (fleet == null || rows.Count == 0) return -1;
+        var corners = new Vector3[4];
+        for (int i = 0; i < rows.Count; i++)
+        {
+            var rt = (RectTransform)rows[i].Root.transform;
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(rt, screen, cam, out Vector2 local)) continue;
+            Rect r = rt.rect;
+            bool last = i == rows.Count - 1;
+            if (local.y < r.yMin && !last) continue;
+            if (local.y > r.yMax && i > 0) continue;
+            bool after = local.y < r.center.y;
+            rt.GetWorldCorners(corners); // 0 bottom left, 1 top left
+            Vector3 edge = after ? corners[0] : corners[1];
+            lineY = ((RectTransform)content.parent).InverseTransformPoint(edge).y;
+            int id = rows[i].Id;
+            if (id == fleet.Roster.PilotedId) { lineY = ((RectTransform)content.parent).InverseTransformPoint(corners[0]).y; return 0; } // nothing goes above the flown ship
+            int index = fleet.Roster.IndexOfVessel(id);
+            if (index < 0) return -1;
+            return after ? index + 1 : index;
+        }
+        return -1;
+    }
+
+    internal void DragRow(int id, Vector2 screen, Camera cam)
+    {
+        if (dropLine == null)
+        {
+            dropLine = FleetUi.Rect("Drop line", (RectTransform)content.parent, new Vector2(0f, 1f), new Vector2(1f, 1f), Vector2.zero, new Vector2(0f, 3f), new Vector2(0.5f, 0.5f));
+            FleetUi.Box(dropLine, FleetUi.Accent, false);
+            dropLine.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+        }
+        int index = DropIndex(screen, cam, out float y);
+        dropLine.gameObject.SetActive(index >= 0);
+        if (index >= 0) { dropLine.anchoredPosition = new Vector2(0f, y - ((RectTransform)content.parent).rect.yMax); dropLine.SetAsLastSibling(); }
+    }
+
+    internal void DropRow(int id, Vector2 screen, Camera cam)
+    {
+        if (dropLine != null) dropLine.gameObject.SetActive(false);
+        FleetManager fleet = FleetManager.Active;
+        int index = DropIndex(screen, cam, out _);
+        if (fleet == null || index < 0) return;
+        if (fleet.Roster.MoveVessel(id, index)) { fleet.MarkDirty(); picked = id; }
+    }
+
     void RebuildRows(FleetManager fleet)
     {
         foreach (Row r in rows) Destroy(r.Root);
@@ -447,6 +582,7 @@ public partial class FleetMenu : MonoBehaviour
         var pick = rt.gameObject.AddComponent<Button>();
         pick.transition = Selectable.Transition.None;
         pick.onClick.AddListener(() => Pick(id));
+        if (id != fleet.Roster.PilotedId) rt.gameObject.AddComponent<FleetRowDrag>().Init(this, id); // drag with LMB to reorder
         FleetUi.Box(FleetUi.Rect("Line", rt, Vector2.zero, new Vector2(1f, 0f), Vector2.zero, new Vector2(0f, 1f), new Vector2(0.5f, 0f)), RowLine, false);
 
         // The HUD marker: a square to click (the flown ship has none).
@@ -809,5 +945,25 @@ public partial class FleetMenu : MonoBehaviour
         panel.gameObject.SetActive(on);
         if (on) { builtSignature = int.MinValue; sideFor = -1; }
         else { ShipControls.Blocked = false; blockedUntil = 0f; CloseDropdowns(); }
+    }
+}
+
+/// <summary>A Ships table row that can be dragged with the left button to a new place in the list (the flown ship's row stays on top).</summary>
+public sealed class FleetRowDrag : MonoBehaviour, UnityEngine.EventSystems.IBeginDragHandler, UnityEngine.EventSystems.IDragHandler, UnityEngine.EventSystems.IEndDragHandler
+{
+    FleetMenu menu;
+    int id;
+    bool dragging;
+
+    public void Init(FleetMenu owner, int vesselId) { menu = owner; id = vesselId; }
+
+    public void OnBeginDrag(UnityEngine.EventSystems.PointerEventData e) => dragging = e.button == UnityEngine.EventSystems.PointerEventData.InputButton.Left;
+
+    public void OnDrag(UnityEngine.EventSystems.PointerEventData e) { if (dragging && menu != null) menu.DragRow(id, e.position, e.pressEventCamera); }
+
+    public void OnEndDrag(UnityEngine.EventSystems.PointerEventData e)
+    {
+        if (dragging && menu != null) menu.DropRow(id, e.position, e.pressEventCamera);
+        dragging = false;
     }
 }

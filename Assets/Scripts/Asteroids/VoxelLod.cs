@@ -54,11 +54,19 @@ public class VoxelLod : MonoBehaviour
         if (main != null) viewers.Add(main.position);
         foreach (Grinder grinder in Grinder.All) if (grinder != null) viewers.Add(grinder.transform.position);
         if (viewers.Count == 0) return;
+        int shared = viewers.Count;
 
         System.Array.Clear(chunksPerLod, 0, chunksPerLod.Length);
         chunks = 0;
         changesLastCheck = 0;
         foreach (AsteroidBody body in FindObjectsByType<AsteroidBody>())
+        {
+            // A harvesting drill counts as a viewer of the rock it is digging, and only of that rock: colliders follow the mesh, so the
+            // tunnel round a drill far from the camera must be exact, or the switch to full detail when the camera arrives would put the
+            // walls through the ship.
+            if (viewers.Count > shared) viewers.RemoveRange(shared, viewers.Count - shared);
+            foreach (HarvestRunner h in HarvestRunner.All)
+                if (h != null && h.TryGetDetail(out AsteroidBody rock, out Vector3 near) && rock == body) viewers.Add(near);
             foreach (VoxelGenerator chunk in body.Chunks)
             {
                 if (chunk == null || !chunk.IsInitialized) continue;
@@ -73,6 +81,7 @@ public class VoxelLod : MonoBehaviour
                 RebuildNeighbourBorders(chunk);
                 changesLastCheck++;
             }
+        }
     }
 
     int Wanted(VoxelGenerator chunk, int current)

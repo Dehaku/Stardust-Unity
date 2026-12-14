@@ -16,12 +16,16 @@ public class PartView : MonoBehaviour
     [SerializeField] Material blockedMaterial;
     [Tooltip("The thruster's flame, scaled by how hard it fires.")]
     [SerializeField] Transform flame;
+    /// <summary>The flame is a glow round the part (an omni-thruster): it grows evenly with the throttle instead of stretching along Z.</summary>
+    [SerializeField] bool flameEvenly;
     [Tooltip("The towing tether's emitter: the beam starts here and points along its +Z.")]
     [SerializeField] Transform emitter;
     [Tooltip("A see-through shell just outside the part's box, lit by its heat (made by Stardust/Build Game Scene). Hidden while the part is cool.")]
     [SerializeField] Renderer heatGlow;
     [Tooltip("An arrow along the way a thruster pushes, hidden on the ship and shown on build ghosts (made by Stardust/Build Game Scene).")]
     [SerializeField] GameObject thrustArrow;
+    /// <summary>The thrust arrow (thrusters only): build mode copies it for its forward arrow.</summary>
+    public GameObject ThrustArrowTemplate => thrustArrow;
     [Tooltip("The one glowing material every built part is drawn with while the heat overlay is on; its colour comes from a property block (made by Stardust/Build Game Scene).")]
     [SerializeField] Material overlayMaterial;
 
@@ -366,6 +370,7 @@ public class PartView : MonoBehaviour
         flameLevel = level;
         bool on = level > 0.02f;
         if (flame.gameObject.activeSelf != on) flame.gameObject.SetActive(on);
-        if (on) flame.localScale = new Vector3(flameScale.x * (0.6f + 0.4f * level), flameScale.y * (0.6f + 0.4f * level), flameScale.z * level);
+        if (on && flameEvenly) flame.localScale = flameScale * (0.4f + 0.6f * level);
+        else if (on) flame.localScale = new Vector3(flameScale.x * (0.6f + 0.4f * level), flameScale.y * (0.6f + 0.4f * level), flameScale.z * level);
     }
 }

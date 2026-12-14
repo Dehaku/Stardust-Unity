@@ -29,6 +29,14 @@ public sealed class AsteroidFamily
     public readonly double LumpBias;
     /// <summary>A planet's wide mix (MakeWide): every body of it has the family's own elements, none picked at random.</summary>
     public readonly bool Wide;
+    /// <summary>A moon's or a planet's family: its bodies can hold the rare materials (Moovium, Gravitite), which asteroids never do.</summary>
+    public readonly bool BigBody;
+    /// <summary>The richness of a natural material an asteroid or moon holds as a trace (not its bulk), lowest and highest: a small amount.</summary>
+    public const float CoverTraceMin = 0.15f, CoverTraceMax = 0.35f;
+    /// <summary>The chance an asteroid or moon body holds a trace of a second natural material (water ice, basalt, regolith or ammonia).</summary>
+    public const double CoverTraceChance = 0.4;
+    /// <summary>The chance a moon body holds a rare material, and the chance a planet's mix does.</summary>
+    public const double MoonRareChance = 0.25, PlanetRareChance = 0.5;
     /// <summary>The richness of a trace element of an asteroid (its share against the ore's usual one), lowest and highest.</summary>
     public const float TraceMin = 0.25f, TraceMax = 0.6f;
 
@@ -64,6 +72,8 @@ public sealed class AsteroidFamily
             case Matter.Platinum: return 0.7f;
             case Matter.Neodymium: return 0.5f;
             case Matter.Uranium: return 0.4f;
+            case Matter.Moovium: return 0.3f;   // the rare pool: moons and planets only
+            case Matter.Gravitite: return 0.3f;
             default: return 0f;
         }
     }
@@ -76,7 +86,16 @@ public sealed class AsteroidFamily
     }
 
     /// <summary>The element turns up in bodies: as a field's signature and as traces (the Archive says so).</summary>
-    public static bool InBodies(Matter m) => Array.IndexOf(ElementKinds, m) >= 0;
+    public static bool InBodies(Matter m) => Array.IndexOf(ElementKinds, m) >= 0 || Array.IndexOf(RareKinds, m) >= 0;
+
+    /// <summary>The rare pool: materials only moons and planets hold (never asteroids), rarer than any element.</summary>
+    public static bool InRarePool(Matter m) => Array.IndexOf(RareKinds, m) >= 0;
+
+    static readonly Matter[] RareKinds = { Matter.Moovium, Matter.Gravitite };
+
+    /// <summary>The natural materials a body can hold as a trace besides its bulk, with Ammonia (never a field's bulk) the likeliest.</summary>
+    static readonly Matter[] CoverKinds = { Matter.Ammonia, Matter.WaterIce, Matter.Basalt, Matter.Regolith };
+    static readonly float[] CoverWeights = { 2f, 1f, 1f, 1f };
 
     /// <summary>How often the element is picked for a field or a trace (Commonness): 10 for Iron down to 0.4 for Uranium, 0 for any other.</summary>
     public static float CommonnessOf(Matter m) => Commonness(m);
@@ -93,19 +112,22 @@ public sealed class AsteroidFamily
     /// <summary>The elements in the order they claim rock: the rarest first (Rarity).</summary>
     static readonly Matter[] RarestFirst =
     {
-        Matter.Uranium, Matter.Neodymium, Matter.Platinum, Matter.Beryllium, Matter.Gold, Matter.Tungsten, Matter.Lithium, Matter.Boron,
+        Matter.Gravitite, Matter.Moovium, Matter.Uranium, Matter.Neodymium, Matter.Platinum, Matter.Beryllium, Matter.Gold, Matter.Tungsten, Matter.Lithium, Matter.Boron,
         Matter.Lead, Matter.Copper, Matter.Titanium, Matter.Zinc, Matter.Phosphorus, Matter.Potassium, Matter.Chromium, Matter.Manganese,
         Matter.Nickel, Matter.Magnesium, Matter.Aluminum, Matter.Sulfur, Matter.Calcium, Matter.Iron, Matter.Silicon, Matter.Carbon,
     };
 
-    AsteroidFamily(ulong id, Matter natural, Matter[] elements, float[] richness, double sizeBias, double alpha, double minMass, double maxMass, double tightness, double lumpBias, bool wide = false)
+    AsteroidFamily(ulong id, Matter natural, Matter[] elements, float[] richness, double sizeBias, double alpha, double minMass, double maxMass, double tightness, double lumpBias, bool wide = false, bool bigBody = false)
     {
         Id = id; Natural = natural; Elements = elements; Richness = richness;
-        SizeBias = sizeBias; SizeAlpha = alpha; MinMass = minMass; MaxMass = maxMass; Tightness = tightness; LumpBias = lumpBias; Wide = wide;
+        SizeBias = sizeBias; SizeAlpha = alpha; MinMass = minMass; MaxMass = maxMass; Tightness = tightness; LumpBias = lumpBias; Wide = wide; BigBody = bigBody || wide;
     }
 
-    /// <summary>The family a field with this id has: always the same one for the same id.</summary>
-    public static AsteroidFamily Make(ulong id)
+    /// <summary>
+    /// The family a field with this id has: always the same one for the same id. A moon is made like an asteroid field (moon: true), but its
+    /// bodies can also hold the rare materials (see MakeupFor).
+    /// </summary>
+    public static AsteroidFamily Make(ulong id, bool moon = false)
     {
         var rng = new Rng(SeedHash.Combine(id, 0x46414D));
         double naturalRoll = rng.NextDouble();
@@ -136,7 +158,7 @@ public sealed class AsteroidFamily
         double maxMass = Math.Min(GalaxyRules.MaxMass, Math.Pow(10.0, 4.35 + 0.65 * bias));
         double tightness = rng.Range(0.6, 0.95);
         double lump = rng.Range(0.8, 1.25);
-        return new AsteroidFamily(id, natural, elements, richness, bias, alpha, minMass, maxMass, tightness, lump);
+        return new AsteroidFamily(id, natural, elements, richness, bias, alpha, minMass, maxMass, tightness, lump, false, moon);
     }
 
     /// <summary>
@@ -167,7 +189,17 @@ public sealed class AsteroidFamily
             others.Add(naturals[pick]);
             naturals.RemoveAt(pick);
         }
-        others.Sort((a, b) => Rarity(a).CompareTo(Rarity(b))); // the natural materials (rarity 10) last: they fill what the elements leave
+        // The rare pool, from a roll of its own: about half of all planets hold Moovium or Gravitite, in place of the last element picked
+        // (so a planet still has up to 8 in all).
+        var rare = new Rng(SeedHash.Combine(id, 0x52415245));
+        if (rare.Chance(PlanetRareChance))
+        {
+            int last = -1;
+            for (int i = 0; i < others.Count; i++) if (!MatterInfo.IsNatural(others[i])) last = i;
+            Matter pick = TakeWeighted(new List<Matter>(RareKinds), ref rare);
+            if (last >= 0) others[last] = pick; else others.Add(pick);
+        }
+        others.Sort((a, b) => Rarity(a).CompareTo(Rarity(b))); // the natural materials (rarity 100) last: they fill what the elements leave
 
         int count = 1 + others.Count;
         var elements = new Matter[count];
@@ -180,6 +212,19 @@ public sealed class AsteroidFamily
             richness[i] = (float)rng.Range(0.7, 1.3);
         }
         return new AsteroidFamily(id, natural, elements, richness, 0.0, 0.45, GalaxyRules.MinMass, GalaxyRules.MaxMass, 0.8, 1.0, true);
+    }
+
+    static Matter PickCover(ref Rng rng)
+    {
+        float total = 0f;
+        foreach (float w in CoverWeights) total += w;
+        double pick = rng.NextDouble() * total;
+        for (int i = 0; i < CoverKinds.Length; i++)
+        {
+            pick -= CoverWeights[i];
+            if (pick < 0.0) return CoverKinds[i];
+        }
+        return CoverKinds[CoverKinds.Length - 1];
     }
 
     static Matter TakeWeighted(List<Matter> pool, ref Rng rng)
@@ -230,6 +275,24 @@ public sealed class AsteroidFamily
         {
             matter.Add(m);
             richness.Add((float)rng.Range(TraceMin, TraceMax));
+        }
+        // Rolls of their own, so the elements above are the same as before these were added.
+        var extra = new Rng(SeedHash.Combine(paletteSeed, 0x434F5652));
+        if (BigBody && extra.Chance(MoonRareChance))
+        {
+            // A moon's rare material claims rock right after the signature (rarest first), at a trace's share.
+            matter.Insert(1, TakeWeighted(new List<Matter>(RareKinds), ref extra));
+            richness.Insert(1, (float)extra.Range(TraceMin, TraceMax));
+        }
+        if (extra.Chance(CoverTraceChance))
+        {
+            // A little of a second natural material, last in line (it fills only what the elements leave of its share).
+            Matter cover = PickCover(ref extra);
+            if (cover != Natural && !matter.Contains(cover))
+            {
+                matter.Add(cover);
+                richness.Add((float)extra.Range(CoverTraceMin, CoverTraceMax));
+            }
         }
         elementMask = 0;
         for (int i = 0; i < Elements.Length && i < 8; i++) if (matter.Contains(Elements[i])) elementMask |= (byte)(1 << i);

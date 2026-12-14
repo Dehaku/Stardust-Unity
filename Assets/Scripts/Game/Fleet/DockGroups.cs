@@ -40,6 +40,9 @@ public class DockGroups : MonoBehaviour
     /// <summary>Ships (not the piloted one) whose arms the panel engaged: like a Dock order, they look for a free arm, but without an order.</summary>
     readonly HashSet<int> manual = new HashSet<int>();
     readonly HashSet<int> pulling = new HashSet<int>();
+
+    /// <summary>Arms are pulling this ship toward another this step (ShipFlight holds its flight assist off meanwhile).</summary>
+    public bool IsPulling(int id) => pulling.Contains(id);
     readonly Dictionary<int, Member> members = new Dictionary<int, Member>();
     readonly List<(Collider a, Collider b)> ignored = new List<(Collider, Collider)>();
     readonly HashSet<int> changed = new HashSet<int>();

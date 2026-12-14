@@ -15,11 +15,10 @@ public class PartCraftingTests
     // ------------------------------------------------------------------ recipes
 
     [Test]
-    public void EveryPartButTheHyperdriveHasARecipeWhoseSharesAddUpToItsMass()
+    public void EveryPartHasARecipeWhoseSharesAddUpToItsMass()
     {
         foreach (PartKind kind in Enum.GetValues(typeof(PartKind)))
         {
-            if (kind == PartKind.Hyperdrive) { Assert.IsFalse(PartRecipes.CanMake(kind), "the Hyperdrive needs Moovium: buy only"); continue; }
             Assert.IsTrue(PartRecipes.CanMake(kind), kind + " has a recipe");
             float share = 0f;
             foreach (RecipePart p in PartRecipes.For(kind)) { share += p.Share; Assert.AreNotEqual(Matter.Regolith, p.Matter); }
@@ -84,7 +83,7 @@ public class PartCraftingTests
         for (int t = 1; t <= 3; t++) Assert.IsTrue(state.Blueprints.Has(PartKind.Thruster, t), "T" + t);
         Assert.IsFalse(state.Blueprints.Has(PartKind.Thruster, 4));
         Assert.AreEqual(ShopResult.NotForSale, state.Blueprints.Buy(state, PartKind.Thruster, 2), "owned already");
-        Assert.AreEqual(ShopResult.NotForSale, state.Blueprints.Buy(state, PartKind.Hyperdrive, 1), "can't be made");
+        Assert.AreEqual(ShopResult.Ok, state.Blueprints.Buy(state, PartKind.Hyperdrive, 1), "made from Moovium now");
         state.Blueprints.Unlock(PartKind.Thruster, 1);
         Assert.AreEqual(3, state.Blueprints.Top(PartKind.Thruster), "unlocking never lowers it");
     }
@@ -465,7 +464,6 @@ public class PartCraftingTests
         s.SetMin(HullT1, 3);
         s.SetOn(new PartType(PartKind.Drill, 1), true);
         s.SetOn(new PartType(PartKind.Drill, 1), false);
-        Assert.IsNull(s.AddOrder(new PartType(PartKind.Hyperdrive, 1), 1), "can't order a part that can't be made");
 
         var json = UnityEngine.JsonUtility.FromJson<CraftingSaveData>(UnityEngine.JsonUtility.ToJson(s.ToData()));
         var back = new CraftingSettings();

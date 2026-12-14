@@ -27,6 +27,7 @@ public partial class GameHud : MonoBehaviour
     [SerializeField] TMP_Text warning;
     [SerializeField] TMP_Text prompt;
     [SerializeField] TMP_Text promptSub;
+    UnityEngine.UI.Button promptButton;
     [SerializeField] TMP_Text notice;
     [SerializeField] CanvasGroup salePanel;
     [SerializeField] TMP_Text saleText;
@@ -333,9 +334,10 @@ public partial class GameHud : MonoBehaviour
         switch (player.Dock)
         {
             case DockStatus.Ready when station is TradeStation trade:
-                main = "[T]  SELL ALL CARGO";
+                main = "[T]  OPEN CARGO";
                 int worth = PlayerState.QuoteSellAll(ship.Storage, trade.BuyRate);
-                sub = ship.Storage.IsEmpty ? "Cargo hold is empty" : $"Worth {worth.ToString("N0", Culture)} credits at {Mathf.RoundToInt(trade.BuyRate * 100f)}% of price";
+                sub = ship.Storage.IsEmpty ? "Cargo hold is empty: buy here in the Cargo tab"
+                                           : $"Sell or buy in the Cargo tab. Your cargo is worth {worth.ToString("N0", Culture)} credits here ({Mathf.RoundToInt(trade.BuyRate * 100f)}% of price)";
                 color = good;
                 break;
             case DockStatus.Ready when station != null && station.BuysBodies:
@@ -352,6 +354,14 @@ public partial class GameHud : MonoBehaviour
         }
         if (prompt != null)
         {
+            // Clicking the prompt does what its key does (opens the Cargo tab at a Trade station, delivers at the others).
+            if (promptButton == null)
+            {
+                promptButton = prompt.gameObject.AddComponent<UnityEngine.UI.Button>();
+                promptButton.transition = UnityEngine.UI.Selectable.Transition.None;
+                promptButton.onClick.AddListener(() => { if (Player.Active != null) Player.Active.TryInteract(); });
+            }
+            prompt.raycastTarget = player.Dock == DockStatus.Ready;
             prompt.gameObject.SetActive(main != null);
             // Only when it changes: TMP's SetText makes a fresh copy of the text every call (garbage every frame).
             if (main != null) { if (main != promptShown) { promptShown = main; prompt.SetText(main); } prompt.color = color; }
@@ -696,7 +706,7 @@ public partial class GameHud : MonoBehaviour
         AppendSpeed(sb);
         if (build != null && build.Active) sb.Append("\n<size=70%><color=#").Append(Hex(accent)).Append(">BUILD MODE</color></size>");
         else if (ship.Flight != null)
-            sb.Append("\n<size=70%>ASSIST ").Append(ship.Flight.FlightAssist ? "ON" : "OFF").Append("</size>");
+            sb.Append("\n<size=70%>ASSIST ").Append(ship.Flight.AssistPaused ? (ship.Flight.FlightAssist ? "PAUSED: DOCKING" : "OFF") : ship.Flight.FlightAssist ? "ON" : "OFF").Append("</size>");
         if (ship.Tether != null && ship.Tether.Latched)
         {
             bool readable = ship.Sensor != null && ship.Sensor.Why(ship.Tether.LatchedBody) == null;

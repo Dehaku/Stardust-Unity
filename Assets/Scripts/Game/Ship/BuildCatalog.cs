@@ -336,7 +336,6 @@ public class BuildCatalog : MonoBehaviour
     {
         if (build == null) return;
         bool creative = Creative;
-        PalettePages.Page page = PalettePages.Get(build.Page);
         foreach ((PartKind kind, Image back, TMP_Text count) in tiles)
         {
             if (back == null) continue;
@@ -345,11 +344,8 @@ public class BuildCatalog : MonoBehaviour
             Ui.EdgeOf(back.rectTransform).color = picked ? Ui.Accent : Ui.CardEdge;
             int tier = build.TierOf(kind);
             int n = Owned(kind, tier);
-            string key = "";
-            for (int s = 0; s < page.Kinds.Count; s++)
-                if (page.Kinds[s] == kind) key = Ui.Colored("[" + PalettePages.KeyLabel(s) + "] ", Ui.HexFaint);
             string tierText = tier > 1 ? Ui.Colored("T" + tier + " ", Ui.HexDim) : "";
-            count.text = key + tierText + (creative ? Ui.Colored("free", Ui.HexGood) : n > 0 ? "x" + n : Ui.Colored("x0", Ui.HexFaint));
+            count.text = tierText + (creative ? Ui.Colored("free", Ui.HexGood) : n > 0 ? "x" + n : Ui.Colored("x0", Ui.HexFaint));
         }
     }
 
@@ -417,6 +413,13 @@ public class BuildCatalog : MonoBehaviour
         Stat(col * 2f, y, col, "MASS", Ui.Num(def.MassAt(tier)));
         y += 50f;
 
+        // Everything else worth knowing at this tier, read from the game's rules (PartFacts).
+        string facts = PartFacts.Lines(kind, tier, "<color=#" + Ui.HexDim + ">", "</color>", "Power", "Heat made", "Mass", "Size"); // those are above
+        TMP_Text factsText = Ui.Para(detailBody, facts, 13f, Ui.Text);
+        float factsHeight = factsText.GetPreferredValues(facts, width, 0f).y + 4f;
+        factsText.rectTransform.TopBand(0f, 0f, y, factsHeight);
+        y += factsHeight + 8f;
+
         // Making it.
         TMP_Text makeCaption = Ui.Label(detailBody, "", 15f, Ui.Accent, UiWeight.Bold);
         makeCaption.characterSpacing = 3f;
@@ -438,6 +441,7 @@ public class BuildCatalog : MonoBehaviour
         y += 42f;
         TMP_Text note = Ui.Label(detailBody, "", 13f, Ui.Dim);
         note.rectTransform.TopBand(0f, 0f, y, 20f);
+        FitDetail(y + 20f + 10f);
 
         refresh.Add(() =>
         {
@@ -463,6 +467,19 @@ public class BuildCatalog : MonoBehaviour
         c.characterSpacing = 2f;
         c.rectTransform.TopLeft(x, y, w - 6f, 18f);
         Ui.Label(detailBody, value, 15f, Ui.Text, UiWeight.SemiBold).rectTransform.TopLeft(x, y + 18f, w - 6f, 24f);
+    }
+
+    /// <summary>
+    /// Makes the detail area as tall as its content (at least DetailH), taking the room from the part grid above it, which keeps at least two
+    /// rows of tiles.
+    /// </summary>
+    void FitDetail(float needed)
+    {
+        if (detail == null || gridBox == null || body == null) return;
+        float most = Mathf.Max(DetailH, body.rect.height - 90f - TileH * 2f - 10f);
+        float h = Mathf.Clamp(needed + 4f, DetailH, most);
+        detail.BottomBand(0f, 0f, 0f, h);
+        gridBox.Stretch(0f, 90f, 0f, h + 10f);
     }
 
     static string PowerText(PartDef def, int tier)

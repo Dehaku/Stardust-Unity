@@ -42,6 +42,8 @@ public class DrillWork : MonoBehaviour, IPartPanelSource
     public bool Working { get; private set; }
     /// <summary>True while any drill touches a body (or a chip), whether or not it is taking anything.</summary>
     public bool Touching { get; private set; }
+    /// <summary>Why a touching drill isn't drilling (switched off, too hot, no power), or None: the Harvest order waits on it instead of giving the rock up.</summary>
+    public DrillStall Stall { get; private set; }
     /// <summary>Mass a second the drills took over the last two seconds.</summary>
     public float Rate { get; private set; }
     /// <summary>The body the last Mass came from (for the order's "Harvesting (name...)" and the Fleet menu), or null.</summary>
@@ -159,6 +161,7 @@ public class DrillWork : MonoBehaviour, IPartPanelSource
     {
         using var profileFixedUpdate = ProfileFixedUpdate.Auto();
         bool anyTouch = false, anyWork = false;
+        DrillStall stall = DrillStall.None;
         foreach (Unit u in units)
         {
             float dt = Time.fixedDeltaTime;
@@ -173,6 +176,7 @@ public class DrillWork : MonoBehaviour, IPartPanelSource
             bool wants = on && u.TouchingNow && room && !hot;
             bool powered = wants && assembly.DrawPower(PowerUser.Drill, u.Part.Id, u.Part.PowerUse); // each drill asks under its own id
             if (!powered) { u.Budget.Clear(); u.Timer = 0f; }
+            if (u.TouchingNow && room && !powered && stall == DrillStall.None) stall = !on ? DrillStall.Off : hot ? DrillStall.Hot : DrillStall.NoPower;
             else
             {
                 assembly.Heat?.Produce(u.Part, PartHeat.WorkKW(u.Part) * (Time.time < u.WorkUntil ? 1f : 0.25f));
@@ -187,6 +191,7 @@ public class DrillWork : MonoBehaviour, IPartPanelSource
         }
         Touching = anyTouch;
         Working = anyWork;
+        Stall = anyWork ? DrillStall.None : stall;
     }
 
     /// <summary>The part's box (turned with the ship, from the physics pose, a little bigger) overlaps something. Fills TouchedChunks with the voxel chunks it touches.</summary>

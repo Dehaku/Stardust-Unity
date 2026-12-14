@@ -13,7 +13,7 @@ using UnityEngine.UI;
 public partial class FleetMenu
 {
     const int GroupListRows = 10, MemberRows = 10;
-    const float ListWidth = 380f, DetailX = 404f, DetailWidth = PanelWidth - DetailX - 12f, MemberWidth = 508f, GroupOrderX = 540f, GroupOrderWidth = DetailWidth - GroupOrderX - 16f;
+    const float ListWidth = 380f, DetailX = 404f, DetailWidth = PageWidth - DetailX - 12f, MemberWidth = 508f, GroupOrderX = 540f, GroupOrderWidth = DetailWidth - GroupOrderX - 16f;
 
     sealed class ListedGroup
     {

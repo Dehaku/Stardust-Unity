@@ -52,7 +52,12 @@ public partial class CraftingWindow : MonoBehaviour
     bool open;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() => PointerOver = false;
+    static void ResetStatics() { PointerOver = false; cargoAsked = false; }
+
+    static bool cargoAsked;
+
+    /// <summary>Opens the window on the Cargo tab (the Trade station prompt), next frame.</summary>
+    public static void OpenCargo() => cargoAsked = true;
 
     void Awake() => Build();
 
@@ -70,6 +75,14 @@ public partial class CraftingWindow : MonoBehaviour
         ShipCrafting c = ship != null ? ship.GetComponent<ShipCrafting>() : null;
         if (c != crafting) { crafting = c; Invalidate(); }
         TrackCargo();
+        AltClickPart();
+        if (cargoAsked && crafting != null)
+        {
+            cargoAsked = false;
+            crafting.PanelOpen = true;
+            if (!open) SetOpen(true);
+            ShowTab(Tab.Cargo);
+        }
         bool show = crafting != null && crafting.PanelOpen && crafting.Settings != null;
         if (show != open) SetOpen(show);
         if (!open)
@@ -97,6 +110,35 @@ public partial class CraftingWindow : MonoBehaviour
                                       || EdgeNear(at));
         PointerOver = over && !HudArranger.Arranging;
         ShipControls.CraftingBlock = IsTyping() || AnyDropdownOpen();
+    }
+
+    static readonly RaycastHit[] altHits = new RaycastHit[32];
+
+    /// <summary>Alt+click on a part of any built ship (yours or another) opens the window on that part's Archives entry.</summary>
+    void AltClickPart()
+    {
+        Mouse mouse = Mouse.current;
+        Keyboard keys = Keyboard.current;
+        if (mouse == null || keys == null || crafting == null || !keys.altKey.isPressed || !mouse.leftButton.wasPressedThisFrame) return;
+        if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()) return; // over the HUD or a window: its own rows handle Alt+click
+        Camera cam = Camera.main;
+        if (cam == null) return;
+        Ray ray = cam.ScreenPointToRay(mouse.position.ReadValue());
+        int count = Physics.RaycastNonAlloc(ray, altHits, 3000f, ~0, QueryTriggerInteraction.Ignore);
+        PartView best = null;
+        float nearest = float.MaxValue;
+        for (int i = 0; i < count; i++)
+        {
+            if (altHits[i].distance >= nearest) continue;
+            PartView view = altHits[i].collider.GetComponentInParent<PartView>();
+            if (view == null || view.Part == null) continue;
+            nearest = altHits[i].distance;
+            best = view;
+        }
+        if (best == null) return;
+        crafting.PanelOpen = true;
+        if (!open) SetOpen(true);
+        OpenArchive(ArchivePartBase + (int)best.Part.Kind);
     }
 
     /// <summary>The pointer is on the grab zone just outside the window's edge.</summary>
@@ -180,8 +222,7 @@ public partial class CraftingWindow : MonoBehaviour
         for (int i = 0; i < TabCount; i++)
         {
             int index = i;
-            tabButtons[i] = Ui.Button(bar, names[i], UiButton.Tab, () => ShowTab((Tab)index), 23f);
-            ((RectTransform)tabButtons[i].transform).TopLeft(190f + i * 128f, 6f, 122f, Bar - 6f);
+            tabButtons[i] = Ui.Button(bar, names[i], UiButton.Tab, () => ShowTab((Tab)index), 21f);
             chipRows[i] = Ui.Node("Chips " + names[i], bar);
             chipRows[i].anchorMin = new Vector2(0.5f, 0f); chipRows[i].anchorMax = new Vector2(1f, 1f);
             chipRows[i].offsetMin = new Vector2(0f, 14f); chipRows[i].offsetMax = new Vector2(-64f, -14f);
@@ -189,6 +230,7 @@ public partial class CraftingWindow : MonoBehaviour
             h.childAlignment = TextAnchor.MiddleRight; h.spacing = 6f;
             h.childControlWidth = true; h.childControlHeight = true; h.childForceExpandWidth = false; h.childForceExpandHeight = true;
         }
+        Ui.TabRow(tabButtons, 190f, 12f, Bar - 12f); // standing on the bar line below
         Button close = Ui.Button(bar, "", UiButton.Ghost, () => { if (crafting != null) crafting.PanelOpen = false; });
         ((RectTransform)close.transform).TopRight(14f, 12f, 36f, 36f);
         Icon(close.transform, UiSkin.Active != null ? UiSkin.Active.iconClose : null, "X", Ui.Dim, 18f);

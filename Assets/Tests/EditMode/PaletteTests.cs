@@ -14,29 +14,11 @@ public class PaletteTests
     }
 
     [Test]
-    public void NoPageHoldsMoreThanTenParts()
-    {
-        for (int p = 0; p < PalettePages.Count; p++)
-            Assert.LessOrEqual(PalettePages.Get(p).Kinds.Count, PalettePages.PageSize);
-    }
-
-    [Test]
     public void PageOfFindsTheKindsPage()
     {
         for (int p = 0; p < PalettePages.Count; p++)
             foreach (PartKind kind in PalettePages.Get(p).Kinds)
                 Assert.AreEqual(p, PalettePages.PageOf(kind));
-    }
-
-    [Test]
-    public void KeysPickPartsInPageOrderAndEmptyKeysPickNothing()
-    {
-        Assert.IsTrue(PalettePages.TryKindAt(0, 0, out PartKind first));
-        Assert.AreEqual(PartKind.Hull, first);
-        Assert.IsTrue(PalettePages.TryKindAt(0, 9, out PartKind last));
-        Assert.AreEqual(PartKind.DockingArm, last, "the Structure page is full: ten parts");
-        Assert.IsFalse(PalettePages.TryKindAt(0, 10, out _));
-        Assert.IsFalse(PalettePages.TryKindAt(0, -1, out _));
     }
 
     [Test]
@@ -47,10 +29,8 @@ public class PaletteTests
     }
 
     [Test]
-    public void TheTenthKeyIsZero()
+    public void APageCanHoldMoreThanTenParts()
     {
-        Assert.AreEqual(1, PalettePages.KeyLabel(0));
-        Assert.AreEqual(9, PalettePages.KeyLabel(8));
-        Assert.AreEqual(0, PalettePages.KeyLabel(9));
+        Assert.Greater(PalettePages.Get(PalettePages.PageOf(PartKind.Thruster)).Kinds.Count, 10, "Flight and power: eleven parts");
     }
 }

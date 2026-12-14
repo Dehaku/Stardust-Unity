@@ -77,7 +77,6 @@ public class ShipBuildMode : MonoBehaviour
     ShipControls shipActions, buildActions;
     InputAction aPagePrev, aPageNext, aTierPrev, aTierNext;
     InputAction aToggle, aPoint, aPlace, aRemove, aRotate, aTip, aExit, aReset, aCopy, aPaste, aModifier, aMirror, aConfirm;
-    readonly InputAction[] aSelect = new InputAction[PartDef.All.Count];
     // Nudge keys and what each does, as cells along the camera's (right, forward, up): right, left, forward, back, up, down.
     readonly InputAction[] aNudge = new InputAction[6];
     static readonly Int3[] NudgeSteps = { new Int3(1, 0, 0), new Int3(-1, 0, 0), new Int3(0, 1, 0), new Int3(0, -1, 0), new Int3(0, 0, 1), new Int3(0, 0, -1) };
@@ -196,7 +195,6 @@ public class ShipBuildMode : MonoBehaviour
         aTierPrev = buildActions.FindAction("TierPrev"); aTierNext = buildActions.FindAction("TierNext");
         string[] nudgeNames = { "NudgeRight", "NudgeLeft", "NudgeForward", "NudgeBack", "NudgeUp", "NudgeDown" };
         for (int i = 0; i < aNudge.Length; i++) aNudge[i] = buildActions[nudgeNames[i]];
-        for (int i = 0; i < aSelect.Length; i++) aSelect[i] = buildActions.FindAction("Select" + (i + 1)); // keys 1 to 0 pick from the current page
         if (active) buildActions.Enable();
         assembly.Notice += Say;
     }
@@ -230,6 +228,7 @@ public class ShipBuildMode : MonoBehaviour
         active = false;
         anyActive = false;
         HideGhost();
+        ShowForwardArrow(false);
         StopPaste();
         fine.Unlock();
         ClearSelection();
@@ -330,8 +329,6 @@ public class ShipBuildMode : MonoBehaviour
             float turn = Mathf.Abs(wheel.y) > 0.01f ? wheel.y : wheel.x; // some systems turn Shift + wheel sideways
             if (Mathf.Abs(turn) > 0.01f) StepTier(turn > 0f ? 1 : -1);
         }
-        for (int i = 0; i < aSelect.Length; i++)
-            if (aSelect[i] != null && aSelect[i].WasPressedThisFrame() && PalettePages.TryKindAt(Page, i, out PartKind picked)) Select(picked);
         if (aReset.WasPressedThisFrame()) HandleReset();
         if (aCopy.WasPressedThisFrame()) Copy();
         if (aPaste.WasPressedThisFrame()) StartPaste();
@@ -366,9 +363,57 @@ public class ShipBuildMode : MonoBehaviour
     /// </summary>
     void LateUpdate()
     {
-        if (shipActions == null || !active) return;
+        if (shipActions == null || !active) { ShowForwardArrow(false); return; }
         UpdateTarget();
         UpdateAnchorPreview();
+        ShowForwardArrow(true);
+    }
+
+    // ------------------------------------------------------------------ the forward arrow
+
+    /// <summary>Metres in front of the camera the forward arrow floats, its height on screen (0 bottom, 1 top), and its size.</summary>
+    const float ArrowDistance = 4f, ArrowScreenHeight = 0.86f, ArrowScale = 0.32f, ArrowViewTilt = 35f;
+    Transform forwardArrow;
+
+    /// <summary>
+    /// A 3D arrow near the top of the screen pointing along the ship's forward (+Z), the way the forward key pushes, so the ship's front reads
+    /// from any camera angle. A child of the camera, placed every frame, so a floating-origin shift needs nothing.
+    /// </summary>
+    void ShowForwardArrow(bool show)
+    {
+        Camera cam = Camera.main;
+        if (show && forwardArrow == null && cam != null) forwardArrow = MakeForwardArrow(cam.transform);
+        if (forwardArrow == null) return;
+        if (forwardArrow.gameObject.activeSelf != show) forwardArrow.gameObject.SetActive(show);
+        if (!show || cam == null) return;
+        if (forwardArrow.parent != cam.transform) forwardArrow.SetParent(cam.transform, false);
+        forwardArrow.position = cam.ViewportToWorldPoint(new Vector3(0.5f, ArrowScreenHeight, ArrowDistance));
+        // The ship's facing as the camera sees it, then shown from ArrowViewTilt degrees higher up: from behind the ship the true arrow points
+        // straight into the screen (a "+"); tipped, it reads as an arrow and still turns with the ship as the camera orbits.
+        Quaternion seen = Quaternion.Inverse(cam.transform.rotation) * assembly.transform.rotation;
+        forwardArrow.rotation = cam.transform.rotation * Quaternion.Euler(-ArrowViewTilt, 0f, 0f) * seen;
+    }
+
+    /// <summary>Two copies of a thruster ghost's arrow crossed at right angles, so it looks solid from any side.</summary>
+    Transform MakeForwardArrow(Transform cam)
+    {
+        PartView thruster = assembly.Prefab(PartKind.Thruster);
+        GameObject template = thruster != null ? thruster.ThrustArrowTemplate : null;
+        if (template == null) return null;
+        var root = new GameObject("Forward arrow").transform;
+        root.SetParent(cam, false);
+        root.localScale = Vector3.one * ArrowScale;
+        for (int k = 0; k < 2; k++)
+        {
+            GameObject copy = Instantiate(template, root, false);
+            copy.name = "Arrow " + k;
+            copy.transform.localPosition = Vector3.zero;
+            copy.transform.localRotation = Quaternion.Euler(0f, 0f, 90f * k);
+            copy.transform.localScale = Vector3.one;
+            copy.SetActive(true);
+            foreach (Collider c in copy.GetComponentsInChildren<Collider>()) Destroy(c);
+        }
+        return root;
     }
 
     /// <summary>Places the selected part at the ghost (the same validation, stock and build queue as a click always used); says why when it can't. The lock ends.</summary>
@@ -934,12 +979,12 @@ public class ShipBuildMode : MonoBehaviour
         ShipDesign design = assembly.Design;
         var before = new List<KeyValuePair<ShipPart, float>>();
         foreach (ShipPart p in design.Parts)
-            if (p.Def.Thrust > 0f) before.Add(new KeyValuePair<ShipPart, float>(p, ShipExposure.Thruster(design, p)));
+            if (p.Def.Thrust > 0f && !p.Def.Omni) before.Add(new KeyValuePair<ShipPart, float>(p, ShipExposure.Thruster(design, p)));
 
         ShipPart probe = design.Place(Selected, Tier, Rotation, ghostOrigin, out _);
         if (probe == null) return null;
         string warning = null;
-        if (PartDef.Of(Selected).Thrust > 0f) // thrusters and photon thrusters
+        if (PartDef.Of(Selected).Thrust > 0f && !PartDef.Of(Selected).Omni) // thrusters and photon thrusters (omni-thrusters need no clear line)
         {
             float exposure = ShipExposure.Thruster(design, probe);
             if (exposure <= 0f) warning = "Placed here its exhaust is blocked: it won't fire";

@@ -8,7 +8,9 @@
 //  - Browser shortcuts: in fullscreen the Keyboard Lock API keeps Ctrl+W, Ctrl+T, Ctrl+N and the like for the game (Alt+F4 is not
 //    locked, so it still closes the browser). In a window, Ctrl+W, Ctrl+T and Ctrl+N belong to the browser: no page can stop them
 //    (that is the browser's rule, not Unity's), so there they still close or open tabs. Other Ctrl shortcuts (Ctrl+S, Ctrl+D, Ctrl+F,
-//    Ctrl+P ...) are kept from the browser while the game has focus.
+//    Ctrl+P ...) are kept from the browser while the game has focus. Not Ctrl+C, Ctrl+X and Ctrl+V: stopping those stops the browser's copy,
+//    cut and paste events too, and Unity's text fields copy and paste through them (the Fleet menu's ship text, names).
+//  - The clipboard: StardustWeb_Copy writes text to it (a button's click), StardustWeb_Paste reads it (the browser may ask first).
 mergeInto(LibraryManager.library, {
   StardustWeb_Init: function () {
     if (window.stardustWeb) return;
@@ -56,6 +58,7 @@ mergeInto(LibraryManager.library, {
     document.addEventListener('fullscreenchange', lockKeys);
 
     window.addEventListener('keydown', function (e) {
+      if (e.code === 'KeyC' || e.code === 'KeyX' || e.code === 'KeyV') return; // the browser's copy, cut and paste, which Unity's text fields use
       if ((e.ctrlKey || e.metaKey) && !e.altKey && e.code !== 'F4' && document.activeElement !== null &&
           (document.activeElement === canvas || document.activeElement === document.body)) e.preventDefault();
     }, true);
@@ -73,6 +76,39 @@ mergeInto(LibraryManager.library, {
     var fire = function () { {{{ makeDynCall('v', 'callback') }}}(); };
     document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') fire(); });
     window.addEventListener('pagehide', fire);
+  },
+
+  // Puts text on the clipboard. Called from a button's click, so the page has the user activation the Clipboard API asks for; should it
+  // still refuse (an old browser, no secure context), a hidden text area is copied the old way.
+  StardustWeb_Copy: function (textPtr) {
+    var text = UTF8ToString(textPtr);
+    var fallback = function () {
+      var area = document.createElement('textarea');
+      area.value = text;
+      area.style.position = 'fixed'; area.style.left = '-9999px'; area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      try { document.execCommand('copy'); } catch (err) {}
+      document.body.removeChild(area);
+      if (Module.canvas && Module.canvas.focus) Module.canvas.focus();
+    };
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).catch(fallback);
+      else fallback();
+    } catch (err) { fallback(); }
+  },
+
+  // Reads the clipboard's text and gives it to the callback (an empty text when the browser refuses or has no Clipboard API).
+  StardustWeb_Paste: function (callback) {
+    var give = function (text) {
+      var ptr = stringToNewUTF8(text || '');
+      {{{ makeDynCall('vi', 'callback') }}}(ptr);
+      _free(ptr);
+    };
+    try {
+      if (!navigator.clipboard || !navigator.clipboard.readText) { give(''); return; }
+      navigator.clipboard.readText().then(give, function () { give(''); });
+    } catch (err) { give(''); }
   },
 
   StardustWeb_SetSteer: function (allowed) {

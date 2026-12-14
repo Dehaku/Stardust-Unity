@@ -423,7 +423,15 @@ public class ShipAssembly : MonoBehaviour, IPartPanelSource
         for (int i = 0; i < list.Count && i < throttles.Length; i++)
         {
             shownFlame[i] = Mathf.MoveTowards(shownFlame[i], throttles[i], 8f * Time.deltaTime);
-            if (views.TryGetValue(list[i].PartId, out PartView view) && view != null) view.SetFlame(shownFlame[i]);
+            float level = shownFlame[i];
+            // An omni-thruster is six thrusters in a row with one part: its glow follows the hardest one.
+            while (i + 1 < list.Count && i + 1 < throttles.Length && list[i + 1].PartId == list[i].PartId)
+            {
+                i++;
+                shownFlame[i] = Mathf.MoveTowards(shownFlame[i], throttles[i], 8f * Time.deltaTime);
+                level = Mathf.Max(level, shownFlame[i]);
+            }
+            if (views.TryGetValue(list[i].PartId, out PartView view) && view != null) view.SetFlame(level);
         }
     }
 

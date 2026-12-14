@@ -314,6 +314,13 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
 
     // ------------------------------------------------------------------ sectors
 
+    /// <summary>A harvesting vessel (an extra focus) is within this many metres of the sector.</summary>
+    bool NearExtraFocus(Long3 sector, double within)
+    {
+        for (int i = 0; i < focusScratch.Count; i++) if (DistanceToSector(focusScratch[i], sector) <= within) return true;
+        return false;
+    }
+
     static double DistanceToSector(GalacticPosition focus, Long3 sector)
     {
         Long3 d = sector - focus.Sector;
@@ -363,7 +370,7 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
         double nearest = loadRadius + GalaxyRules.MaxBoundingRadius;
         foreach (Sector sector in sectors.Values)
         {
-            if (!sector.Ready || sector.Distance > nearest) continue;
+            if (!sector.Ready || (sector.Distance > nearest && !NearExtraFocus(sector.Key, nearest))) continue;
             foreach (Rock rock in sector.Rocks)
             {
                 if (rock.IsLive) continue;
@@ -377,6 +384,10 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
                 }
             }
         }
+        // A harvesting vessel's target loads too (only that rock), after everything near the player, while it is inside the physics bubble.
+        foreach (BodyId id in targetScratch)
+            if (rocks.TryGetValue(id, out Rock wanted) && !wanted.Big && !wanted.IsLive && InBubble(wanted.Position, wanted.Radius) && !due.Exists(d => d.rock == wanted))
+                due.Add((wanted, 2e6));
         CollectBigDue();
         due.Sort((a, b) => a.gap.CompareTo(b.gap));
         loadQueue.Clear();
@@ -389,7 +400,7 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
             if (rock.Body == null) continue;
             Transform t = rock.Body.transform;
             double gap = (WorldOrigin.ToGalactic(t.position) - focusAt).Length - rock.Radius;
-            if (gap > (rock.Big ? bigUnloadRadius : unloadRadius) && !Pinned(rock) && (rock.Big || GapToExtraFoci(WorldOrigin.ToGalactic(t.position), rock.Radius) > unloadRadius)) unloadQueue.Add(rock);
+            if (gap > (rock.Big ? bigUnloadRadius : unloadRadius) && !Pinned(rock) && (rock.Big || (GapToExtraFoci(WorldOrigin.ToGalactic(t.position), rock.Radius) > unloadRadius && !targetScratch.Contains(rock.Id)))) unloadQueue.Add(rock);
         }
         MakeRoomAtCap();
 

@@ -156,7 +156,8 @@ public class CraftingTests
             if (MatterInfo.Group(r.Subject) != MatterGroup.Material) continue; // Water ice and Ammonia keep their natural price
             float sum = 0f;
             foreach (RecipePart p in r.Parts) sum += p.Share * Economy.BasePrice(p.Matter);
-            Assert.AreEqual(sum * Economy.MadeMarkup, Economy.BasePrice(r.Subject), 1e-4f, r.Subject.ToString());
+            float premium = MatterInfo.IsRare(r.Subject) ? Economy.RarePremium : 1f; // Moovium and Gravitite: ten times
+            Assert.AreEqual(sum * Economy.MadeMarkup * premium, Economy.BasePrice(r.Subject), 1e-3f, r.Subject.ToString());
         }
     }
 

@@ -40,7 +40,44 @@ public sealed class WebShell : MonoBehaviour
         return (heap >= 0 ? $"Memory: heap {heap} MB, " : "Memory: ") + $"managed {used} of {reserved} MB";
     }
 
+    /// <summary>Puts text on the system clipboard (in a web build, the browser's: GUIUtility.systemCopyBuffer stays inside the game there).</summary>
+    public static void CopyText(string text)
+    {
+        GUIUtility.systemCopyBuffer = text ?? "";
 #if UNITY_WEBGL && !UNITY_EDITOR
+        StardustWeb_Copy(text ?? "");
+#endif
+    }
+
+    static System.Action<string> pasted;
+
+    /// <summary>
+    /// Reads the system clipboard's text and hands it to Done: at once in the editor and desktop builds, a moment later in a web build (the
+    /// browser may ask the player first; an empty text when it says no).
+    /// </summary>
+    public static void ReadClipboard(System.Action<string> done)
+    {
+#if UNITY_WEBGL && !UNITY_EDITOR
+        pasted = done;
+        StardustWeb_Paste(OnPasted);
+#else
+        done?.Invoke(GUIUtility.systemCopyBuffer);
+#endif
+    }
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+    [DllImport("__Internal")] static extern void StardustWeb_Copy(string text);
+    [DllImport("__Internal")] static extern void StardustWeb_Paste(System.Action<string> callback);
+
+    [AOT.MonoPInvokeCallback(typeof(System.Action<string>))]
+    static void OnPasted(string text)
+    {
+        System.Action<string> done = pasted;
+        pasted = null;
+        try { done?.Invoke(text ?? ""); }
+        catch (System.Exception e) { Debug.LogWarning($"[Stardust] Reading the clipboard failed: {e.Message}"); }
+    }
+
     [DllImport("__Internal")] static extern int StardustWeb_HeapMB();
     [DllImport("__Internal")] static extern void StardustWeb_OnHide(System.Action callback);
 

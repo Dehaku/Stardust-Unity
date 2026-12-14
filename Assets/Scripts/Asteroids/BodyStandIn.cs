@@ -193,7 +193,7 @@ public class BodyStandIn : MonoBehaviour
         for (int v = 0; v < 3; v++)
         {
             Vector4 slots = default;
-            for (int k = 0; k < 4; k++) { int s = v * 4 + k; slots[k] = s < palette.Length && s < AsteroidOres.MaxSlots ? (float)(int)palette[s] : -1f; }
+            for (int k = 0; k < 4; k++) { int s = v * 4 + k; slots[k] = s < palette.Length && s < AsteroidOres.MaxSlots ? MatterInfo.BodySlice(palette[s]) : -1f; }
             block.SetVector(SlotIds[v], slots);
         }
         renderer.SetPropertyBlock(block);

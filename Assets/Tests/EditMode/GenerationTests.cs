@@ -389,15 +389,17 @@ public class GenerationTests
             AsteroidMakeup makeup = a.Makeup();
             Assert.AreEqual(a.Family.Natural, makeup.Natural);
             Assert.IsTrue(IsAsteroidNatural(makeup.Natural));
-            Assert.That(makeup.Elements.Length, Is.InRange(2, 5));
+            Assert.That(makeup.Elements.Length, Is.InRange(2, 6)); // up to 5 elements and a trace of a second natural material
             Assert.AreEqual(a.Family.Signature, makeup.Elements[0], "the signature is in every asteroid");
             Assert.AreEqual(makeup.Elements.Length, makeup.Richness.Length);
             Assert.AreEqual(makeup.Elements.Length, new HashSet<Matter>(makeup.Elements).Count, "no element twice");
             Assert.That(makeup.Richness[0], Is.InRange(1.3f, 3.2f), "the signature is rich");
             for (int i = 1; i < makeup.Richness.Length; i++)
             {
-                Assert.That(makeup.Richness[i], Is.InRange(AsteroidFamily.TraceMin, AsteroidFamily.TraceMax), "the rest are traces");
-                Assert.AreEqual(MatterGroup.Element, MatterInfo.Group(makeup.Elements[i]));
+                if (MatterInfo.IsNatural(makeup.Elements[i]))
+                    Assert.That(makeup.Richness[i], Is.InRange(AsteroidFamily.CoverTraceMin, AsteroidFamily.CoverTraceMax), "a little of a second natural material");
+                else Assert.That(makeup.Richness[i], Is.InRange(AsteroidFamily.TraceMin, AsteroidFamily.TraceMax), "the rest are traces");
+                if (!MatterInfo.IsNatural(makeup.Elements[i])) Assert.AreEqual(MatterGroup.Element, MatterInfo.Group(makeup.Elements[i]));
             }
             Matter[] palette = makeup.Palette();
             Assert.AreEqual(makeup.Elements.Length + 1, palette.Length);
@@ -555,7 +557,7 @@ public class GenerationTests
             Assert.AreEqual(a.Spacing, spec.spacing, 1e-6);
             Assert.AreEqual(spec.palette.Length, spec.richness.Length);
             Assert.AreEqual((int)a.Family.Natural, spec.palette[0]);
-            Assert.That(spec.palette.Length, Is.InRange(3, 6));
+            Assert.That(spec.palette.Length, Is.InRange(3, 7)); // natural, signature, 1 to 4 traces, maybe a second natural material
             Assert.That(spec.radiusFraction, Is.InRange(0.01f, 0.48f));
             Assert.That(spec.lumpiness, Is.InRange(0f, 0.2f));
             double voxels = spec.bodySize / spec.spacing;
@@ -705,5 +707,5 @@ public class GenerationTests
 /// <summary>Limits of what the voxel bodies can hold, repeated for the tests (AsteroidOres.MaxAsteroidSlots).</summary>
 static class AsteroidMakeupLimits
 {
-    public const int MaxSlots = 6;
+    public const int MaxSlots = 7; // natural, signature, up to 4 traces, and maybe a second natural material
 }

@@ -31,6 +31,18 @@ public struct RockCandidate
     public bool Banned;
 }
 
+/// <summary>Why a drill that touches rock isn't taking any: the order waits instead of giving the rock up.</summary>
+public enum DrillStall
+{
+    None,
+    /// <summary>Switched off in its panel.</summary>
+    Off,
+    /// <summary>Too hot: shut down until it cools.</summary>
+    Hot,
+    /// <summary>No power for it.</summary>
+    NoPower,
+}
+
 /// <summary>Which rock the Harvest Nearest Asteroids order goes for.</summary>
 public static class AsteroidPicker
 {
@@ -79,6 +91,8 @@ public enum HarvestStage
     ToUnload,
     /// <summary>At the target (or launching a drone to it): giving the cargo up.</summary>
     Unloading,
+    /// <summary>The drill touches but nothing comes out (it has dug as deep as it reaches): moving round to a fresh spot on the same rock.</summary>
+    Repositioning,
 }
 
 /// <summary>Where the vessel should go this step (the autopilot's part).</summary>
@@ -92,6 +106,8 @@ public enum HarvestMove
     PressAsteroid,
     /// <summary>Fly toward the unload target.</summary>
     ToUnloadTarget,
+    /// <summary>Move round the asteroid to a fresh side of it (the host picks the side when NewSide is set).</summary>
+    Reposition,
 }
 
 /// <summary>What the vessel does once, at the unload target.</summary>
@@ -122,6 +138,10 @@ public struct HarvestInput
     public bool CandidateFound;
     public int CandidateKey;
     public string CandidateName;
+    /// <summary>Metres from the vessel to the candidate's surface.</summary>
+    public float CandidateGap;
+    /// <summary>The candidate is the asteroid it already has.</summary>
+    public bool CandidateIsTarget;
 
     // The asteroid it has chosen.
     /// <summary>It is still there, is not used up and is not held by the player.</summary>
@@ -133,6 +153,10 @@ public struct HarvestInput
     public bool Touching;
     /// <summary>A drill took Mass (or swallowed a chip) a moment ago.</summary>
     public bool DrillTookMass;
+    /// <summary>Why a touching drill can't work (no power, too hot, switched off), or None.</summary>
+    public DrillStall Stall;
+    /// <summary>Repositioning: the vessel has reached the fresh side.</summary>
+    public bool RepositionDone;
 
     // The unload target.
     public UnloadKind Unload;
@@ -160,6 +184,10 @@ public struct HarvestCommand
     public HarvestAct Act;
     /// <summary>The host should look for an asteroid and put the result in the next input (CandidateFound).</summary>
     public bool WantCandidate;
+    /// <summary>The order took the candidate: it is the new target (from Seeking, or a nearer one met on the way).</summary>
+    public bool TakeCandidate;
+    /// <summary>Repositioning starts: the host picks a fresh side of the asteroid to move to.</summary>
+    public bool NewSide;
     /// <summary>The key of the asteroid it is working on (Approaching and Drilling).</summary>
     public int TargetKey;
     /// <summary>The order gave up on the asteroid: the host should ban it for a while.</summary>
@@ -185,18 +213,31 @@ public sealed class HarvestBrain
     public const float ApproachSeconds = 180f;
     /// <summary>The cargo counts as empty under this Mass.</summary>
     public const float EmptyMass = 0.01f;
+    /// <summary>Seconds touching with nothing coming out before the vessel moves round to a fresh spot on the rock.</summary>
+    public const float RepositionAfterSeconds = 3f;
+    /// <summary>Fresh spots tried on one rock (with nothing coming out at any) before the order gives it up.</summary>
+    public const int MaxRepositions = 4;
+    /// <summary>Seconds a move to a fresh spot may take before the vessel approaches from wherever it got to.</summary>
+    public const float RepositionSeconds = 15f;
+    /// <summary>On the way, a rock nearer than this share of the target's gap (less SwitchMetres) becomes the target instead.</summary>
+    public const float SwitchShare = 0.7f, SwitchMetres = 10f;
+
+    /// <summary>Whether a candidate met on the way is enough nearer than the target to switch to (so two rocks at about the same distance don't swap back and forth).</summary>
+    public static bool Nearer(float candidateGap, float targetGap) => candidateGap < targetGap * SwitchShare - SwitchMetres;
 
     public HarvestStage Stage { get; private set; } = HarvestStage.Seeking;
     public int TargetKey { get; private set; } = -1;
 
-    float lostTouch, idle, approaching;
+    float lostTouch, idle, approaching, moving;
+    int repositions;
 
     /// <summary>Back to looking for an asteroid (a new order, or the order was changed).</summary>
     public void Reset()
     {
         Stage = HarvestStage.Seeking;
         TargetKey = -1;
-        lostTouch = idle = approaching = 0f;
+        lostTouch = idle = approaching = moving = 0f;
+        repositions = 0;
     }
 
     public HarvestCommand Step(in HarvestInput i)
@@ -218,6 +259,8 @@ public sealed class HarvestBrain
                 if (i.CandidateFound)
                 {
                     TargetKey = cmd.TargetKey = i.CandidateKey;
+                    cmd.TakeCandidate = true;
+                    repositions = 0;
                     Enter(HarvestStage.Approaching);
                     cmd.Move = HarvestMove.ToAsteroid;
                     cmd.Status = "Flying to " + (i.CandidateName ?? "an asteroid");
@@ -232,6 +275,18 @@ public sealed class HarvestBrain
                 if (!i.TargetValid) { cmd.AbandonTarget = false; Enter(HarvestStage.Seeking); cmd.WantCandidate = true; cmd.Status = "Looking for an asteroid"; return cmd; }
                 if (approaching > ApproachSeconds) { cmd.AbandonTarget = true; Enter(HarvestStage.Seeking); cmd.WantCandidate = true; cmd.Status = "Couldn't reach " + i.TargetName; return cmd; }
                 if (i.Touching) { Enter(HarvestStage.Drilling); goto case HarvestStage.Drilling; }
+                // Always the nearest: a rock met on the way that is clearly nearer becomes the target.
+                cmd.WantCandidate = true;
+                if (i.CandidateFound && !i.CandidateIsTarget && Nearer(i.CandidateGap, i.TargetGap))
+                {
+                    TargetKey = cmd.TargetKey = i.CandidateKey;
+                    cmd.TakeCandidate = true;
+                    approaching = 0f;
+                    repositions = 0;
+                    cmd.Move = HarvestMove.ToAsteroid;
+                    cmd.Status = "Flying to " + (i.CandidateName ?? "an asteroid") + ", " + Math.Round(i.CandidateGap).ToString("0") + " m";
+                    return cmd;
+                }
                 cmd.Move = HarvestMove.ToAsteroid;
                 cmd.Status = "Flying to " + (i.TargetName ?? "the asteroid") + ", " + Math.Round(i.TargetGap).ToString("0") + " m";
                 return cmd;
@@ -244,7 +299,25 @@ public sealed class HarvestBrain
                 if (i.Touching)
                 {
                     lostTouch = 0f;
+                    if (i.Stall != DrillStall.None && !i.DrillTookMass)
+                    {
+                        // It can't drill for now (power, heat, switched off): it stays on the rock and waits, rather than giving the rock up.
+                        idle = 0f;
+                        cmd.Status = StallText(i.Stall) + " (" + (i.TargetName ?? "asteroid") + ", " + percent + ")";
+                        return cmd;
+                    }
                     idle = i.DrillTookMass ? 0f : idle + i.Dt;
+                    if (i.DrillTookMass) repositions = 0;
+                    if (idle > RepositionAfterSeconds && repositions < MaxRepositions)
+                    {
+                        // Dug as deep as the drill reaches here (the hull is on the rock): a fresh spot on the same rock, not another rock.
+                        repositions++;
+                        Enter(HarvestStage.Repositioning);
+                        cmd.Move = HarvestMove.Reposition;
+                        cmd.NewSide = true;
+                        cmd.Status = "Moving to a fresh spot on " + (i.TargetName ?? "the asteroid");
+                        return cmd;
+                    }
                     if (idle > NothingComesOutSeconds) { cmd.AbandonTarget = true; Enter(HarvestStage.Seeking); cmd.Move = HarvestMove.Hold; cmd.WantCandidate = true; cmd.Status = "Nothing to drill in " + i.TargetName; return cmd; }
                 }
                 else
@@ -253,6 +326,22 @@ public sealed class HarvestBrain
                     if (lostTouch > LostTouchSeconds) { Enter(HarvestStage.Approaching); cmd.Move = HarvestMove.ToAsteroid; }
                 }
                 cmd.Status = "Harvesting (" + (i.TargetName ?? "asteroid") + ", " + percent + ")";
+                return cmd;
+
+            case HarvestStage.Repositioning:
+                if (i.CargoFull) { Enter(HarvestStage.ToUnload); goto case HarvestStage.ToUnload; }
+                ThresholdLaunch(i, ref cmd);
+                if (!i.TargetValid) { Enter(HarvestStage.Seeking); cmd.WantCandidate = true; cmd.Status = "Looking for an asteroid"; return cmd; }
+                moving += i.Dt;
+                if (i.RepositionDone || moving > RepositionSeconds)
+                {
+                    Enter(HarvestStage.Approaching);
+                    cmd.Move = HarvestMove.ToAsteroid;
+                    cmd.Status = "Flying to " + (i.TargetName ?? "the asteroid") + ", " + Math.Round(i.TargetGap).ToString("0") + " m";
+                    return cmd;
+                }
+                cmd.Move = HarvestMove.Reposition;
+                cmd.Status = "Moving to a fresh spot on " + (i.TargetName ?? "the asteroid");
                 return cmd;
 
             case HarvestStage.ToUnload:
@@ -297,6 +386,8 @@ public sealed class HarvestBrain
         if (i.HasTransportBay && i.Unload != UnloadKind.None && i.UnloadExists && i.Launch == LaunchDecision.Launch && TransportPlanner.Due(i.CargoUsed, i.TransportAt)) cmd.Act = HarvestAct.Launch;
     }
 
+    static string StallText(DrillStall stall) => stall == DrillStall.NoPower ? "Drill waiting for power" : stall == DrillStall.Hot ? "Drill cooling down" : "Drill switched off";
+
     /// <summary>The unload target can't be used: none chosen, or gone. The vessel holds and says so.</summary>
     static bool Blocked(in HarvestInput i, ref HarvestCommand cmd)
     {
@@ -312,8 +403,8 @@ public sealed class HarvestBrain
     {
         if (stage == Stage) return;
         Stage = stage;
-        lostTouch = idle = approaching = 0f;
-        if (stage == HarvestStage.Seeking) TargetKey = -1;
+        lostTouch = idle = approaching = moving = 0f;
+        if (stage == HarvestStage.Seeking) { TargetKey = -1; repositions = 0; }
     }
 }
 

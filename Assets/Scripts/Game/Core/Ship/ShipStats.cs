@@ -146,7 +146,21 @@ public sealed class ShipStats
                 s.CellCount++;
             }
 
-            if (def.Thrust > 0f)
+            if (def.Thrust > 0f && def.Omni)
+            {
+                // An omni-thruster is six thrusters in one block, one each way, at full push: nothing blocks it.
+                bool electric = def.Electric;
+                for (int d = 0; d < ShipDirs.Count; d++)
+                {
+                    Int3 way = ShipDirs.Vector(d);
+                    var spec = new ThrusterSpec(p.Id, p.Center, way, p.Thrust, 1f, electric, electric ? p.PowerUse : 0f);
+                    s.thrusters.Add(spec);
+                    s.ThrustCapacity[spec.DirIndex] += spec.MaxForce;
+                    if (electric) s.PhotonCapacity[spec.DirIndex] += spec.MaxForce;
+                }
+                if (electric) s.PhotonCount++; else s.ChemicalCount++;
+            }
+            else if (def.Thrust > 0f)
             {
                 Int3 facing = p.Facing;
                 // Pushes along its facing; its nozzle and exhaust are on the other side, and the clearer that is the harder it pushes.

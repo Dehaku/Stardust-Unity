@@ -17,4 +17,6 @@ public enum Matter
     // Made materials (MATERIALS.md), step 1, 2 and 3.
     TitaniumAlloy, CarbonFiber, CeramicTile, Polymer, Glass, CopperWire, CircuitBoard, SuperconductorCoil, Propellant, Graphite,
     ExplosiveCharge, KineticAmmo, RegolithSlug, Steel, ArmorPlating, Bearing, Actuator, Aerogel, RadiatorPanel, BuilderDrone,
+    // Rare materials (MATERIALS.md): made from elements, priced at ten times their recipe.
+    Moovium, Gravitite,
 }

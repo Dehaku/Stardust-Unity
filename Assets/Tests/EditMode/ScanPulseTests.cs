@@ -93,19 +93,74 @@ public class ScanPulseTests
         StringAssert.Contains("Ammonia", all);
         StringAssert.Contains("Trade stations sell it", all);
         StringAssert.DoesNotContain("Asteroids", all, "no body holds Nitrogen itself");
-        StringAssert.Contains("Planets only", string.Join("\n", Archive.Sources(Matter.Ammonia)));
+        StringAssert.Contains("Asteroids and moons: a little", string.Join("\n", Archive.Sources(Matter.Ammonia)));
     }
 
     [Test]
-    public void NoAsteroidOrMoonFieldHoldsAmmonia()
+    public void AmmoniaIsNeverAFieldsBulkButSomeAsteroidsAndMoonsHoldALittle()
     {
-        for (ulong id = 1; id <= 2000; id++)
+        int asteroidsWith = 0, moonsWith = 0, bodies = 0;
+        for (ulong id = 1; id <= 400; id++)
         {
-            AsteroidFamily family = AsteroidFamily.Make(id * 31UL);
-            Assert.AreNotEqual(Matter.Ammonia, family.Natural);
-            Assert.IsFalse(Array.IndexOf(family.Elements, Matter.Ammonia) >= 0);
+            AsteroidFamily field = AsteroidFamily.Make(id * 31UL), moon = AsteroidFamily.Make(id * 37UL, moon: true);
+            Assert.AreNotEqual(Matter.Ammonia, field.Natural);
+            for (ulong seed = 1; seed <= 5; seed++)
+            {
+                bodies++;
+                AsteroidMakeup a = field.MakeupFor(seed * 977UL + id), m = moon.MakeupFor(seed * 983UL + id);
+                int ai = Array.IndexOf(a.Elements, Matter.Ammonia), mi = Array.IndexOf(m.Elements, Matter.Ammonia);
+                if (ai >= 0) { asteroidsWith++; Assert.LessOrEqual(a.Richness[ai], AsteroidFamily.CoverTraceMax, "a small amount"); }
+                if (mi >= 0) moonsWith++;
+            }
         }
+        Assert.Greater(asteroidsWith, bodies / 20, "ammonia turns up in asteroids");
+        Assert.Greater(moonsWith, bodies / 20, "and in moons");
+        Assert.Less(asteroidsWith, bodies / 2, "but only in some");
     }
+
+    [Test]
+    public void TheCoverMattersTurnUpAsSmallTracesInAsteroids()
+    {
+        var seen = new HashSet<Matter>();
+        for (ulong id = 1; id <= 300; id++)
+        {
+            AsteroidFamily field = AsteroidFamily.Make(id * 53UL);
+            AsteroidMakeup a = field.MakeupFor(id * 7717UL);
+            for (int i = 1; i < a.Elements.Length; i++)
+                if (MatterInfo.IsNatural(a.Elements[i]))
+                {
+                    seen.Add(a.Elements[i]);
+                    Assert.AreNotEqual(field.Natural, a.Elements[i], "never its own bulk again");
+                    Assert.AreEqual(a.Elements.Length - 1, i, "last in line: it fills what the elements leave");
+                    Assert.LessOrEqual(a.Richness[i], AsteroidFamily.CoverTraceMax);
+                }
+        }
+        CollectionAssert.IsSubsetOf(new[] { Matter.WaterIce, Matter.Basalt, Matter.Regolith, Matter.Ammonia }, seen);
+    }
+
+    [Test]
+    public void MooviumAndGravititeAreInMoonsAndPlanetsButNeverAsteroids()
+    {
+        int moons = 0, planets = 0;
+        for (ulong id = 1; id <= 400; id++)
+        {
+            AsteroidFamily field = AsteroidFamily.Make(id * 61UL);
+            foreach (Matter e in field.Elements) Assert.IsFalse(AsteroidFamily.InRarePool(e));
+            for (ulong seed = 1; seed <= 5; seed++)
+                foreach (Matter e in field.MakeupFor(seed * 389UL + id).Elements) Assert.IsFalse(AsteroidFamily.InRarePool(e), "no asteroid holds " + e);
+            foreach (Matter e in AsteroidFamily.Make(id * 67UL, moon: true).MakeupFor(id * 71UL).Elements) if (AsteroidFamily.InRarePool(e)) moons++;
+            foreach (Matter e in AsteroidFamily.MakeWide(id * 73UL).MakeupFor(id * 79UL).Elements) if (AsteroidFamily.InRarePool(e)) planets++;
+        }
+        Assert.Greater(moons, 40, "some moons");
+        Assert.Greater(planets, moons, "more planets than moons");
+        Assert.AreEqual("very rare", Archive.Rarity(Matter.Moovium));
+        Assert.AreEqual(AsteroidOres_BodySlices(), MatterInfo.BodySliceCount);
+        Assert.AreEqual(MatterInfo.OreCount, MatterInfo.BodySlice(Matter.Moovium));
+        Assert.AreEqual(Matter.Gravitite, MatterInfo.OfBodySlice(MatterInfo.BodySlice(Matter.Gravitite)));
+        Assert.AreEqual(-1, MatterInfo.BodySlice(Matter.Steel));
+    }
+
+    static int AsteroidOres_BodySlices() => MatterInfo.OreCount + 2; // the shader's _MatterSurfaces and the texture sheet hold this many
 
     [Test]
     public void MadeMaterialsNameTheirMachineAndPartsTheirFactoryRecipe()
@@ -117,7 +172,7 @@ public class ScanPulseTests
         string hull = string.Join("\n", Archive.Sources(PartKind.Hull));
         StringAssert.Contains("Factory makes it from Titanium Alloy", hull);
         StringAssert.Contains("start with its blueprints up to tier 3", hull);
-        StringAssert.Contains("only bought", string.Join("\n", Archive.Sources(PartKind.Hyperdrive)));
+        StringAssert.Contains("Factory makes it from Moovium", string.Join("\n", Archive.Sources(PartKind.Hyperdrive)));
     }
     [Test]
     public void EveryElementButTheGasesIsFoundInBodies()
@@ -155,6 +210,7 @@ public class ScanPulseTests
         Assert.IsTrue(Archive.UsedIn(Matter.WaterIce).Exists(l => l.Matter == Matter.Oxygen), "Electrolysis gets Oxygen from Water ice");
         Assert.IsTrue(Archive.MadeFrom(Matter.Nitrogen).Exists(l => l.Matter == Matter.Ammonia));
         Assert.IsTrue(Archive.UsedIn(Matter.TitaniumAlloy).Exists(l => l.IsPart && l.Part == PartKind.Hull), "the Factory makes Hull from Titanium Alloy");
-        Assert.IsEmpty(Archive.MadeFrom(PartKind.Hyperdrive));
+        Assert.IsTrue(Archive.MadeFrom(PartKind.Hyperdrive).Exists(l => !l.IsPart && l.Matter == Matter.Moovium), "the Hyperdrive is made from Moovium");
+        Assert.IsTrue(Archive.UsedIn(Matter.Gravitite).Exists(l => l.IsPart && l.Part == PartKind.MooviumOmniThruster));
     }
 }

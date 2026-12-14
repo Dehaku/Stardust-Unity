@@ -267,16 +267,35 @@ public static class Ui
             case UiButton.Link: fill = new Color(1f, 1f, 1f, 0f); line = new Color(1f, 1f, 1f, 0f); ink = Accent; break;
             case UiButton.Chip: fill = ChipColor; line = new Color(1f, 1f, 1f, 0f); ink = Dim; break;
             case UiButton.ChipOn: fill = new Color(0.12f, 0.36f, 0.46f, 1f); line = new Color(Accent.r, Accent.g, Accent.b, 0.6f); ink = Color.white; break;
-            case UiButton.Tab: fill = new Color(1f, 1f, 1f, 0f); line = new Color(1f, 1f, 1f, 0f); ink = Dim; break;
-            case UiButton.TabOn: fill = new Color(1f, 1f, 1f, 0.03f); line = new Color(1f, 1f, 1f, 0f); ink = Color.white; break;
+            case UiButton.Tab: fill = new Color(0.06f, 0.11f, 0.15f, 0.85f); line = new Color(Accent.r, Accent.g, Accent.b, 0.28f); ink = Dim; break;
+            case UiButton.TabOn: fill = new Color(0.08f, 0.24f, 0.32f, 1f); line = Accent; ink = Color.white; break;
             default: fill = new Color(0.08f, 0.14f, 0.18f, 1f); line = FieldEdge; ink = Text; break;
         }
         back.color = fill;
         if (edge != null) edge.color = line;
         if (text != null) text.color = ink;
+        // Tabs centre their word on the font's line, not on its own letters, so "Cargo" sits level with "Machines".
+        if (text != null && (style == UiButton.Tab || style == UiButton.TabOn)) text.alignment = TextAlignmentOptions.Center;
         Transform under = b.transform.Find("Underline");
         if (style == UiButton.TabOn && under == null) Flat(Node("Underline", b.transform).BottomBand(10f, 10f, 0f, 3f), Accent);
         else if (style != UiButton.TabOn && under != null) UnityEngine.Object.Destroy(under.gameObject);
+    }
+
+    /// <summary>
+    /// Lays a row of tab buttons along a window's title bar: each as wide as its word plus padding, an even gap between them, all the same
+    /// height and standing on the bar's bottom edge (where the window's bar line runs), so they read as tabs. Returns the x after the last.
+    /// </summary>
+    public static float TabRow(Button[] tabs, float x, float top, float height, float gap = 8f, float padding = 40f, float minWidth = 96f)
+    {
+        foreach (Button b in tabs)
+        {
+            if (b == null) continue;
+            TMP_Text label = LabelOf(b);
+            float w = Mathf.Max(minWidth, (label != null ? label.GetPreferredValues(label.text, 2000f, height).x : 80f) + padding);
+            ((RectTransform)b.transform).TopLeft(x, top, w, height);
+            x += w + gap;
+        }
+        return x;
     }
 
     /// <summary>A row of joined buttons, one of them picked (Manual | Auto). Returns its rect; place it with the rect helpers.</summary>

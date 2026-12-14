@@ -404,7 +404,7 @@ public class BigBodyTests
                 Assert.LessOrEqual(palette.Length, 12);
                 Assert.IsTrue(MatterInfo.IsNatural(palette[0]));
                 CollectionAssert.AllItemsAreUnique(palette);
-                foreach (Matter m in palette) Assert.IsTrue(MatterInfo.IsOre(m), "bodies are made of ores only: " + m);
+                foreach (Matter m in palette) Assert.IsTrue(MatterInfo.IsOre(m) || AsteroidFamily.InRarePool(m), "bodies are made of ores (and the rare pool) only: " + m);
                 if (IsPlanet(b))
                 {
                     planets++;
@@ -416,8 +416,8 @@ public class BigBodyTests
                 else
                 {
                     moons++;
-                    Assert.That(makeup.Elements.Length, Is.InRange(2, 5), "a moon is made like an asteroid");
-                    Assert.IsFalse(makeup.Elements.Any(MatterInfo.IsNatural));
+                    Assert.That(makeup.Elements.Length, Is.InRange(2, 7), "a moon is made like an asteroid, maybe with a rare material and a second natural one");
+                    Assert.LessOrEqual(makeup.Elements.Count(MatterInfo.IsNatural), 1, "at most a trace of one second natural material");
                 }
             }
         Assert.Greater(planets, 5);

@@ -32,6 +32,8 @@ public static class Economy
 
     /// <summary>Each step of making a material adds this much to its price (ECONOMY.md: the effort and electricity).</summary>
     public const float MadeMarkup = 1.2f;
+    /// <summary>A rare material's price is its recipe's (with the markup) times this (ECONOMY.md: Moovium 28, Gravitite 78).</summary>
+    public const float RarePremium = 10f;
     /// <summary>The Trade station sells Propellant and elements at this many times their price (it buys back at 0.8x).</summary>
     public const float MatterMarkup = 1.25f;
 
@@ -56,7 +58,7 @@ public static class Economy
         float price = 0f;
         if (recipe != null)
             foreach (RecipePart part in recipe.Parts) price += part.Share * MadePrice(part.Matter, table);
-        table[(int)matter] = price > 0f ? price * MadeMarkup : 1f;
+        table[(int)matter] = price > 0f ? price * MadeMarkup * (MatterInfo.IsRare(matter) ? RarePremium : 1f) : 1f;
         return table[(int)matter];
     }
 

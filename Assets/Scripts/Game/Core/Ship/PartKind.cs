@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-/// <summary>The kinds of ship part. The order is the build palette's (keys 1 to 9, then 0). New kinds go at the end: saves store the part inventory by index.</summary>
+/// <summary>The kinds of ship part. New kinds go at the end: saves store the part inventory by index.</summary>
 public enum PartKind
 {
     Hull,
@@ -39,6 +39,10 @@ public enum PartKind
     OozeBeam,
     /// <summary>Makes parts from materials (PartRecipes), part by part, for orders and stock rules.</summary>
     Factory,
+    /// <summary>Pushes every way at a Photon thruster's strength, burning Propellant; needs no clear line to space. For small craft.</summary>
+    PropellantOmniThruster,
+    /// <summary>Pushes every way at a Thruster's strength, on electricity; needs no clear line to space. For small craft.</summary>
+    MooviumOmniThruster,
 }
 
 /// <summary>
@@ -100,8 +104,12 @@ public sealed class PartDef
     public string Summary { get; }
     /// <summary>Size in cells before it is turned (x, y, z).</summary>
     public Int3 Size { get; }
-    /// <summary>Newtons along the facing; 0 for anything that isn't a thruster.</summary>
+    /// <summary>Newtons along the facing (an omni-thruster: along each of the six ways); 0 for anything that isn't a thruster.</summary>
     public float Thrust { get; }
+    /// <summary>An omni-thruster: pushes the ship any of the six ways at full Thrust, whatever its facing, and needs no clear line to space.</summary>
+    public bool Omni { get; }
+    /// <summary>A thruster that pushes on electricity (Photon thruster, Moovium omni-thruster), not Propellant.</summary>
+    public bool Electric => Thrust > 0f && PowerUse > 0f;
     /// <summary>Newton metres of turning torque; 0 for anything that isn't a gyroscope.</summary>
     public float Torque { get; }
     /// <summary>Cargo capacity it adds, in Mass.</summary>
@@ -206,49 +214,51 @@ public sealed class PartDef
 
     PartDef(PartKind kind, string name, string summary, Int3 size, float price, float thrust = 0f, float torque = 0f, float storage = 0f,
         bool unique = false, float buildSeconds = DefaultBuildSeconds, float powerUse = 0f, float powerOutput = 0f, float energyCapacity = 0f, int drones = 0,
-        bool hollow = false, float massPerBlock = MassPerCell, int maxTier = TierCount, bool flat = false, int widthStep = WidthPerTier)
+        bool hollow = false, float massPerBlock = MassPerCell, int maxTier = TierCount, bool flat = false, int widthStep = WidthPerTier, bool omni = false)
     {
         Kind = kind; Name = name; Summary = summary; Size = size; Price = price; Thrust = thrust; Torque = torque; Storage = storage; Unique = unique;
         BuildSeconds = buildSeconds; PowerUse = powerUse; PowerOutput = powerOutput; EnergyCapacity = energyCapacity; Drones = drones;
-        Hollow = hollow; MassPerBlock = massPerBlock; MaxTier = maxTier; Flat = flat; WidthStep = widthStep;
+        Hollow = hollow; MassPerBlock = massPerBlock; MaxTier = maxTier; Flat = flat; WidthStep = widthStep; Omni = omni;
     }
 
     static readonly PartDef[] defs =
     {
         new PartDef(PartKind.Hull, "Hull", "Plain structure.", new Int3(1, 1, 1), 28.1f),
         new PartDef(PartKind.Thruster, "Thruster", "Pushes the ship along its facing. Its nozzle needs a clear line to space.", new Int3(1, 1, 1), 27.4f, thrust: ThrusterForce),
-        new PartDef(PartKind.Gyroscope, "Gyroscope", "Turns the ship. Uses 10 kW while turning.", new Int3(1, 1, 1), 15.8f, torque: GyroTorque, powerUse: 10f),
-        new PartDef(PartKind.StorageBay, "Storage bay", "Adds cargo capacity. The grinder needs one.", new Int3(1, 1, 1), 27.4f, storage: StorageBayCapacity),
+        new PartDef(PartKind.Gyroscope, "Gyroscope", "Turns the ship, on electricity.", new Int3(1, 1, 1), 15.8f, torque: GyroTorque, powerUse: 10f),
+        new PartDef(PartKind.StorageBay, "Storage bay", "Adds cargo room. The grinder needs one.", new Int3(1, 1, 1), 27.4f, storage: StorageBayCapacity),
         new PartDef(PartKind.Battery, "Battery", "Stores electricity for the ship.", new Int3(1, 1, 1), 31.2f, energyCapacity: BatteryCapacity),
         new PartDef(PartKind.SolarGenerator, "Solar generator", "Makes electricity from the star. Its face needs a clear view of it.", new Int3(3, 3, 1), 252.4f, buildSeconds: 15f, powerOutput: SolarOutput, flat: true),
-        new PartDef(PartKind.Grinder, "Grinder", "Melts the rock in front of it. One per ship. Uses 100 kW while grinding.", new Int3(5, 5, 5), 1980f, unique: true, buildSeconds: 30f, powerUse: 100f),
-        new PartDef(PartKind.TowingTether, "Towing tether", "Latches bodies and tows them. One per ship. Uses 100 kW while latched.", new Int3(1, 1, 1), 336f, unique: true, powerUse: 100f),
-        new PartDef(PartKind.BuilderBay, "Builder bay", "Holds 2 Builder drones that build and remove parts. Uses 100 kW while its drones are out.", new Int3(1, 1, 1), 35.6f, powerUse: 100f, drones: BuilderBayDrones),
-        new PartDef(PartKind.Cockpit, "Cockpit", "The starter block. Holds 1 Builder drone. One per ship. Uses 50 kW while its drone is out.", new Int3(1, 1, 1), 120f, unique: true, powerUse: CockpitPowerUse, drones: CockpitDrones, maxTier: 1),
-        new PartDef(PartKind.PhotonThruster, "Photon thruster", "Pushes with light: no propellant, a twentieth of a Thruster's push. Uses 100 kW while pushing.", new Int3(1, 1, 1), 36.1f, thrust: PhotonThrust, powerUse: PhotonPowerUse),
+        new PartDef(PartKind.Grinder, "Grinder", "Melts the rock in front of its mouth into the cargo. Bigger tiers melt faster.", new Int3(5, 5, 5), 1980f, unique: true, buildSeconds: 30f, powerUse: 100f),
+        new PartDef(PartKind.TowingTether, "Towing tether", "Latches bodies and tows them on a springy line.", new Int3(1, 1, 1), 336f, unique: true, powerUse: 100f),
+        new PartDef(PartKind.BuilderBay, "Builder bay", "Holds Builder drones that build and remove parts; a bigger bay holds more, of its own tier.", new Int3(1, 1, 1), 35.6f, powerUse: 100f, drones: BuilderBayDrones),
+        new PartDef(PartKind.Cockpit, "Cockpit", "The starter block. Holds a Builder drone.", new Int3(1, 1, 1), 120f, unique: true, powerUse: CockpitPowerUse, drones: CockpitDrones, maxTier: 1),
+        new PartDef(PartKind.PhotonThruster, "Photon thruster", "Pushes with light, on electricity: no propellant, but a twentieth of a Thruster's push. Its back needs a clear line to space.", new Int3(1, 1, 1), 36.1f, thrust: PhotonThrust, powerUse: PhotonPowerUse),
         new PartDef(PartKind.Radiator, "Radiator", "Sheds heat into space through its face. Needs a clear view of space.", new Int3(1, 1, 1), 15.1f),
         new PartDef(PartKind.HeatSink, "Heat sink", "Holds a lot of heat before it gets dangerous.", new Int3(1, 1, 1), 14.4f),
-        new PartDef(PartKind.Insulation, "Insulation", "Blocks 95% of the heat passing between its neighbours.", new Int3(1, 1, 1), 25.2f),
-        new PartDef(PartKind.Fabricator, "Fabricator", "Makes step 1 materials from elements. Uses 100 kW while working.", new Int3(1, 1, 1), 30.7f, powerUse: 100f),
-        new PartDef(PartKind.Assembler, "Assembler", "Makes step 2 materials and Builder drones. Uses 100 kW while working.", new Int3(1, 1, 1), 35.6f, powerUse: 100f),
-        new PartDef(PartKind.Refinery, "Refinery", "Breaks regolith and basalt into elements. Uses 100 kW while working.", new Int3(5, 5, 5), 2640f, buildSeconds: 30f, powerUse: 100f),
-        new PartDef(PartKind.Electrolysis, "Electrolysis", "Splits water ice into hydrogen and oxygen, ammonia into nitrogen and hydrogen. Uses 100 kW while working.", new Int3(1, 1, 1), 41.8f, powerUse: 100f),
-        new PartDef(PartKind.CargoBay, "Cargo bay", "A hollow box that carries a body inside, welded in place. Doors open and close. Uses 10 kW.", new Int3(CargoBayWidth, CargoBayWidth, CargoBayWidth), 2779.2f, buildSeconds: 30f, powerUse: 10f, hollow: true, massPerBlock: CargoBayMassPerBlock, widthStep: CargoBayWidth),
-        new PartDef(PartKind.MooringClamp, "Mooring clamp", "Holds a touching body steady against the ship. Uses 10 kW while clamped.", new Int3(1, 1, 1), 24.5f, powerUse: 10f),
+        new PartDef(PartKind.Insulation, "Insulation", "Blocks most of the heat passing between its neighbours.", new Int3(1, 1, 1), 25.2f),
+        new PartDef(PartKind.Fabricator, "Fabricator", "Makes step 1 materials from elements.", new Int3(1, 1, 1), 30.7f, powerUse: 100f),
+        new PartDef(PartKind.Assembler, "Assembler", "Makes step 2 materials and Builder drones.", new Int3(1, 1, 1), 35.6f, powerUse: 100f),
+        new PartDef(PartKind.Refinery, "Refinery", "Breaks regolith and basalt into elements.", new Int3(5, 5, 5), 2640f, buildSeconds: 30f, powerUse: 100f),
+        new PartDef(PartKind.Electrolysis, "Electrolysis", "Splits water ice into hydrogen and oxygen, ammonia into nitrogen and hydrogen.", new Int3(1, 1, 1), 41.8f, powerUse: 100f),
+        new PartDef(PartKind.CargoBay, "Cargo bay", "A hollow box that carries a body inside, welded in place. Doors open and close.", new Int3(CargoBayWidth, CargoBayWidth, CargoBayWidth), 2779.2f, buildSeconds: 30f, powerUse: 10f, hollow: true, massPerBlock: CargoBayMassPerBlock, widthStep: CargoBayWidth),
+        new PartDef(PartKind.MooringClamp, "Mooring clamp", "Holds a touching body steady against the ship.", new Int3(1, 1, 1), 24.5f, powerUse: 10f),
         new PartDef(PartKind.ReinforcedHull, "Reinforced hull", "Hull that collisions can't damage. For ramming and pushing bodies.", new Int3(1, 1, 1), 17.3f),
-        new PartDef(PartKind.MassCannon, "Mass cannon", "Mining tool. Fires slugs that chip pieces off a body, and kicks the ship back. Uses Kinetic ammo, or Regolith slugs at a quarter of the effect.", new Int3(1, 1, 1), 28.8f),
-        new PartDef(PartKind.LaserCutter, "Laser cutter", "Mining tool. Cuts a body in two along a flat plane. A cut keeps its progress if you stop. Uses 1 MW while cutting.", new Int3(1, 1, 1), 38.4f, powerUse: LaserCutterPowerUse),
-        new PartDef(PartKind.ChargeLauncher, "Charge launcher", "Mining tool. Launches explosive charges that stick to a body and blast a chunk loose 10 seconds later. Uses Explosive charges.", new Int3(1, 1, 1), 24.5f),
-        new PartDef(PartKind.Hyperdrive, "Hyperdrive", "Press H to spool it up, then the ship flies at kilometres a second along its facing. Mass lock stops it near stations, asteroids, moons and planets. Uses 1 MW while on.", new Int3(1, 1, 1), 196.9f, powerUse: HyperdrivePowerUse),
-        new PartDef(PartKind.Drill, "Drill", "Mining tool. Pressed against a body it drills the nearest rock, 1 Mass a second per block, into the cargo. Uses 1 kW per block while drilling.", new Int3(1, 1, 1), 25.2f, powerUse: DrillPowerUse),
-        new PartDef(PartKind.TransportBay, "Transport bay", "Launches a drone with the vessel's cargo to another vessel you own or a station. The launch costs electricity that rises with distance. Its load grows with its tier.", new Int3(1, 1, 1), 35.6f),
-        new PartDef(PartKind.SensorArray, "Sensor array", "Reads the Mass and makeup of the body under your reticle, within 60 m. Uses 10 kW while reading.", new Int3(1, 1, 1), 28.1f, powerUse: SensorRules.PowerKW),
-        new PartDef(PartKind.DockingArm, "Docking arm", "Links your ship to another ship with a docking arm: face to face, grids lined up, held as one body. Press Y near another arm. Uses 10 kW while engaged or linked. Its reach grows with its tier.", new Int3(1, 1, 1), 30f, powerUse: DockRules.ArmPowerKW),
-        new PartDef(PartKind.ThermalGenerator, "Thermal generator", "Turns heat into electricity: it takes heat out of its own part, faster the hotter it is (nothing under 60 C, up to 50 kW of heat at 300 C), and half of it becomes electricity. Put it against a heater or hot machinery.", new Int3(1, 1, 1), 140f, powerOutput: ThermalRules.GenElectricKW, massPerBlock: 20f),
-        new PartDef(PartKind.CombustionHeater, "Combustion heater", "Burns Propellant for up to 150 kW of heat, only while a Thermal generator touches it, and holds itself near 350 C. Leaves 10 Propellant for the thrusters.", new Int3(1, 1, 1), 90f, massPerBlock: 40f),
-        new PartDef(PartKind.RadioisotopeHeater, "Radioisotope heater", "A steady 15 kW of heat, always on, no fuel. Put a Thermal generator against it for a quiet trickle of power.", new Int3(1, 1, 1), 600f, massPerBlock: 40f),
-        new PartDef(PartKind.OozeBeam, "Ooze beam", "Mining tool. Click a body: the beam locks on, follows the vein of the element it hit and melts just that element into the cargo, wherever you turn. Uses 500 kW while melting.", new Int3(1, 1, 1), 64f, powerUse: OozeRules.PowerPerBlockKW),
-        new PartDef(PartKind.Factory, "Factory", "Makes parts from materials, one at a time, at 1 Mass a second per block. Needs the part's blueprint. Uses 100 kW while working.", new Int3(1, 1, 1), 35.6f, powerUse: 100f),
+        new PartDef(PartKind.MassCannon, "Mass cannon", "Mining tool. Fires slugs that chip pieces off a body, and kicks the ship back. Uses Kinetic ammo, or weaker Regolith slugs.", new Int3(1, 1, 1), 28.8f),
+        new PartDef(PartKind.LaserCutter, "Laser cutter", "Mining tool. Cuts a body in two along a flat plane. A cut keeps its progress if you stop.", new Int3(1, 1, 1), 38.4f, powerUse: LaserCutterPowerUse),
+        new PartDef(PartKind.ChargeLauncher, "Charge launcher", "Mining tool. Launches explosive charges that stick to a body and blast a chunk loose after a fuse. Uses Explosive charges.", new Int3(1, 1, 1), 24.5f),
+        new PartDef(PartKind.Hyperdrive, "Hyperdrive", "Press H to spool it up, then the ship flies at kilometres a second along its facing. Mass lock stops it near stations, asteroids, moons and planets.", new Int3(1, 1, 1), 196.9f, powerUse: HyperdrivePowerUse),
+        new PartDef(PartKind.Drill, "Drill", "Mining tool. Pressed against a body it drills the nearest rock into the cargo.", new Int3(1, 1, 1), 25.2f, powerUse: DrillPowerUse),
+        new PartDef(PartKind.TransportBay, "Transport bay", "Launches a drone with the vessel's cargo to another vessel you own or a station. The launch costs electricity that rises with distance.", new Int3(1, 1, 1), 35.6f),
+        new PartDef(PartKind.SensorArray, "Sensor array", "Reads the Mass and makeup of the body under your reticle.", new Int3(1, 1, 1), 28.1f, powerUse: SensorRules.PowerKW),
+        new PartDef(PartKind.DockingArm, "Docking arm", "Links your ship to another ship with a docking arm: face to face, grids lined up, held as one body. Press Y near another arm.", new Int3(1, 1, 1), 30f, powerUse: DockRules.ArmPowerKW),
+        new PartDef(PartKind.ThermalGenerator, "Thermal generator", "Turns heat into electricity: it takes heat out of its own part, faster the hotter it is, and part of it becomes electricity. Put it against a heater or hot machinery.", new Int3(1, 1, 1), 140f, powerOutput: ThermalRules.GenElectricKW, massPerBlock: 20f),
+        new PartDef(PartKind.CombustionHeater, "Combustion heater", "Burns Propellant for heat, only while a Thermal generator touches it, and holds itself at a steady temperature. Leaves some Propellant for the thrusters.", new Int3(1, 1, 1), 90f, massPerBlock: 40f),
+        new PartDef(PartKind.RadioisotopeHeater, "Radioisotope heater", "Steady heat, always on, no fuel. Put a Thermal generator against it for a quiet trickle of power.", new Int3(1, 1, 1), 600f, massPerBlock: 40f),
+        new PartDef(PartKind.OozeBeam, "Ooze beam", "Mining tool. Click a body: the beam locks on, follows the vein of the element it hit and melts just that element into the cargo, wherever you turn.", new Int3(1, 1, 1), 64f, powerUse: OozeRules.PowerPerBlockKW),
+        new PartDef(PartKind.Factory, "Factory", "Makes parts from materials, one at a time. Needs the part's blueprint.", new Int3(1, 1, 1), 35.6f, powerUse: 100f),
+        new PartDef(PartKind.PropellantOmniThruster, "Propellant omni-thruster", "Pushes the ship in every direction, burning Propellant, at a Photon thruster's push. Needs no clear line to space: for small craft.", new Int3(1, 1, 1), 29.8f, thrust: PhotonThrust, omni: true),
+        new PartDef(PartKind.MooviumOmniThruster, "Moovium omni-thruster", "Pushes the ship in every direction, on electricity, at a Thruster's push. Needs no clear line to space: for small craft.", new Int3(1, 1, 1), 1152f, thrust: ThrusterForce, powerUse: PhotonPowerUse, omni: true),
     };
 
     /// <summary>Every part, in palette order.</summary>

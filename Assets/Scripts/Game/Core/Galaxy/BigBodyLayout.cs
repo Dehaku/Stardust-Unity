@@ -295,7 +295,7 @@ public sealed class BigBodyLayout
         if (kind == BigBodyKind.Moon)
         {
             // Made like an asteroid: a family of its own, and a roughness from smooth to as lumpy as the home asteroids.
-            family = AsteroidFamily.Make(SeedHash.Combine(hash, 0x4D464D));
+            family = AsteroidFamily.Make(SeedHash.Combine(hash, 0x4D464D), moon: true);
             double smoothLump = Math.Min(GalaxyRules.MaxLump * 1.25, (GalaxyRules.MinLump + (GalaxyRules.MaxLump - GalaxyRules.MinLump) * lumpRoll) * family.LumpBias);
             double smoothLumps = GalaxyRules.MinLumpsPerRadius + (GalaxyRules.MaxLumpsPerRadius - GalaxyRules.MinLumpsPerRadius) * frequencyRoll;
             double rough = GalaxyRules.Roughness(roughRoll, mass);

@@ -18,10 +18,12 @@ public class AsteroidOres : MonoBehaviour
     public const float MassPerCubicMetre = 10f;
     /// <summary>Most matter slots a body can have: Voxelica's Multi Texture V2 carries 12 layers to the shader.</summary>
     public const int MaxSlots = 12;
-    /// <summary>Asteroids and moons: 1 natural material + up to 5 elements (BODIES.md).</summary>
-    public const int MaxAsteroidSlots = 6;
-    /// <summary>The kinds of matter bodies are made of (the ores: MatterInfo.OreCount); the rest only exist in ship storage.</summary>
-    public static readonly int MatterCount = MatterInfo.OreCount;
+    /// <summary>Asteroids and moons: 1 natural material + up to 5 elements (BODIES.md), a moon's rare material and a trace of a second natural one.</summary>
+    public const int MaxAsteroidSlots = 8;
+    /// <summary>The kinds of matter bodies are made of, one body slice each (MatterInfo.BodySlice: the ores, then Moovium and Gravitite).</summary>
+    public static readonly int MatterCount = MatterInfo.BodySliceCount;
+    /// <summary>A natural material's share when a body holds it as a trace (not its bulk): Regolith's own setting is 0, since it is usually the bulk.</summary>
+    const float TraceNaturalAbundance = 0.25f;
 
     public static bool IsNatural(Matter m) => MatterInfo.IsNatural(m);
 
@@ -106,14 +108,16 @@ public class AsteroidOres : MonoBehaviour
         new MatterSettings(0.12f, 1.2f, 0.5f, 1.0f, new Color(0.55f, 0.57f, 0.62f), 0.90f, 0.55f), // Tungsten
         new MatterSettings(0.12f, 1.5f, 0.3f, 1.2f, new Color(0.56f, 0.60f, 0.72f), 0.70f, 0.30f), // Lead
         new MatterSettings(0.12f, 1.0f, 0f,   0.85f,new Color(0.90f, 0.85f, 0.66f), 0.90f, 0.65f), // Neodymium
+        new MatterSettings(0.08f, 0.8f, 0.4f, 0.9f, new Color(0.98f, 0.45f, 0.86f), 0.20f, 0.85f), // Moovium: rare, deep crystal pockets
+        new MatterSettings(0.08f, 0.8f, 0.6f, 0.8f, new Color(0.56f, 0.42f, 1.00f), 0.70f, 0.70f), // Gravitite: rare, near the core
     };
 
-    /// <summary>A gas's entry: the shader and palettes index matter up to Neodymium, but no body ever holds a gas.</summary>
+    /// <summary>A gas's entry: the shader and palettes index every body slice, but no body ever holds a gas.</summary>
     static MatterSettings Gas() => new MatterSettings(0f, 2f, 0f, 1.2f, new Color(0.7f, 0.85f, 1f), 0f, 0.3f);
 
     /// <summary>One look per matter index, read by AsteroidOre.shader (its array is MatterSlices long: keep the two in step).</summary>
     static readonly int SurfaceId = Shader.PropertyToID("_MatterSurfaces");
-    public const int MatterSlices = 36;
+    public const int MatterSlices = MatterInfo.BodySliceCount;
     static readonly Vector4[] surfaces = new Vector4[MatterSlices];
 
     void OnEnable() { active = this; FixList(); PushToShaders(); }
@@ -139,7 +143,7 @@ public class AsteroidOres : MonoBehaviour
             for (int i = 0; i < MatterCount; i++) resized[i] = matter != null && i < matter.Length && matter[i] != null ? matter[i] : defaults[i];
             matter = resized;
         }
-        for (int i = 0; i < MatterCount; i++) matter[i].name = ((Matter)i).ToString();
+        for (int i = 0; i < MatterCount; i++) matter[i].name = MatterInfo.OfBodySlice(i).ToString();
     }
 
     /// <summary>The shader reads each matter's look from global arrays indexed by Matter.</summary>
@@ -166,7 +170,8 @@ public class AsteroidOres : MonoBehaviour
     /// <summary>The matter's HUD colour. Kinds bodies aren't made of (refined elements, made materials) share one per group.</summary>
     public static Color UiColor(Matter m)
     {
-        if ((int)m < Settings.Length) return Settings[(int)m].uiColor;
+        int slice = MatterInfo.BodySlice(m);
+        if (slice >= 0 && slice < Settings.Length) return Settings[slice].uiColor;
         return MatterInfo.Group(m) == MatterGroup.Material ? new Color(0.95f, 0.85f, 0.6f) : new Color(0.7f, 0.85f, 1f);
     }
 
@@ -197,7 +202,7 @@ public class AsteroidOres : MonoBehaviour
         // Slot 0 fills the rest. Slots 1-11 claim rock in order, so earlier slots win where they overlap.
         for (int slot = 1; slot < field.SlotCount; slot++)
         {
-            MatterSettings m = settings[(int)palette[slot]];
+            MatterSettings m = settings[Mathf.Max(0, MatterInfo.BodySlice(palette[slot]))];
             var layer = new OreLayer
             {
                 Frequency = 1f / Mathf.Max(m.veinSize, minVein),
@@ -208,7 +213,8 @@ public class AsteroidOres : MonoBehaviour
                 // A different part of the noise for each kind of matter, so two bodies with the same seed but different palettes differ.
                 Offset = new Vector3(101.3f, 47.9f, 233.1f) * (1 + (int)palette[slot]) + new Vector3(-311.7f, 158.2f, -77.4f) * slot,
             };
-            float abundance = Mathf.Clamp(m.abundance * AsteroidPalette.RichnessFor(generator, slot), 0f, 0.6f);
+            float share = IsNatural(palette[slot]) && m.abundance <= 0f ? TraceNaturalAbundance : m.abundance;
+            float abundance = Mathf.Clamp(share * AsteroidPalette.RichnessFor(generator, slot), 0f, 0.6f);
             layer.Threshold = Quantile(ref permutation, layer.Frequency, layer.Offset, bodyRadius, 1f - abundance);
             field.SetLayer(slot - 1, layer);
         }

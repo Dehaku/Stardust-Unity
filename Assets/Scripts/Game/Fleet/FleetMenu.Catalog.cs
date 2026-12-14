@@ -116,7 +116,11 @@ public partial class FleetMenu
         import.onClick.AddListener(() => ImportCatalogText(catalogText.text));
         Button clip = Btn("Import clipboard", page, "Import from the clipboard", new Vector2(DetailX + 24f + half, -row2), new Vector2(half, 46f), out TMP_Text clipLabel, 19f);
         clipLabel.alignment = TextAlignmentOptions.Center;
-        clip.onClick.AddListener(() => ImportCatalogText(GUIUtility.systemCopyBuffer));
+        clip.onClick.AddListener(() => WebShell.ReadClipboard(text =>
+        {
+            if (string.IsNullOrWhiteSpace(text)) CatalogStatus("The clipboard is empty, or the browser didn't let the game read it: paste into the box with Ctrl+V and press Import.", true);
+            else ImportCatalogText(text);
+        }));
         catalogStatus = FleetUi.Label("Status", page, "", 17, FleetUi.Dim, new Vector2(DetailX + 16f, -(row2 + 52f)), new Vector2(DetailWidth - 32f, 40f));
         catalogStatus.textWrappingMode = TextWrappingModes.Normal;
         ShowCatalogShip();
@@ -254,7 +258,7 @@ public partial class FleetMenu
     {
         if (catalogPicked == null) return;
         string text = ShipCatalogStore.Export(catalogPicked);
-        GUIUtility.systemCopyBuffer = text;
+        WebShell.CopyText(text);
         catalogText.SetTextWithoutNotify(text.Length <= 6000 ? text : "");
         CatalogStatus(text.Length <= 6000
             ? $"{catalogPicked.name} is on the clipboard ({text.Length} characters) and in the box below. Paste it into another game's Catalog tab."

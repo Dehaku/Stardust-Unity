@@ -64,8 +64,8 @@ public class Grinder : MonoBehaviour, IPartPanelSource
     const float FallbackDepth = 0.25f;        // metres of rock across the zone's face the fallback melts as, per the normal rate
     const float FallbackHold = 0.5f;          // seconds after rock last showed in the zone during which a body gets no fallback
 
-    readonly float[] harvested = new float[AsteroidOres.MatterCount];
-    readonly float[] delivered = new float[AsteroidOres.MatterCount]; // how much of harvested the sink has been given
+    readonly float[] harvested = new float[ShipStorage.MatterCount]; // indexed by Matter
+    readonly float[] delivered = new float[ShipStorage.MatterCount]; // how much of harvested the sink has been given
     IHarvestSink sink;
     readonly float[] shareScratch = new float[AsteroidOres.MaxSlots];
     readonly float[] takenPerSlot = new float[AsteroidOres.MaxSlots];

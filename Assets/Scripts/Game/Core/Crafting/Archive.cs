@@ -86,19 +86,20 @@ public static class Archive
         switch (m)
         {
             case Matter.Regolith:
-                lines.Add("Asteroids and moons: the bulk of about half of all fields (regolith fields).");
+                lines.Add("Asteroids and moons: the bulk of about half of all fields (regolith fields), and a little in some bodies of other fields.");
                 lines.Add("Planets: the bulk of about 4 in 10, and in veins and pockets of many others.");
                 break;
             case Matter.Basalt:
-                lines.Add("Asteroids and moons: the bulk of about 3 fields in 10 (basalt fields).");
+                lines.Add("Asteroids and moons: the bulk of about 3 fields in 10 (basalt fields), and a little in some bodies of other fields.");
                 lines.Add("Planets: the bulk of about 1 in 3, and in veins and pockets of many others.");
                 break;
             case Matter.WaterIce:
-                lines.Add("Asteroids and moons: the bulk of about 1 field in 5 (water ice fields).");
+                lines.Add("Asteroids and moons: the bulk of about 1 field in 5 (water ice fields), and a little in some bodies of other fields.");
                 lines.Add("Planets: the bulk of about 1 in 4, and in veins and pockets of many others.");
                 break;
             case Matter.Ammonia:
-                lines.Add("Planets only: in veins and pockets of about half of them. No asteroid or moon holds it.");
+                lines.Add("Planets: in veins and pockets of about half of them.");
+                lines.Add("Asteroids and moons: a little of it in some bodies of any field (never a field's bulk).");
                 break;
         }
         if (MatterInfo.Group(m) == MatterGroup.Natural)
@@ -107,7 +108,9 @@ public static class Archive
         if (AsteroidFamily.InBodies(m))
         {
             string name = MatterInfo.DisplayName(m);
-            lines.Add($"Asteroids, moons and planets ({Rarity(m)}): the main element of \"{name}-rich\" fields, and a trace in bodies of any field.");
+            lines.Add(AsteroidFamily.InRarePool(m)
+                ? $"Moons and planets only ({Rarity(m)}): about half of all planets hold it or the other rare material, and some moons. No asteroid holds it."
+                : $"Asteroids, moons and planets ({Rarity(m)}): the main element of \"{name}-rich\" fields, and a trace in bodies of any field.");
             lines.Add("Mine it with a Grinder, Drill or Ooze beam. A Sensor Array scan (Scan tab) shows which bodies nearby hold it.");
         }
 

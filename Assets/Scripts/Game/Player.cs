@@ -563,8 +563,8 @@ public class Player : MonoBehaviour
     }
 
     /// <summary>
-    /// What the Interact key does: sells the cargo at the Trade station, delivers a body inside the dock radius at the Cargo and Quest
-    /// stations. Says why (through Notice and Refused) when it can't. Returns whether business was done.
+    /// What the Interact key does: opens the Crafting window's Cargo tab at the Trade station (to sell and buy there), delivers a body inside
+    /// the dock radius at the Cargo and Quest stations. Says why (through Notice and Refused) when it can't. Returns whether business was done.
     /// </summary>
     public bool TryInteract()
     {
@@ -577,7 +577,8 @@ public class Player : MonoBehaviour
             case DockStatus.TooFast:
                 return Refuse($"Too fast to dock: slow below {Station.MaxDockSpeed:0} m/s");
         }
-        return Station.Kind == StationKind.Trade ? TrySell() : TryDeliver();
+        if (Station.Kind == StationKind.Trade) { CraftingWindow.OpenCargo(); return true; }
+        return TryDeliver();
     }
 
     bool Refuse(string message)

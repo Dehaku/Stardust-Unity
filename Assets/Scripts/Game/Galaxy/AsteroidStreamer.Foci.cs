@@ -8,6 +8,13 @@ public interface IStreamFocus
     bool TryGetStreamFocus(out GalacticPosition at);
 }
 
+/// <summary>Something that wants one asteroid loaded, wherever it is in the bubble: a fleet vessel harvesting it. Only that rock loads.</summary>
+public interface IStreamTarget
+{
+    /// <summary>The rock it wants loaded, when it has one and is live.</summary>
+    bool TryGetStreamTarget(out BodyId id);
+}
+
 /// <summary>One asteroid the streamer knows (loaded as a real body or not), for the harvest order to choose from.</summary>
 public struct StreamRock
 {
@@ -28,20 +35,27 @@ public sealed partial class AsteroidStreamer
     public const double BubbleLoadLimit = 2800.0;
 
     static readonly List<IStreamFocus> extraFoci = new List<IStreamFocus>();
+    static readonly List<IStreamTarget> targeters = new List<IStreamTarget>();
     readonly List<GalacticPosition> focusScratch = new List<GalacticPosition>();
+    readonly HashSet<BodyId> targetScratch = new HashSet<BodyId>();
 
     public static void AddFocus(IStreamFocus focus) { if (focus != null && !extraFoci.Contains(focus)) extraFoci.Add(focus); }
     public static void RemoveFocus(IStreamFocus focus) => extraFoci.Remove(focus);
+    public static void AddTarget(IStreamTarget t) { if (t != null && !targeters.Contains(t)) targeters.Add(t); }
+    public static void RemoveTarget(IStreamTarget t) => targeters.Remove(t);
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetFoci() => extraFoci.Clear();
+    static void ResetFoci() { extraFoci.Clear(); targeters.Clear(); }
 
-    /// <summary>The live extra foci this scan (a vessel that has frozen or been switched off isn't one).</summary>
+    /// <summary>The live extra foci and wanted rocks this scan (a vessel that has frozen or been switched off has none).</summary>
     void CollectExtraFoci()
     {
         focusScratch.Clear();
         for (int i = 0; i < extraFoci.Count; i++)
             if (extraFoci[i] != null && extraFoci[i].TryGetStreamFocus(out GalacticPosition at)) focusScratch.Add(at);
+        targetScratch.Clear();
+        for (int i = 0; i < targeters.Count; i++)
+            if (targeters[i] != null && targeters[i].TryGetStreamTarget(out BodyId id)) targetScratch.Add(id);
     }
 
     /// <summary>The nearest of the extra foci to a rock's surface, in metres (infinity when there are none).</summary>
@@ -56,8 +70,8 @@ public sealed partial class AsteroidStreamer
     static bool InBubble(GalacticPosition at, float radius) => (at - WorldOrigin.Origin).Length - radius <= BubbleLoadLimit;
 
     /// <summary>
-    /// The asteroids (pieces too, no moons or planets) whose surface is within Within metres of a point, nearest first not guaranteed. Only
-    /// rocks inside the physics bubble are listed: a vessel that flew to a rock beyond it would freeze.
+    /// The asteroids (pieces too, no moons or planets) whose surface is within Within metres of a point, nearest first not guaranteed, from
+    /// every sector the streamer knows (loaded as bodies or not). A vessel that flies far from the player freezes on the way; that's allowed.
     /// </summary>
     public void RocksNear(GalacticPosition from, double within, List<StreamRock> into)
     {
@@ -67,7 +81,7 @@ public sealed partial class AsteroidStreamer
         {
             if (rock.Big) continue;
             GalacticPosition at = rock.IsLive && rock.Body != null ? WorldOrigin.ToGalactic(rock.Body.transform.position) : rock.Position;
-            if ((at - from).Length - rock.Radius > within || !InBubble(at, rock.Radius)) continue;
+            if ((at - from).Length - rock.Radius > within) continue;
             into.Add(new StreamRock
             {
                 Id = rock.Id, Position = at, Radius = rock.Radius, Live = rock.IsLive, Body = rock.IsLive ? rock.Body : null,

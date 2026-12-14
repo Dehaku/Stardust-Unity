@@ -546,8 +546,11 @@ public class HarvestTests
     {
         var brain = DrillingBrain(out HarvestInput i);
         i.DrillTookMass = false;
+        i.RepositionDone = true; // each move to a fresh spot gets there at once; the drill touches again and still nothing comes out
         HarvestCommand c = default;
-        for (float t = 0; t < HarvestBrain.NothingComesOutSeconds + 1f && !c.AbandonTarget; t += i.Dt) c = brain.Step(i);
+        int sides = 0;
+        for (float t = 0; t < 200f && !c.AbandonTarget; t += i.Dt) { c = brain.Step(i); if (c.NewSide) sides++; }
+        Assert.AreEqual(HarvestBrain.MaxRepositions, sides, "it tries fresh spots on the same rock first");
         Assert.IsTrue(c.AbandonTarget);
         Assert.AreEqual(HarvestStage.Seeking, brain.Stage);
         StringAssert.StartsWith("Nothing to drill", c.Status);
@@ -560,6 +563,7 @@ public class HarvestTests
         HarvestInput i = Base();
         i.CandidateFound = true; i.CandidateKey = 3; i.CandidateName = "Asteroid 3";
         brain.Step(i);
+        i.CandidateIsTarget = true; // the next looks find the same rock: it is the target already
         i.Dt = 10f;
         HarvestCommand c = default;
         for (int n = 0; n < 30 && !c.AbandonTarget; n++) c = brain.Step(i);

@@ -129,6 +129,31 @@ public sealed class FleetRoster
         return left;
     }
 
+    /// <summary>
+    /// Moves a vessel to a place in the list (0 is first, just under the flown ship; past the end is last), for the Fleet menu's drag to
+    /// reorder. The order is saved. False when there is no such vessel or it is already there.
+    /// </summary>
+    public bool MoveVessel(int id, int toIndex)
+    {
+        VesselRecord v = InList(id);
+        if (v == null) return false;
+        int from = vessels.IndexOf(v);
+        toIndex = Math.Max(0, Math.Min(toIndex, vessels.Count));
+        if (toIndex > from) toIndex--; // the gap it leaves closes up first
+        if (toIndex == from) return false;
+        vessels.RemoveAt(from);
+        vessels.Insert(toIndex, v);
+        Revision++;
+        return true;
+    }
+
+    /// <summary>Where a vessel is in the list, or -1.</summary>
+    public int IndexOfVessel(int id)
+    {
+        for (int i = 0; i < vessels.Count; i++) if (vessels[i].Id == id) return i;
+        return -1;
+    }
+
     /// <summary>Trims, collapses blank runs and cuts to MaxNameLength; the fallback when nothing is left.</summary>
     public static string Clean(string name, string fallback)
     {

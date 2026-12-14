@@ -74,6 +74,8 @@ public class ShipFlight : MonoBehaviour
     public Vector3 MoveInput => inputEnabled ? moveInput : Vector3.zero;
     public bool Boosting => inputEnabled && boosting;
     public bool FlightAssist => flightAssist;
+    /// <summary>Docking arms are pulling this ship in: flight assist holds off so it doesn't fight them, and comes back (if it was on) once docked.</summary>
+    public bool AssistPaused { get; private set; }
     /// <summary>True while another script (OrbitCamera) drives the camera: the chase camera and mouse steering stand down.</summary>
     public bool ExternalCamera { get => externalCamera; set => externalCamera = value; }
 
@@ -191,7 +193,8 @@ public class ShipFlight : MonoBehaviour
         FlightCommand command = Commander != null ? Commander.Command(this, dt) : default;
         bool piloting = inputEnabled && Commander == null;
         float maxAccel = commandAcceleration * (piloting && boosting ? boost : 1f);
-        bool assist = flightAssist || !piloting;
+        AssistPaused = DockGroups.Active != null && ship != null && DockGroups.Active.IsPulling(ship.Id);
+        bool assist = (flightAssist || !piloting) && !AssistPaused;
         bool auto = Commander != null;
 
         // Linear: the wanted acceleration (the input, or against drift for assist and brake) as a force, shared out among the thrusters.

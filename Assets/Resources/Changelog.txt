@@ -2,6 +2,24 @@
 // A version starts with "# <version> | <yyyy-mm-dd>"; each "- " line under it is one change, in a few words.
 // Lines starting with // are notes for us and are not shown. Keep the top version the same as Player Settings' version.
 
+# 0.12.0 | 2026-12-14
+- Fleet menu moves by its title bar and grows from its edges; the Catalog tab starts on the ship you fly
+- Web: copy and paste work in text boxes; Copy as text and Import from the clipboard use the browser's clipboard
+- Harvest: drills move to a fresh spot on the same rock instead of leaving it, wait out low power or heat, and switch to a clearly nearer rock
+- Harvest: a drill picks the rock nearest itself, wherever you are; only the rock it works loads and stays at full detail
+- New parts for small craft: Moovium omni-thruster (a Thruster's push every way, on electricity) and Propellant omni-thruster (a Photon thruster's push every way); neither needs a clear line to space
+- Moovium and Gravitite: rare materials worth ten times their recipe (Moovium from elements, Gravitite in the Assembler with Moovium); the Hyperdrive can now be made from Moovium
+- Moovium and Gravitite turn up in some moons and planets, never asteroids
+- Ammonia, water ice, basalt and regolith turn up in small amounts in asteroids and moons
+- Build menu: no number keys for parts, and a page holds any number of parts (Flight and power, Thermal pages)
+- Build menu and Parts tab: every part's numbers at the tier you pick (thrust, charge, cargo room, drones, size and more); Archives show how they grow
+- Alt+click a part of any ship to open its Archives page
+- Build mode: an arrow at the top of the screen shows the ship's forward
+- Docking: flight assist pauses while the arms pull the ships together and comes back once docked
+- Fleet menu: drag a ship's row to reorder the list
+- Crafting and Fleet window tabs have borders and line up
+- At a Trade station, T (or clicking the prompt) opens your Cargo tab to sell and buy, instead of selling everything
+
 # 0.11.0 | 2026-12-13
 - F1 shows this version and changelog
 - Fleet menu (U): a ship table with an order panel for the ship you pick

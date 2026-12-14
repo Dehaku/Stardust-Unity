@@ -46,10 +46,7 @@ public class M16ToolsTests
     }
     [Test] public void SensorArrayIsOnTheStructurePage()
     {
-        bool found = false;
-        for (int i = 0; i < PalettePages.Count; i++) for (int s = 0; s < PalettePages.PageSize; s++)
-            if (PalettePages.TryKindAt(i, s, out PartKind k) && k == PartKind.SensorArray) { found = true; Assert.AreEqual("Structure", PalettePages.Get(i).Name); }
-        Assert.IsTrue(found);
+        Assert.AreEqual("Structure", PalettePages.Get(PalettePages.PageOf(PartKind.SensorArray)).Name);
     }
 
     // ---- dampener

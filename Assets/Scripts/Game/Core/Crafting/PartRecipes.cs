@@ -39,8 +39,7 @@ public readonly struct PartType : IEquatable<PartType>
 /// <summary>
 /// What each part is made of (PARTS.md, Cost to make): its Mass of materials (10 per block, the part's own Mass per block where it differs),
 /// split equally across its listed materials. Where PARTS.md offers alternatives the first is used, as with Kinetic ammo. Parts PARTS.md
-/// doesn't list (Cockpit, Towing tether, Docking arm, the heaters, Ooze beam, Factory) have recipes in the same style. The Hyperdrive needs
-/// Moovium, which isn't in the game yet, so it can only be bought. A Factory makes them (CraftMachine.Factory), with the part's blueprint.
+/// doesn't list (Cockpit, Towing tether, Docking arm, the heaters, Ooze beam, Factory, the omni-thrusters) have recipes in the same style. A Factory makes them (CraftMachine.Factory), with the part's blueprint.
 /// Plain C#.
 /// </summary>
 public static class PartRecipes
@@ -89,7 +88,9 @@ public static class PartRecipes
         Set(PartKind.RadioisotopeHeater, Matter.Lead, Matter.Boron, Matter.Steel);
         Set(PartKind.OozeBeam, Matter.Glass, Matter.CircuitBoard, Matter.CeramicTile);
         Set(PartKind.Factory, Matter.Steel, Matter.Actuator, Matter.CircuitBoard);
-        // Hyperdrive: Moovium and Circuit board. No Moovium yet, so no recipe.
+        Set(PartKind.Hyperdrive, Matter.Moovium, Matter.CircuitBoard);
+        Set(PartKind.PropellantOmniThruster, Matter.TitaniumAlloy, Matter.CeramicTile, Matter.Actuator);
+        Set(PartKind.MooviumOmniThruster, Matter.Moovium, Matter.Gravitite);
         return t;
     }
 

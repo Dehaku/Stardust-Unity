@@ -67,7 +67,7 @@ Shader "Stardust/AsteroidOre"
             CBUFFER_END
 
             // Per-matter look, indexed by the Matter enum (set globally by AsteroidOres).
-            float4 _MatterSurfaces[36]; // x = metallic, y = smoothness (one per matter index: AsteroidOres.MatterSlices)
+            float4 _MatterSurfaces[38]; // x = metallic, y = smoothness (one per body slice: AsteroidOres.MatterSlices, MatterInfo.BodySlice)
 
             struct Attributes
             {

@@ -252,8 +252,11 @@ public partial class CraftingWindow
 
         Caption(box, "WHAT IT DOES AT T" + partTier).rectTransform.TopBand(0f, 0f, y, 22f);
         y += 24f;
-        Ui.Para(box, StatsText(def, partTier), 17f, Ui.Text).rectTransform.TopBand(0f, 0f, y, 80f);
-        y += 88f;
+        string facts = PartFacts.Lines(kind, partTier, "<color=#" + Ui.HexDim + ">", "</color>");
+        TMP_Text factsText = Ui.Para(box, facts, 17f, Ui.Text);
+        float factsHeight = factsText.GetPreferredValues(facts, Mathf.Max(200f, box.rect.width), 0f).y + 6f;
+        factsText.rectTransform.TopBand(0f, 0f, y, factsHeight);
+        y += factsHeight + 8f;
 
         Caption(box, "OWNED").rectTransform.TopBand(0f, 0f, y, 22f);
         TMP_Text owned = Ui.Label(box, "", 18f, Ui.Text, UiWeight.SemiBold);
@@ -288,7 +291,7 @@ public partial class CraftingWindow
         Caption(box, "BLUEPRINT").rectTransform.TopBand(0f, 0f, y, 22f);
         if (!PartRecipes.CanMake(kind))
         {
-            Ui.Label(box, Ui.Colored("Can't be made yet: it needs Moovium. Buy it finished.", Ui.HexDim), 17f, Ui.Text).rectTransform.TopBand(110f, 0f, y - 2f, 26f);
+            Ui.Label(box, Ui.Colored("Can't be made: buy it finished.", Ui.HexDim), 17f, Ui.Text).rectTransform.TopBand(110f, 0f, y - 2f, 26f);
             return y + 30f;
         }
         Blueprints bp = OwnedBlueprints;
@@ -354,21 +357,5 @@ public partial class CraftingWindow
         string lack = MissingForPart(part);
         string made = auto == 0 ? "Every Factory is Manual: orders wait for an Auto one." : auto + " Auto " + (auto == 1 ? "Factory makes" : "Factories make") + " orders top first, then stock rules";
         return lack != null ? made + Ui.Colored("  ·  no " + lack + " in the cargo yet", Ui.HexAmber) : made + ".";
-    }
-
-    /// <summary>A part's numbers at a tier, the ones that apply to it.</summary>
-    static string StatsText(PartDef def, int tier)
-    {
-        var lines = new List<string>();
-        float o = def.OutputScaleAt(tier), u = def.UseScaleAt(tier);
-        if (def.Thrust > 0f) lines.Add("Thrust " + Num(def.Thrust * o / 1000f) + " kN");
-        if (def.Torque > 0f) lines.Add("Torque " + Num(def.Torque * o / 1000f) + " kNm");
-        if (def.Storage > 0f) lines.Add("Holds " + Num(def.Storage * o) + " Mass");
-        if (def.EnergyCapacity > 0f) lines.Add("Stores " + Num(def.EnergyCapacity * o) + " kJ");
-        if (def.PowerOutput > 0f) lines.Add("Makes " + Num(def.PowerOutput * o) + " kW");
-        if (def.PowerUse > 0f) lines.Add("Uses " + Num(def.PowerUse * u) + " kW");
-        if (def.Drones > 0) lines.Add(def.Drones + (def.Drones == 1 ? " drone" : " drones"));
-        lines.Add("Builds in " + Num(def.BuildSecondsAt(tier)) + " s");
-        return string.Join("   ·   ", lines);
     }
 }

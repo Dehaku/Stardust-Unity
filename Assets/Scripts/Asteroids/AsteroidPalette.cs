@@ -60,8 +60,9 @@ public class AsteroidPalette : MonoBehaviour
         var elements = new List<Matter>();
         for (int i = 0; i < AsteroidOres.MatterCount; i++)
         {
-            if (!MatterInfo.IsOre((Matter)i)) continue;
-            (AsteroidOres.IsNatural((Matter)i) ? naturals : elements).Add((Matter)i);
+            Matter m = MatterInfo.OfBodySlice(i);
+            if (!MatterInfo.IsOre(m)) continue; // a random test palette: no gases, no rare materials
+            (AsteroidOres.IsNatural(m) ? naturals : elements).Add(m);
         }
         int count = random.Next(2, AsteroidOres.MaxAsteroidSlots);
         var picked = new List<Matter>();
@@ -187,5 +188,5 @@ public class AsteroidPalette : MonoBehaviour
     Vector4 appliedS0, appliedS1, appliedS2;
     bool applied;
 
-    float Slot(int i) => i < Count ? (float)slots[i] : -1f;
+    float Slot(int i) => i < Count ? MatterInfo.BodySlice(slots[i]) : -1f; // the shader's texture slice
 }
