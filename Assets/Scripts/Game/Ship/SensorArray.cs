@@ -113,14 +113,19 @@ public class SensorArray : MonoBehaviour
     public bool HasScanned { get; private set; }
 
     int scanMatter = -1;
+    Ship reportTo; // the ship that asked for the scan (a ship docked to this one may scan with it): told what it found
     readonly List<AsteroidStreamer.ScanHit> scanHits = new List<AsteroidStreamer.ScanHit>();
 
-    /// <summary>Starts charging a scan for a matter (a charge under way carries over to it). Returns why it can't (null: it started).</summary>
-    public string StartScan(Matter matter)
+    /// <summary>
+    /// Starts charging a scan for a matter (a charge under way carries over to it). Returns why it can't (null: it started). reportTo is the ship
+    /// that asked (this one when null): when it is the flown ship, the player is told what the scan found.
+    /// </summary>
+    public string StartScan(Matter matter, Ship reportTo = null)
     {
         if (!Installed) return "No Sensor Array";
         if (!ScanRules.Scannable(matter)) return MatterInfo.DisplayName(matter) + " is not found in bodies";
         scanMatter = (int)matter;
+        this.reportTo = reportTo;
         ScanStall = null;
         return null;
     }
@@ -183,7 +188,9 @@ public class SensorArray : MonoBehaviour
         scanHits.Clear();
         LastScan = new ScanResult { Matter = matter, Found = found, Nearest = nearest, Time = Time.time };
         HasScanned = true;
-        if (Pilot.Ship != null && Pilot.Ship.gameObject == gameObject && Player.Active != null) Player.Active.Say(ScanLine(LastScan));
+        bool asked = Pilot.Ship != null && (Pilot.Ship.gameObject == gameObject || Pilot.Ship == reportTo);
+        reportTo = null;
+        if (asked && Player.Active != null) Player.Active.Say(ScanLine(LastScan));
     }
 
     /// <summary>What a scan found, in a line: "Iron in 12 bodies, nearest 340 m" or "No Iron within 4 km".</summary>

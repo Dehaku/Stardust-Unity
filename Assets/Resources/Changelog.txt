@@ -1,0 +1,80 @@
+// The changelog the game shows on F1 (ChangelogPanel). Newest version first.
+// A version starts with "# <version> | <yyyy-mm-dd>"; each "- " line under it is one change, in a few words.
+// Lines starting with // are notes for us and are not shown. Keep the top version the same as Player Settings' version.
+
+# 0.11.0 | 2026-12-13
+- F1 shows this version and changelog
+- Build mode warns before taking off a part with nowhere to go: it would be lost
+- Lost-part and ship-reset confirmations show in the middle of the screen
+- Web: impact and blast sounds no longer cut off the first time they play
+- Parts tab: a Blueprints only toggle
+- Scan with the Sensor Array of a ship docked to yours
+- Alt+click a matter or part in the Cargo tab to open its Archives page
+- Transport bay: send cargo by drone to a Trade station to sell it
+- Saving a cut rock or moon no longer freezes the game
+- Asteroid fields load with about a third of the ore work
+- Down is C only: Ctrl+W closed the browser tab
+- Archives: what each matter and part is made from and used in
+- Melted rock chips have their own shapes
+
+# 0.10.0 | 2026-12-12
+- Crafting window (J): Make, Parts, Machines and Cargo tabs; windows can be resized
+- Factory part: make parts from matter; parts are cargo; blueprints, part orders and stock rules
+- Scan pulse and the Archives tab
+- Build menu laid out as a part catalog
+- 13 new rock elements
+- Ooze beam, Vein charge and Seam charge
+- Mass lock near big bodies; drills dig where they touch
+
+# 0.9.0 | 2026-12-11
+- One kind of ship: pilot any ship in your fleet, and every part works on every ship
+- Right-click a part for its panel; hold Tab to arrange the HUD
+- Clamped and carried rocks collide with the world
+- Autopilot for the ship you fly
+- Fleet orders wait for a target before setting off
+
+# 0.8.0 | 2026-12-10
+- Docking arms
+- Grinder, Clamp and Tug crew ships
+- Heat generators; grinders on every ship
+- Grinder shredder with spinning cutter shafts
+
+# 0.7.0 | 2026-12-09
+- Part tiers
+- Fleet control
+- Mining drill
+- A generated home system
+- Towing tether and Sensor array
+- Welds and batteries are saved
+
+# 0.6.0 | 2026-12-08
+- Moons, planets and the hyperdrive
+- Charges that work on big bodies
+- Smaller web builds and fewer loading stutters
+
+# 0.5.0 | 2026-12-07
+- Build mode: paste, mirror paste, undo, creative mode, grow a selection part by part
+- Refining and crafting, propellant, heat, cargo bays and clamps
+- Heat overlay
+- Fly any distance: galactic coordinates and a moving origin
+- Generated, lumpier asteroids
+- Mining tools: Mass cannon, Laser cutter and Charge launcher
+- A moon and a planet at home
+
+# 0.4.0 | 2026-12-06
+- Parts economy, power and builder drones
+- Remove many parts at once
+- Cockpit part
+- Arrange the HUD
+
+# 0.3.0 | 2026-12-05
+- First playable loop: mine rocks and sell them
+- Hauling: tractor tow, Cargo and Quest stations
+- Ship building: ships made of parts, flight from parts, build mode
+- Rocks split apart, and are saved between sessions
+
+# 0.2.0 | 2026-12-04
+- Asteroid grinding on voxel rocks
+
+# 0.1.0 | 2026-11-27
+- The project begins

@@ -139,7 +139,11 @@ public class TransportDrones : MonoBehaviour
             foreach (Station s in Station.All) if (s is TradeStation ts && ts.StationName == dest.StationName) rate = ts.BuyRate;
             SaleReceipt receipt = CargoSale.Sell(d.Cargo, p != null ? p.State : null, rate);
             Delivered++;
-            if (p != null && receipt.TotalCredits > 0) Debug.Log($"[Stardust] A drone sold {receipt.TotalMass:0.#} Mass at {dest.StationName} for {receipt.TotalCredits} credits.");
+            if (p != null && receipt.TotalCredits > 0)
+            {
+                Debug.Log($"[Stardust] A drone sold {receipt.TotalMass:0.#} Mass at {dest.StationName} for {receipt.TotalCredits} credits.");
+                if (fleet != null && fleet.Roster.Resolve(d.FromId) == fleet.Roster.PilotedId) p.Say($"Transport drone sold {receipt.TotalMass:0.#} Mass at {dest.StationName} for {receipt.TotalCredits:N0} cr");
+            }
             return true;
         }
         IMatterStore hold = fleet != null ? fleet.Cargo(dest.VesselId) : null;

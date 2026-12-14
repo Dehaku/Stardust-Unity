@@ -52,7 +52,7 @@ public static class TransportPlanner
     {
         var plan = new ManualLaunchPlan { Mass = Math.Min(load, cargoUsed), Metres = metres, CostKJ = TransportRules.CostKJ(metres), StoredKJ = storedKJ };
         if (!hasBay) plan.Why = "This ship has no Transport bay";
-        else if (!hasTarget) plan.Why = "Choose a vessel to send to";
+        else if (!hasTarget) plan.Why = "Choose a vessel or station to send to";
         else if (!(cargoUsed > 0.01f)) plan.Why = "The hold is empty";
         else if (capacityKJ < plan.CostKJ) plan.Why = $"Too far for the batteries: needs {plan.CostKJ:0} kJ, they hold {capacityKJ:0} at most";
         else if (cooldownLeft > 0f) plan.Why = $"The bay is cooling down: {cooldownLeft:0.#} s";

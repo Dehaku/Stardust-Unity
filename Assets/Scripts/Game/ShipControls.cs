@@ -12,7 +12,7 @@ public sealed class ShipControls : System.IDisposable
 
     static readonly System.Collections.Generic.List<ShipControls> live = new System.Collections.Generic.List<ShipControls>();
     static readonly System.Collections.Generic.Dictionary<(InputActionAsset, string, bool), ShipControls> shared = new System.Collections.Generic.Dictionary<(InputActionAsset, string, bool), ShipControls>();
-    static bool blocked, panelsBlock, craftingBlock, catalogBlock;
+    static bool blocked, panelsBlock, craftingBlock, catalogBlock, overlayBlock;
 
     /// <summary>
     /// True while the Fleet menu has a text field focused (or the pointer is over it): every game action is switched off, in every
@@ -68,8 +68,20 @@ public sealed class ShipControls : System.IDisposable
         }
     }
 
+    /// <summary>True while the pointer is over the changelog window (F1, ChangelogPanel), so the wheel scrolls it instead of zooming.</summary>
+    public static bool OverlayBlock
+    {
+        get => overlayBlock;
+        set
+        {
+            if (overlayBlock == value) return;
+            overlayBlock = value;
+            foreach (ShipControls c in live) c.Apply();
+        }
+    }
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() { live.Clear(); shared.Clear(); blocked = false; panelsBlock = false; craftingBlock = false; catalogBlock = false; }
+    static void ResetStatics() { live.Clear(); shared.Clear(); blocked = false; panelsBlock = false; craftingBlock = false; catalogBlock = false; overlayBlock = false; }
 
     readonly InputActionAsset copy;
     readonly InputActionMap map;
@@ -109,7 +121,7 @@ public sealed class ShipControls : System.IDisposable
 
     void Apply()
     {
-        if (wantsEnabled && (exempt || !(blocked || panelsBlock || craftingBlock || catalogBlock))) map.Enable(); else map.Disable();
+        if (wantsEnabled && (exempt || !(blocked || panelsBlock || craftingBlock || catalogBlock || overlayBlock))) map.Enable(); else map.Disable();
     }
 
     /// <summary>The named action; throws if the asset doesn't have it.</summary>

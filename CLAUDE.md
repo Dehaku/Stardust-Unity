@@ -55,5 +55,8 @@ and `Assets/Scripts/Debug/PrecisionProbe.cs`). So Unity coordinates are never th
   `Assets/Tests/EditMode`.
 - Files mix CRLF and LF line endings: keep each file's own.
 - Never save or commit `Assets/Scenes/GrinderPrototype.unity` without asking; its diff is editor noise.
+- The F1 changelog is `Assets/Resources/Changelog.txt` (one version per day of work, newest first). With each commit, add its player-facing
+  changes to the top version in a few words; the first commit of a new day starts a new minor version and bumps Player Settings' version
+  (`bundleVersion` in ProjectSettings.asset) to match. An EditMode test checks the two agree.
 - Never make player builds (WebGL or any other platform) unless the user directly asks for one in that message: a web build takes
   over an hour. When something can only be checked in a build, give the user a list of what to test in it instead.

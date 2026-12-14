@@ -26,6 +26,8 @@ public class CargoBays : MonoBehaviour, IPartPanelSource
     [SerializeField] AudioClip openSound;
     [Tooltip("Played while the doors close. The doors take exactly its length to close (1 s with none).")]
     [SerializeField] AudioClip closeSound;
+    bool doorTimesFromSound; // the bays' door times have been set from loaded sounds (see UpdateDoorSound)
+    static bool Loaded(AudioClip clip) => clip == null || clip.loadState == AudioDataLoadState.Loaded;
     [SerializeField, Range(0f, 1f)] float doorVolume = 0.6f;
 
     AudioSource doorSound;
@@ -114,8 +116,8 @@ public class CargoBays : MonoBehaviour, IPartPanelSource
         doorSound.volume = doorVolume;
     }
 
-    float OpenSeconds => openSound != null ? openSound.length : CargoDoor.DefaultTravelSeconds;
-    float CloseSeconds => closeSound != null ? closeSound.length : CargoDoor.DefaultTravelSeconds;
+    float OpenSeconds => SoundClips.Length(openSound, CargoDoor.DefaultTravelSeconds);
+    float CloseSeconds => SoundClips.Length(closeSound, CargoDoor.DefaultTravelSeconds);
 
     void OnEnable()
     {
@@ -336,6 +338,12 @@ public class CargoBays : MonoBehaviour, IPartPanelSource
     /// </summary>
     void UpdateDoorSound()
     {
+        if (!doorTimesFromSound && Loaded(openSound) && Loaded(closeSound))
+        {
+            // A web build decodes sounds after the ship is made, so bays made before then got the default times: give them the sounds' own.
+            doorTimesFromSound = true;
+            foreach (CargoBay bay in bays) bay.Door.SetTimes(OpenSeconds, CloseSeconds);
+        }
         if (doorSound == null) return;
         CargoBay lead = null;
         bool stalled = false;
@@ -354,7 +362,8 @@ public class CargoBays : MonoBehaviour, IPartPanelSource
         if (want == null || (doorSound.clip == want && doorSound.isPlaying)) return;
         doorSound.clip = want;
         doorSound.volume = doorVolume;
-        doorSound.time = Mathf.Clamp(lead.Door.TravelDone * want.length, 0f, Mathf.Max(0f, want.length - 0.02f));
+        float length = SoundClips.Length(want, 0f); // 0 while it loads: play from the start
+        doorSound.time = Mathf.Clamp(lead.Door.TravelDone * length, 0f, Mathf.Max(0f, length - 0.02f));
         doorSound.Play();
     }
 

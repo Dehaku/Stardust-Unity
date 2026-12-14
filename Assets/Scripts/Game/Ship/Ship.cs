@@ -440,30 +440,29 @@ public class Ship : MonoBehaviour, IFlightCommander, IPartPanelSource
     void DescribeTransport(ShipPart part, PartPanel panel)
     {
         panel.Section("Transport bay");
+        // Every other vessel, then every Trade station: a drone sent to a station sells the cargo there.
         var names = new List<string>();
-        var ids = new List<int>();
-        int chosen = -1;
+        var dests = new List<UnloadTarget>();
+        UnloadTarget chosen = UnloadTarget.None;
+        UnloadTarget Chosen() => dests.Contains(chosen) ? chosen : dests.Count > 0 ? dests[0] : UnloadTarget.None;
         panel.Choice("Send to", () =>
         {
-            names.Clear(); ids.Clear();
-            if (Fleet != null) foreach (VesselRecord v in Fleet.Roster.Vessels) if (v.Id != Id) { ids.Add(v.Id); names.Add(v.Name); }
-            if (names.Count == 0) names.Add("(no other vessel)");
+            if (Fleet != null) Fleet.ManualTargets(dests, names); else { dests.Clear(); names.Clear(); }
+            if (names.Count == 0) names.Add("(nowhere to send)");
             return names;
-        }, () => ids.IndexOf(chosen) is int i && i >= 0 ? i : 0, i => { if (i >= 0 && i < ids.Count) chosen = ids[i]; });
+        }, () => dests.IndexOf(Chosen()) is int i && i >= 0 ? i : 0, i => { if (i >= 0 && i < dests.Count) chosen = dests[i]; });
         panel.Readout("Plan", () =>
         {
             if (!IsPiloted) return "Pilot this ship to launch";
             if (Fleet == null) return "-";
-            if (chosen < 0 && ids.Count > 0) chosen = ids[0];
-            ManualLaunchPlan plan = Fleet.PlanManualLaunch(chosen);
+            ManualLaunchPlan plan = Fleet.PlanManualLaunch(Chosen());
             return plan.CanLaunch ? plan.Line : plan.Why;
         });
         panel.Button("Launch transport drone", () =>
         {
             if (Fleet == null) return;
-            if (chosen < 0 && ids.Count > 0) chosen = ids[0];
-            if (!Fleet.ManualLaunch(chosen, out string why) && why != null) Assembly.Announce(why);
-        }, () => IsPiloted && Fleet != null && Fleet.PlanManualLaunch(chosen >= 0 ? chosen : ids.Count > 0 ? ids[0] : -1).CanLaunch);
+            if (!Fleet.ManualLaunch(Chosen(), out string why) && why != null) Assembly.Announce(why);
+        }, () => IsPiloted && Fleet != null && Fleet.PlanManualLaunch(Chosen()).CanLaunch);
     }
 
     /// <summary>The ship this docking arm is linked to, or "free".</summary>

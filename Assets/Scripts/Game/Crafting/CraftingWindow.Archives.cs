@@ -13,6 +13,17 @@ public partial class CraftingWindow
     int archiveGroup;                   // 0 all, 1 natural, 2 elements, 3 materials, 4 parts
     int archivePick = (int)Matter.Nitrogen;
     string archiveFilter = "";
+    TMP_InputField archiveSearch;
+
+    /// <summary>Opens the Archives tab on an entry (a Matter index, or ArchivePartBase plus a PartKind index), with the list showing everything.</summary>
+    void OpenArchive(int pick)
+    {
+        archivePick = pick;
+        archiveGroup = 0;
+        archiveFilter = "";
+        if (archiveSearch != null) archiveSearch.SetTextWithoutNotify("");
+        ShowTab(Tab.Archives);
+    }
 
     void BuildArchives(RectTransform page)
     {
@@ -22,6 +33,7 @@ public partial class CraftingWindow
         search.GetComponent<RectTransform>().TopBand(14f, 14f, 8f, 38f);
         search.onValueChanged.AddListener(s => archiveFilter = s ?? "");
         fields.Add(search);
+        archiveSearch = search;
         string[] groups = { "All", "Natural", "Elements", "Materials", "Parts" };
         var buttons = new Button[groups.Length];
         float gx = 14f;

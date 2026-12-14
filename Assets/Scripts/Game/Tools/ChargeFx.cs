@@ -91,7 +91,7 @@ public static class ChargeFx
         source.maxDistance = maxDistance;
         source.dopplerLevel = 0f;
         source.Play();
-        Object.Destroy(go, clip.length / Mathf.Max(0.1f, pitch) + 0.2f);
+        Object.Destroy(go, SoundClips.Length(clip, SoundClips.OneShotFallback) / Mathf.Max(0.1f, pitch) + 0.2f);
     }
 
     /// <summary>

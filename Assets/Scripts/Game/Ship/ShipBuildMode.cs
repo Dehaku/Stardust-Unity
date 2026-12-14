@@ -113,6 +113,9 @@ public class ShipBuildMode : MonoBehaviour
     TapDetector pipetteTap;   // a quick middle click picks the part under the cursor
     ShipPart pipettePart;     // the part under the cursor when the middle button went down
     bool removeHolding, removeDependents;
+    // A part with nowhere to go (no storage bay left in the ship's network) is removed only on a second X within the confirm time.
+    ShipPart lostConfirmPart;
+    float lostConfirmUntil;
     float removeStart;
     ShipPart removeTarget;
     string removeLabel = "";
@@ -461,11 +464,23 @@ public class ShipBuildMode : MonoBehaviour
     {
         if (hoverPart == null) { Say("Point at a part to remove it"); return; }
         string name = hoverPart.Label.ToLowerInvariant();
+        bool lost = WouldBeLost(hoverPart);
+        if (lost && !(lostConfirmPart == hoverPart && Time.unscaledTime < lostConfirmUntil))
+        {
+            lostConfirmPart = hoverPart;
+            lostConfirmUntil = Time.unscaledTime + resetConfirmSeconds;
+            Say($"Nowhere to keep the {name}: no storage bay on this ship or docked to it. It will be lost. Press X again to remove it anyway");
+            CenterWarning.Show($"The {name} will be lost",
+                $"There is no storage bay on this ship or docked to it to keep it.\nPress <b>X</b> again to remove it anyway.", resetConfirmSeconds);
+            return;
+        }
+        lostConfirmPart = null;
+        CenterWarning.Hide();
         switch (assembly.Remove(hoverPart, out string why))
         {
-            case RemoveOutcome.Queued: Say($"Removing the {name}: a drone will take it off"); break;
+            case RemoveOutcome.Queued: Say(lost ? $"Removing the {name}: it will be lost (no storage bay)" : $"Removing the {name}: a drone will take it off"); break;
             case RemoveOutcome.Cancelled:
-                Say(assembly.Instant ? $"Removed the {name}" : $"Cancelled the {name}" + (assembly.Supply != null ? ": back in your inventory" : ""));
+                Say(assembly.Instant ? $"Removed the {name}" : lost ? $"Cancelled the {name}: lost, with no storage bay to take it" : $"Cancelled the {name}" + (assembly.Supply != null ? ": back in your inventory" : ""));
                 hoverPart = null;
                 break;
             default: Say(why); break;
@@ -501,9 +516,11 @@ public class ShipBuildMode : MonoBehaviour
         if (RemoveProgress < 1f) return;
 
         StopRemoveHold();
+        bool lost = WouldBeLost(plan.Parts);
         int queued = assembly.Remove(plan, out int cancelled);
         string text = queued > 0 ? $"Removing {queued} part{(queued == 1 ? "" : "s")}: drones will take them off" : "";
         if (cancelled > 0) text += (text.Length > 0 ? "; " : "") + $"cancelled {cancelled} scaffold{(cancelled == 1 ? "" : "s")}";
+        if (lost) text += ". They will be lost: no storage bay to take them";
         Say(text);
         ClearSelection();
     }
@@ -512,6 +529,7 @@ public class ShipBuildMode : MonoBehaviour
     void ShowRemoval(RemovalPlan plan)
     {
         removeLabel = removeDependents && plan.Count > 1 ? $"Remove + {plan.Count - 1} attached" : "Remove";
+        if (WouldBeLost(plan.Parts)) removeLabel += ": LOST, no storage bay";
         removeGhosts ??= new GhostSet(assembly, transform, "Removing");
         removeGhosts.Begin();
         foreach (ShipPart p in plan.Parts)
@@ -521,6 +539,30 @@ public class ShipBuildMode : MonoBehaviour
         }
         removeGhosts.End();
     }
+
+    /// <summary>
+    /// Parts taken off would be lost: they go back to the ship's hold (ShipHold), and no storage bay would be left in its network to take them once
+    /// these parts are gone (a Clamp ship on its own, say: a bay never refuses a part, however full, so any bay left is enough). Creative never gives
+    /// parts back, so it never warns.
+    /// </summary>
+    bool WouldBeLost(IEnumerable<ShipPart> removing)
+    {
+        if (assembly.Supply == null || assembly.Instant || ship == null || ship.Hold == null) return false;
+        BayNetwork bays = ship.Hold.Bays;
+        if (bays == null) return true;
+        int id = ship.Id;
+        for (int i = 0; i < bays.Count; i++)
+        {
+            BayRef bay = bays[i];
+            bool going = false;
+            if (bay.ShipId == id) foreach (ShipPart p in removing) if (PartKey.Of(p) == bay.Key) { going = true; break; }
+            if (!going) return false;
+        }
+        return true;
+    }
+
+    bool WouldBeLost(ShipPart part) { lostOne[0] = part; return WouldBeLost(lostOne); }
+    readonly ShipPart[] lostOne = new ShipPart[1];
 
     void StopRemoveHold()
     {
@@ -765,6 +807,7 @@ public class ShipBuildMode : MonoBehaviour
         if (ResetArmed)
         {
             resetUntil = 0f;
+            CenterWarning.Hide();
             assembly.ResetToStarter();
             hoverPart = null;
             Say("Ship reset to the starter design");
@@ -773,6 +816,7 @@ public class ShipBuildMode : MonoBehaviour
         {
             resetUntil = Time.unscaledTime + resetConfirmSeconds;
             Say("Press Backspace again to reset the ship to the starter design");
+            CenterWarning.Show("Reset the ship?", "Press <b>Backspace</b> again to reset the ship to the starter design.", resetConfirmSeconds);
         }
     }
 

@@ -28,7 +28,7 @@ public class TransportPlannerTests
     [Test] public void AManualLaunchSaysWhyNotAndUsesTheChargedCost()
     {
         Assert.AreEqual("This ship has no Transport bay", TransportPlanner.Manual(false, true, 100f, 50f, 100.0, 9999f, 10000f, 0f).Why);
-        Assert.AreEqual("Choose a vessel to send to", TransportPlanner.Manual(true, false, 100f, 50f, 100.0, 9999f, 10000f, 0f).Why);
+        Assert.AreEqual("Choose a vessel or station to send to", TransportPlanner.Manual(true, false, 100f, 50f, 100.0, 9999f, 10000f, 0f).Why);
         Assert.AreEqual("The hold is empty", TransportPlanner.Manual(true, true, 100f, 0f, 100.0, 9999f, 10000f, 0f).Why);
         StringAssert.Contains("Not enough charge", TransportPlanner.Manual(true, true, 100f, 50f, 100.0, 50f, 10000f, 0f).Why);
         StringAssert.Contains("Too far", TransportPlanner.Manual(true, true, 100f, 50f, 3000.0, 50f, 1000f, 0f).Why);

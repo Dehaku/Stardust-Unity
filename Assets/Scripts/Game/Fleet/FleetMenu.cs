@@ -51,7 +51,9 @@ public class FleetMenu : MonoBehaviour
     SearchDropdown manualTarget;
     Button manualLaunch;
     TMP_Text manualLine;
-    int manualTargetId = -1;
+    UnloadTarget manualDest = UnloadTarget.None;
+    readonly List<UnloadTarget> manualDests = new List<UnloadTarget>();
+    readonly List<string> manualNames = new List<string>();
     static readonly CultureInfo Culture = CultureInfo.InvariantCulture;
 
     public bool IsOpen => open;
@@ -116,31 +118,29 @@ public class FleetMenu : MonoBehaviour
     {
         RectTransform strip = FleetUi.At("Transport strip", panel, new Vector2(12f, -672f), new Vector2(1156f, 140f));
         FleetUi.Box(strip, new Color(1f, 1f, 1f, 0.05f), false);
-        FleetUi.Label("Transport title", strip, "TRANSPORT BAY (your ship)   sends your cargo to another vessel by drone", 22, FleetUi.Accent, new Vector2(12f, -6f), new Vector2(1100f, 32f), TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
+        FleetUi.Label("Transport title", strip, "TRANSPORT BAY (your ship)   sends your cargo by drone to another vessel, or to a Trade station to sell it", 22, FleetUi.Accent, new Vector2(12f, -6f), new Vector2(1100f, 32f), TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
         manualTarget = SearchDropdown.Create("Transport target", strip, new Vector2(12f, -44f), new Vector2(460f, 40f), true);
         manualLaunch = FleetUi.MakeButton("Launch", strip, "Launch", new Vector2(484f, -44f), new Vector2(140f, 40f), out _);
         manualLaunch.onClick.AddListener(() =>
         {
             FleetManager fleet = FleetManager.Active;
-            if (fleet != null && !fleet.ManualLaunch(manualTargetId, out string why) && why != null) UnityEngine.Debug.Log("[Stardust] " + why);
+            if (fleet != null && !fleet.ManualLaunch(manualDest, out string why) && why != null) UnityEngine.Debug.Log("[Stardust] " + why);
         });
         manualLine = FleetUi.Label("Transport line", strip, "", 22, Color.white, new Vector2(12f, -92f), new Vector2(1130f, 40f));
     }
 
-    /// <summary>The strip's vessel choices (every vessel, not the ship that is flown).</summary>
+    /// <summary>The strip's choices: every vessel but the flown one, then every Trade station (the drone sells the cargo there).</summary>
     void RefreshStrip(FleetManager fleet)
     {
-        var ids = new List<int>();
-        var names = new List<string>();
-        foreach (VesselRecord v in fleet.Roster.Vessels) { ids.Add(v.Id); names.Add(v.Name); }
-        if (!ids.Contains(manualTargetId)) manualTargetId = -1;
-        manualTarget.Set(names, ids.IndexOf(manualTargetId), index => { manualTargetId = ids[index]; RefreshStrip(fleet); }, "Choose a vessel...");
+        fleet.ManualTargets(manualDests, manualNames);
+        if (!manualDests.Contains(manualDest)) manualDest = UnloadTarget.None;
+        manualTarget.Set(new List<string>(manualNames), manualDests.IndexOf(manualDest), index => { manualDest = manualDests[index]; RefreshStrip(fleet); }, "Choose a vessel or station...");
     }
 
     /// <summary>Every frame: the estimate, or why it can't go; Launch is live only when it can.</summary>
     void UpdateStrip(FleetManager fleet)
     {
-        ManualLaunchPlan plan = fleet.PlanManualLaunch(manualTargetId);
+        ManualLaunchPlan plan = fleet.PlanManualLaunch(manualDest);
         manualLaunch.interactable = plan.CanLaunch;
         manualLine.text = plan.CanLaunch ? plan.Line : plan.Why;
         manualLine.color = plan.CanLaunch ? Color.white : new Color(1f, 0.72f, 0.45f);

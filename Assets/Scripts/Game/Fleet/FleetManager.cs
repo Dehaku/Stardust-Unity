@@ -551,15 +551,30 @@ public class FleetManager : MonoBehaviour
     /// What a manual launch of the flown ship's Transport bay to this ship would do now, or why it can't go (the Fleet menu's strip). Costs and
     /// loads come from TransportRules and the ship's bays, the same numbers ManualLaunch charges.
     /// </summary>
-    public ManualLaunchPlan PlanManualLaunch(int targetId)
+    public ManualLaunchPlan PlanManualLaunch(int targetId) => PlanManualLaunch(UnloadTarget.Vessel(targetId));
+
+    /// <summary>The same, for a vessel or a Trade station (a drone sent to a station sells what it carries there, as a Harvest order's drones do).</summary>
+    public ManualLaunchPlan PlanManualLaunch(UnloadTarget target)
     {
         Ship player = Pilot.Ship;
         if (player == null || player.Assembly == null) return TransportPlanner.Manual(false, false, 0f, 0f, 0.0, 0f, 0f, 0f);
         bool hasBay = TransportBays.Collect(player.Assembly.Design, manualReadyAt, manualBays);
         float cooldown = hasBay && manualBays.Count == 0 ? TransportBays.CooldownLeft(player.Assembly.Design, manualReadyAt) : 0f;
         float load = TransportBays.Load(manualBays, out int _);
-        bool hasTarget = targetId > 0 && Roster.Find(targetId) != null && Roster.Resolve(targetId) != Roster.PilotedId;
-        double metres = hasTarget ? Sample(targetId, player.Body.worldCenterOfMass).ToTarget.magnitude : 0.0;
+        bool hasTarget;
+        double metres = 0.0;
+        if (target.Kind == UnloadKind.Station)
+        {
+            Station station = FindTradeStation(target.StationName);
+            hasTarget = station != null;
+            if (hasTarget) metres = (WorldOrigin.ToGalactic(station.MarkerPosition) - WorldOrigin.ToGalactic(player.Body.worldCenterOfMass)).Length;
+        }
+        else
+        {
+            int targetId = target.Kind == UnloadKind.Vessel ? target.VesselId : -1;
+            hasTarget = targetId > 0 && Roster.Find(targetId) != null && Roster.Resolve(targetId) != Roster.PilotedId;
+            if (hasTarget) metres = Sample(targetId, player.Body.worldCenterOfMass).ToTarget.magnitude;
+        }
         ShipPower power = player.Power;
         return TransportPlanner.Manual(hasBay, hasTarget, load, player.Storage.Used, metres,
             power != null ? power.Stored : 0f, power != null ? power.Capacity : 0f, cooldown);
@@ -569,9 +584,12 @@ public class FleetManager : MonoBehaviour
     /// The Launch button: spends the launch's electricity and sends a drone with the player's cargo (each matter's share, up to the bays' load) to the ship.
     /// False, with the reason, when it can't go. The bays used cool down.
     /// </summary>
-    public bool ManualLaunch(int targetId, out string why)
+    public bool ManualLaunch(int targetId, out string why) => ManualLaunch(UnloadTarget.Vessel(targetId), out why);
+
+    /// <summary>The same, for a vessel or a Trade station (the drone sells the cargo when it gets there).</summary>
+    public bool ManualLaunch(UnloadTarget target, out string why)
     {
-        ManualLaunchPlan plan = PlanManualLaunch(targetId);
+        ManualLaunchPlan plan = PlanManualLaunch(target);
         why = plan.Why;
         Ship player = Pilot.Ship;
         if (!plan.CanLaunch || player == null) return false;
@@ -579,11 +597,28 @@ public class FleetManager : MonoBehaviour
         ShipPower power = player.Power;
         if (power != null && !power.TrySpend(plan.CostKJ)) { why = "Not enough charge"; return false; }
         float load = TransportBays.Load(manualBays, out int tier);
-        float sent = drones.Launch(Roster.PilotedId, WorldOrigin.ToGalactic(player.Body.worldCenterOfMass), player.Storage, UnloadTarget.Vessel(targetId), load, tier);
+        float sent = drones.Launch(Roster.PilotedId, WorldOrigin.ToGalactic(player.Body.worldCenterOfMass), player.Storage, target, load, tier);
         TransportBays.StartCooldown(manualBays, manualReadyAt);
-        player.Assembly.Announce($"Transport drone launched: {sent:0} Mass to {NameOf(targetId)}, {plan.CostKJ:0} kJ");
+        string to = target.Kind == UnloadKind.Station ? target.StationName + ", to sell there" : NameOf(target.VesselId);
+        player.Assembly.Announce($"Transport drone launched: {sent:0} Mass to {to}, {plan.CostKJ:0} kJ");
         MarkDirty();
         return true;
+    }
+
+    /// <summary>The Trade station of this name (null when there is none loaded).</summary>
+    public static Station FindTradeStation(string name)
+    {
+        foreach (Station s in Station.All) if (s != null && s.Kind == StationKind.Trade && s.StationName == name) return s;
+        return null;
+    }
+
+    /// <summary>Where the flown ship's Transport bay may send its cargo by hand: every other vessel, then every Trade station (to sell there).</summary>
+    public void ManualTargets(List<UnloadTarget> into, List<string> names)
+    {
+        into.Clear(); names.Clear();
+        foreach (VesselRecord v in Roster.Vessels) if (Roster.Resolve(v.Id) != Roster.PilotedId) { into.Add(UnloadTarget.Vessel(v.Id)); names.Add(v.Name); }
+        foreach (Station s in Station.All)
+            if (s != null && s.Kind == StationKind.Trade) { into.Add(UnloadTarget.Station(s.StationName)); names.Add(s.StationName + " (sell)"); }
     }
 
     /// <summary>Loads ships.json. True when there is no usable save (a new game starts). A broken or other-version file is set aside (.broken) and a new game starts; the old files of earlier versions are never touched.</summary>

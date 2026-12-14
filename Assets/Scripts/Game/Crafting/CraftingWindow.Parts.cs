@@ -15,6 +15,7 @@ public partial class CraftingWindow
     int partTier = 1;
     int partAmount = 1;
     string partFilter = "";    // the search under the group chips
+    bool partsBlueprinted;     // the grid shows only parts with a blueprint owned (any tier)
     static readonly List<KeyValuePair<PartType, int>> heldParts = new List<KeyValuePair<PartType, int>>();
 
     void BuildParts(RectTransform page)
@@ -39,6 +40,8 @@ public partial class CraftingWindow
         RectTransform searchRect = search.GetComponent<RectTransform>();
         search.onValueChanged.AddListener(s => partFilter = s ?? "");
         fields.Add(search);
+        Button blueprinted = Ui.Button(mid, "Blueprints only", UiButton.Chip, () => partsBlueprinted = !partsBlueprinted, 16f);
+        RectTransform blueprintedRect = (RectTransform)blueprinted.transform;
         RectTransform gridBox = Ui.Node("Grid", mid).Stretch(12f, 88f, 6f, 12f);
         RectTransform grid = Ui.ScrollGrid(gridBox, 136f, 128f, 8f);
         tabRefresh[(int)Tab.Parts].Add(() =>
@@ -53,11 +56,13 @@ public partial class CraftingWindow
                 x += w + 6f;
                 Ui.Style(groupButtons[i], i - 1 == partPage ? UiButton.ChipOn : UiButton.Chip);
             }
-            searchRect.TopBand(12f, 18f, y + 38f, 34f);
+            searchRect.TopBand(12f, 18f + 150f, y + 38f, 34f);
+            blueprintedRect.TopRight(18f, y + 38f, 144f, 34f);
+            Ui.Style(blueprinted, partsBlueprinted ? UiButton.ChipOn : UiButton.Chip);
             gridBox.offsetMax = new Vector2(-6f, -(y + 80f));
             if (partPick < 0) partPick = DefaultPart();
         });
-        AddRegion(Tab.Parts, grid, () => unchecked(partPage * 131 + partPick * 7 + InventorySig() + partFilter.ToLowerInvariant().GetHashCode() * 17), r => BuildPartGrid(r));
+        AddRegion(Tab.Parts, grid, () => unchecked(partPage * 131 + partPick * 7 + InventorySig() + partFilter.ToLowerInvariant().GetHashCode() * 17 + (partsBlueprinted ? 1 + BlueprintSig() * 3 : 0)), r => BuildPartGrid(r));
 
         RectTransform rightBox = Ui.Node("Part", page).Anchors(new Vector2(0.64f, 0f), new Vector2(1f, 1f), new Vector2(8f, 0f), Vector2.zero);
         RectTransform right = Ui.Section(rightBox, "", "");
@@ -171,14 +176,21 @@ public partial class CraftingWindow
         }
     }
 
-    /// <summary>The part's name or its group has the search text in it.</summary>
+    /// <summary>The part's name or its group has the search text in it, and (Blueprints only) a blueprint for it is owned, at any tier.</summary>
     bool MatchesPartFilter(PartKind kind)
     {
+        if (partsBlueprinted && !AnyBlueprint(kind)) return false;
         string f = partFilter.Trim();
         if (f.Length == 0) return true;
         if (PartDef.Of(kind).Name.IndexOf(f, System.StringComparison.OrdinalIgnoreCase) >= 0) return true;
         if (PalettePages.Get(PalettePages.PageOf(kind)).Name.IndexOf(f, System.StringComparison.OrdinalIgnoreCase) >= 0) return true;
         return kind.ToString().IndexOf(f, System.StringComparison.OrdinalIgnoreCase) >= 0;
+    }
+
+    static bool AnyBlueprint(PartKind kind)
+    {
+        for (int tier = 1; tier <= PartDef.Of(kind).MaxTier; tier++) if (HasBlueprint(new PartType(kind, tier))) return true;
+        return false;
     }
 
     void PartCard(Region region, PartKind kind)

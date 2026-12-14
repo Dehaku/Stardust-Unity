@@ -8,7 +8,8 @@ using System.Runtime.InteropServices;
 /// button steers, so turning doesn't stop at the window's edge, and browser shortcuts kept from the browser while the game has focus (in
 /// fullscreen all of them, Ctrl+W included; in a window the ones a page may stop, which Ctrl+W, Ctrl+T and Ctrl+N are not). Does nothing
 /// anywhere else. It makes itself when the game starts. It also reports memory: HeapMB (the F3 readout shows it) and a browser console
-/// line every minute, so an out-of-memory stop can be traced to what grew.
+/// line every minute, with the least managed memory in use that minute (what is really held) and what grew (LeakWatch), so an
+/// out-of-memory stop can be traced to what grew.
 /// </summary>
 public sealed class WebShell : MonoBehaviour
 {
@@ -54,6 +55,7 @@ public sealed class WebShell : MonoBehaviour
 
     bool steer = true;
     float nextMemoryLog;
+    long lowest = long.MaxValue; // the least managed memory in use seen since the last line: what is really held, garbage aside
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Create()
@@ -71,15 +73,18 @@ public sealed class WebShell : MonoBehaviour
 
     void Update()
     {
+        lowest = System.Math.Min(lowest, UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong());
         if (Time.unscaledTime >= nextMemoryLog)
         {
             nextMemoryLog = Time.unscaledTime + 60f;
+            long held = lowest == long.MaxValue ? 0 : lowest >> 20;
+            lowest = long.MaxValue;
             AsteroidStreamer streamer = AsteroidStreamer.Active;
             // What a leak would pile up: meshes (collider pieces most of all) and Unity's own native memory.
             long native = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() >> 20;
             int meshes = Resources.FindObjectsOfTypeAll<Mesh>().Length;
-            Debug.Log($"[Stardust] {MemoryLine()}; bodies {(streamer != null ? streamer.LiveBodies : 0)} live; meshes {meshes}" +
-                      (native > 0 ? $"; native {native} MB" : ""));
+            Debug.Log($"[Stardust] {MemoryLine()} (held {held} MB); bodies {(streamer != null ? streamer.LiveBodies : 0)} live; meshes {meshes}" +
+                      (native > 0 ? $"; native {native} MB" : "") + "\n[Stardust] Growth: " + LeakWatch.Line());
         }
         // Not while the HUD is being arranged: the right button drags panels there.
         bool allowed = !HudArranger.Arranging;

@@ -278,7 +278,7 @@ public partial class CraftingWindow
     {
         bool picked = part.Slot == cargoPartPick;
         RectTransform row = Ui.Row(region.Root, 34f, picked ? Ui.Selected : new Color(1f, 1f, 1f, 0.025f), picked ? new Color(Ui.Accent.r, Ui.Accent.g, Ui.Accent.b, 0.5f) : new Color(0f, 0f, 0f, 0f));
-        Clickable(row, () => { cargoPartPick = part.Slot; cargoPick = -1; });
+        Clickable(row, () => { if (AltHeld) OpenArchive(ArchivePartBase + (int)part.Kind); else { cargoPartPick = part.Slot; cargoPick = -1; } });
         RectTransform cells = Ui.Node("Cells", row).Stretch(4f, 0f, 12f, 0f);
         RectTransform Cell(float x, float w) => Ui.Node("Cell", cells).Anchors(new Vector2(x, 0f), new Vector2(x + w, 1f));
         RectTransform name = Cell(0f, 0.2f);
@@ -304,6 +304,9 @@ public partial class CraftingWindow
     }
 
     /// <summary>Makes a list row clickable: its fill takes the pointer (Ui.Row's doesn't) and a click runs Pick.</summary>
+    /// <summary>Alt is held: Alt+click on a cargo row opens its Archives entry.</summary>
+    static bool AltHeld => UnityEngine.InputSystem.Keyboard.current != null && UnityEngine.InputSystem.Keyboard.current.altKey.isPressed;
+
     static void Clickable(RectTransform row, Action pick)
     {
         if (!row.TryGetComponent(out Image image)) image = Ui.Flat(row, new Color(0f, 0f, 0f, 0f));
@@ -318,7 +321,7 @@ public partial class CraftingWindow
     {
         bool picked = (int)m == cargoPick && cargoPartPick < 0;
         RectTransform row = Ui.Row(region.Root, 34f, picked ? Ui.Selected : new Color(1f, 1f, 1f, 0.025f), picked ? new Color(Ui.Accent.r, Ui.Accent.g, Ui.Accent.b, 0.5f) : new Color(0f, 0f, 0f, 0f));
-        Clickable(row, () => { cargoPick = (int)m; cargoPartPick = -1; });
+        Clickable(row, () => { if (AltHeld) OpenArchive((int)m); else { cargoPick = (int)m; cargoPartPick = -1; } });
         RectTransform cells = Ui.Node("Cells", row).Stretch(4f, 0f, 12f, 0f);
         RectTransform Cell(float x, float w) => Ui.Node("Cell", cells).Anchors(new Vector2(x, 0f), new Vector2(x + w, 1f));
 
