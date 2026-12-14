@@ -41,7 +41,7 @@ public partial class GameHud
         if (creative && jobs == 0)
             sb.Append("<color=#7B8794>Parts are free and build at once</color>");
         else if (!queue.HasBay)
-            sb.Append("<color=#").Append(Hex(alert)).Append(">No Builder bay").Append(jobs > 0 ? ": jobs wait" : "").Append("</color>");
+            sb.Append("<color=#").Append(Hex(alert)).Append(">No Builder bay here or docked").Append(jobs > 0 ? ": jobs wait" : "").Append("</color>");
         else if (!ship.Assembly.BuildersPowered)
             sb.Append("<color=#").Append(Hex(alert)).Append(">No power: drones hold still</color>");
         else if (jobs > 0)

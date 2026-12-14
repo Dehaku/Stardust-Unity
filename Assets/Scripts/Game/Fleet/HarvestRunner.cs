@@ -26,7 +26,6 @@ public class HarvestRunner : MonoBehaviour, IStreamFocus
     readonly List<RockCandidate> candidates = new List<RockCandidate>();
     readonly List<(StreamRock rock, ChipBody chip)> sources = new List<(StreamRock, ChipBody)>();
     readonly Dictionary<string, float> banned = new Dictionary<string, float>();
-    readonly Dictionary<int, float> bayReadyAt = new Dictionary<int, float>();
     readonly List<ShipPart> readyBays = new List<ShipPart>();
 
     Ship vessel;
@@ -152,7 +151,7 @@ public class HarvestRunner : MonoBehaviour, IStreamFocus
         input.UnloadRange = range;
 
         // The Transport bay.
-        bool anyBay = TransportBays.Collect(assembly.Design, bayReadyAt, readyBays);
+        bool anyBay = TransportBays.Collect(assembly.Design, TransportBays.ReadyAt(record.Id), readyBays);
         input.HasTransportBay = anyBay && unload.Kind != UnloadKind.None;
         if (input.HasTransportBay) input.TransportAt = TransportPlanner.Threshold(record.Order.TransportAbove, TransportPlanner.TotalLoad(assembly.Design.Parts));
         if (input.HasTransportBay && input.UnloadExists)
@@ -201,7 +200,7 @@ public class HarvestRunner : MonoBehaviour, IStreamFocus
                     if (power == null || power.TrySpend(input.LaunchCostKJ))
                     {
                         TransportDrones.Active.Launch(record.Id, WorldOrigin.ToGalactic(v.Body.worldCenterOfMass), cargo, unload, TransportBays.Load(readyBays, out int bayTier), bayTier);
-                        TransportBays.StartCooldown(readyBays, bayReadyAt);
+                        TransportBays.StartCooldown(readyBays, TransportBays.ReadyAt(record.Id));
                         v.Fleet.MarkDirty();
                     }
                 }

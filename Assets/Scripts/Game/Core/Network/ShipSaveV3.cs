@@ -46,6 +46,8 @@ public sealed class ShipsSaveData
     public List<ShipSaveData> ships = new List<ShipSaveData>();
     public List<DockLinkData> links = new List<DockLinkData>();
     public List<TransportDroneData> drones = new List<TransportDroneData>();
+    /// <summary>The groups the player made (none in a save from before groups).</summary>
+    public List<FleetGroupData> groups = new List<FleetGroupData>();
     public bool drillShipGiven;
     public bool dockShipsGiven;
 }

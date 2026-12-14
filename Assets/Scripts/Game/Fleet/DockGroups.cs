@@ -125,6 +125,7 @@ public class DockGroups : MonoBehaviour
     void Update()
     {
         using var profileUpdate = ProfileUpdate.Auto();
+        if (poolsDirty || Time.unscaledTime >= poolsAt) ShareDrones();
         if (fleet == null || aDock == null || !aDock.WasPressedThisFrame()) return;
         Ship player = Pilot.Ship;
         if (player == null) return;
@@ -147,6 +148,7 @@ public class DockGroups : MonoBehaviour
             FormAll();
             lastSignature = Signature();
             formedOnce = true;
+            poolsDirty = true; // the groups changed: their drones are shared again at once
         }
         if (changed.Count > 0) RefreshChanged();
         UpdateEngaged();
@@ -214,6 +216,43 @@ public class DockGroups : MonoBehaviour
             if (m.Body.TryGetComponent(out Ship v)) v.SetDocked(false);
         }
         members.Clear();
+    }
+
+    readonly List<DronePool> pools = new List<DronePool>();
+    bool poolsDirty = true;
+    float poolsAt;
+    readonly List<int> poolGroup = new List<int>();
+    readonly HashSet<int> pooled = new HashSet<int>();
+    readonly Dictionary<int, DockPose> poolPoses = new Dictionary<int, DockPose>();
+
+    /// <summary>
+    /// The ships of each docked group whose ships are all live share their Builder drones (DronePool), so a ship with no bay of its own is
+    /// built by the drones of the ships docked to it. A ship that isn't docked (or whose group isn't all live) has only its own. Done when
+    /// the groups change (a dock, an undock, a ship going live or frozen, a new pilot), and once a second in case a ship's queue was remade.
+    /// </summary>
+    void ShareDrones()
+    {
+        poolsDirty = false;
+        poolsAt = Time.unscaledTime + 1f;
+        foreach (Ship s in Ship.All) if (s != null && s.Assembly != null && s.Assembly.Queue != null) s.Assembly.Queue.LeavePool();
+        if (fleet == null) return;
+        pooled.Clear();
+        int used = 0;
+        foreach (DockLink link in Graph.Links)
+        {
+            if (pooled.Contains(link.ShipA)) continue;
+            Graph.Group(link.ShipA, poolGroup);
+            foreach (int id in poolGroup) pooled.Add(id);
+            bool live = true;
+            foreach (int id in poolGroup) if (AssemblyOf(id) == null || AssemblyOf(id).Queue == null) { live = false; break; }
+            if (!live) continue;
+            int root = DockGraph.ChooseRoot(poolGroup, fleet.Roster.PilotedId);
+            Graph.Poses(root, poolPoses);
+            if (used == pools.Count) pools.Add(new DronePool());
+            DronePool pool = pools[used++];
+            pool.Begin();
+            foreach (int id in poolGroup) pool.Add(id, AssemblyOf(id).Queue, poolPoses.TryGetValue(id, out DockPose pose) ? pose : DockPose.Identity);
+        }
     }
 
     /// <summary>Holds each group whose ships are all live: the root keeps its body, every other ship is parented under it at its exact pose.</summary>

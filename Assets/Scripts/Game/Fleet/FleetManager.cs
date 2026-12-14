@@ -63,7 +63,6 @@ public class FleetManager : MonoBehaviour
     Quat4 relocateRotation;
     WeldRestorer restorer;
     bool quitSaved;
-    readonly Dictionary<int, float> manualReadyAt = new Dictionary<int, float>();
     readonly List<ShipPart> manualBays = new List<ShipPart>();
     readonly List<(int bayPartId, BodyWeld weld)> heldScratch = new List<(int, BodyWeld)>();
     readonly List<int> dockGroupScratch = new List<int>();
@@ -196,6 +195,35 @@ public class FleetManager : MonoBehaviour
         Pose here = CurrentPose(record, out Vector3 centre);
         record.Order.SetHarvest(WorldOrigin.ToGalactic(centre), ToQuat4(here.rotation));
         MarkDirty();
+    }
+
+    /// <summary>
+    /// One order for a group of ships (the Fleet menu's Groups tab), the lead first. Hold position: each holds where it is. Follow: the lead
+    /// follows Target and every other member follows the lead. Harvest: each harvests and unloads at Unload. Dock with: each docks with
+    /// Target. Returns how many took the order; Why says what stopped the others (null when all did).
+    /// </summary>
+    public int OrderGroup(IReadOnlyList<int> members, OrderKind kind, int targetId, UnloadTarget unload, out string why)
+    {
+        why = null;
+        int given = 0;
+        var refusals = new List<string>();
+        for (int i = 0; i < members.Count; i++)
+        {
+            VesselRecord r = Roster.Find(members[i]);
+            if (r == null) continue;
+            string no = null;
+            switch (kind)
+            {
+                case OrderKind.MaintainPosition: OrderMaintain(r); break;
+                case OrderKind.HarvestNearestAsteroids: OrderHarvest(r); r.Order.SetUnload(unload); break;
+                case OrderKind.Follow: OrderFollow(r, i == 0 ? targetId : members[0], out no); break;
+                case OrderKind.DockWith: OrderDock(r, targetId, out no); break;
+            }
+            if (no == null) given++; else refusals.Add($"{r.Name}: {no}");
+        }
+        if (refusals.Count > 0) why = string.Join("; ", refusals);
+        MarkDirty();
+        return given;
     }
 
     /// <summary>Follow: false, with the reason, when the roster refuses (itself, a loop).</summary>
@@ -406,7 +434,6 @@ public class FleetManager : MonoBehaviour
         }
         left.Frozen = false;
         to.Record.Frozen = false;
-        manualReadyAt.Clear();
         Save();
         MarkDirty();
     }
@@ -554,30 +581,54 @@ public class FleetManager : MonoBehaviour
     public ManualLaunchPlan PlanManualLaunch(int targetId) => PlanManualLaunch(UnloadTarget.Vessel(targetId));
 
     /// <summary>The same, for a vessel or a Trade station (a drone sent to a station sells what it carries there, as a Harvest order's drones do).</summary>
-    public ManualLaunchPlan PlanManualLaunch(UnloadTarget target)
+    public ManualLaunchPlan PlanManualLaunch(UnloadTarget target) => PlanLaunch(Roster.PilotedId, target);
+
+    /// <summary>The ship a launch by hand goes from: the flown one, or a vessel that is live (a frozen one can't launch).</summary>
+    public Ship LaunchShip(int fromId) => Roster.Resolve(fromId) == Roster.PilotedId ? Pilot.Ship : LiveShip(fromId);
+
+    /// <summary>
+    /// What a launch by hand from this ship's Transport bays would do now, or why it can't go (the Fleet menu). Only, when 0 or more, sends
+    /// that matter alone. Costs and loads come from TransportRules and the ship's bays, the same numbers Launch charges; SaleCredits is what
+    /// a Trade station would pay for the load.
+    /// </summary>
+    public ManualLaunchPlan PlanLaunch(int fromId, UnloadTarget target, int only = -1)
     {
-        Ship player = Pilot.Ship;
-        if (player == null || player.Assembly == null) return TransportPlanner.Manual(false, false, 0f, 0f, 0.0, 0f, 0f, 0f);
-        bool hasBay = TransportBays.Collect(player.Assembly.Design, manualReadyAt, manualBays);
-        float cooldown = hasBay && manualBays.Count == 0 ? TransportBays.CooldownLeft(player.Assembly.Design, manualReadyAt) : 0f;
+        Ship from = LaunchShip(fromId);
+        if (from == null || from.Assembly == null || from.Storage == null)
+        {
+            ManualLaunchPlan away = TransportPlanner.Manual(false, false, 0f, 0f, 0.0, 0f, 0f, 0f);
+            away.Why = from == null ? "That ship is too far away to launch (frozen)" : away.Why;
+            return away;
+        }
+        int sourceId = Roster.Resolve(fromId);
+        Dictionary<int, float> readyAt = TransportBays.ReadyAt(sourceId);
+        bool hasBay = TransportBays.Collect(from.Assembly.Design, readyAt, manualBays);
+        float cooldown = hasBay && manualBays.Count == 0 ? TransportBays.CooldownLeft(from.Assembly.Design, readyAt) : 0f;
         float load = TransportBays.Load(manualBays, out int _);
+        if (hasBay && manualBays.Count == 0) load = TransportPlanner.TotalLoad(from.Assembly.Design.Parts); // cooling: still say what it would carry
+        Vector3 origin = from.Body.worldCenterOfMass;
         bool hasTarget;
         double metres = 0.0;
+        float rate = Economy.StationBuyRate;
         if (target.Kind == UnloadKind.Station)
         {
             Station station = FindTradeStation(target.StationName);
             hasTarget = station != null;
-            if (hasTarget) metres = (WorldOrigin.ToGalactic(station.MarkerPosition) - WorldOrigin.ToGalactic(player.Body.worldCenterOfMass)).Length;
+            if (hasTarget) metres = (WorldOrigin.ToGalactic(station.MarkerPosition) - WorldOrigin.ToGalactic(origin)).Length;
+            if (station is TradeStation trade) rate = trade.BuyRate;
         }
         else
         {
             int targetId = target.Kind == UnloadKind.Vessel ? target.VesselId : -1;
-            hasTarget = targetId > 0 && Roster.Find(targetId) != null && Roster.Resolve(targetId) != Roster.PilotedId;
-            if (hasTarget) metres = Sample(targetId, player.Body.worldCenterOfMass).ToTarget.magnitude;
+            hasTarget = targetId >= 0 && Roster.Exists(targetId) && Roster.Resolve(targetId) != sourceId;
+            if (hasTarget) metres = Sample(targetId, origin).ToTarget.magnitude;
         }
-        ShipPower power = player.Power;
-        return TransportPlanner.Manual(hasBay, hasTarget, load, player.Storage.Used, metres,
+        float held = only >= 0 ? from.Storage.Amount((Matter)only) : from.Storage.Used;
+        ShipPower power = from.Power;
+        ManualLaunchPlan plan = TransportPlanner.Manual(hasBay, hasTarget, load, held, metres,
             power != null ? power.Stored : 0f, power != null ? power.Capacity : 0f, cooldown);
+        if (target.Kind == UnloadKind.Station && hasTarget) plan.SaleCredits = CargoSale.Quote(TransportDrone.Mix(from.Storage, load, only), rate);
+        return plan;
     }
 
     /// <summary>
@@ -587,22 +638,121 @@ public class FleetManager : MonoBehaviour
     public bool ManualLaunch(int targetId, out string why) => ManualLaunch(UnloadTarget.Vessel(targetId), out why);
 
     /// <summary>The same, for a vessel or a Trade station (the drone sells the cargo when it gets there).</summary>
-    public bool ManualLaunch(UnloadTarget target, out string why)
+    public bool ManualLaunch(UnloadTarget target, out string why) => Launch(Roster.PilotedId, target, -1, out why);
+
+    /// <summary>
+    /// A launch by hand from any live ship's Transport bays (Only: one matter, or -1 for a share of all): spends the launch's electricity from
+    /// that ship and sends a drone. False, with the reason, when it can't go. The bays used cool down.
+    /// </summary>
+    public bool Launch(int fromId, UnloadTarget target, int only, out string why)
     {
-        ManualLaunchPlan plan = PlanManualLaunch(target);
+        ManualLaunchPlan plan = PlanLaunch(fromId, target, only);
         why = plan.Why;
-        Ship player = Pilot.Ship;
-        if (!plan.CanLaunch || player == null) return false;
+        Ship from = LaunchShip(fromId);
+        if (!plan.CanLaunch || from == null) return false;
         if (drones == null) { why = "No drone system"; return false; }
-        ShipPower power = player.Power;
+        ShipPower power = from.Power;
         if (power != null && !power.TrySpend(plan.CostKJ)) { why = "Not enough charge"; return false; }
+        int sourceId = Roster.Resolve(fromId);
         float load = TransportBays.Load(manualBays, out int tier);
-        float sent = drones.Launch(Roster.PilotedId, WorldOrigin.ToGalactic(player.Body.worldCenterOfMass), player.Storage, target, load, tier);
-        TransportBays.StartCooldown(manualBays, manualReadyAt);
+        float sent = drones.Launch(sourceId, WorldOrigin.ToGalactic(from.Body.worldCenterOfMass), from.Storage, target, load, tier, only);
+        TransportBays.StartCooldown(manualBays, TransportBays.ReadyAt(sourceId));
         string to = target.Kind == UnloadKind.Station ? target.StationName + ", to sell there" : NameOf(target.VesselId);
-        player.Assembly.Announce($"Transport drone launched: {sent:0} Mass to {to}, {plan.CostKJ:0} kJ");
+        string line = $"Transport drone launched from {NameOf(sourceId)}: {sent:0} Mass to {to}, {plan.CostKJ:0} kJ";
+        if (Pilot.Ship != null && Pilot.Ship.Assembly != null) Pilot.Ship.Assembly.Announce(line);
         MarkDirty();
         return true;
+    }
+
+    /// <summary>What a new ship is called (then "New ship 2", ...).</summary>
+    public const string NewShipName = "New ship";
+
+    /// <summary>
+    /// Why a new ship can't be started on this docking arm now, or null when it can: the arm must be a built, free arm of a live ship, the
+    /// space in front of it empty, and a Docking arm part in the ship's storage (or Creative mode).
+    /// </summary>
+    public string NewShipRefusal(Ship from, ShipPart arm)
+    {
+        if (from == null || from.Record == null || arm == null || arm.Kind != PartKind.DockingArm) return "Not a docking arm";
+        if (!arm.Built) return "The arm isn't built yet";
+        if (docks == null) return "No docking system";
+        if (docks.LinkAt(from, arm) != null) return "This arm is docked: undock it first";
+        if (Pilot.PendingId >= 0 || pilotTarget >= 0) return "Switching ships";
+        if (hyper != null && hyper.Running) return "Switch the hyperdrive off first";
+        bool creative = Player.Active != null && Player.Active.Creative;
+        IPartSupply supply = from.Assembly != null ? from.Assembly.Supply : null;
+        if (!creative && (supply == null || supply.Count(PartKind.DockingArm) < 1)) return "Needs a Docking arm in storage (make one at a Factory)";
+        NewShipPose(from, arm, out _, out DockPose pose, out Vector3 at, out Quaternion _);
+        if (from.Assembly.Design.IsOccupied(Cell(pose.Apply(new Vec3(0.5f, 0.5f, 0.5f))))) return "No room in front of the arm";
+        foreach (Collider c in Physics.OverlapBox(at, Vector3.one * 0.4f, from.transform.rotation, ~0, QueryTriggerInteraction.Ignore))
+            if (c != null && c.attachedRigidbody != null) return "No room in front of the arm";
+        return null;
+    }
+
+    static Int3 Cell(Vec3 p) => new Int3((int)Math.Floor(p.X), (int)Math.Floor(p.Y), (int)Math.Floor(p.Z));
+
+    /// <summary>
+    /// The new ship's one Docking arm, face to face with this arm (its own up kept as near the ship's up as the four turns allow): its design,
+    /// its pose in the ship's frame, and where its centre and its frame are in Unity.
+    /// </summary>
+    static void NewShipPose(Ship from, ShipPart arm, out ShipDesign design, out DockPose pose, out Vector3 centre, out Quaternion rotation)
+    {
+        pose = DockRules.NewShipPose(arm, out design);
+        Rot24 best = pose.Rotation;
+        Vec3 c = pose.Apply(design.Parts[0].Center);
+        centre = from.transform.TransformPoint(new Vector3(c.X, c.Y, c.Z));
+        Int3 z = best.ColumnZ, y = best.ColumnY;
+        rotation = from.transform.rotation * Quaternion.LookRotation(new Vector3(z.X, z.Y, z.Z), new Vector3(y.X, y.Y, y.Z));
+    }
+
+    /// <summary>
+    /// "Build a new ship" on a docking arm: a new ship of one Docking arm (taken from storage) is made docked to it, face to face, and the
+    /// player flies it. Docked, it builds from the group's storage with the group's Builder drones. False, with the reason, when it can't.
+    /// </summary>
+    public bool BuildShipOnArm(Ship from, ShipPart arm, out string why)
+    {
+        why = NewShipRefusal(from, arm);
+        if (why != null) return false;
+        bool creative = Player.Active != null && Player.Active.Creative;
+        if (!creative && !from.Assembly.Supply.TryTake(PartKind.DockingArm)) { why = "Needs a Docking arm in storage"; return false; }
+        NewShipPose(from, arm, out ShipDesign design, out DockPose pose, out Vector3 _, out Quaternion rotation);
+        Vec3 t = pose.Translation;
+        Vector3 origin = from.transform.TransformPoint(new Vector3(t.X, t.Y, t.Z));
+        VesselRecord r = Roster.Add(Roster.UniqueName(NewShipName, -1), design, WorldOrigin.ToGalactic(origin), ToQuat4(rotation));
+        r.Order.SetMaintain(WorldOrigin.ToGalactic(origin), ToQuat4(rotation));
+        Ship ship = Spawn(r, origin);
+        ship.Place(origin, rotation, from.Body.GetPointVelocity(origin));
+        docks.Graph.Add(from.Id, arm.Origin, r.Id, new Int3(0, 0, 0), pose);
+        dirty = true;
+        MarkDirty();
+        if (!RequestPilot(r.Id, out string pilotWhy)) why = $"{r.Name} is docked, but you can't fly it yet: {pilotWhy}";
+        Save();
+        return true;
+    }
+
+    /// <summary>The ships that can launch by hand now: live, with a built Transport bay (the flown ship first).</summary>
+    public void LaunchSources(List<int> into)
+    {
+        into.Clear();
+        Ship flown = Pilot.Ship;
+        if (flown != null && flown.Assembly != null && TransportPlanner.TotalLoad(flown.Assembly.Design.Parts) > 0f) into.Add(Roster.PilotedId);
+        foreach (VesselRecord v in Roster.Vessels)
+        {
+            if (Roster.Resolve(v.Id) == Roster.PilotedId) continue;
+            Ship s = LiveShip(v.Id);
+            if (s != null && s.Assembly != null && TransportPlanner.TotalLoad(s.Assembly.Design.Parts) > 0f) into.Add(v.Id);
+        }
+    }
+
+    /// <summary>Where a launch from this ship may go: every other ship (the flown one says so), then every Trade station (to sell there).</summary>
+    public void LaunchTargets(int fromId, List<UnloadTarget> into, List<string> names)
+    {
+        into.Clear(); names.Clear();
+        int source = Roster.Resolve(fromId);
+        if (source != Roster.PilotedId && Roster.Piloted != null) { into.Add(UnloadTarget.Vessel(Roster.PilotedId)); names.Add(NameOf(Roster.PilotedId) + " (you)"); }
+        foreach (VesselRecord v in Roster.Vessels) if (Roster.Resolve(v.Id) != source && Roster.Resolve(v.Id) != Roster.PilotedId) { into.Add(UnloadTarget.Vessel(v.Id)); names.Add(v.Name); }
+        foreach (Station s in Station.All)
+            if (s != null && s.Kind == StationKind.Trade) { into.Add(UnloadTarget.Station(s.StationName)); names.Add(s.StationName + " (sell)"); }
     }
 
     /// <summary>The Trade station of this name (null when there is none loaded).</summary>

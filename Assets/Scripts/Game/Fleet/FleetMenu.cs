@@ -8,53 +8,82 @@ using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
 
 /// <summary>
-/// The Fleet menu (U, the Hud map's Fleet action): a panel listing the player's ship first, then each vessel, with its name (type in it
-/// to rename), what it is doing, its cargo, and an order dropdown. Follow shows a searchable dropdown of the vessels it may follow and
-/// Min / Max distance fields; Harvest shows a searchable unload-target dropdown (vessels and trade stations). The cursor is always free in
-/// this game, so the menu just takes clicks. While a text field has focus (or the pointer is over the menu) every game action is switched off
-/// (ShipControls.Blocked), so typing "w" or "b" in a name flies nothing. The UI is made in code when the game starts (FleetUi).
+/// The Fleet menu (U, the Hud map's Fleet action): a roster table on the left, one row per ship (the player's first, docked ships under
+/// the ship they are docked to), with its HUD marker, name, order, status, distance and cargo; and an order panel on the right for the
+/// ship picked in the table. The panel renames it, gives it an order (Follow, Hold, Harvest, Dock) with that order's settings, pilots it,
+/// shows or hides its marker and undocks it; for the player's own ship it switches Autopilot and holds the Transport bay's manual launch.
+/// The cursor is always free in this game, so the menu just takes clicks. While a text field has focus (or the pointer is over the menu)
+/// every game action is switched off (ShipControls.Blocked), so typing "w" or "b" in a name flies nothing. The UI is made in code (FleetUi).
 /// </summary>
-public class FleetMenu : MonoBehaviour
+public partial class FleetMenu : MonoBehaviour
 {
     [Tooltip("Input Actions asset (StardustControls): the Hud map's Fleet action (U) opens and closes the menu.")]
     [SerializeField] InputActionAsset controls;
     [SerializeField, Range(0f, 1f)] float releaseDelay = 0.25f;
 
+    const float PanelWidth = 1320f, PanelHeight = 860f;
+    const float TableWidth = 820f, SideX = 844f, SideWidth = 464f, Top = 116f, RowHeight = 48f;
+    const float SideInner = SideWidth - 32f;
+
+    // The table's columns: left edge and width.
+    const float ColDot = 10f, ColName = 38f, NameWidth = 196f, ColOrder = 244f, OrderWidth = 132f, ColStatus = 390f, StatusWidth = 262f;
+    const float ColDist = 656f, DistWidth = 72f, ColCargo = 740f, CargoWidth = 70f;
+
+    static readonly Color RowPicked = new Color(0.07f, 0.16f, 0.23f, 1f);
+    static readonly Color RowLine = new Color(1f, 1f, 1f, 0.06f);
+    static readonly Color OrderPicked = new Color(0.11f, 0.35f, 0.44f, 1f);
+    static readonly Color Muted = new Color(0.31f, 0.42f, 0.49f);
+    static readonly Color Warm = new Color(1f, 0.72f, 0.45f);
+    static readonly CultureInfo Culture = CultureInfo.InvariantCulture;
+
     sealed class Row
     {
-        public int Id;
+        public int Id, Depth;
         public GameObject Root;
-        public TMP_InputField Name;
-        public TMP_Text Status, Cargo, MinLabel, MaxLabel, UnloadLabel;
-        public SearchDropdown Order, Target, Unload;
-        public TMP_InputField Min, Max;
-        public TMP_Text SendLabel, SendHint;
-        public TMP_InputField Send;
-        public bool SendShown;
-        public Toggle Marker;
-        public Toggle Autopilot; // the flown ship's row only
-        public Button Pilot;
-        /// <summary>An order picked that needs a target (Follow, Dock With) or an unload choice (Harvest) first: shown, not given, until one is picked ("...").</summary>
-        public OrderKind? Pending;
-        public Button Undock;
+        public Image Back, Dot, Chip, CargoFill;
+        public TMP_Text Name, Order, Status, Dist, Cargo;
     }
+
+    enum Tab { Ships, Transport, Groups }
 
     ShipControls actions;
     InputAction aFleet;
     GameObject root;
     RectTransform panel, content;
+    RectTransform shipsPage, transportPage, groupsPage;
+    Tab tab = Tab.Ships;
+    readonly Button[] tabButtons = new Button[3];
+    readonly TMP_Text[] tabLabels = new TMP_Text[3];
     readonly List<Row> rows = new List<Row>();
-    int builtRevision = -1;
+    readonly List<(int id, int depth)> listing = new List<(int, int)>();
+    readonly List<int> group = new List<int>();
+    readonly HashSet<int> listed = new HashSet<int>();
+    int builtSignature = int.MinValue;
     bool open;
     float blockedUntil;
-    // The manual Transport bay strip at the bottom: the vessel to send to, the Launch button and the estimate.
+
+    // The order panel, for the ship picked in the table.
+    int picked = -1;
+    int sideFor = -1;
+    /// <summary>An order picked that needs a target (Follow, Dock with) or an unload choice (Harvest) first: shown, not given, until one is picked.</summary>
+    OrderKind? pending;
+    bool sendShown;
+    TMP_InputField nameField;
+    TMP_Text sideStatus, targetLabel, minLabel, maxLabel, unloadLabel, sendLabel, sendHint, sideHint, cargoLabel;
+    readonly Button[] orderButtons = new Button[4];
+    SearchDropdown target, unload;
+    TMP_InputField min, max, send;
+    Image cargoFill;
+    Button pilot, undock;
+    Toggle autopilot, marker;
+    // The Transport bay's manual launch (the flown ship only): the vessel or station to send to, the Launch button and the estimate.
+    GameObject transport;
     SearchDropdown manualTarget;
     Button manualLaunch;
     TMP_Text manualLine;
     UnloadTarget manualDest = UnloadTarget.None;
     readonly List<UnloadTarget> manualDests = new List<UnloadTarget>();
     readonly List<string> manualNames = new List<string>();
-    static readonly CultureInfo Culture = CultureInfo.InvariantCulture;
 
     public bool IsOpen => open;
 
@@ -75,6 +104,8 @@ public class FleetMenu : MonoBehaviour
 
     void Awake() => Build();
 
+    // ------------------------------------------------------------------ building
+
     void Build()
     {
         if (EventSystem.current == null)
@@ -93,40 +124,545 @@ public class FleetMenu : MonoBehaviour
         scaler.referenceResolution = new Vector2(1920f, 1080f);
         scaler.matchWidthOrHeight = 0.5f;
 
-        panel = FleetUi.Rect("Fleet menu", root.transform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-32f, -90f), new Vector2(1180f, 820f), new Vector2(1f, 1f));
+        panel = FleetUi.Rect("Fleet menu", root.transform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-32f, -90f), new Vector2(PanelWidth, PanelHeight), new Vector2(1f, 1f));
         FleetUi.Box(panel, FleetUi.PanelColor, true);
         FleetUi.Box(FleetUi.Rect("Accent line", panel, new Vector2(0f, 1f), new Vector2(1f, 1f), Vector2.zero, new Vector2(0f, 3f)), FleetUi.Accent, false);
-        FleetUi.Label("Title", panel, "FLEET", 30, Color.white, new Vector2(24f, -12f), new Vector2(300f, 40f), TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
-        FleetUi.Label("Hint", panel, "U closes   Click a name to rename   Pilot flies a ship   Marker shows it on the HUD", 20, FleetUi.Dim, new Vector2(240f, -12f), new Vector2(900f, 40f));
+        FleetUi.Label("Title", panel, "FLEET", 30, Color.white, new Vector2(24f, -12f), new Vector2(200f, 40f), TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
+        hint = FleetUi.Label("Hint", panel, "", 20, FleetUi.Dim, new Vector2(140f, -12f), new Vector2(1000f, 40f));
+        Button close = FleetUi.MakeButton("Close", panel, "X", new Vector2(PanelWidth - 56f, -10f), new Vector2(44f, 44f), out TMP_Text x, 22f);
+        x.alignment = TextAlignmentOptions.Center;
+        close.onClick.AddListener(() => SetOpen(false));
 
-        RectTransform view = FleetUi.At("List", panel, new Vector2(12f, -64f), new Vector2(1156f, 600f));
-        view.gameObject.AddComponent<RectMask2D>();
-        content = FleetUi.Rect("Content", view, new Vector2(0f, 1f), new Vector2(1f, 1f), Vector2.zero, Vector2.zero);
-        var layout = content.gameObject.AddComponent<VerticalLayoutGroup>();
-        layout.spacing = 8f; layout.childControlWidth = true; layout.childControlHeight = false; layout.childForceExpandWidth = true; layout.childForceExpandHeight = false;
-        content.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-        FleetUi.Box(view, new Color(0f, 0f, 0f, 0.01f), true); // lets the wheel scroll over the gaps too
-        var scroll = view.gameObject.AddComponent<ScrollRect>();
-        scroll.viewport = view; scroll.content = content; scroll.horizontal = false; scroll.scrollSensitivity = 40f;
-        BuildStrip();
+        for (int i = 0; i < tabButtons.Length; i++)
+        {
+            Tab t = (Tab)i;
+            tabButtons[i] = FleetUi.MakeButton("Tab " + t, panel, t.ToString(), new Vector2(24f + i * 236f, -60f), new Vector2(230f, 44f), out tabLabels[i], 20f);
+            tabLabels[i].alignment = TextAlignmentOptions.Center;
+            tabButtons[i].onClick.AddListener(() => ShowTab(t));
+        }
+        shipsPage = Page("Ships");
+        transportPage = Page("Transport");
+        groupsPage = Page("Groups");
+        BuildTable();
+        BuildSide();
+        BuildTransport();
+        BuildGroups();
+        ShowTab(Tab.Ships);
         panel.gameObject.SetActive(false);
         HudArranger.AddPanel(panel, canvas); // hold Tab to move and scale it like the HUD's panels
     }
 
-    /// <summary>The strip for the ship the player flies: pick a vessel and send a drone with the cargo by hand (the bay's own rules: its cooldown, the launch's electricity).</summary>
-    void BuildStrip()
+    TMP_Text hint;
+
+    /// <summary>A page: the whole panel under the tabs (positions in it are from the panel's top left, as before the tabs).</summary>
+    RectTransform Page(string name)
     {
-        RectTransform strip = FleetUi.At("Transport strip", panel, new Vector2(12f, -672f), new Vector2(1156f, 140f));
-        FleetUi.Box(strip, new Color(1f, 1f, 1f, 0.05f), false);
-        FleetUi.Label("Transport title", strip, "TRANSPORT BAY (your ship)   sends your cargo by drone to another vessel, or to a Trade station to sell it", 22, FleetUi.Accent, new Vector2(12f, -6f), new Vector2(1100f, 32f), TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
-        manualTarget = SearchDropdown.Create("Transport target", strip, new Vector2(12f, -44f), new Vector2(460f, 40f), true);
-        manualLaunch = FleetUi.MakeButton("Launch", strip, "Launch", new Vector2(484f, -44f), new Vector2(140f, 40f), out _);
+        RectTransform page = FleetUi.Rect(name + " page", panel, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+        page.offsetMin = Vector2.zero; page.offsetMax = Vector2.zero;
+        return page;
+    }
+
+    void ShowTab(Tab t)
+    {
+        tab = t;
+        shipsPage.gameObject.SetActive(t == Tab.Ships);
+        transportPage.gameObject.SetActive(t == Tab.Transport);
+        groupsPage.gameObject.SetActive(t == Tab.Groups);
+        for (int i = 0; i < tabButtons.Length; i++) tabButtons[i].targetGraphic.color = i == (int)t ? OrderPicked : FleetUi.FieldColor;
+        hint.text = t == Tab.Ships ? "U closes   Click a ship to give it orders   Click its square to show it on the HUD"
+            : t == Tab.Transport ? "U closes   Every drone in the air, every Transport bay, and a launch from any ship nearby"
+            : "U closes   Order several ships at once   Docked ships form a group by themselves";
+        CloseDropdowns();
+        sideFor = -1;
+    }
+
+    /// <summary>The tabs' names with a count: ships, drones in the air, groups.</summary>
+    void UpdateTabs(FleetManager fleet)
+    {
+        int flying = TransportDrones.Active != null ? TransportDrones.Active.Drones.Count : 0;
+        Set(tabLabels[0], $"Ships  {fleet.Roster.Vessels.Count + 1}");
+        Set(tabLabels[1], flying > 0 ? $"Transport  {flying} in flight" : "Transport");
+        Set(tabLabels[2], $"Groups  {GroupCount(fleet)}");
+    }
+
+    void BuildTable()
+    {
+        RectTransform head = FleetUi.At("Table head", shipsPage, new Vector2(12f, -Top), new Vector2(TableWidth, 30f));
+        Header(head, "SHIP", ColName, NameWidth);
+        Header(head, "ORDER", ColOrder, OrderWidth);
+        Header(head, "STATUS", ColStatus, StatusWidth);
+        Header(head, "DIST", ColDist, DistWidth, TextAlignmentOptions.MidlineRight);
+        Header(head, "CARGO", ColCargo, CargoWidth + 10f);
+        FleetUi.Box(FleetUi.At("Head line", shipsPage, new Vector2(12f, -Top - 32f), new Vector2(TableWidth, 1f)), new Color(1f, 1f, 1f, 0.14f), false);
+
+        RectTransform view = FleetUi.At("List", shipsPage, new Vector2(12f, -Top - 34f), new Vector2(TableWidth, PanelHeight - Top - 34f - 56f));
+        view.gameObject.AddComponent<RectMask2D>();
+        content = FleetUi.Rect("Content", view, new Vector2(0f, 1f), new Vector2(1f, 1f), Vector2.zero, Vector2.zero);
+        var layout = content.gameObject.AddComponent<VerticalLayoutGroup>();
+        layout.spacing = 0f; layout.childControlWidth = true; layout.childControlHeight = false; layout.childForceExpandWidth = true; layout.childForceExpandHeight = false;
+        content.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+        FleetUi.Box(view, new Color(0f, 0f, 0f, 0.01f), true); // lets the wheel scroll over the gaps too
+        var scroll = view.gameObject.AddComponent<ScrollRect>();
+        scroll.viewport = view; scroll.content = content; scroll.horizontal = false; scroll.scrollSensitivity = 40f;
+        FleetUi.Label("Table note", shipsPage, "Docked ships sit under the ship they are docked to. A filled square: its marker shows on the HUD.", 17, FleetUi.Dim,
+            new Vector2(24f, -(PanelHeight - 48f)), new Vector2(TableWidth - 12f, 36f));
+    }
+
+    static void Header(RectTransform head, string text, float x, float width, TextAlignmentOptions align = TextAlignmentOptions.MidlineLeft) =>
+        FleetUi.Label(text, head, text, 15, FleetUi.Dim, new Vector2(x, 0f), new Vector2(width, 30f), align, FontStyles.Bold).characterSpacing = 8f;
+
+    /// <summary>Wrapping text, top left (FleetUi.Label is one line).</summary>
+    static TMP_Text Para(string name, Transform parent, string text, float size, Color color, Vector2 position, Vector2 box)
+    {
+        TMP_Text t = FleetUi.Label(name, parent, text, size, color, position, box, TextAlignmentOptions.TopLeft);
+        t.textWrappingMode = TextWrappingModes.Normal;
+        return t;
+    }
+
+    void BuildSide()
+    {
+        RectTransform side = FleetUi.At("Order panel", shipsPage, new Vector2(SideX, -Top), new Vector2(SideWidth, PanelHeight - Top - 16f));
+        FleetUi.Box(side, new Color(0.045f, 0.085f, 0.125f, 1f), true);
+        FleetManager Fleet() => FleetManager.Active;
+
+        nameField = FleetUi.MakeInput("Name", side, new Vector2(16f, -16f), new Vector2(SideInner, 46f), "Name", TMP_InputField.ContentType.Standard, 26);
+        nameField.characterLimit = FleetRoster.MaxNameLength;
+        nameField.onEndEdit.AddListener(text =>
+        {
+            FleetManager fleet = Fleet();
+            if (fleet == null || picked < 0) return;
+            nameField.SetTextWithoutNotify(fleet.Roster.Rename(picked, text));
+            fleet.MarkDirty();
+        });
+        sideStatus = Para("Status", side, "", 19, FleetUi.Dim, new Vector2(16f, -68f), new Vector2(SideInner, 52f));
+
+        FleetUi.Label("Order title", side, "ORDER", 15, FleetUi.Dim, new Vector2(16f, -126f), new Vector2(200f, 24f), TextAlignmentOptions.MidlineLeft, FontStyles.Bold).characterSpacing = 8f;
+        for (int i = 0; i < OrderInfo.All.Length && i < orderButtons.Length; i++)
+        {
+            OrderKind kind = OrderInfo.All[i];
+            var at = new Vector2(16f + (i % 2) * (SideInner / 2f + 4f), -152f - (i / 2) * 48f);
+            orderButtons[i] = FleetUi.MakeButton("Order " + kind, side, ShortName(kind), at, new Vector2(SideInner / 2f - 4f, 42f), out TMP_Text label, 20f);
+            label.alignment = TextAlignmentOptions.Center;
+            orderButtons[i].onClick.AddListener(() => ChooseOrder(kind));
+        }
+
+        // What the order needs (only the parts for the order shown are on).
+        targetLabel = FleetUi.Label("Target label", side, "Follow", 17, FleetUi.Dim, new Vector2(16f, -256f), new Vector2(SideInner, 24f));
+        target = SearchDropdown.Create("Target", side, new Vector2(16f, -282f), new Vector2(SideInner, 40f));
+        minLabel = FleetUi.Label("Min label", side, "Min m", 17, FleetUi.Dim, new Vector2(16f, -330f), new Vector2(60f, 40f));
+        min = FleetUi.MakeInput("Min", side, new Vector2(78f, -330f), new Vector2(130f, 40f), "30", TMP_InputField.ContentType.DecimalNumber);
+        maxLabel = FleetUi.Label("Max label", side, "Max m", 17, FleetUi.Dim, new Vector2(232f, -330f), new Vector2(60f, 40f));
+        max = FleetUi.MakeInput("Max", side, new Vector2(294f, -330f), new Vector2(130f, 40f), "80", TMP_InputField.ContentType.DecimalNumber);
+        min.onEndEdit.AddListener(_ => ApplyBand());
+        max.onEndEdit.AddListener(_ => ApplyBand());
+        unloadLabel = FleetUi.Label("Unload label", side, "Unload at", 17, FleetUi.Dim, new Vector2(16f, -256f), new Vector2(SideInner, 24f));
+        unload = SearchDropdown.Create("Unload", side, new Vector2(16f, -282f), new Vector2(SideInner, 40f));
+        sendLabel = FleetUi.Label("Send label", side, "Transport when Mass is above", 17, FleetUi.Dim, new Vector2(16f, -330f), new Vector2(270f, 40f));
+        send = FleetUi.MakeInput("Send at", side, new Vector2(294f, -330f), new Vector2(130f, 40f), "100", TMP_InputField.ContentType.DecimalNumber);
+        send.onEndEdit.AddListener(_ => ApplySend());
+        sendHint = FleetUi.Label("Send hint", side, "", 16, FleetUi.Dim, new Vector2(16f, -374f), new Vector2(SideInner, 26f));
+        sideHint = Para("Order hint", side, "", 18, FleetUi.Dim, new Vector2(16f, -406f), new Vector2(SideInner, 64f));
+
+        // The Transport bay's manual launch: the flown ship only.
+        RectTransform strip = FleetUi.At("Transport", side, new Vector2(16f, -476f), new Vector2(SideInner, 132f));
+        transport = strip.gameObject;
+        FleetUi.Box(strip, new Color(1f, 1f, 1f, 0.04f), false);
+        FleetUi.Label("Transport title", strip, "TRANSPORT BAY", 15, FleetUi.Accent, new Vector2(10f, -4f), new Vector2(200f, 26f), TextAlignmentOptions.MidlineLeft, FontStyles.Bold).characterSpacing = 8f;
+        FleetUi.Label("Transport what", strip, "send or sell your cargo", 15, FleetUi.Dim, new Vector2(170f, -4f), new Vector2(SideInner - 180f, 26f));
+        manualTarget = SearchDropdown.Create("Transport target", strip, new Vector2(10f, -32f), new Vector2(SideInner - 150f, 40f), true);
+        manualLaunch = FleetUi.MakeButton("Launch", strip, "Launch", new Vector2(SideInner - 132f, -32f), new Vector2(122f, 40f), out TMP_Text launchLabel, 20f);
+        launchLabel.alignment = TextAlignmentOptions.Center;
         manualLaunch.onClick.AddListener(() =>
         {
-            FleetManager fleet = FleetManager.Active;
-            if (fleet != null && !fleet.ManualLaunch(manualDest, out string why) && why != null) UnityEngine.Debug.Log("[Stardust] " + why);
+            FleetManager fleet = Fleet();
+            if (fleet != null && !fleet.ManualLaunch(manualDest, out string why) && why != null) Debug.Log("[Stardust] " + why);
         });
-        manualLine = FleetUi.Label("Transport line", strip, "", 22, Color.white, new Vector2(12f, -92f), new Vector2(1130f, 40f));
+        manualLine = Para("Transport line", strip, "", 16, Color.white, new Vector2(10f, -78f), new Vector2(SideInner - 20f, 50f));
+
+        // Cargo, then what can be done with the ship.
+        float bottom = PanelHeight - Top - 16f;
+        cargoLabel = FleetUi.Label("Cargo", side, "", 15, FleetUi.Dim, new Vector2(16f, -(bottom - 92f)), new Vector2(SideInner, 22f), TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
+        cargoLabel.characterSpacing = 6f;
+        RectTransform track = FleetUi.At("Cargo bar", side, new Vector2(16f, -(bottom - 66f)), new Vector2(SideInner, 8f));
+        FleetUi.Box(track, new Color(0.12f, 0.2f, 0.27f, 1f), false);
+        RectTransform fill = FleetUi.Rect("Fill", track, Vector2.zero, new Vector2(0f, 1f), Vector2.zero, Vector2.zero, new Vector2(0f, 0.5f));
+        cargoFill = FleetUi.Box(fill, FleetUi.Accent, false);
+
+        float buttonY = -(bottom - 52f), third = (SideInner - 16f) / 3f;
+        pilot = FleetUi.MakeButton("Pilot", side, "Pilot", new Vector2(16f, buttonY), new Vector2(third, 44f), out TMP_Text pilotLabel, 20f);
+        pilotLabel.alignment = TextAlignmentOptions.Center;
+        pilot.onClick.AddListener(() =>
+        {
+            FleetManager fleet = Fleet();
+            if (fleet != null && !fleet.RequestPilot(picked, out string why)) Announce(why);
+        });
+        autopilot = FleetUi.MakeToggle("Autopilot", side, "Autopilot", new Vector2(16f, buttonY), new Vector2(third + 30f, 44f));
+        autopilot.onValueChanged.AddListener(on =>
+        {
+            FleetManager fleet = Fleet();
+            if (fleet == null) return;
+            Ship ship = fleet.LiveShip(picked);
+            string why = ship == null ? "That ship isn't here" : null;
+            if (ship != null && ship.SetAutopilot(on, out why)) { RefreshSide(fleet); return; }
+            if (why != null) Announce(why);
+            VesselRecord r = fleet.Roster.Find(picked);
+            autopilot.SetIsOnWithoutNotify(r != null && r.Autopilot);
+        });
+        marker = FleetUi.MakeToggle("Marker", side, "Marker", new Vector2(24f + third, buttonY), new Vector2(third, 44f));
+        marker.onValueChanged.AddListener(on =>
+        {
+            FleetManager fleet = Fleet();
+            VesselRecord r = fleet != null ? fleet.Roster.Find(picked) : null;
+            if (r != null) fleet.SetMarker(r, on);
+        });
+        undock = FleetUi.MakeButton("Undock", side, "Undock", new Vector2(32f + 2f * third, buttonY), new Vector2(third, 44f), out TMP_Text undockLabel, 20f);
+        undockLabel.alignment = TextAlignmentOptions.Center;
+        undockLabel.color = Warm;
+        undock.onClick.AddListener(() => Fleet()?.Undock(picked));
+    }
+
+    static string ShortName(OrderKind kind)
+    {
+        switch (kind)
+        {
+            case OrderKind.Follow: return "Follow";
+            case OrderKind.MaintainPosition: return "Hold position";
+            case OrderKind.DockWith: return "Dock with";
+            default: return "Harvest";
+        }
+    }
+
+    // ------------------------------------------------------------------ the table
+
+    /// <summary>
+    /// The rows in order: the flown ship, then the roster; a docked ship comes right under the first ship of its dock group to be listed,
+    /// one step in. Returns a number that changes whenever the listing does.
+    /// </summary>
+    int BuildListing(FleetManager fleet)
+    {
+        listing.Clear();
+        listed.Clear();
+        DockGroups docks = DockGroups.Active;
+        void Add(int id)
+        {
+            if (!listed.Add(id)) return;
+            listing.Add((id, 0));
+            if (docks == null || !docks.IsDocked(id)) return;
+            group.Clear();
+            docks.GroupOf(id, group);
+
+                foreach (VesselRecord v in fleet.Roster.Vessels)
+                    if (group.Contains(v.Id) && listed.Add(v.Id)) listing.Add((v.Id, 1));
+            if (group.Contains(fleet.Roster.PilotedId) && listed.Add(fleet.Roster.PilotedId)) listing.Add((fleet.Roster.PilotedId, 1));
+        }
+        Add(fleet.Roster.PilotedId);
+        foreach (VesselRecord v in fleet.Roster.Vessels) Add(v.Id);
+        int signature = 17 * 31 + fleet.Roster.Revision;
+        foreach ((int id, int depth) in listing) signature = signature * 31 + id * 2 + depth;
+        return signature * 31 + fleet.Roster.PilotedId;
+    }
+
+    void RebuildRows(FleetManager fleet)
+    {
+        foreach (Row r in rows) Destroy(r.Root);
+        rows.Clear();
+        foreach ((int id, int depth) in listing) rows.Add(MakeRow(fleet, id, depth));
+        if (fleet.Roster.Find(picked) == null && picked != fleet.Roster.PilotedId) picked = fleet.Roster.PilotedId;
+        sideFor = -1; // the panel's choices (follow targets and so on) may have changed too
+    }
+
+    Row MakeRow(FleetManager fleet, int id, int depth)
+    {
+        var row = new Row { Id = id, Depth = depth };
+        RectTransform rt = FleetUi.Rect("Row " + id, content, new Vector2(0f, 1f), new Vector2(1f, 1f), Vector2.zero, new Vector2(0f, RowHeight));
+        rt.gameObject.AddComponent<LayoutElement>().preferredHeight = RowHeight;
+        row.Root = rt.gameObject;
+        row.Back = FleetUi.Box(rt, new Color(0f, 0f, 0f, 0f), true);
+        var pick = rt.gameObject.AddComponent<Button>();
+        pick.transition = Selectable.Transition.None;
+        pick.onClick.AddListener(() => Pick(id));
+        FleetUi.Box(FleetUi.Rect("Line", rt, Vector2.zero, new Vector2(1f, 0f), Vector2.zero, new Vector2(0f, 1f), new Vector2(0.5f, 0f)), RowLine, false);
+
+        // The HUD marker: a square to click (the flown ship has none).
+        RectTransform dot = FleetUi.At("Marker", rt, new Vector2(ColDot, -(RowHeight - 16f) / 2f), new Vector2(16f, 16f));
+        row.Dot = FleetUi.Box(dot, Color.clear, id != fleet.Roster.PilotedId);
+        dot.gameObject.AddComponent<Outline>().effectColor = Muted;
+        if (id != fleet.Roster.PilotedId)
+        {
+            var toggle = dot.gameObject.AddComponent<Button>();
+            toggle.transition = Selectable.Transition.None;
+            toggle.onClick.AddListener(() =>
+            {
+                FleetManager f = FleetManager.Active;
+                VesselRecord r = f != null ? f.Roster.Find(id) : null;
+                if (r == null) return;
+                f.SetMarker(r, !r.ShowMarker);
+                if (picked == id) marker.SetIsOnWithoutNotify(r.ShowMarker);
+            });
+        }
+        else dot.gameObject.SetActive(false);
+
+        float indent = depth * 20f;
+        row.Name = FleetUi.Label("Name", rt, "", 21, Color.white, new Vector2(ColName + indent, 0f), new Vector2(NameWidth - indent, RowHeight), TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
+        RectTransform chip = FleetUi.At("Order", rt, new Vector2(ColOrder, -11f), new Vector2(OrderWidth, 26f));
+        row.Chip = FleetUi.Box(chip, FleetUi.FieldColor, false);
+        row.Order = FleetUi.Label("Text", chip, "", 16, Color.white, Vector2.zero, new Vector2(OrderWidth, 26f), TextAlignmentOptions.Center, FontStyles.Bold);
+        row.Status = FleetUi.Label("Status", rt, "", 18, new Color(0.79f, 0.84f, 0.87f), new Vector2(ColStatus, 0f), new Vector2(StatusWidth, RowHeight));
+        row.Dist = FleetUi.Label("Dist", rt, "", 18, new Color(0.79f, 0.84f, 0.87f), new Vector2(ColDist, 0f), new Vector2(DistWidth, RowHeight), TextAlignmentOptions.MidlineRight);
+        RectTransform track = FleetUi.At("Cargo bar", rt, new Vector2(ColCargo, -14f), new Vector2(CargoWidth, 6f));
+        FleetUi.Box(track, new Color(0.12f, 0.2f, 0.27f, 1f), false);
+        row.CargoFill = FleetUi.Box(FleetUi.Rect("Fill", track, Vector2.zero, new Vector2(0f, 1f), Vector2.zero, Vector2.zero, new Vector2(0f, 0.5f)), FleetUi.Accent, false);
+        row.Cargo = FleetUi.Label("Cargo", rt, "", 14, FleetUi.Dim, new Vector2(ColCargo, -22f), new Vector2(CargoWidth + 10f, 20f));
+        return row;
+    }
+
+    /// <summary>The order chip's colours: back and text.</summary>
+    static void ChipColours(OrderKind kind, out Color back, out Color text)
+    {
+        switch (kind)
+        {
+            case OrderKind.Follow: back = new Color(0.09f, 0.24f, 0.29f); text = FleetUi.Accent; break;
+            case OrderKind.HarvestNearestAsteroids: back = new Color(0.29f, 0.2f, 0.09f); text = Warm; break;
+            case OrderKind.DockWith: back = new Color(0.18f, 0.15f, 0.31f); text = new Color(0.78f, 0.72f, 1f); break;
+            default: back = new Color(0.12f, 0.2f, 0.27f); text = new Color(0.79f, 0.84f, 0.87f); break;
+        }
+    }
+
+    void UpdateRow(FleetManager fleet, Row row, Ship player)
+    {
+        bool own = row.Id == fleet.Roster.PilotedId;
+        VesselRecord r = fleet.Roster.Find(row.Id);
+        string name = fleet.Roster.NameOf(row.Id);
+        if (row.Depth > 0) name = "<color=#4F6A7D>└</color> " + name;
+        if (own) name += " <size=70%><color=#80E3FF>YOU</color></size>";
+        Set(row.Name, name);
+        row.Back.color = row.Id == picked ? RowPicked : new Color(0f, 0f, 0f, 0f);
+        if (!own && r != null)
+        {
+            row.Dot.color = r.ShowMarker ? FleetUi.Accent : Color.clear;
+            row.Dot.GetComponent<Outline>().effectColor = r.ShowMarker ? FleetUi.Accent : Muted;
+        }
+
+        if (r != null)
+        {
+            bool manual = own && !r.Autopilot;
+            ChipColours(r.Order.Kind, out Color back, out Color text);
+            row.Chip.color = manual ? new Color(0.08f, 0.13f, 0.17f) : back;
+            row.Order.color = manual ? FleetUi.Dim : text;
+            Set(row.Order, manual ? "You fly" : ShortName(r.Order.Kind));
+        }
+        Set(row.Status, StatusOf(fleet, row.Id, player));
+        Set(row.Dist, DistanceOf(fleet, row.Id, player));
+        CargoOf(fleet, row.Id, player, out float used, out float capacity);
+        Set(row.Cargo, capacity > 0f ? $"{used:0}/{capacity:0}" : "no bays");
+        row.CargoFill.rectTransform.anchorMax = new Vector2(capacity > 0f ? Mathf.Clamp01(used / capacity) : 0f, 1f);
+    }
+
+    static void Set(TMP_Text text, string value)
+    {
+        if (text.text != value) text.text = value;
+    }
+
+    string StatusOf(FleetManager fleet, int id, Ship player)
+    {
+        string dockLine = fleet.DockLabel(id);
+        if (id == fleet.Roster.PilotedId)
+        {
+            VesselRecord pr = fleet.Roster.Find(id);
+            string flying = pr != null && pr.Autopilot && player != null ? "Autopilot: " + player.Status() : "You are flying this ship";
+            return dockLine != null ? flying + ". " + dockLine : flying;
+        }
+        Ship v = fleet.LiveShip(id);
+        if (v != null) return v.Status();
+        return fleet.IsCarried(id) ? "Jumping with you" : "Frozen (far away)";
+    }
+
+    static string DistanceOf(FleetManager fleet, int id, Ship player)
+    {
+        if (id == fleet.Roster.PilotedId) return "here";
+        if (fleet.IsCarried(id)) return "with you";
+        VesselRecord r = fleet.Roster.Find(id);
+        if (player == null || player.Body == null || r == null) return "";
+        Ship v = fleet.LiveShip(id);
+        GalacticPosition at = v != null && v.Body != null ? WorldOrigin.ToGalactic(v.Body.position) : r.Position;
+        double metres = (at - WorldOrigin.ToGalactic(player.Body.position)).Length;
+        return metres < 1000.0 ? $"{metres:0} m" : $"{metres / 1000.0:0.0} km";
+    }
+
+    /// <summary>The flown ship's storage as it flies (docked bays shared); any other ship's own bays.</summary>
+    static void CargoOf(FleetManager fleet, int id, Ship player, out float used, out float capacity)
+    {
+        used = capacity = 0f;
+        if (id == fleet.Roster.PilotedId)
+        {
+            if (player != null && player.Storage != null) { used = player.Storage.Used; capacity = player.Storage.Capacity; }
+            return;
+        }
+        VesselRecord r = fleet.Roster.Find(id);
+        if (r != null) NetworkBuild.OwnCargo(r.Design, r.Parts, out used, out capacity);
+    }
+
+    void Pick(int id)
+    {
+        if (picked == id) return;
+        picked = id;
+        pending = null;
+        sideFor = -1;
+        EventSystem.current?.SetSelectedGameObject(null);
+    }
+
+    // ------------------------------------------------------------------ the order panel
+
+    /// <summary>A line on the ship's notice board (why an order can't be given).</summary>
+    static void Announce(string message)
+    {
+        if (Pilot.Ship != null && Pilot.Ship.Assembly != null) Pilot.Ship.Assembly.Announce(message);
+        Debug.Log("[Stardust] " + message);
+    }
+
+    static float Parse(string text, float fallback) => float.TryParse(text, NumberStyles.Float, Culture, out float f) ? f : fallback;
+
+    void ApplyBand()
+    {
+        FleetManager fleet = FleetManager.Active;
+        VesselRecord r = fleet != null ? fleet.Roster.Find(picked) : null;
+        if (r == null || r.Order.Kind != OrderKind.Follow) return;
+        r.Order.SetBand(Parse(min.text, r.Order.MinFollow), Parse(max.text, r.Order.MaxFollow));
+        fleet.MarkDirty();
+        RefreshSide(fleet);
+    }
+
+    /// <summary>"Transport when Mass is above": the number typed is kept between 1 and the bays' load (empty: back to the default).</summary>
+    void ApplySend()
+    {
+        FleetManager fleet = FleetManager.Active;
+        VesselRecord r = fleet != null ? fleet.Roster.Find(picked) : null;
+        if (r == null || r.Order.Kind != OrderKind.HarvestNearestAsteroids) return;
+        float load = TransportPlanner.TotalLoad(r.Design.Parts);
+        if (!(load > 0f)) return;
+        float typed = string.IsNullOrWhiteSpace(send.text) ? 0f : Parse(send.text, 0f);
+        r.Order.SetTransportAbove(typed > 0f ? TransportPlanner.Threshold(typed, load) : 0f);
+        fleet.MarkDirty();
+        RefreshSide(fleet);
+    }
+
+    /// <summary>
+    /// An order button. Hold position is given at once (hold here). Follow, Dock with and Harvest wait: the panel shows them with "..." in
+    /// their target (or unload) dropdown, and the order is given only when one is picked, so the ship never sets off towards a default.
+    /// </summary>
+    void ChooseOrder(OrderKind kind)
+    {
+        FleetManager fleet = FleetManager.Active;
+        VesselRecord r = fleet != null ? fleet.Roster.Find(picked) : null;
+        if (r == null) return;
+        if (kind == OrderKind.MaintainPosition) { fleet.OrderMaintain(r); pending = null; }
+        else pending = kind == r.Order.Kind ? (OrderKind?)null : kind;
+        RefreshSide(fleet);
+    }
+
+    /// <summary>Sets what the order panel shows and what its dropdowns offer, from the roster.</summary>
+    void RefreshSide(FleetManager fleet)
+    {
+        sideFor = picked;
+        VesselRecord r = fleet.Roster.Find(picked);
+        if (r == null) return;
+        bool own = picked == fleet.Roster.PilotedId;
+        if (!nameField.isFocused) nameField.SetTextWithoutNotify(fleet.Roster.NameOf(picked));
+        if (pending == r.Order.Kind) pending = null; // given meanwhile (by its panel, a load...)
+        OrderKind shown = pending ?? r.Order.Kind;
+        bool waiting = pending != null;
+        for (int i = 0; i < orderButtons.Length; i++)
+            if (orderButtons[i] != null) orderButtons[i].targetGraphic.color = OrderInfo.All[i] == shown ? OrderPicked : FleetUi.FieldColor;
+
+        bool follow = shown == OrderKind.Follow, harvest = shown == OrderKind.HarvestNearestAsteroids, dock = shown == OrderKind.DockWith;
+        targetLabel.gameObject.SetActive(follow || dock);
+        target.gameObject.SetActive(follow || dock);
+        minLabel.gameObject.SetActive(follow); maxLabel.gameObject.SetActive(follow);
+        min.gameObject.SetActive(follow); max.gameObject.SetActive(follow);
+        unloadLabel.gameObject.SetActive(harvest); unload.gameObject.SetActive(harvest);
+        if (follow || dock)
+        {
+            targetLabel.text = follow ? "Follow" : "Dock with";
+            List<int> ids = fleet.Roster.FollowChoices(r.Id);
+            var names = new List<string>();
+            foreach (int i in ids) names.Add(ShipLabel(fleet.Roster, i));
+            target.Set(names, waiting ? -1 : ids.IndexOf(r.Order.FollowTargetId), index =>
+            {
+                string why;
+                bool given = follow ? fleet.OrderFollow(r, ids[index], out why) : fleet.OrderDock(r, ids[index], out why);
+                if (given) pending = null; else Announce(why);
+                RefreshSide(fleet);
+            }, "...");
+        }
+        if (follow)
+        {
+            if (!min.isFocused) min.SetTextWithoutNotify(r.Order.MinFollow.ToString("0.#", Culture));
+            if (!max.isFocused) max.SetTextWithoutNotify(r.Order.MaxFollow.ToString("0.#", Culture));
+        }
+        float bayLoad = harvest ? TransportPlanner.TotalLoad(r.Design.Parts) : 0f;
+        sendShown = bayLoad > 0f;
+        sendLabel.gameObject.SetActive(sendShown); send.gameObject.SetActive(sendShown); sendHint.gameObject.SetActive(sendShown);
+        if (harvest)
+        {
+            var targets = new List<UnloadTarget> { UnloadTarget.None };
+            foreach (int i in fleet.Roster.OtherVessels(r.Id)) targets.Add(UnloadTarget.Vessel(i));
+            foreach (Station s in Station.All) if (s.Kind == StationKind.Trade) targets.Add(UnloadTarget.Station(s.StationName));
+            var names = new List<string>();
+            foreach (UnloadTarget t in targets)
+                names.Add(t.Kind == UnloadKind.None ? "(nowhere yet)" : t.Kind == UnloadKind.Vessel ? ShipLabel(fleet.Roster, t.VesselId) : t.StationName + " (sell)");
+            unload.Set(names, waiting ? -1 : targets.IndexOf(r.Order.Unload), index =>
+            {
+                if (pending == OrderKind.HarvestNearestAsteroids) { fleet.OrderHarvest(r); pending = null; } // the unload choice starts the harvest
+                r.Order.SetUnload(targets[index]);
+                fleet.MarkDirty();
+                RefreshSide(fleet);
+            }, "...");
+            if (sendShown)
+            {
+                float at = TransportPlanner.Threshold(r.Order.TransportAbove, bayLoad);
+                send.placeholder.GetComponent<TMP_Text>().text = at.ToString("0.#", Culture);
+                if (!send.isFocused) send.SetTextWithoutNotify(at.ToString("0.#", Culture));
+                sendHint.text = $"1 to {bayLoad:0.#}: a launch carries up to {bayLoad:0.#}";
+            }
+        }
+
+        string hint;
+        if (waiting) hint = harvest ? "Pick where it unloads: the harvest starts then." : "Pick a ship: the order is given then.";
+        else if (shown == OrderKind.MaintainPosition) hint = "Holds this spot, and flies back if it is pushed away.";
+        else if (harvest && !sendShown) hint = "No Transport bay: it flies to unload when its bays are full.";
+        else hint = "";
+        if (own && !r.Autopilot) hint = (hint.Length > 0 ? hint + "\n" : "") + "<color=#FFB873>You fly this ship: it follows its order only with Autopilot on.</color>";
+        sideHint.text = hint;
+        // Right under what the order needs (or under the order buttons when it needs nothing).
+        float hintY = follow ? -382f : harvest ? (sendShown ? -406f : -334f) : dock ? -334f : -256f;
+        sideHint.rectTransform.anchoredPosition = new Vector2(16f, hintY);
+
+        pilot.gameObject.SetActive(!own);
+        marker.gameObject.SetActive(!own);
+        autopilot.gameObject.SetActive(own);
+        autopilot.SetIsOnWithoutNotify(r.Autopilot);
+        marker.SetIsOnWithoutNotify(r.ShowMarker);
+        transport.SetActive(own);
+        if (own) RefreshStrip(fleet);
+    }
+
+    /// <summary>Every frame: the status, cargo and what can be pressed now.</summary>
+    void UpdateSide(FleetManager fleet, Ship player)
+    {
+        VesselRecord r = fleet.Roster.Find(picked);
+        if (r == null) return;
+        bool own = picked == fleet.Roster.PilotedId;
+        string dist = DistanceOf(fleet, picked, player);
+        Set(sideStatus, StatusOf(fleet, picked, player) + (own || dist.Length == 0 ? "" : " · " + dist));
+        CargoOf(fleet, picked, player, out float used, out float capacity);
+        Set(cargoLabel, capacity > 0f ? $"CARGO  {used:0} / {capacity:0} Mass" : "CARGO  no bays");
+        cargoFill.rectTransform.anchorMax = new Vector2(capacity > 0f ? Mathf.Clamp01(used / capacity) : 0f, 1f);
+        if (!own) pilot.interactable = fleet.PilotRefusal(picked) == null;
+        else if (autopilot.isOn != r.Autopilot) RefreshSide(fleet);
+        bool docked = fleet.DockLabel(picked) != null;
+        if (undock.gameObject.activeSelf != docked) undock.gameObject.SetActive(docked);
+        if (r.Order.Kind == OrderKind.HarvestNearestAsteroids && pending == null && sendShown != TransportPlanner.TotalLoad(r.Design.Parts) > 0f) RefreshSide(fleet); // a bay was built or taken off
+        if (own) UpdateStrip(fleet);
     }
 
     /// <summary>The strip's choices: every vessel but the flown one, then every Trade station (the drone sells the cargo there).</summary>
@@ -137,255 +673,17 @@ public class FleetMenu : MonoBehaviour
         manualTarget.Set(new List<string>(manualNames), manualDests.IndexOf(manualDest), index => { manualDest = manualDests[index]; RefreshStrip(fleet); }, "Choose a vessel or station...");
     }
 
-    /// <summary>Every frame: the estimate, or why it can't go; Launch is live only when it can.</summary>
+    /// <summary>The estimate, or why it can't go; Launch is live only when it can.</summary>
     void UpdateStrip(FleetManager fleet)
     {
         ManualLaunchPlan plan = fleet.PlanManualLaunch(manualDest);
         manualLaunch.interactable = plan.CanLaunch;
-        manualLine.text = plan.CanLaunch ? plan.Line : plan.Why;
-        manualLine.color = plan.CanLaunch ? Color.white : new Color(1f, 0.72f, 0.45f);
-    }
-
-    // ------------------------------------------------------------------ rows
-
-    void RebuildRows(FleetManager fleet)
-    {
-        foreach (Row r in rows) Destroy(r.Root);
-        rows.Clear();
-        MakeRow(fleet, fleet.Roster.PilotedId);
-        foreach (VesselRecord v in fleet.Roster.Vessels) MakeRow(fleet, v.Id);
-        RefreshStrip(fleet);
-        builtRevision = fleet.Roster.Revision;
-    }
-
-    void MakeRow(FleetManager fleet, int id)
-    {
-        var row = new Row { Id = id };
-        RectTransform rt = FleetUi.Rect("Row " + id, content, new Vector2(0f, 1f), new Vector2(1f, 1f), Vector2.zero, new Vector2(0f, 104f));
-        FleetUi.Box(rt, new Color(1f, 1f, 1f, 0.05f), false);
-        rt.gameObject.AddComponent<LayoutElement>().preferredHeight = 104f;
-        row.Root = rt.gameObject;
-        row.Name = FleetUi.MakeInput("Name", rt, new Vector2(10f, -8f), new Vector2(300f, 40f), "Name", TMP_InputField.ContentType.Standard, 24);
-        row.Name.characterLimit = FleetRoster.MaxNameLength;
-        row.Name.onEndEdit.AddListener(text =>
-        {
-            string now = fleet.Roster.Rename(id, text);
-            row.Name.SetTextWithoutNotify(now);
-            fleet.MarkDirty();
-        });
-        row.Status = FleetUi.Label("Status", rt, "", 22, Color.white, new Vector2(326f, -8f), new Vector2(480f, 40f));
-        row.Cargo = FleetUi.Label("Cargo", rt, "", 20, FleetUi.Dim, new Vector2(950f, -8f), new Vector2(196f, 40f), TextAlignmentOptions.MidlineRight);
-        row.Undock = FleetUi.MakeButton("Undock", rt, "Undock", new Vector2(812f, -8f), new Vector2(130f, 40f), out _);
-        row.Undock.onClick.AddListener(() => fleet.Undock(id));
-        row.Undock.gameObject.SetActive(false);
-        if (id != fleet.Roster.PilotedId)
-        {
-            row.Marker = FleetUi.MakeToggle("Marker", rt, "Marker", new Vector2(944f, -56f), new Vector2(112f, 40f));
-            row.Marker.onValueChanged.AddListener(on => { VesselRecord mr = fleet.Roster.Find(id); if (mr != null) fleet.SetMarker(mr, on); });
-            row.Pilot = FleetUi.MakeButton("Pilot", rt, "Pilot", new Vector2(1062f, -56f), new Vector2(84f, 40f), out _);
-            row.Pilot.onClick.AddListener(() => { if (!fleet.RequestPilot(id, out string why)) UnityEngine.Debug.Log("[Stardust] " + why); });
-        }
-        else
-        {
-            // The flown ship has an order too: it acts on it only while Autopilot is on (off whenever the player takes a ship).
-            row.Autopilot = FleetUi.MakeToggle("Autopilot", rt, "Autopilot", new Vector2(944f, -56f), new Vector2(202f, 40f));
-            row.Autopilot.onValueChanged.AddListener(on =>
-            {
-                Ship ship = fleet.LiveShip(id);
-                string why = ship == null ? "That ship isn't here" : null;
-                if (ship != null && ship.SetAutopilot(on, out why)) { Refresh(fleet, row); return; }
-                if (why != null) Announce(why);
-                VesselRecord ar = fleet.Roster.Find(id);
-                row.Autopilot.SetIsOnWithoutNotify(ar != null && ar.Autopilot);
-            });
-        }
-        {
-            row.Order = SearchDropdown.Create("Order", rt, new Vector2(10f, -56f), new Vector2(300f, 40f));
-            row.Target = SearchDropdown.Create("Follow target", rt, new Vector2(326f, -56f), new Vector2(300f, 40f));
-            row.MinLabel = FleetUi.Label("Min label", rt, "Min", 20, FleetUi.Dim, new Vector2(646f, -56f), new Vector2(40f, 40f));
-            row.Min = FleetUi.MakeInput("Min", rt, new Vector2(690f, -56f), new Vector2(90f, 40f), "30", TMP_InputField.ContentType.DecimalNumber);
-            row.MaxLabel = FleetUi.Label("Max label", rt, "Max", 20, FleetUi.Dim, new Vector2(800f, -56f), new Vector2(46f, 40f));
-            row.Max = FleetUi.MakeInput("Max", rt, new Vector2(850f, -56f), new Vector2(90f, 40f), "80", TMP_InputField.ContentType.DecimalNumber);
-            row.UnloadLabel = FleetUi.Label("Unload label", rt, "Unload at", 20, FleetUi.Dim, new Vector2(326f, -56f), new Vector2(110f, 40f));
-            row.Unload = SearchDropdown.Create("Unload target", rt, new Vector2(440f, -56f), new Vector2(360f, 40f));
-            row.Min.onEndEdit.AddListener(_ => ApplyBand(fleet, row));
-            row.Max.onEndEdit.AddListener(_ => ApplyBand(fleet, row));
-            row.SendLabel = FleetUi.Label("Send label", rt, "Transport when Mass is above", 20, FleetUi.Dim, new Vector2(326f, -104f), new Vector2(290f, 40f));
-            row.Send = FleetUi.MakeInput("Send at", rt, new Vector2(620f, -104f), new Vector2(110f, 40f), "100", TMP_InputField.ContentType.DecimalNumber);
-            row.SendHint = FleetUi.Label("Send hint", rt, "", 20, FleetUi.Dim, new Vector2(740f, -104f), new Vector2(400f, 40f));
-            row.Send.onEndEdit.AddListener(_ => ApplySend(fleet, row));
-        }
-        rows.Add(row);
-        Refresh(fleet, row);
-    }
-
-    /// <summary>A line on the ship's notice board (why a Dock order can't be given).</summary>
-    static void Announce(string message)
-    {
-        if (Pilot.Ship != null && Pilot.Ship.Assembly != null) Pilot.Ship.Assembly.Announce(message);
-        UnityEngine.Debug.Log("[Stardust] " + message);
-    }
-
-    static float Parse(string text, float fallback) => float.TryParse(text, NumberStyles.Float, Culture, out float f) ? f : fallback;
-
-    void ApplyBand(FleetManager fleet, Row row)
-    {
-        VesselRecord r = fleet.Roster.Find(row.Id);
-        if (r == null || r.Order.Kind != OrderKind.Follow) return;
-        r.Order.SetBand(Parse(row.Min.text, r.Order.MinFollow), Parse(row.Max.text, r.Order.MaxFollow));
-        fleet.MarkDirty();
-        Refresh(fleet, row);
-    }
-
-    /// <summary>"Transport when Mass is above": the number typed is kept between 1 and the bays' load (empty: back to the default).</summary>
-    void ApplySend(FleetManager fleet, Row row)
-    {
-        VesselRecord r = fleet.Roster.Find(row.Id);
-        if (r == null || r.Order.Kind != OrderKind.HarvestNearestAsteroids) return;
-        float load = TransportPlanner.TotalLoad(r.Design.Parts);
-        if (!(load > 0f)) return;
-        float typed = string.IsNullOrWhiteSpace(row.Send.text) ? 0f : Parse(row.Send.text, 0f);
-        r.Order.SetTransportAbove(typed > 0f ? TransportPlanner.Threshold(typed, load) : 0f);
-        fleet.MarkDirty();
-        Refresh(fleet, row);
-    }
-
-    /// <summary>The Harvest row has a third line for the threshold only while the vessel has a built Transport bay; the row grows to hold it.</summary>
-    static void ShowSend(Row row, bool on)
-    {
-        row.SendShown = on;
-        row.SendLabel.gameObject.SetActive(on); row.Send.gameObject.SetActive(on); row.SendHint.gameObject.SetActive(on);
-        float height = on ? 152f : 104f;
-        ((RectTransform)row.Root.transform).sizeDelta = new Vector2(0f, height);
-        row.Root.GetComponent<LayoutElement>().preferredHeight = height;
-    }
-
-    /// <summary>Sets what a row shows and what its dropdowns offer, from the roster.</summary>
-    void Refresh(FleetManager fleet, Row row)
-    {
-        if (!row.Name.isFocused) row.Name.SetTextWithoutNotify(fleet.Roster.NameOf(row.Id));
-        VesselRecord r = fleet.Roster.Find(row.Id);
-        if (r == null || row.Order == null) return;
-        if (row.Marker != null) row.Marker.SetIsOnWithoutNotify(r.ShowMarker);
-        if (row.Autopilot != null) row.Autopilot.SetIsOnWithoutNotify(r.Autopilot);
-        if (row.Pending == r.Order.Kind) row.Pending = null; // given meanwhile (by its panel, a load...)
-        OrderKind shown = row.Pending ?? r.Order.Kind;
-        bool pending = row.Pending != null;
-        var orderNames = new List<string>();
-        foreach (OrderKind k in OrderInfo.All) orderNames.Add(OrderInfo.Name(k));
-        row.Order.Set(orderNames, System.Array.IndexOf(OrderInfo.All, shown), index => ChooseOrder(fleet, row.Id, OrderInfo.All[index]));
-
-        bool follow = shown == OrderKind.Follow, harvest = shown == OrderKind.HarvestNearestAsteroids, dock = shown == OrderKind.DockWith;
-        row.Target.gameObject.SetActive(follow || dock);
-        row.MinLabel.gameObject.SetActive(follow); row.MaxLabel.gameObject.SetActive(follow);
-        row.Min.gameObject.SetActive(follow); row.Max.gameObject.SetActive(follow);
-        if (dock)
-        {
-            List<int> dockIds = fleet.Roster.FollowChoices(r.Id);
-            var dockNames = new List<string>();
-            foreach (int i in dockIds) dockNames.Add(ShipLabel(fleet.Roster, i));
-            row.Target.Set(dockNames, pending ? -1 : dockIds.IndexOf(r.Order.FollowTargetId), index =>
-            {
-                if (fleet.OrderDock(r, dockIds[index], out string why)) row.Pending = null; else Announce(why);
-                Refresh(fleet, row);
-            }, "...");
-        }
-        row.UnloadLabel.gameObject.SetActive(harvest); row.Unload.gameObject.SetActive(harvest);
-        float bayLoad = harvest ? TransportPlanner.TotalLoad(r.Design.Parts) : 0f;
-        ShowSend(row, bayLoad > 0f);
-        if (bayLoad > 0f)
-        {
-            float at = TransportPlanner.Threshold(r.Order.TransportAbove, bayLoad);
-            row.Send.placeholder.GetComponent<TMP_Text>().text = at.ToString("0.#", Culture);
-            if (!row.Send.isFocused) row.Send.SetTextWithoutNotify(at.ToString("0.#", Culture));
-            row.SendHint.text = $"1 to {bayLoad:0.#} (a launch carries up to {bayLoad:0.#})";
-        }
-        if (follow)
-        {
-            List<int> ids = fleet.Roster.FollowChoices(r.Id);
-            var names = new List<string>();
-            foreach (int i in ids) names.Add(ShipLabel(fleet.Roster, i));
-            row.Target.Set(names, pending ? -1 : ids.IndexOf(r.Order.FollowTargetId), index =>
-            {
-                if (fleet.OrderFollow(r, ids[index], out string why)) row.Pending = null; else Announce(why);
-                Refresh(fleet, row);
-            }, "...");
-            if (!row.Min.isFocused) row.Min.SetTextWithoutNotify(r.Order.MinFollow.ToString("0.#", Culture));
-            if (!row.Max.isFocused) row.Max.SetTextWithoutNotify(r.Order.MaxFollow.ToString("0.#", Culture));
-        }
-        if (harvest)
-        {
-            var targets = new List<UnloadTarget> { UnloadTarget.None };
-            foreach (int i in fleet.Roster.OtherVessels(r.Id)) targets.Add(UnloadTarget.Vessel(i));
-            foreach (Station s in Station.All) if (s.Kind == StationKind.Trade) targets.Add(UnloadTarget.Station(s.StationName));
-            var names = new List<string>();
-            foreach (UnloadTarget t in targets) names.Add(t.Kind == UnloadKind.None ? "(nowhere yet)" : t.Kind == UnloadKind.Vessel ? ShipLabel(fleet.Roster, t.VesselId) : t.StationName);
-            row.Unload.Set(names, pending ? -1 : targets.IndexOf(r.Order.Unload), index =>
-            {
-                if (row.Pending == OrderKind.HarvestNearestAsteroids) { fleet.OrderHarvest(r); row.Pending = null; } // the unload choice starts the harvest
-                r.Order.SetUnload(targets[index]);
-                fleet.MarkDirty();
-                Refresh(fleet, row);
-            }, "...");
-        }
-    }
-
-    /// <summary>
-    /// An order picked in a row's Order dropdown. Maintain Position is given at once (hold here). Follow, Dock With and Harvest wait: the row shows them with
-    /// "..." in their target (or unload) dropdown, and the order is given only when one is picked, so the ship never sets off towards a default.
-    /// </summary>
-    void ChooseOrder(FleetManager fleet, int id, OrderKind kind)
-    {
-        VesselRecord r = fleet.Roster.Find(id);
-        if (r == null) return;
-        Row row = null;
-        foreach (Row x in rows) if (x.Id == id) row = x;
-        if (kind == OrderKind.MaintainPosition) { fleet.OrderMaintain(r); if (row != null) row.Pending = null; }
-        else if (row != null) row.Pending = kind == r.Order.Kind ? (OrderKind?)null : kind;
-        if (row != null) Refresh(fleet, row);
-    }
-
-    void UpdateStatus(FleetManager fleet, Row row)
-    {
-        Ship player = Pilot.Ship;
-        string dockLine = fleet.DockLabel(row.Id);
-        if (row.Undock != null && row.Undock.gameObject.activeSelf != (dockLine != null)) row.Undock.gameObject.SetActive(dockLine != null);
-        if (row.Id == fleet.Roster.PilotedId)
-        {
-            VesselRecord pr = fleet.Roster.Find(row.Id);
-            bool auto = pr != null && pr.Autopilot;
-            if (row.Autopilot != null && row.Autopilot.isOn != auto) row.Autopilot.SetIsOnWithoutNotify(auto);
-            string flying = auto && player != null ? "Autopilot: " + player.Status() : "You are flying this ship";
-            row.Status.text = dockLine != null ? flying + ". " + dockLine : flying;
-            row.Cargo.text = player != null ? CargoText(player.Storage) : "";
-            return;
-        }
-        VesselRecord r = fleet.Roster.Find(row.Id);
-        if (r == null) return;
-        if (row.Pilot != null) row.Pilot.interactable = fleet.PilotRefusal(r.Id) == null;
-        if (row.Send != null && r.Order.Kind == OrderKind.HarvestNearestAsteroids && row.SendShown != (TransportPlanner.TotalLoad(r.Design.Parts) > 0f)) Refresh(fleet, row); // a bay was built or taken off
-        Ship v = fleet.LiveShip(r.Id);
-        string status;
-        if (v != null) status = v.Status();
-        else if (fleet.IsCarried(r.Id)) status = "Jumping with you";
-        else status = "Frozen (far away)";
-        if (v == null && player != null && !fleet.IsCarried(r.Id))
-            status += $", {(r.Position - WorldOrigin.ToGalactic(player.Body.position)).Length / 1000.0:0.0} km";
-        row.Status.text = status;
-        row.Cargo.text = CargoText(r);
+        Set(manualLine, plan.CanLaunch ? plan.Line : plan.Why);
+        manualLine.color = plan.CanLaunch ? Color.white : Warm;
     }
 
     /// <summary>A follow or unload target in a dropdown: Me, or a ship's name (the one the player flies says so).</summary>
     static string ShipLabel(FleetRoster roster, int id) => id == FleetRoster.Me ? "Me" : id == roster.PilotedId ? roster.NameOf(id) + " (piloting)" : roster.NameOf(id);
-
-    static string CargoText(IMatterStore s) => $"Cargo {s.Used:0}/{s.Capacity:0}";
-
-    /// <summary>A ship's own bays (not the network it may be docked into).</summary>
-    static string CargoText(VesselRecord r)
-    {
-        NetworkBuild.OwnCargo(r.Design, r.Parts, out float used, out float capacity);
-        return $"Cargo {used:0}/{capacity:0}";
-    }
 
     // ------------------------------------------------------------------ the frame
 
@@ -396,9 +694,19 @@ public class FleetMenu : MonoBehaviour
         if (aFleet != null && aFleet.WasPressedThisFrame() && !typing) SetOpen(!open);
         if (open && fleet != null)
         {
-            if (fleet.Roster.Revision != builtRevision) RebuildRows(fleet);
-            foreach (Row row in rows) UpdateStatus(fleet, row);
-            UpdateStrip(fleet);
+            UpdateTabs(fleet);
+            Ship player = Pilot.Ship;
+            if (tab == Tab.Ships)
+            {
+                int signature = BuildListing(fleet);
+                if (signature != builtSignature) { RebuildRows(fleet); builtSignature = signature; }
+                if (picked < 0 || (fleet.Roster.Find(picked) == null && picked != fleet.Roster.PilotedId)) Pick(fleet.Roster.PilotedId);
+                foreach (Row row in rows) UpdateRow(fleet, row, player);
+                if (sideFor != picked) RefreshSide(fleet);
+                UpdateSide(fleet, player);
+            }
+            else if (tab == Tab.Transport) UpdateTransport(fleet, player);
+            else UpdateGroups(fleet, player);
         }
 
         bool block = open && (typing || PointerOverMenu() || AnyDropdownOpen());
@@ -418,17 +726,20 @@ public class FleetMenu : MonoBehaviour
         return mouse != null && RectTransformUtility.RectangleContainsScreenPoint(panel, mouse.position.ReadValue(), null);
     }
 
-    bool AnyDropdownOpen()
+    bool AnyDropdownOpen() => (target != null && target.IsOpen) || (unload != null && unload.IsOpen) || (manualTarget != null && manualTarget.IsOpen)
+        || TransportDropdownOpen() || GroupDropdownOpen();
+
+    void CloseDropdowns()
     {
-        foreach (Row r in rows) if ((r.Order != null && r.Order.IsOpen) || (r.Target != null && r.Target.IsOpen) || (r.Unload != null && r.Unload.IsOpen)) return true;
-        return manualTarget != null && manualTarget.IsOpen;
+        target?.Close(); unload?.Close(); manualTarget?.Close();
+        CloseTransportDropdowns(); CloseGroupDropdowns();
     }
 
     void SetOpen(bool on)
     {
         open = on;
         panel.gameObject.SetActive(on);
-        if (on) builtRevision = -1;
-        else { ShipControls.Blocked = false; blockedUntil = 0f; }
+        if (on) { builtSignature = int.MinValue; sideFor = -1; }
+        else { ShipControls.Blocked = false; blockedUntil = 0f; CloseDropdowns(); }
     }
 }

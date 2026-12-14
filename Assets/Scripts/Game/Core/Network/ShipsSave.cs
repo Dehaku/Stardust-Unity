@@ -8,6 +8,7 @@ public static class ShipsSave
     {
         var data = new ShipsSaveData { nextId = roster.NextId, pilotedId = roster.Piloted != null ? roster.Piloted.Id : 0 };
         foreach (VesselRecord v in roster.AllShips()) data.ships.Add(ShipToData(v));
+        data.groups = roster.Groups.ToData();
         return data;
     }
 
@@ -52,6 +53,8 @@ public static class ShipsSave
             if (d.id == data.pilotedId) roster.AdoptPiloted(v); else roster.AddLoaded(v);
         }
         roster.Repair();
+        roster.Groups.Load(data.groups);
+        roster.Groups.Prune(id => roster.Find(id) != null);
         if (skipped.Count > 0) error = "Left out: " + string.Join("; ", skipped);
         return roster;
     }

@@ -24,6 +24,8 @@ public sealed class BuildJob
     public BuildJobPhase Phase { get; internal set; }
     /// <summary>The part's id of the bay whose drone has this job; 0 while waiting.</summary>
     public int BayId { get; internal set; }
+    /// <summary>The ship the drone came from: this queue's own ship (its SelfId, or 0), or a ship docked to it that lent the drone (DronePool).</summary>
+    public int BayShipId { get; internal set; }
     /// <summary>Seconds into the current phase, and how long the phase takes (flights depend on the distance).</summary>
     public float Elapsed { get; internal set; }
     public float Duration { get; internal set; }
@@ -61,6 +63,76 @@ public sealed class BuildJob
 }
 
 /// <summary>
+/// The ships of one docked group, whose Builder bays and cockpits lend their drones to each other's work: a ship with no bay of its own (a
+/// new one started on a docking arm) is built by the drones of the ships it is docked to. Each member's pose is its place in the group's
+/// root frame (DockGraph.Poses), so a lent drone flies from its own bay, mapped into the frame of the ship it works on. The game fills it
+/// every frame (DockGroups); Plain C#, tested in EditMode.
+/// </summary>
+public sealed class DronePool
+{
+    public sealed class Member
+    {
+        public int ShipId;
+        public BuilderQueue Queue;
+        public DockPose Pose;
+    }
+
+    readonly List<Member> members = new List<Member>();
+    int count;
+
+    public int Count => count;
+    public Member this[int i] => members[i];
+
+    /// <summary>Starts filling the pool again (the members of the last fill are forgotten; their queues are left as they are).</summary>
+    public void Begin() => count = 0;
+
+    /// <summary>Adds a ship of the group: its queue joins the pool (Pool, SelfId) at its pose in the root's frame.</summary>
+    public void Add(int shipId, BuilderQueue queue, DockPose pose)
+    {
+        if (count == members.Count) members.Add(new Member());
+        Member m = members[count++];
+        m.ShipId = shipId; m.Queue = queue; m.Pose = pose;
+        queue.SelfId = shipId;
+        queue.Pool = this;
+    }
+
+    public Member Find(int shipId)
+    {
+        for (int i = 0; i < count; i++) if (members[i].ShipId == shipId) return members[i];
+        return null;
+    }
+
+    /// <summary>The pose of ship From in ship To's frame (identity when either is not in the pool).</summary>
+    public DockPose Between(int from, int to)
+    {
+        Member a = Find(from), b = Find(to);
+        return a == null || b == null ? DockPose.Identity : b.Pose.Inverse.Then(a.Pose);
+    }
+
+    /// <summary>How many drones of this ship's bay are out, on any ship of the group.</summary>
+    public int OutFrom(int shipId, int bayId)
+    {
+        int n = 0;
+        for (int i = 0; i < count; i++)
+        {
+            BuilderQueue q = members[i].Queue;
+            n += q.CountOut(shipId, bayId);
+            if (members[i].ShipId == shipId) n += q.CountOut(0, bayId); // sent before the ship had a name
+        }
+        return n;
+    }
+
+    /// <summary>The middle of the whole group, in this ship's frame (drones leave and hover on the side away from it).</summary>
+    public Vec3 Centre(int shipId)
+    {
+        Vec3 sum = Vec3.Zero;
+        int n = 0;
+        for (int i = 0; i < count; i++) { sum = sum + Between(members[i].ShipId, shipId).Apply(members[i].Queue.DesignCentre()); n++; }
+        return n > 0 ? sum * (1f / n) : Vec3.Zero;
+    }
+}
+
+/// <summary>
 /// The Builder bays' work (IDEAS.md): jobs wait in first in, first out order; each takes one drone of a built Builder bay or cockpit (Drones
 /// each, nearest one with a drone at home; a Builder bay holds its blocks plus its tier). The drone flies out, works for the part's Build Seconds by its bay's drone tier (1 second when the drone out-tiers the part; half that to take a part off), and flies
 /// home. A built scaffold starts working when the drone is done; a removed part leaves the design when the drone has taken it off and
@@ -88,6 +160,19 @@ public sealed class BuilderQueue
     readonly ShipDesign design;
     readonly List<BuildJob> jobs = new List<BuildJob>();
 
+    /// <summary>The roster id of this queue's ship (0 until a DronePool names it).</summary>
+    public int SelfId { get; internal set; }
+    /// <summary>
+    /// The docked group this ship is in, whose Builder bays and cockpits all lend their drones to every ship of the group (null: undocked,
+    /// only its own). Set every frame by the game (DockGroups).
+    /// </summary>
+    public DronePool Pool { get; internal set; }
+
+    /// <summary>Takes the ship out of its pool (it undocked); a lent drone still out goes back where it came from.</summary>
+    public void LeavePool() => Pool = null;
+
+    bool IsOwn(int shipId) => shipId == 0 || shipId == SelfId;
+
     public BuilderQueue(ShipDesign design) { this.design = design; }
 
     public ShipDesign Design => design;
@@ -106,13 +191,41 @@ public sealed class BuilderQueue
     // ------------------------------------------------------------------ bays and counts
 
     /// <summary>Whether any Builder bay or cockpit is built (anything that holds drones).</summary>
-    public bool HasBay { get { foreach (ShipPart p in design.Parts) if (p.Def.HoldsDrones && p.Built) return true; return false; } }
+    public bool HasBay { get { foreach (ShipDesign d in Designs()) foreach (ShipPart p in d.Parts) if (p.Def.HoldsDrones && p.Built) return true; return false; } }
 
-    /// <summary>The drones the built bays and the cockpit hold.</summary>
-    public int DroneCount { get { int n = 0; foreach (ShipPart p in design.Parts) if (p.Def.HoldsDrones && p.Built) n += p.Drones; return n; } }
+    /// <summary>The drones the built bays and the cockpit hold (docked: of every ship in the group).</summary>
+    public int DroneCount { get { int n = 0; foreach (ShipDesign d in Designs()) foreach (ShipPart p in d.Parts) if (p.Def.HoldsDrones && p.Built) n += p.Drones; return n; } }
 
-    /// <summary>Drones that are out (flying, working or coming home).</summary>
-    public int DronesBusy { get { int n = 0; foreach (BuildJob j in jobs) if (j.HasDrone) n++; return n; } }
+    /// <summary>Drones that are out (flying, working or coming home): on this ship's work, or docked, on the whole group's.</summary>
+    public int DronesBusy
+    {
+        get
+        {
+            if (Pool == null) return OwnBusy;
+            int n = 0;
+            for (int i = 0; i < Pool.Count; i++) n += Pool[i].Queue.OwnBusy;
+            return n;
+        }
+    }
+
+    /// <summary>Drones out on this ship's own work, wherever they came from.</summary>
+    public int OwnBusy { get { int n = 0; foreach (BuildJob j in jobs) if (j.HasDrone) n++; return n; } }
+
+    /// <summary>How many of this ship's own bay's drones are out (on its work, or lent to a ship docked to it).</summary>
+    public int OutFrom(ShipPart bay) => Pool != null ? Pool.OutFrom(SelfId, bay.Id) : CountOut(0, bay.Id) + (SelfId != 0 ? CountOut(SelfId, bay.Id) : 0);
+
+    internal int CountOut(int shipId, int bayId)
+    {
+        int n = 0;
+        foreach (BuildJob j in jobs) if (j.HasDrone && j.BayId == bayId && j.BayShipId == shipId) n++;
+        return n;
+    }
+
+    IEnumerable<ShipDesign> Designs()
+    {
+        if (Pool == null) { yield return design; yield break; }
+        for (int i = 0; i < Pool.Count; i++) yield return Pool[i].Queue.design;
+    }
 
     /// <summary>Jobs still waiting for a drone.</summary>
     public int Waiting { get { int n = 0; foreach (BuildJob j in jobs) if (j.Phase == BuildJobPhase.Waiting) n++; return n; } }
@@ -136,6 +249,14 @@ public sealed class BuilderQueue
 
     bool Paused(ShipPart dock) => dock != null && ((Heat != null && Heat.IsShutdown(dock)) || (Off != null && Off(dock)));
 
+    /// <summary>The bay a job's drone came from is paused (too hot, or Off), on whichever ship it is.</summary>
+    bool JobPaused(BuildJob j)
+    {
+        if (IsOwn(j.BayShipId)) return Paused(DockById(j.BayId));
+        BuilderQueue lender = Pool?.Find(j.BayShipId)?.Queue;
+        return lender != null && lender.Paused(lender.DockById(j.BayId));
+    }
+
     /// <summary>What the drones out draw together, in kW: PartDef.PowerPerDrone (50) for each, whichever bay or the cockpit they came from (a dock too hot to work draws nothing).</summary>
     public float PowerDraw
     {
@@ -143,11 +264,7 @@ public sealed class BuilderQueue
         {
             float kW = 0f;
             foreach (BuildJob j in jobs)
-            {
-                if (!j.HasDrone) continue;
-                ShipPart dock = DockById(j.BayId);
-                if (dock != null && !Paused(dock)) kW += PartDef.PowerPerDrone;
-            }
+                if (j.HasDrone && !JobPaused(j)) kW += PartDef.PowerPerDrone; // a lent drone draws from the ship it works on
             return kW;
         }
     }
@@ -251,40 +368,58 @@ public sealed class BuilderQueue
     /// <summary>Advances the drones by dt seconds. Unpowered, they launch (if a drone is free) but hold still.</summary>
     public void Update(float dt, bool powered)
     {
-        // A bay that is gone takes its drone's unfinished work back to the queue.
+        // A bay that is gone (or the docked ship that lent it undocked) takes its drone's unfinished work back to the queue; a lent drone
+        // already flying home is simply back.
         foreach (BuildJob j in jobs)
         {
-            if (j.Phase != BuildJobPhase.Outbound && j.Phase != BuildJobPhase.Working) continue;
-            ShipPart bay = BayById(j.BayId);
-            if (bay == null) { j.Phase = BuildJobPhase.Waiting; j.BayId = 0; j.Elapsed = 0f; }
+            if (!j.HasDrone || BayOf(j.BayShipId, j.BayId) != null) continue;
+            if (j.Phase == BuildJobPhase.Returning)
+            {
+                if (IsOwn(j.BayShipId)) continue;
+                j.Phase = BuildJobPhase.Done;
+                if (j.Carrying) { j.Carrying = false; Delivered?.Invoke(j); }
+                continue;
+            }
+            j.Phase = BuildJobPhase.Waiting; j.BayId = 0; j.BayShipId = 0; j.Elapsed = 0f;
         }
+        jobs.RemoveAll(j => j.Phase == BuildJobPhase.Done);
 
         for (int i = 0; i < jobs.Count; i++)
         {
             BuildJob j = jobs[i];
             if (j.Phase != BuildJobPhase.Waiting) continue;
-            ShipPart bay = PickBay(j.Part);
-            if (bay == null) break; // none free: first in, first out, so none behind it can go either
-            Launch(j, bay);
+            if (!PickBay(j.Part, out int shipId, out ShipPart bay)) break; // none free: first in, first out, so none behind it can go either
+            Launch(j, shipId, bay);
         }
 
         if (powered && dt > 0f)
         {
             for (int i = 0; i < jobs.Count; i++)
-                if (!Paused(DockById(jobs[i].BayId))) Advance(jobs[i], dt);
+                if (!JobPaused(jobs[i])) Advance(jobs[i], dt);
             jobs.RemoveAll(j => j.Phase == BuildJobPhase.Done);
         }
     }
 
-    void Launch(BuildJob job, ShipPart bay)
+    void Launch(BuildJob job, int shipId, ShipPart bay)
     {
-        Vec3 middle = DesignCentre();
-        Int3 out0 = FreeDirection(bay, middle);
+        Vec3 middle = Pool != null ? Pool.Centre(SelfId) : DesignCentre();
         Int3 out1 = FreeDirection(job.Part, middle);
         job.BayId = bay.Id;
+        job.BayShipId = shipId;
         job.DroneTier = bay.DroneTier;
-        job.Launch = bay.Center;
-        job.Outward = new Vec3(out0);
+        if (IsOwn(shipId))
+        {
+            job.Launch = bay.Center;
+            job.Outward = new Vec3(FreeDirection(bay, middle));
+        }
+        else
+        {
+            // A lent drone leaves its own ship's bay: where that is, and the way out of it, in this ship's frame.
+            BuilderQueue lender = Pool.Find(shipId).Queue;
+            DockPose toHere = Pool.Between(shipId, SelfId);
+            job.Launch = toHere.Apply(bay.Center);
+            job.Outward = toHere.Rotation.Rotate(new Vec3(lender.FreeDirection(bay, lender.DesignCentre())));
+        }
         job.HoverOut = new Vec3(out1);
         job.Hover = job.Part.Center + job.HoverOut * (Extent(job.Part, out1) * 0.5f + HoverGap * PartDef.DroneScaleAt(job.DroneTier));
         job.FlightSeconds = Math.Max(MinFlightSeconds, (job.Hover - job.Launch).Magnitude * PathFactor / DroneSpeed);
@@ -356,32 +491,58 @@ public sealed class BuilderQueue
         return p != null && p.Built ? p : null;
     }
 
+    /// <summary>A built bay of this ship, or of the docked ship that lent it (null when it is gone or that ship isn't docked any more).</summary>
+    ShipPart BayOf(int shipId, int id)
+    {
+        if (IsOwn(shipId)) return BayById(id);
+        return Pool?.Find(shipId)?.Queue.BayById(id);
+    }
+
     ShipPart DockById(int id)
     {
         foreach (ShipPart p in design.Parts) if (p.Id == id && p.Def.HoldsDrones) return p;
         return null;
     }
 
-    /// <summary>The built bay with a drone at home that holds the highest tier of drone (the nearest the part among equals), or null.</summary>
-    ShipPart PickBay(ShipPart part)
+    /// <summary>
+    /// The built bay with a drone at home that holds the highest tier of drone (the nearest the part among equals): this ship's, or docked,
+    /// any ship's in the group (a drone lent out is out for its own ship too). False when there is none.
+    /// </summary>
+    bool PickBay(ShipPart part, out int bestShip, out ShipPart best)
     {
-        ShipPart best = null;
+        best = null; bestShip = 0;
         float bestDistance = float.MaxValue;
-        foreach (ShipPart bay in design.Parts)
+        if (Pool == null)
         {
-            if (!bay.Def.HoldsDrones || !bay.Built || Paused(bay)) continue;
-            int out0 = 0;
-            foreach (BuildJob j in jobs) if (j.HasDrone && j.BayId == bay.Id) out0++;
-            if (out0 >= bay.Drones) continue;
-            float d = (bay.Center - part.Center).SqrMagnitude;
-            if (best == null || bay.DroneTier > best.DroneTier || (bay.DroneTier == best.DroneTier && d < bestDistance)) { bestDistance = d; best = bay; }
+            foreach (ShipPart bay in design.Parts)
+            {
+                if (!bay.Def.HoldsDrones || !bay.Built || Paused(bay) || OutFrom(bay) >= bay.Drones) continue;
+                Consider(bay, bay.Center, SelfId, ref best, ref bestShip, ref bestDistance);
+            }
+            return best != null;
         }
-        return best;
+        for (int i = 0; i < Pool.Count; i++)
+        {
+            DronePool.Member m = Pool[i];
+            DockPose toHere = Pool.Between(m.ShipId, SelfId);
+            foreach (ShipPart bay in m.Queue.design.Parts)
+            {
+                if (!bay.Def.HoldsDrones || !bay.Built || m.Queue.Paused(bay) || Pool.OutFrom(m.ShipId, bay.Id) >= bay.Drones) continue;
+                Consider(bay, toHere.Apply(bay.Center), m.ShipId, ref best, ref bestShip, ref bestDistance);
+            }
+        }
+        return best != null;
+
+        void Consider(ShipPart bay, Vec3 at, int shipId, ref ShipPart b, ref int bShip, ref float bDistance)
+        {
+            float d = (at - part.Center).SqrMagnitude;
+            if (b == null || bay.DroneTier > b.DroneTier || (bay.DroneTier == b.DroneTier && d < bDistance)) { bDistance = d; b = bay; bShip = shipId; }
+        }
     }
 
     // ------------------------------------------------------------------ where drones go
 
-    Vec3 DesignCentre()
+    internal Vec3 DesignCentre()
     {
         Vec3 sum = Vec3.Zero;
         int cells = 0;

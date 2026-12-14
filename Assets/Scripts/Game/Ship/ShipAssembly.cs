@@ -259,11 +259,10 @@ public class ShipAssembly : MonoBehaviour, IPartPanelSource
         panel.Section("Builder bay");
         panel.Readout("Drones out", () =>
         {
-            int out_ = 0;
-            foreach (BuildJob j in builder.Queue.Jobs) if (j.HasDrone && j.BayId == part.Id) out_++;
-            return out_ + " of " + part.Drones;
+            return builder.Queue.OutFrom(part) + " of " + part.Drones; // docked, its drones also build the ships docked to this one
         });
-        panel.Readout("Queue", () => builder.Queue.Waiting + " waiting, " + builder.Queue.DronesBusy + " drones out on the ship");
+        panel.Readout("Queue", () => builder.Queue.Waiting + " waiting, " + builder.Queue.OwnBusy + " drones out on the ship"
+            + (builder.Queue.Pool != null ? ", " + (builder.Queue.DronesBusy - builder.Queue.OwnBusy) + " on docked ships" : ""));
     }
 
     /// <summary>

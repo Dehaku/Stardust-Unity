@@ -20,6 +20,21 @@ public class TransportDrones : MonoBehaviour
 
     public IReadOnlyList<TransportDrone> Drones => drones;
     public int Delivered { get; private set; }
+    /// <summary>Credits drones have sold for at Trade stations since the game started (not saved).</summary>
+    public int SoldCredits { get; private set; }
+
+    /// <summary>What drones did lately, newest first (the Fleet menu's Transport tab): when (Time.time) and a line in words. Not saved.</summary>
+    public IReadOnlyList<(float time, string text)> Recent => recent;
+    readonly List<(float time, string text)> recent = new List<(float, string)>();
+    const int RecentKept = 12;
+
+    void Note(string text)
+    {
+        recent.Insert(0, (Time.time, text));
+        if (recent.Count > RecentKept) recent.RemoveAt(recent.Count - 1);
+    }
+
+    static string NameOf(int id) => FleetManager.Active != null ? FleetManager.Active.NameOf(id) : "A ship";
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics() => Active = null;
@@ -55,10 +70,10 @@ public class TransportDrones : MonoBehaviour
     }
 
     /// <summary>Loads a drone from a hold and sends it. Returns the Mass it carries (0 when there was nothing to send).</summary>
-    public float Launch(int fromId, GalacticPosition at, IMatterStore hold, UnloadTarget to, float maxMass, int tier)
+    public float Launch(int fromId, GalacticPosition at, IMatterStore hold, UnloadTarget to, float maxMass, int tier, int onlyMatter = -1)
     {
         var drone = new TransportDrone { Id = nextId++, FromId = fromId, To = to, Position = at, Tier = tier };
-        float loaded = drone.Load(hold, maxMass);
+        float loaded = onlyMatter >= 0 ? drone.LoadOne(hold, (Matter)onlyMatter, maxMass) : drone.Load(hold, maxMass);
         if (!(loaded > 0f)) return 0f;
         drones.Add(drone);
         return loaded;
@@ -102,6 +117,8 @@ public class TransportDrones : MonoBehaviour
     }
 
     /// <summary>A vessel's place (live or stored) or a station's, as a galactic position.</summary>
+    public static bool PlaceOf(UnloadTarget target, out GalacticPosition at) => Where(target, out at);
+
     static bool Where(UnloadTarget target, out GalacticPosition at)
     {
         at = GalacticPosition.Zero;
@@ -141,6 +158,8 @@ public class TransportDrones : MonoBehaviour
             Delivered++;
             if (p != null && receipt.TotalCredits > 0)
             {
+                SoldCredits += receipt.TotalCredits;
+                Note($"{NameOf(d.FromId)}'s drone sold {receipt.TotalMass:0.#} Mass at {dest.StationName} for {receipt.TotalCredits:N0} cr");
                 Debug.Log($"[Stardust] A drone sold {receipt.TotalMass:0.#} Mass at {dest.StationName} for {receipt.TotalCredits} credits.");
                 if (fleet != null && fleet.Roster.Resolve(d.FromId) == fleet.Roster.PilotedId) p.Say($"Transport drone sold {receipt.TotalMass:0.#} Mass at {dest.StationName} for {receipt.TotalCredits:N0} cr");
             }
@@ -148,10 +167,13 @@ public class TransportDrones : MonoBehaviour
         }
         IMatterStore hold = fleet != null ? fleet.Cargo(dest.VesselId) : null;
         if (hold == null) { d.Returning = true; return !SenderExists(d); }
+        float before = d.Mass;
         float left = d.Unload(hold);
         Delivered++;
+        if (before - left > 0.01f)
+            Note(d.Returning ? $"{NameOf(d.FromId)}'s drone came back with {before - left:0.#} Mass" : $"{NameOf(d.FromId)}'s drone delivered {before - left:0.#} Mass to {NameOf(dest.VesselId)}");
         if (left < 0.01f) return true;
-        if (!d.Returning) d.Returning = true; // it couldn't leave it all: carry the rest home
+        if (!d.Returning) { d.Returning = true; Note($"{NameOf(d.FromId)}'s drone found no room for {left:0.#} Mass at {NameOf(dest.VesselId)}: flying it back"); } // carry the rest home
         return false;
     }
 

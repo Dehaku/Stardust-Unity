@@ -113,6 +113,31 @@ public sealed class TransportDrone
         return loaded;
     }
 
+    /// <summary>Takes up to MaxMass of one kind of matter only (a launch by hand that sends just that). Returns the Mass loaded.</summary>
+    public float LoadOne(IMatterStore from, Matter matter, float maxMass, Vec3 at = default)
+    {
+        float want = Math.Min(maxMass, from.Amount(matter));
+        if (!(want > 0f)) return 0f;
+        float took = from.Take(matter, want, at);
+        Cargo[(int)matter] += took;
+        return took;
+    }
+
+    /// <summary>
+    /// What Load would take from these amounts (each matter's share, up to MaxMass), or only Matter's when Only is 0 or more: the mix a
+    /// launch would carry, for its price before it goes.
+    /// </summary>
+    public static float[] Mix(IMatterStore from, float maxMass, int only = -1)
+    {
+        var mix = new float[ShipStorage.MatterCount];
+        if (only >= 0 && only < mix.Length) { mix[only] = Math.Min(maxMass, from.Amount((Matter)only)); return mix; }
+        float used = from.Used;
+        if (!(used > 0f) || !(maxMass > 0f)) return mix;
+        float share = Math.Min(1f, maxMass / used);
+        for (int i = 0; i < mix.Length; i++) mix[i] = from.Amount((Matter)i) * share;
+        return mix;
+    }
+
     /// <summary>Puts what the storage has room for into it. Returns the Mass left in the drone.</summary>
     public float Unload(IMatterStore into, Vec3 at = default)
     {

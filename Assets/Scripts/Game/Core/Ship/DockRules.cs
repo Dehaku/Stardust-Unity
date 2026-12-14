@@ -55,6 +55,24 @@ public static class DockRules
     /// <summary>T in pA = R pB + T: B's arm face centre lands on A's arm face centre.</summary>
     public static Vec3 Offset(ShipPart armA, ShipPart armB, Rot24 r) => FaceCentre(armA) - r.Rotate(FaceCentre(armB));
 
+    /// <summary>
+    /// A new ship started on a free arm ("Build a new ship here"): a design of one Docking arm, and its pose in the arm's ship, face to face
+    /// with the arm, its up kept as near the ship's up as the four turns allow.
+    /// </summary>
+    public static DockPose NewShipPose(ShipPart arm, out ShipDesign design)
+    {
+        design = new ShipDesign();
+        ShipPart own = design.Place(PartKind.DockingArm, Rot24.Identity, new Int3(0, 0, 0));
+        Rot24 best = Rot24.Identity;
+        float bestUp = float.MinValue;
+        foreach (Rot24 r in Candidates(arm.Facing, own.Facing))
+        {
+            float up = r.Rotate(new Vec3(0f, 1f, 0f)).Y;
+            if (up > bestUp) { bestUp = up; best = r; }
+        }
+        return new DockPose(best, Offset(arm, own, best));
+    }
+
     /// <summary>Lock when close in place, angle and speed.</summary>
     public static bool CanLock(float positionError, float angleErrorDeg, float relativeSpeed) =>
         positionError <= LockPosition && angleErrorDeg <= LockAngleDeg && relativeSpeed <= LockSpeed;

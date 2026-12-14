@@ -34,6 +34,8 @@ public sealed class FleetRoster
     public int NextId => nextId;
     /// <summary>Goes up when a ship is added or swapped or a name changes (the menu rebuilds its rows).</summary>
     public int Revision { get; private set; }
+    /// <summary>The groups the player made (the Fleet menu's Groups tab), saved with the ships.</summary>
+    public FleetGroups Groups { get; } = new FleetGroups();
 
     /// <summary>Every ship, the piloted one first.</summary>
     public List<VesselRecord> AllShips()

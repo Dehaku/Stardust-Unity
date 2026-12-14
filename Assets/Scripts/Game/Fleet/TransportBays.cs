@@ -2,11 +2,26 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// The Transport bays of one ship and their cooldowns, shared by a harvesting vessel (HarvestRunner) and the player's manual launch (FleetManager). One launch
+/// The Transport bays of one ship and their cooldowns (ReadyAt, per ship), shared by a harvesting vessel (HarvestRunner) and launches by hand (FleetManager). One launch
 /// uses every bay that is ready and sends the total of their loads (TransportRules.LoadOf each); each bay used cools down on its own.
 /// </summary>
 public static class TransportBays
 {
+    static readonly Dictionary<int, Dictionary<int, float>> readyAtByShip = new Dictionary<int, Dictionary<int, float>>();
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics() => readyAtByShip.Clear();
+
+    /// <summary>
+    /// When each of a ship's bays (by part id) is ready again: one table per ship, shared by its Harvest order and every launch by hand (the
+    /// Fleet menu's Transport tab), so a bay used by one is cooling down for the other too.
+    /// </summary>
+    public static Dictionary<int, float> ReadyAt(int shipId)
+    {
+        if (!readyAtByShip.TryGetValue(shipId, out Dictionary<int, float> table)) readyAtByShip[shipId] = table = new Dictionary<int, float>();
+        return table;
+    }
+
     /// <summary>Fills Ready with the built bays that are not cooling down; returns whether the ship has any built bay at all.</summary>
     public static bool Collect(ShipDesign design, Dictionary<int, float> readyAt, List<ShipPart> ready)
     {

@@ -431,6 +431,16 @@ public class Ship : MonoBehaviour, IFlightCommander, IPartPanelSource
                      },
                      () => DockGroups.Active != null && (DockGroups.Active.IsEngaged(Id) || DockGroups.Active.EngageRefusal(Id) == null));
         panel.Button("Undock this link", () => DockGroups.Active?.UndockLink(this, part), () => DockGroups.Active != null && DockGroups.Active.LinkAt(this, part) != null);
+        panel.Button(() => FleetManager.Active == null ? "Build a new ship here" : FleetManager.Active.NewShipRefusal(this, part) is string no ? "Build a new ship here: " + no : "Build a new ship here (uses 1 Docking arm)",
+                     () =>
+                     {
+                         FleetManager fleet = FleetManager.Active;
+                         if (fleet == null) return;
+                         if (!fleet.BuildShipOnArm(this, part, out string why)) { if (why != null) Assembly.Announce(why); }
+                         else if (why != null) Assembly.Announce(why);
+                         else Assembly.Announce("New ship started on the arm: you fly it now. Build it with B; it uses the docked ships' parts and drones");
+                     },
+                     () => FleetManager.Active != null && FleetManager.Active.NewShipRefusal(this, part) == null);
         panel.Button("Undock this ship from everything", () => DockGroups.Active?.Undock(Id), () => DockGroups.Active != null && DockGroups.Active.Graph.IsDocked(Id));
         panel.Toggle("Allow Crossfeed", () => DockGroups.Active == null || DockGroups.Active.GetCrossfeed(this, part),
                      on => { if (DockGroups.Active != null) DockGroups.Active.SetCrossfeed(this, part, on); }, () => DockGroups.Active != null);

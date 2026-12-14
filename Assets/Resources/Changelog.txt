@@ -4,6 +4,11 @@
 
 # 0.11.0 | 2026-12-13
 - F1 shows this version and changelog
+- Fleet menu (U): a ship table with an order panel for the ship you pick
+- Fleet menu Transport tab: drones in flight, every bay, recent sales, and a launch from any nearby ship (all cargo or one matter)
+- Fleet menu Groups tab: docked groups and groups you make (saved), one order for the whole group, docked sharing and undock all
+- Docked ships share their Builder drones: a ship with no bay is built by the drones of the ships docked to it
+- Docking arm panel: Build a new ship here, a new ship of one docking arm that you fly and build while docked
 - Build mode warns before taking off a part with nowhere to go: it would be lost
 - Lost-part and ship-reset confirmations show in the middle of the screen
 - Web: impact and blast sounds no longer cut off the first time they play

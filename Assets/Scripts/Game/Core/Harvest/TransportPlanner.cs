@@ -13,6 +13,10 @@ public struct ManualLaunchPlan
     /// <summary>From TransportRules.CostKJ: the same number that is charged.</summary>
     public float CostKJ;
     public float StoredKJ;
+    /// <summary>What a Trade station would pay for the load (a launch to a station; 0 otherwise). Set by the caller, which knows the station.</summary>
+    public int SaleCredits;
+    /// <summary>Seconds the drone takes to get there (TransportRules.DroneSpeed).</summary>
+    public double FlightSeconds => Metres / TransportRules.DroneSpeed;
 
     /// <summary>"Sends 80 Mass, 240 m, about 100 kJ (battery 9,500 kJ)".</summary>
     public string Line => $"Sends {Mass:0} Mass, {Metres:0} m, about {CostKJ:0} kJ (battery {StoredKJ:0} kJ)";
