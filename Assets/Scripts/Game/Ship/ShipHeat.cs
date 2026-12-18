@@ -11,8 +11,8 @@ using UnityEngine.InputSystem;
 /// cockpit (by how much their drones draw). Heat spreads to neighbouring parts, leaks into space through exposed faces, and leaves
 /// through radiators while they are on (N). A part that reaches its shutdown temperature (PartHeat) stops working until it has cooled
 /// to near ambient. The thermal graph is rebuilt whenever the design changes, keeping each surviving part's heat by its Id. Every part
-/// shows its heat on its look (PartView.SetHeat) a few times a second. The heat overlay (M, the Ship map's HeatOverlay action, in flight and
-/// in build mode) draws every built part in a flat glowing colour by how far it is toward its shutdown temperature (HeatPalette): the
+/// shows its heat on its look (PartView.SetHeat) a few times a second. The heat view (M, the Ship map's HeatOverlay action, in flight and in build
+/// mode) steps through Off (no glow), Hot glow (the shells) and Detailed: the overlay draws every built part in a flat glowing colour by how far it is toward its shutdown temperature (HeatPalette): the
 /// grinder's rig is hidden meanwhile, and its part's own box coloured in its place. Put it on the ship root.
 /// </summary>
 [RequireComponent(typeof(ShipAssembly))]
@@ -56,8 +56,23 @@ public class ShipHeat : MonoBehaviour, IShipHeat, IPartPanelSource
     public int RadiatorsSwitchedOn { get { int n = 0; foreach (ShipPart p in radiators) if (ship == null || ship.IsOn(p)) n++; return n; } }
     /// <summary>The radiator is on: radiators as a whole are on and this one is switched on.</summary>
     public bool IsRadiatorOn(ShipPart part) => thermal.IsRadiatorOn(part);
-    /// <summary>True while the heat overlay colours every part by its temperature.</summary>
+    /// <summary>True while the heat overlay colours every part by its temperature (the Detailed heat view, on the flown ship).</summary>
     public bool OverlayOn => overlayOn;
+
+    const string ViewPref = "Stardust.HeatView";
+    static HeatView? view;
+    /// <summary>The heat view M steps through (Off, Hot glow, Detailed), the same for every ship and kept between sessions.</summary>
+    public static HeatView View
+    {
+        get { if (view == null) view = HeatViews.FromSaved(PlayerPrefs.GetInt(ViewPref, (int)HeatViews.Default)); return view.Value; }
+    }
+    /// <summary>Sets the heat view and saves it; each ship's looks follow within a moment.</summary>
+    public static void SetView(HeatView value)
+    {
+        view = value;
+        PlayerPrefs.SetInt(ViewPref, (int)value);
+        PlayerPrefs.Save();
+    }
 
     /// <summary>Something about the heat worth telling the player (radiators switched, a part shut down or back on).</summary>
     public event Action<string> Notice;
@@ -143,14 +158,13 @@ public class ShipHeat : MonoBehaviour, IShipHeat, IPartPanelSource
 
     // ------------------------------------------------------------------ the overlay
 
-    /// <summary>Switches the heat overlay on or off and says so.</summary>
+    /// <summary>Switches the heat overlay (the Detailed view) on or off.</summary>
     public void SetOverlay(bool on)
     {
         if (overlayOn == on) return;
         overlayOn = on;
         ShowHeat();
         ShowRig(!on);
-        Notice?.Invoke(on ? "Heat view on: every part is coloured by its temperature" : "Heat view off");
     }
 
     /// <summary>
@@ -189,7 +203,14 @@ public class ShipHeat : MonoBehaviour, IShipHeat, IPartPanelSource
 
         if (aOverlay != null) pressed = aOverlay.WasPressedThisFrame();
         else { Keyboard k = Keyboard.current; pressed = k != null && k.mKey.wasPressedThisFrame; }
-        if (pressed) SetOverlay(!overlayOn);
+        if (pressed)
+        {
+            SetView(HeatViews.Next(View));
+            Notice?.Invoke(HeatViews.Notice(View));
+            ShowHeat();
+        }
+        bool detailed = View == HeatView.Detailed;
+        if (detailed != overlayOn) SetOverlay(detailed);
     }
 
     // ------------------------------------------------------------------ the simulation
@@ -332,7 +353,8 @@ public class ShipHeat : MonoBehaviour, IShipHeat, IPartPanelSource
             PartView view = assembly.ViewOf(p);
             if (view == null) continue;
             bool down = thermal.IsShutdown(p);
-            view.SetHeat(thermal.Glow(p), down);
+            bool glow = View != HeatView.Off; // Off: no heat on the looks at all
+            view.SetHeat(glow ? thermal.Glow(p) : 0f, glow && down);
             if (overlayOn) view.SetOverlayHeat(thermal.Fraction(p), down);
             view.SetHeatOverlay(overlayOn);
         }

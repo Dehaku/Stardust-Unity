@@ -17,6 +17,8 @@ public interface IPartSupply
 public enum PowerUser
 {
     Gyroscopes,
+    /// <summary>Coolant pumps: high, so the heat keeps moving away from the reactors.</summary>
+    CoolantPumps,
     TowingTether,
     /// <summary>Mooring clamps holding a body.</summary>
     Clamps,

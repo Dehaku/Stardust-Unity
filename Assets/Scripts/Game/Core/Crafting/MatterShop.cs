@@ -18,7 +18,7 @@ public static class MatterShop
         return list;
     }
 
-    public static bool IsForSale(Matter matter) => matter == Matter.Propellant || MatterInfo.Group(matter) == MatterGroup.Element;
+    public static bool IsForSale(Matter matter) => matter == Matter.Propellant || matter == Matter.Helium3 || MatterInfo.Group(matter) == MatterGroup.Element;
 
     /// <summary>What 1 Mass costs, before rounding.</summary>
     public static float UnitPrice(Matter matter, float markup = Economy.MatterMarkup) => Economy.BasePrice(matter) * markup;

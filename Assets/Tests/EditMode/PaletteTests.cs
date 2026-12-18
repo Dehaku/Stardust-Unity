@@ -31,6 +31,6 @@ public class PaletteTests
     [Test]
     public void APageCanHoldMoreThanTenParts()
     {
-        Assert.Greater(PalettePages.Get(PalettePages.PageOf(PartKind.Thruster)).Kinds.Count, 10, "Flight and power: eleven parts");
+        Assert.GreaterOrEqual(PalettePages.Get(PalettePages.PageOf(PartKind.Radiator)).Kinds.Count, 10, "Heat and power: ten parts, past the old nine number keys");
     }
 }

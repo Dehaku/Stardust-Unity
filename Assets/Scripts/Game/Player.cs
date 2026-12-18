@@ -236,6 +236,23 @@ public class Player : MonoBehaviour
     /// <summary>Whether the ship is docked at a Trade station (in range and slow enough), which lets it buy Propellant and elements.</summary>
     public bool CanBuyMatter => Station is TradeStation && Dock == DockStatus.Ready;
 
+    /// <summary>Creative mode: any matter can be had free, anywhere, from the Cargo tab (for testing: Uranium, Helium-3 for the reactors).</summary>
+    public bool CanGetMatterFree => Creative && Ship != null && Ship.Storage != null;
+
+    /// <summary>Creative mode's free matter: puts Mass of it in the piloted ship's hold (as much as fits), no station and no credits.</summary>
+    bool TryGiveCreativeMatter(Matter matter, float mass)
+    {
+        IMatterStore cargo = Ship != null ? Ship.Storage : null;
+        if (cargo == null) return Refuse("You are not flying a ship");
+        mass = Math.Min(mass, (float)Math.Floor(cargo.Free));
+        if (!(mass >= 1f)) return Refuse("No room in the cargo hold");
+        ShipPart cockpit = Ship.Assembly != null ? Ship.Assembly.Design.Find(PartKind.Cockpit) : null;
+        float got = cargo.Deposit(matter, mass, cockpit != null ? cockpit.Center : Vec3.Zero);
+        Notice?.Invoke($"Added {got:0} {MatterInfo.DisplayName(matter)} (creative: free)");
+        Save();
+        return true;
+    }
+
     /// <summary>Why Propellant and elements can't be bought now (not docked at a Trade station, or too fast), or null when they can.</summary>
     public string MatterShopClosedReason => DockReason("buy matter");
 
@@ -349,6 +366,7 @@ public class Player : MonoBehaviour
     /// </summary>
     public bool TryBuyMatter(Matter matter, float mass)
     {
+        if (Creative) return TryGiveCreativeMatter(matter, mass);
         string closed = MatterShopClosedReason;
         if (closed != null) return Refuse(closed);
         IMatterStore cargo = Ship != null ? Ship.Storage : null;

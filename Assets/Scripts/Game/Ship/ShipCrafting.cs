@@ -121,6 +121,31 @@ public class ShipCrafting : MonoBehaviour, IPartPanelSource
     void Update()
     {
         if (toggle != null && player != null && player.IsPiloted && toggle.WasPressedThisFrame()) PanelOpen = !PanelOpen;
+        UpdateTabKey();
+    }
+
+    float tabDownTime;
+    bool tabIsTap;
+
+    /// <summary>
+    /// A tap of Tab also opens and closes the window: released within HudArrangement.TapSeconds, with no mouse button meanwhile and no text
+    /// field being typed in. Holding Tab is still the HUD arranger's (HudArranger), and the camera mode moved to Caps Lock to make room.
+    /// </summary>
+    void UpdateTabKey()
+    {
+        Keyboard k = Keyboard.current;
+        if (k == null || player == null || !player.IsPiloted) { tabIsTap = false; return; }
+        if (k.tabKey.wasPressedThisFrame) { tabDownTime = Time.unscaledTime; tabIsTap = !TypingInField(); }
+        if (k.tabKey.isPressed && Mouse.current != null && (Mouse.current.leftButton.isPressed || Mouse.current.rightButton.isPressed)) tabIsTap = false;
+        if (!k.tabKey.wasReleasedThisFrame) return;
+        if (tabIsTap && Time.unscaledTime - tabDownTime < HudArrangement.TapSeconds && !HudArranger.Arranging) PanelOpen = !PanelOpen;
+        tabIsTap = false;
+    }
+
+    static bool TypingInField()
+    {
+        GameObject selected = UnityEngine.EventSystems.EventSystem.current != null ? UnityEngine.EventSystems.EventSystem.current.currentSelectedGameObject : null;
+        return selected != null && selected.TryGetComponent(out TMPro.TMP_InputField field) && field.isFocused;
     }
 
     static readonly string[] ModeNames = { "Auto", "Manual" };

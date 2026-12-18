@@ -84,6 +84,8 @@ public static class Recipes
         new Recipe(CraftMachine.Fabricator, Matter.Ammonia, P(Matter.Nitrogen, 0.82f), P(Matter.Hydrogen, 0.18f)),
         // The rare materials (MATERIALS.md): cheap to make, worth ten times as much (Economy.RarePremium).
         Recipe.Equal(CraftMachine.Fabricator, Matter.Moovium, Matter.Calcium, Matter.Phosphorus, Matter.Potassium),
+        Recipe.Equal(CraftMachine.Fabricator, Matter.Helium3, Matter.Helium), // rare: Fusion generator fuel
+        Recipe.Equal(CraftMachine.Fabricator, Matter.Cryonite, Matter.Helium, Matter.Nitrogen, Matter.Argon), // rare: coolant
 
         // Assembler: step 2 (made from step 1 materials), then the step 3 Builder drone. Kinetic ammo takes the first of
         // MATERIALS.md's alternatives, Tungsten.

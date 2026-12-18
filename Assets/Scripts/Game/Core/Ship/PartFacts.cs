@@ -150,6 +150,20 @@ public static class PartFacts
             case PartKind.RadioisotopeHeater:
                 Add("Heat", Num(ThermalRules.RadioKW * o) + " kW, always", Num(ThermalRules.RadioKW) + " kW" + Out);
                 break;
+            case PartKind.FissionGenerator:
+            case PartKind.FusionGenerator:
+                Add("Heat", "up to " + Num(ReactorRules.FullKW(kind) * o) + " kW", Num(ReactorRules.FullKW(kind)) + " kW" + Out + ", only as much as is taken away");
+                Add(MatterInfo.DisplayName(ReactorRules.Fuel(kind)), Num(ReactorRules.FuelPerSecond(kind) * o * 3600f) + " an hour at full heat",
+                    Num(ReactorRules.FuelPerSecond(kind)) + " a second" + Out + ", in step with the heat");
+                if (ReactorRules.NeedsIgnition(kind))
+                    Add("Ignition", Num(ReactorRules.IgnitionKJ * o) + " kJ from the batteries", Num(ReactorRules.IgnitionKJ) + " kJ" + Out + ", again after it goes out");
+                Add("Holds", Num(ThermalRules.HoldLowC) + " to " + Num(ThermalRules.HoldHighC) + " °C", "always");
+                break;
+            case PartKind.CoolantPump:
+            case PartKind.CryoniteCoolantPump:
+                Add("Moves heat", "up to " + Num(ReactorRules.PumpCapKW(kind) * o) + " kW", Num(ReactorRules.PumpCapKW(kind)) + " kW" + Out + "; a line of pumps moves its weakest pump's");
+                Add("Stops at", Num(ReactorRules.OutletMarginC) + " °C under the front part's limit", "slows over the " + Num(ReactorRules.FadeC) + " °C before");
+                break;
             case PartKind.OozeBeam:
                 Add("Melts", Num(OozeRules.RateFor(blocks)) + " Mass a second", Num(OozeRules.RatePerBlock) + " Mass a second × blocks");
                 Add("Range", Num(OozeRules.Range) + " m", "always " + Num(OozeRules.Range) + " m");
@@ -205,6 +219,7 @@ public static class PartFacts
             case PartKind.SensorArray: return "while reading";
             case PartKind.DockingArm: return "while engaged or linked";
             case PartKind.OozeBeam: return "while melting";
+            case PartKind.CoolantPump: case PartKind.CryoniteCoolantPump: return "while pumping";
             default: return "while working";
         }
     }

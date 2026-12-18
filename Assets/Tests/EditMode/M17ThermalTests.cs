@@ -116,7 +116,7 @@ public class M17ThermalTests
     }
     [Test] public void TheNewPartsAreAppendedLastWithTheirHeatClasses()
     {
-        Assert.AreEqual(HeatGroup.Machinery, PartHeat.Group(PartKind.ThermalGenerator));
+        Assert.AreEqual(HeatGroup.HotParts, PartHeat.Group(PartKind.ThermalGenerator)); // 1000 C since milestone 18
         Assert.AreEqual(HeatGroup.HotParts, PartHeat.Group(PartKind.CombustionHeater));
         Assert.AreEqual(HeatGroup.Machinery, PartHeat.Group(PartKind.RadioisotopeHeater));
         Assert.Greater((int)PartKind.ThermalGenerator, (int)PartKind.DockingArm);
@@ -126,7 +126,8 @@ public class M17ThermalTests
         Assert.AreEqual((int)PartKind.OozeBeam + 1, (int)PartKind.Factory); // then the Factory
         Assert.AreEqual((int)PartKind.Factory + 1, (int)PartKind.PropellantOmniThruster); // then the omni-thrusters
         Assert.AreEqual((int)PartKind.PropellantOmniThruster + 1, (int)PartKind.MooviumOmniThruster);
-        Assert.AreEqual(PartDef.All.Count - 1, (int)PartKind.MooviumOmniThruster);
+        Assert.AreEqual((int)PartKind.MooviumOmniThruster + 1, (int)PartKind.FissionGenerator); // then the reactors and pumps
+        Assert.AreEqual(PartDef.All.Count - 1, (int)PartKind.CryoniteCoolantPump);
         Assert.AreEqual(HeatGroup.HotParts, PartHeat.Group(PartKind.PropellantOmniThruster));
         Assert.AreEqual(HeatGroup.Electronics, PartHeat.Group(PartKind.MooviumOmniThruster));
     }

@@ -54,8 +54,12 @@ public partial class GameHud : MonoBehaviour
     [Tooltip("Why the ghost is green, amber or red, above the key help.")]
     [SerializeField] TMP_Text buildReason;
     [SerializeField] TMP_Text buildHelp;
-    [Tooltip("The flight controls reminder, hidden while building.")]
+    [Tooltip("The flight controls reminder, hidden while building. Its text is set from ControlsHintText when the HUD starts.")]
     [SerializeField] TMP_Text controlsHint;
+    /// <summary>The flight controls reminder at the bottom of the screen (set at start, so a key change needs no scene rebuild).</summary>
+    public const string ControlsHintText = "W S A D move   Space / C up, down   Q E roll   Hold right mouse and move to steer   Shift boost   X brake   Z assist   F latch / release tether   R G reel in / out   Caps Lock camera   T cargo or deliver   B build   J or Tab crafting   N radiators   M heat view   K cargo doors   L clamps   H hyperdrive   1 to 6 tools   Left mouse use tool";
+
+    void Start() { if (controlsHint != null) controlsHint.text = ControlsHintText; }
 
     [Tooltip("HUD panels the station markers are kept out of (credits, cargo, quest, speed).")]
     [SerializeField] RectTransform[] avoidRects;

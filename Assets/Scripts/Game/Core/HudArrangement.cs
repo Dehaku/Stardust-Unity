@@ -50,7 +50,7 @@ public sealed class HudPanelData
 public sealed class HudArrangement
 {
     public const int SaveVersion = 1;
-    /// <summary>A Tab press shorter than this is a tap (the camera mode); held longer it arranges the HUD.</summary>
+    /// <summary>A Tab press shorter than this is a tap (opens or closes the Crafting window); held longer it arranges the HUD.</summary>
     public const float TapSeconds = 0.25f;
 
     readonly Dictionary<string, HudPlacement> placements = new Dictionary<string, HudPlacement>();

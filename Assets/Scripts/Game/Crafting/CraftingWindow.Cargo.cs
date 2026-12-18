@@ -161,7 +161,7 @@ public partial class CraftingWindow
         RectTransform detail = Ui.Section(detailBox, "", "");
         // The detail scrolls when the window is too short for all of it.
         RectTransform detailList = Ui.Scroll(Ui.Node("Body", detail).Stretch(18f, 6f, 8f, 12f));
-        AddRegion(Tab.Cargo, detailList, () => unchecked(cargoPick * 31 + cargoPartPick * 7919 + (Player.Active != null && Player.Active.CanBuyMatter ? 1 : 0)),
+        AddRegion(Tab.Cargo, detailList, () => unchecked(cargoPick * 31 + cargoPartPick * 7919 + (Player.Active != null && Player.Active.CanBuyMatter ? 1 : 0) + (Player.Active != null && Player.Active.CanGetMatterFree ? 2 : 0)),
                   r => BuildCargoDetail(r));
 
         TopChip(Tab.Cargo, () => crafting.GetComponent<Ship>() is Ship s && s.Record != null ? s.Record.Name : "");
@@ -210,7 +210,7 @@ public partial class CraftingWindow
     }
 
     /// <summary>Matter not held is listed too: everything the station sells while docked at a Trade station, and anything while searching.</summary>
-    bool ShopListed() => Player.Active != null && Player.Active.CanBuyMatter && Player.Active.Station is TradeStation;
+    bool ShopListed() => Player.Active != null && ((Player.Active.CanBuyMatter && Player.Active.Station is TradeStation) || Player.Active.CanGetMatterFree);
 
     /// <summary>The parts in the flown ship's cargo, filled into cargoParts.</summary>
     List<KeyValuePair<PartType, int>> CargoParts()
@@ -495,7 +495,21 @@ public partial class CraftingWindow
         TMP_Text worth = Ui.Label(box, "", 16f, Ui.Gold, UiWeight.SemiBold);
         worth.rectTransform.TopLeft(sx + 6f, y, 200f, 34f);
         y += 40f;
-        if (trade && MatterShop.IsForSale(m))
+        if (player != null && player.CanGetMatterFree)
+        {
+            // Creative mode: any matter, free, wherever the ship is.
+            float x = 0f;
+            foreach (float n in new[] { 1f, 10f, 100f })
+            {
+                float amount = n;
+                Button b = Ui.Button(box, "Add " + n, UiButton.Normal, () => player.TryBuyMatter(m, amount), 17f);
+                ((RectTransform)b.transform).TopLeft(x, y, 96f, 34f);
+                x += 102f;
+            }
+            Ui.Label(box, "free (creative)", 16f, Ui.Dim).rectTransform.TopLeft(x + 6f, y, 160f, 34f);
+            y += 40f;
+        }
+        else if (trade && MatterShop.IsForSale(m))
         {
             var station = (TradeStation)player.Station;
             float x = 0f;
@@ -509,7 +523,7 @@ public partial class CraftingWindow
             Ui.Label(box, MatterShop.UnitPrice(m, station.MatterMarkup).ToString("0.0#", Ui.Culture) + " cr each", 16f, Ui.Dim).rectTransform.TopLeft(x + 6f, y, 160f, 34f);
             y += 40f;
         }
-        TMP_Text shopNote = Ui.Label(box, trade ? "" : (player != null ? player.MatterShopClosedReason : "") ?? "", 15f, Ui.Dim);
+        TMP_Text shopNote = Ui.Label(box, trade || (player != null && player.CanGetMatterFree) ? "" : (player != null ? player.MatterShopClosedReason : "") ?? "", 15f, Ui.Dim);
         shopNote.rectTransform.TopBand(0f, 0f, y, 22f);
         y += 34f;
 

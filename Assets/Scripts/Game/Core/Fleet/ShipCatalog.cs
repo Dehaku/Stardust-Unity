@@ -76,7 +76,7 @@ public static class ShipCatalog
                 d.parts[i] = new PartStateData
                 {
                     x = p.x, y = p.y, z = p.z, kind = p.kind, on = p.on, crossfeed = p.crossfeed, doorOpen = p.doorOpen, dampenerOn = p.dampenerOn,
-                    chargeKJ = -1f, matter = null, parts = null,
+                    chargeKJ = -1f, maxPower = p.maxPower, overrideOn = p.overrideOn, matter = null, parts = null,
                     hasMachine = p.hasMachine, manual = p.manual, recipe = p.recipe, min = p.min, max = p.max,
                     recipePart = p.recipePart, recipeTier = p.recipeTier, jobPart = null, jobTier = 0, jobDone = 0f,
                 };

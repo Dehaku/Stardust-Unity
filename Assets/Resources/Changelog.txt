@@ -2,6 +2,20 @@
 // A version starts with "# <version> | <yyyy-mm-dd>"; each "- " line under it is one change, in a few words.
 // Lines starting with // are notes for us and are not shown. Keep the top version the same as Player Settings' version.
 
+# 0.13.0 | 2026-12-18
+- New part: Fission generator (3 x 3 x 3), up to 2 MW of heat from Uranium in the hold; it holds itself near 350 °C, so it makes only the heat taken away
+- New part: Fusion generator (3 x 3 x 3), up to 8 MW of heat from a little Helium-3; it takes 10,000 kJ of battery power to ignite
+- Reactors have a Max power setting (25% to 100%) and an On switch, and shut down past 1000 °C; their cores glow as they work
+- New parts: Coolant pump and Cryonite coolant pump move heat from the part behind them to the part in front, even into a hotter part; pumps in a line pass it along
+- Two tier 2 Thermal generators on a Fission generator make about 1 MW of electricity
+- Helium-3 and Cryonite: rare materials made in the Fabricator (from Helium; from Helium, Nitrogen and Argon); Trade stations sell Helium-3
+- Build menu: the Thermal page is now Heat and power, with the Radiator, Heat sink and Insulation; the Thermal generator now takes up to 1000 °C
+- Coolant pumps show an arrow in build mode, a blue ring on the intake (takes heat) and a red ring on the outlet (gives heat)
+- Override on Combustion heaters and reactors: they run flat out without holding their temperature
+- M steps through three heat views: Off, Hot glow and Detailed; the choice is kept between sessions
+- A tap of Tab opens and closes Crafting like J (holding Tab still arranges the HUD); the camera mode moved to Caps Lock
+- Creative mode: the Cargo tab adds any matter free, anywhere; reactors burn fuel from the hold even in creative mode
+
 # 0.12.0 | 2026-12-14
 - Fleet menu moves by its title bar and grows from its edges; the Catalog tab starts on the ship you fly
 - Web: copy and paste work in text boxes; Copy as text and Import from the clipboard use the browser's clipboard

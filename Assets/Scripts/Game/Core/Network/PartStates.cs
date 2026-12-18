@@ -61,6 +61,10 @@ public sealed class PartState
     public bool Crossfeed = true;
     /// <summary>A cargo bay's door is open.</summary>
     public bool DoorOpen;
+    /// <summary>A Fission or Fusion generator's Max power setting, 0 to 1 of its full heat (default: all of it).</summary>
+    public float MaxPower = 1f;
+    /// <summary>A Combustion heater's or reactor's Override: it runs at its full setting without holding its temperature.</summary>
+    public bool Override;
     /// <summary>A battery's charge in kJ. Negative means "never set": the network fills a new battery to its capacity the first time it sees it.</summary>
     public float ChargeKJ = -1f;
     /// <summary>A storage bay's Mass per Matter (index = the enum value). Null until something is stored.</summary>
@@ -143,6 +147,10 @@ public sealed class PartStateData
     public string kind;
     public bool on = true, crossfeed = true, doorOpen, dampenerOn = true;
     public float chargeKJ = -1f;
+    /// <summary>A reactor's Max power (PartState.MaxPower); 1 when missing.</summary>
+    public float maxPower = 1f;
+    /// <summary>PartState.Override.</summary>
+    public bool overrideOn;
     public MatterAmountData[] matter;
     /// <summary>A crafting machine's setup (MachineSetup); hasMachine false: none (Auto). The recipe is saved by the matter's name.</summary>
     public bool hasMachine, manual;
@@ -232,7 +240,7 @@ public sealed class PartStates
             var d = new PartStateData
             {
                 x = kv.Key.Origin.X, y = kv.Key.Origin.Y, z = kv.Key.Origin.Z, kind = kv.Key.Kind.ToString(),
-                on = s.On, dampenerOn = s.DampenerOn, crossfeed = s.Crossfeed, doorOpen = s.DoorOpen, chargeKJ = s.ChargeKJ,
+                on = s.On, dampenerOn = s.DampenerOn, crossfeed = s.Crossfeed, doorOpen = s.DoorOpen, chargeKJ = s.ChargeKJ, maxPower = s.MaxPower, overrideOn = s.Override,
             };
             if (s.Matter != null)
             {
@@ -273,6 +281,8 @@ public sealed class PartStates
             if (d == null || !PartKindNames.TryParse(d.kind, out PartKind kind) || !Enum.IsDefined(typeof(PartKind), kind)) continue;
             var s = new PartState { On = d.on, DampenerOn = d.dampenerOn, Crossfeed = d.crossfeed, DoorOpen = d.doorOpen };
             s.ChargeKJ = Fine(d.chargeKJ) && d.chargeKJ >= 0f ? d.chargeKJ : -1f;
+            s.MaxPower = Fine(d.maxPower) ? Math.Max(0f, Math.Min(1f, d.maxPower)) : 1f;
+            s.Override = d.overrideOn;
             if (d.matter != null)
                 foreach (MatterAmountData m in d.matter)
                     if (Enum.TryParse(m.matter, out Matter mk) && Enum.IsDefined(typeof(Matter), mk) && Fine(m.amount) && m.amount > 0f)

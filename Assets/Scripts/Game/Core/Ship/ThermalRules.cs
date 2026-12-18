@@ -63,9 +63,10 @@ public static class ThermalRules
         return 1f - (partC - HoldLowC) / (HoldHighC - HoldLowC);
     }
 
-    /// <summary>The heater's throttle this step: 0 unless it has fuel, is not shut down and a Thermal generator touches it; else the hold band's.</summary>
-    public static float HeaterThrottle(float partC, bool hasFuel, bool shutdown, bool touchesGenerator) =>
-        hasFuel && !shutdown && touchesGenerator ? Throttle(partC) : 0f;
+    /// <summary>The heater's throttle this step: 0 unless it has fuel, is not shut down and a Thermal generator touches it; else the hold band's
+    /// (with overrideHold, full: it ignores the band and burns flat out until it runs dry or shuts down).</summary>
+    public static float HeaterThrottle(float partC, bool hasFuel, bool shutdown, bool touchesGenerator, bool overrideHold = false) =>
+        hasFuel && !shutdown && touchesGenerator ? (overrideHold ? 1f : Throttle(partC)) : 0f;
 
     /// <summary>Propellant a heater (scale = its output scale) burns in dt seconds at this throttle.</summary>
     public static float Burn(float throttle, float scale, float dt) => HeaterBurnPerSecond * scale * Math.Max(0f, throttle) * Math.Max(0f, dt);

@@ -19,4 +19,6 @@ public enum Matter
     ExplosiveCharge, KineticAmmo, RegolithSlug, Steel, ArmorPlating, Bearing, Actuator, Aerogel, RadiatorPanel, BuilderDrone,
     // Rare materials (MATERIALS.md): made from elements, priced at ten times their recipe.
     Moovium, Gravitite,
+    // Rare materials made from gases: Helium-3 (Fusion generator fuel) and Cryonite (Cryonite coolant pumps). Never in a body.
+    Helium3, Cryonite,
 }

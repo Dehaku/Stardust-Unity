@@ -726,6 +726,10 @@ public static partial class StardustSceneBuilder
         m.ByKind[(int)PartKind.CombustionHeater] = LitMaterial("PartHeater", new Color(0.55f, 0.2f, 0.15f), "floortile4.png", "floortile4_n.png", 0.7f, 0.5f);
         m.ByKind[(int)PartKind.RadioisotopeHeater] = LitMaterial("PartIsotope", new Color(0.4f, 0.55f, 0.3f), "floortile4.png", "floortile4_n.png", 0.6f, 0.5f);
         m.ByKind[(int)PartKind.SensorArray] = LitMaterial("PartSensor", new Color(0.35f, 0.8f, 0.6f), "floortile4.png", "floortile4_n.png", 0.6f, 0.5f);
+        m.ByKind[(int)PartKind.FissionGenerator] = LitMaterial("PartFission", new Color(0.5f, 0.53f, 0.56f), "floortile4.png", "floortile4_n.png", 0.7f, 0.5f);
+        m.ByKind[(int)PartKind.FusionGenerator] = LitMaterial("PartFusion", new Color(0.66f, 0.7f, 0.78f), "floortile09.png", "floortile09_n.png", 0.7f, 0.55f);
+        m.ByKind[(int)PartKind.CoolantPump] = LitMaterial("PartCoolantPump", new Color(0.45f, 0.72f, 0.82f), "pipe01.png", "pipe01_n.png", 0.7f, 0.5f);
+        m.ByKind[(int)PartKind.CryoniteCoolantPump] = LitMaterial("PartCryonitePump", new Color(0.82f, 0.9f, 1f), "pipe01.png", "pipe01_n.png", 0.7f, 0.6f);
         m.ByKind[(int)PartKind.TransportBay] = LitMaterial("PartTransportBay", new Color(0.5f, 0.62f, 0.7f), "floortile4.png", "floortile4_n.png", 0.6f, 0.5f);
         m.Nozzle = LitMaterial("PartNozzle", new Color(1f, 0.55f, 0.2f), null, null, 0.2f, 0.4f, new Color(1f, 0.4f, 0.1f) * 1.5f);
         m.NozzleBlocked = LitMaterial("PartNozzleBlocked", new Color(0.9f, 0.1f, 0.08f), null, null, 0.2f, 0.4f, new Color(1f, 0.05f, 0.03f) * 2f);
@@ -780,6 +784,7 @@ public static partial class StardustSceneBuilder
             PartLookDrill(def, t, view, m, ref drawn);
             PartLookOoze(def, t, view, m, ref drawn);
             PartLookOmni(def, t, view, m, ref drawn);
+            PartLookReactor(def, t, view, m, ref drawn);
             if (!drawn) Prim(PrimitiveType.Cube, t, "Body", Vector3.zero, Quaternion.identity, size, body);
             if (!drawn) switch (def.Kind)
             {
@@ -850,7 +855,7 @@ public static partial class StardustSceneBuilder
                     break;
                 }
             }
-            if (def.Thrust > 0f && !def.Omni) ThrustArrow(t, view, m); // an omni-thruster pushes every way: no arrow
+            if ((def.Thrust > 0f && !def.Omni) || ReactorRules.IsPump(def.Kind)) ThrustArrow(t, view, m); // an omni-thruster pushes every way: no arrow; a pump's shows where the heat goes
             GameObject saved = SavePrefab(root, $"Parts/Part_{def.Kind}");
             return saved.GetComponent<PartView>();
         }
@@ -1099,7 +1104,7 @@ public static partial class StardustSceneBuilder
         TMP_Text toast = Text("Toast", t, "", 40, QuestColor, TextAlignmentOptions.Top, new Vector2(0.5f, 1f), new Vector2(-40f, -100f), new Vector2(640f, 60f), FontStyles.Bold);
 
         // Bottom centre: a faint controls reminder.
-        TMP_Text controlsHint = Text("Controls hint", t, "W S A D move   Space / C up, down   Q E roll   Hold right mouse and move to steer   Shift boost   X brake   Z assist   F latch / release tether   R G reel in / out   Tab camera   T cargo or deliver   B build   J crafting   N radiators   M heat view   K cargo doors   L clamps   H hyperdrive   1 to 6 tools   Left mouse use tool",
+        TMP_Text controlsHint = Text("Controls hint", t, GameHud.ControlsHintText,
             18, new Color(0.6f, 0.7f, 0.78f, 0.55f), TextAlignmentOptions.Bottom, new Vector2(0.5f, 0f), new Vector2(0f, 10f), new Vector2(1700f, 28f));
 
         // Build mode (B): the part palette on the left, the ship's stats on the right, and under them what the ghost's colour means and the keys.

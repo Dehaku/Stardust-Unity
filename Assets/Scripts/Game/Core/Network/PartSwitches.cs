@@ -27,6 +27,10 @@ public static class PartSwitches
             case PartKind.Factory:
             case PartKind.SensorArray:
             case PartKind.BuilderBay:
+            case PartKind.FissionGenerator:
+            case PartKind.FusionGenerator:
+            case PartKind.CoolantPump:
+            case PartKind.CryoniteCoolantPump:
                 return true;
             default:
                 return false;
@@ -53,6 +57,10 @@ public static class PartSwitches
             case PartKind.Factory: return "factories";
             case PartKind.SensorArray: return "sensor arrays";
             case PartKind.BuilderBay: return "builder bays";
+            case PartKind.FissionGenerator: return "fission generators";
+            case PartKind.FusionGenerator: return "fusion generators";
+            case PartKind.CoolantPump: return "coolant pumps";
+            case PartKind.CryoniteCoolantPump: return "cryonite coolant pumps";
             default: return kind.ToString().ToLowerInvariant() + "s";
         }
     }

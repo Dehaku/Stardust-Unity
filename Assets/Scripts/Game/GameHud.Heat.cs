@@ -64,7 +64,7 @@ public partial class GameHud
         heatSb.Clear();
         heatSb.Append("<size=70%><color=#7B8794>HEAT</color></size>  <b><color=#").Append(Hex(heat.RadiatorsOn ? good : alert)).Append(">Radiators ")
               .Append(heat.RadiatorsOn ? "ON" : "OFF").Append("</color></b>  <size=70%><color=#7B8794>N</color></size>")
-              .Append("   <size=70%><color=#").Append(heat.OverlayOn ? Hex(accent) : "7B8794").Append(">M view ").Append(heat.OverlayOn ? "ON" : "OFF").Append("</color></size>");
+              .Append("   <size=70%><color=#").Append(ShipHeat.View != HeatView.Off ? Hex(accent) : "7B8794").Append(">M view ").Append(HeatViews.Name(ShipHeat.View)).Append("</color></size>");
         Put(heatTitle, heatSb);
         if (heatFill != null) heatFill.anchorMax = new Vector2(fraction, 1f);
         if (heatFillImage != null) heatFillImage.color = tint;

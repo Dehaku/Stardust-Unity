@@ -43,6 +43,14 @@ public enum PartKind
     PropellantOmniThruster,
     /// <summary>Pushes every way at a Thruster's strength, on electricity; needs no clear line to space. For small craft.</summary>
     MooviumOmniThruster,
+    /// <summary>Makes intense heat from Uranium, holding itself at a steady temperature (ReactorRules).</summary>
+    FissionGenerator,
+    /// <summary>Makes very intense heat from Helium-3 once ignited with battery power (ReactorRules).</summary>
+    FusionGenerator,
+    /// <summary>Moves heat from the part behind it to the part in front (ReactorRules).</summary>
+    CoolantPump,
+    /// <summary>A Coolant pump filled with Cryonite: ten times the heat.</summary>
+    CryoniteCoolantPump,
 }
 
 /// <summary>
@@ -72,6 +80,8 @@ public sealed class PartDef
     public const float SolarOutput = 150f;
     /// <summary>What a battery stores, in kJ.</summary>
     public const float BatteryCapacity = 10000f;
+    /// <summary>A tier 1 Coolant pump's electricity, in kW (PARTS.md).</summary>
+    public const float PumpPowerUse = 10f;
     /// <summary>Drones in a tier 1 Builder bay.</summary>
     public const int BuilderBayDrones = 2;
     /// <summary>Drones in the cockpit.</summary>
@@ -259,6 +269,10 @@ public sealed class PartDef
         new PartDef(PartKind.Factory, "Factory", "Makes parts from materials, one at a time. Needs the part's blueprint.", new Int3(1, 1, 1), 35.6f, powerUse: 100f),
         new PartDef(PartKind.PropellantOmniThruster, "Propellant omni-thruster", "Pushes the ship in every direction, burning Propellant, at a Photon thruster's push. Needs no clear line to space: for small craft.", new Int3(1, 1, 1), 29.8f, thrust: PhotonThrust, omni: true),
         new PartDef(PartKind.MooviumOmniThruster, "Moovium omni-thruster", "Pushes the ship in every direction, on electricity, at a Thruster's push. Needs no clear line to space: for small craft.", new Int3(1, 1, 1), 1152f, thrust: ThrusterForce, powerUse: PhotonPowerUse, omni: true),
+        new PartDef(PartKind.FissionGenerator, "Fission generator", "Splits Uranium from the hold for intense heat. It holds itself at a steady temperature, so it makes only the heat that is taken away: put Thermal generators or Coolant pumps against it, and Insulation between it and the rest of the ship.", new Int3(3, 3, 3), 777.6f, buildSeconds: 30f, massPerBlock: 40f),
+        new PartDef(PartKind.FusionGenerator, "Fusion generator", "Fuses a little Helium-3 from the hold for very intense heat. Needs a jolt of battery power to ignite, then holds itself at a steady temperature: put Thermal generators or Coolant pumps against it, and Insulation between it and the rest of the ship.", new Int3(3, 3, 3), 710.2f, buildSeconds: 30f, massPerBlock: 30f),
+        new PartDef(PartKind.CoolantPump, "Coolant pump", "Moves heat from the part behind it to the part in front, even into a hotter part, on electricity. Pumps in a line pass the heat along. It stops before it overheats the part in front.", new Int3(1, 1, 1), 29.9f, powerUse: PumpPowerUse),
+        new PartDef(PartKind.CryoniteCoolantPump, "Cryonite coolant pump", "A Coolant pump filled with Cryonite: moves ten times as much heat.", new Int3(1, 1, 1), 120f, powerUse: PumpPowerUse),
     };
 
     /// <summary>Every part, in palette order.</summary>

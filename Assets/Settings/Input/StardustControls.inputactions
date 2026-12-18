@@ -586,9 +586,9 @@
                     "isPartOfComposite": false
                 },
                 {
-                    "name": "Tab",
+                    "name": "Caps Lock",
                     "id": "7fd2fa0f-340a-42a5-89f4-dcd95e187eac",
-                    "path": "<Keyboard>/tab",
+                    "path": "<Keyboard>/capsLock",
                     "interactions": "",
                     "processors": "",
                     "groups": "",

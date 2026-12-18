@@ -40,7 +40,7 @@ public static class MatterInfo
     /// <summary>What bodies can be made of: the natural materials and every element that isn't a gas.</summary>
     public static bool IsOre(Matter m) => (int)m >= 0 && (int)m < OreCount && !IsGas(m);
     /// <summary>A rare material (MATERIALS.md, Rare Materials): made from elements, but worth Economy.RarePremium times its recipe.</summary>
-    public static bool IsRare(Matter m) => m == Matter.Moovium || m == Matter.Gravitite;
+    public static bool IsRare(Matter m) => m == Matter.Moovium || m == Matter.Gravitite || m == Matter.Helium3 || m == Matter.Cryonite;
     public static bool IsNatural(Matter m) => m == Matter.Regolith || m == Matter.Basalt || m == Matter.WaterIce || m == Matter.Ammonia;
     public static MatterGroup Group(Matter m) => IsNatural(m) ? MatterGroup.Natural : m >= Matter.TitaniumAlloy ? MatterGroup.Material : MatterGroup.Element;
 
@@ -55,6 +55,7 @@ public static class MatterInfo
         for (int k = 0; k < Count; k++)
         {
             string raw = ((Matter)k).ToString();
+            if ((Matter)k == Matter.Helium3) { result[k] = "Helium-3"; continue; }
             var sb = new System.Text.StringBuilder(raw.Length + 4);
             for (int i = 0; i < raw.Length; i++)
             {
