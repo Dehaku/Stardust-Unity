@@ -25,8 +25,10 @@ More than one agent works in this project, sometimes at the same time.
 ## Git and commits
 - Commit or push only when the user OKs that commit. Before each commit or push, say which repo and branch it goes to.
 - Never commit secrets or personal information (the repo is public).
-- Never save or commit `Assets/Scenes/GrinderPrototype.unity` without asking; its diff is editor noise. Keep
-  `Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF - Fallback.asset` out of commits too.
+- `Assets/Scenes/GrinderPrototype.unity` is the source scene Stardust/Build Game Scene copies the ship rig, camera and managers from:
+  keep it. Voxelica rewrites some of its data when it is opened; commit those small changes along with the work.
+- Dynamic TMP fonts (the LiberationSans fallback) gain characters during Play; `Editor/FontDynamicDataCleaner.cs` clears them when Play
+  stops, so the font file stays as committed.
 - Store assets are git-ignored and must not be committed: `Assets/ThirdParty/`, `Assets/Kamgam/`, and `Assets/Fraktalia/` (Voxelica).
   Only the Voxelica files with "Stardust edit" changes are tracked (force-added). After editing anything under `Assets/Fraktalia`, check
   `git ls-files --error-unmatch <file>`; an edit to an untracked Voxelica file never reaches the repo, and a tracked file that depends on an

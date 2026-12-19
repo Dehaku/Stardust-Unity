@@ -602,7 +602,7 @@ MonoBehaviour:
   Initpoint: {x: 0, y: 0, z: 0}
   DebugMode: 0
   instanceID:
-    m_rawData: 1099511668360
+    m_rawData: 1099511664542
   __export_foldout: 0
   __export_savePath: Assets/
   __export_meshName: ExportedMesh
@@ -2540,8 +2540,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 080000000400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
-  synchronitylevel: 17
+  activeCells: 04000000050000000600000007000000i
+  synchronitylevel: 18
   references:
     version: 2
     RefIds:
@@ -2820,8 +2820,8 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 0400000002000000i
   activeCores: 4
-  activeCells: 00000000010000000200000003000000i
-  synchronitylevel: 17
+  activeCells: 00000000000000000000000000000000i
+  synchronitylevel: 16
   references:
     version: 2
     RefIds:
@@ -3130,7 +3130,7 @@ MonoBehaviour:
   Initpoint: {x: 0, y: 0, z: 0}
   DebugMode: 0
   instanceID:
-    m_rawData: 1099511668100
+    m_rawData: 1099511664501
   __export_foldout: 0
   __export_savePath: Assets/
   __export_meshName: ExportedMesh
@@ -3811,7 +3811,7 @@ MonoBehaviour:
   Initpoint: {x: 0, y: 0, z: 0}
   DebugMode: 0
   instanceID:
-    m_rawData: 1099511668057
+    m_rawData: 1099511664483
   __export_foldout: 0
   __export_savePath: Assets/
   __export_meshName: ExportedMesh
@@ -4368,7 +4368,7 @@ MonoBehaviour:
   Initpoint: {x: 0, y: 0, z: 0}
   DebugMode: 0
   instanceID:
-    m_rawData: 205608674495729
+    m_rawData: 1099511664473
   __export_foldout: 0
   __export_savePath: Assets/
   __export_meshName: ExportedMesh
@@ -5231,7 +5231,7 @@ MonoBehaviour:
   Initpoint: {x: 0, y: 0, z: 0}
   DebugMode: 0
   instanceID:
-    m_rawData: 177021372286772
+    m_rawData: 1099511664445
   __export_foldout: 0
   __export_savePath: Assets/
   __export_meshName: ExportedMesh
@@ -7410,7 +7410,7 @@ MonoBehaviour:
     SurfacePoint: 128
   LODSize: 0400000002000000i
   activeCores: 4
-  activeCells: 00000000000000000000000000000000i
+  activeCells: 00000000010000000200000003000000i
   synchronitylevel: 17
   references:
     version: 2
@@ -8139,7 +8139,7 @@ MonoBehaviour:
   LODSize: 080000000400000002000000i
   activeCores: 4
   activeCells: 00000000010000000200000003000000i
-  synchronitylevel: 13
+  synchronitylevel: 17
   references:
     version: 2
     RefIds:
@@ -8627,7 +8627,7 @@ MonoBehaviour:
   Initpoint: {x: 0, y: 0, z: 0}
   DebugMode: 0
   instanceID:
-    m_rawData: 3298534917671
+    m_rawData: 1099511664318
   __export_foldout: 0
   __export_savePath: Assets/
   __export_meshName: ExportedMesh
@@ -14365,7 +14365,7 @@ MonoBehaviour:
   Initpoint: {x: 0, y: 0, z: 0}
   DebugMode: 0
   instanceID:
-    m_rawData: 509073884108728
+    m_rawData: 1099511664066
   __export_foldout: 0
   __export_savePath: Assets/
   __export_meshName: ExportedMesh
@@ -15520,7 +15520,7 @@ MonoBehaviour:
   Initpoint: {x: 0, y: 0, z: 0}
   DebugMode: 0
   instanceID:
-    m_rawData: 236395000336628
+    m_rawData: 1099511664036
   __export_foldout: 0
   __export_savePath: Assets/
   __export_meshName: ExportedMesh
@@ -17169,7 +17169,7 @@ MonoBehaviour:
   LODSize: 080000000400000002000000i
   activeCores: 4
   activeCells: 00000000010000000200000003000000i
-  synchronitylevel: 17
+  synchronitylevel: 15
   references:
     version: 2
     RefIds:
@@ -17554,7 +17554,7 @@ MonoBehaviour:
   Initpoint: {x: 0, y: 0, z: 0}
   DebugMode: 0
   instanceID:
-    m_rawData: 124244814312105
+    m_rawData: 1099511663978
   __export_foldout: 0
   __export_savePath: Assets/
   __export_meshName: ExportedMesh
@@ -18300,6 +18300,9 @@ MonoBehaviour:
   seeThroughMaterial: {fileID: 2100000, guid: 72244d535731f844faa712725e62285c, type: 2}
   startPiloting: 0
   showHelp: 1
+  controls: {fileID: 0}
+  actionMap: Ship
+  debugGui: 1
 --- !u!54 &823651630
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -19297,7 +19300,7 @@ MonoBehaviour:
   Initpoint: {x: 0, y: 0, z: 0}
   DebugMode: 0
   instanceID:
-    m_rawData: 249589139597470
+    m_rawData: 1099511663901
   __export_foldout: 0
   __export_savePath: Assets/
   __export_meshName: ExportedMesh
@@ -21291,7 +21294,7 @@ MonoBehaviour:
   LODSize: 0400000002000000i
   activeCores: 4
   activeCells: 00000000000000000000000000000000i
-  synchronitylevel: 16
+  synchronitylevel: 18
   references:
     version: 2
     RefIds:
@@ -22239,7 +22242,7 @@ MonoBehaviour:
   lumpFrequency: 7.9
   detailLayers: 5
   bodies: 21
-  triangles: 0
+  triangles: 166725
   colliders: 0
 --- !u!4 &1068525483
 Transform:
@@ -22759,7 +22762,7 @@ MonoBehaviour:
   Initpoint: {x: 0, y: 0, z: 0}
   DebugMode: 0
   instanceID:
-    m_rawData: 3298534924149
+    m_rawData: 1099511663768
   __export_foldout: 0
   __export_savePath: Assets/
   __export_meshName: ExportedMesh
@@ -24014,7 +24017,7 @@ MonoBehaviour:
   Initpoint: {x: 0, y: 0, z: 0}
   DebugMode: 0
   instanceID:
-    m_rawData: 3298534918096
+    m_rawData: 1099511663716
   __export_foldout: 0
   __export_savePath: Assets/
   __export_meshName: ExportedMesh
@@ -24971,7 +24974,7 @@ MonoBehaviour:
   Initpoint: {x: 0, y: 0, z: 0}
   DebugMode: 0
   instanceID:
-    m_rawData: 3298534922182
+    m_rawData: 1099511663683
   __export_foldout: 0
   __export_savePath: Assets/
   __export_meshName: ExportedMesh
@@ -28267,7 +28270,7 @@ MonoBehaviour:
   Initpoint: {x: 0, y: 0, z: 0}
   DebugMode: 0
   instanceID:
-    m_rawData: 3298534924108
+    m_rawData: 1099511663586
   __export_foldout: 0
   __export_savePath: Assets/
   __export_meshName: ExportedMesh
@@ -28979,7 +28982,7 @@ MonoBehaviour:
   Initpoint: {x: 0, y: 0, z: 0}
   DebugMode: 0
   instanceID:
-    m_rawData: 577243604873908
+    m_rawData: 1099511663568
   __export_foldout: 0
   __export_savePath: Assets/
   __export_meshName: ExportedMesh
@@ -30246,7 +30249,7 @@ MonoBehaviour:
   Initpoint: {x: 0, y: 0, z: 0}
   DebugMode: 0
   instanceID:
-    m_rawData: 273778395566582
+    m_rawData: 1099511665560
   __export_foldout: 0
   __export_savePath: Assets/
   __export_meshName: ExportedMesh
@@ -35805,7 +35808,7 @@ MonoBehaviour:
   Initpoint: {x: 0, y: 0, z: 0}
   DebugMode: 0
   instanceID:
-    m_rawData: 3298534921031
+    m_rawData: 1099511665293
   __export_foldout: 0
   __export_savePath: Assets/
   __export_meshName: ExportedMesh
@@ -36343,7 +36346,7 @@ MonoBehaviour:
   Initpoint: {x: 0, y: 0, z: 0}
   DebugMode: 0
   instanceID:
-    m_rawData: 3298534924207
+    m_rawData: 1099511665283
   __export_foldout: 0
   __export_savePath: Assets/
   __export_meshName: ExportedMesh
@@ -37723,7 +37726,7 @@ MonoBehaviour:
   Initpoint: {x: 0, y: 0, z: 0}
   DebugMode: 0
   instanceID:
-    m_rawData: 3298534922506
+    m_rawData: 1099511665261
   __export_foldout: 0
   __export_savePath: Assets/
   __export_meshName: ExportedMesh
@@ -40160,7 +40163,7 @@ MonoBehaviour:
   LODSize: 080000000400000002000000i
   activeCores: 4
   activeCells: 00000000010000000200000003000000i
-  synchronitylevel: 16
+  synchronitylevel: 17
   references:
     version: 2
     RefIds:
@@ -40871,7 +40874,7 @@ MonoBehaviour:
   Initpoint: {x: 0, y: 0, z: 0}
   DebugMode: 0
   instanceID:
-    m_rawData: 1099511676460
+    m_rawData: 1099511665160
   __export_foldout: 0
   __export_savePath: Assets/
   __export_meshName: ExportedMesh
@@ -41217,7 +41220,7 @@ MonoBehaviour:
   Initpoint: {x: 0, y: 0, z: 0}
   DebugMode: 0
   instanceID:
-    m_rawData: 1099511676453
+    m_rawData: 1099511665153
   __export_foldout: 0
   __export_savePath: Assets/
   __export_meshName: ExportedMesh
