@@ -42,6 +42,7 @@ public static class ShipCatalogStore
         try
         {
             string temp = SavePath + ".tmp";
+            HitchLog.Tag("save catalog");
             File.WriteAllText(temp, JsonUtility.ToJson(data, true));
             if (File.Exists(SavePath)) File.Delete(SavePath);
             File.Move(temp, SavePath);

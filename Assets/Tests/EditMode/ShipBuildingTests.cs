@@ -581,7 +581,7 @@ public class StarterShipTests
         Assert.AreEqual(1, d.CountOf(PartKind.Grinder));
         Assert.AreEqual(1, d.CountOf(PartKind.TowingTether));
         Assert.AreEqual(1, d.CountOf(PartKind.StorageBay));
-        Assert.AreEqual(1, d.CountOf(PartKind.Battery));
+        Assert.AreEqual(2, d.CountOf(PartKind.Battery));
         Assert.AreEqual(1, d.CountOf(PartKind.SolarGenerator));
         Assert.AreEqual(1, d.CountOf(PartKind.Gyroscope));
         Assert.AreEqual(1, d.CountOf(PartKind.BuilderBay));
@@ -594,7 +594,7 @@ public class StarterShipTests
         // Every cell belongs to exactly one part (no overlap): the cell count is the sum of the sizes.
         int cells = 0;
         foreach (ShipPart p in d.Parts) cells += p.Def.Cells;
-        Assert.AreEqual(125 + 1 + 1 + 2 + 1 + 9 + 1 + 1 + 1 + 1 + 12 + 6, cells); // grinder, storage bay, gyro, 2 hull, battery, solar, tractor, builder bay, cockpit, 12 thrusters, the milestone 7 kit
+        Assert.AreEqual(125 + 1 + 1 + 2 + 2 + 9 + 1 + 1 + 1 + 1 + 12 + 6, cells); // grinder, storage bay, gyro, 2 hull, 2 batteries, solar, tractor, builder bay, cockpit, 12 thrusters, the milestone 7 kit
     }
 
     [Test]
@@ -613,7 +613,7 @@ public class StarterShipTests
     public void TheStarterShipFliesLikeTheOldRig()
     {
         ShipStats s = ShipStats.Compute(StarterShip.Create());
-        Assert.AreEqual(1610f, s.Mass, 1e-2f);
+        Assert.AreEqual(1620f, s.Mass, 1e-2f); // two batteries
         Assert.IsTrue(s.HasGrinder);
         Assert.IsTrue(s.HasTether);
         Assert.AreEqual(0, s.BlockedThrusters);

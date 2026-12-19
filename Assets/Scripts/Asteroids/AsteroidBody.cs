@@ -424,6 +424,17 @@ public class AsteroidBody : MonoBehaviour
         Destroy(gameObject);
     }
 
+    /// <summary>
+    /// The first half of Unload, for a caller that destroys the object itself a few frames later (the streamer, which spaces the work):
+    /// the body is switched off now (out of every list, physics and drawing; its hulls let go of their meshes), without the removal line.
+    /// </summary>
+    public void SwitchOffForUnload()
+    {
+        if (removeReason != null) return;
+        removeReason = UnloadedReason;
+        gameObject.SetActive(false);
+    }
+
     const string UnloadedReason = "unloaded";
     string removeReason;
     static bool quitting;

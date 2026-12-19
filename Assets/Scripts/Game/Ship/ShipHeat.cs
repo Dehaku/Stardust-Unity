@@ -202,6 +202,14 @@ public class ShipHeat : MonoBehaviour, IShipHeat, IPartPanelSource
         hiddenRig.Clear();
     }
 
+    /// <summary>The O key (and the HUD strip's heat view chip): the next heat view, with its notice.</summary>
+    public void CycleView()
+    {
+        SetView(HeatViews.Next(View));
+        Notice?.Invoke(HeatViews.Notice(View));
+        ShowHeat();
+    }
+
     void Update()
     {
         if (!readKeys) return;
@@ -213,12 +221,7 @@ public class ShipHeat : MonoBehaviour, IShipHeat, IPartPanelSource
 
         if (aOverlay != null) pressed = aOverlay.WasPressedThisFrame();
         else { Keyboard k = Keyboard.current; pressed = k != null && k.oKey.wasPressedThisFrame; }
-        if (pressed)
-        {
-            SetView(HeatViews.Next(View));
-            Notice?.Invoke(HeatViews.Notice(View));
-            ShowHeat();
-        }
+        if (pressed) CycleView();
         bool detailed = View == HeatView.Detailed;
         if (detailed != overlayOn) SetOverlay(detailed);
     }

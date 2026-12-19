@@ -100,11 +100,11 @@ public class OrbitCamera : MonoBehaviour
         if (aReset.WasPressedThisFrame()) { yaw = transform.eulerAngles.y; pitch = 15f; zoomDistance = distance; }
         if ((aHoldRight.IsPressed() || aHoldMiddle.IsPressed()) && !PartPanels.LookBlocked)
         {
-            Vector2 delta = aLook.ReadValue<Vector2>() * sensitivity;
+            Vector2 delta = aLook.ReadValue<Vector2>() * (sensitivity * ControlPrefs.Orbit); // Settings > Controls scales it
             yaw += delta.x;
-            pitch = Mathf.Clamp(pitch + delta.y, -85f, 85f); // mouse up lifts the camera
+            pitch = Mathf.Clamp(pitch + delta.y * ControlPrefs.YSign, -85f, 85f); // mouse up lifts the camera
         }
-        float scroll = GameHud.PointerOverPalette || CraftingWindow.PointerOver || PartPanels.PointerOver || ShipBuildMode.WheelIsTier ? 0f : aZoom.ReadValue<Vector2>().y; // the wheel turns palette pages or scrolls the crafting list there, and with Shift in build mode it changes the part's tier
+        float scroll = GameHud.PointerOverPalette || CraftingWindow.PointerOver || PartPanels.PointerOver || HoldDrawer.PointerOver || ShipBuildMode.WheelIsTier ? 0f : aZoom.ReadValue<Vector2>().y; // the wheel turns palette pages or scrolls the crafting list there, and with Shift in build mode it changes the part's tier
         if (Mathf.Abs(scroll) > 0.01f) zoomDistance = Mathf.Clamp(zoomDistance * (scroll > 0f ? 1f / 1.12f : 1.12f), minDistance, maxDistance);
     }
 

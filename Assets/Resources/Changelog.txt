@@ -2,6 +2,35 @@
 // A version starts with "# <version> | <yyyy-mm-dd>"; each "- " line under it is one change, in a few words.
 // Lines starting with // are notes for us and are not shown. Keep the top version the same as Player Settings' version.
 
+# 0.14.0 | 2026-12-19
+- Smoother flying through fields: asteroids are made and removed a few frames apart, and a removal is split over two frames
+- No hitch the first time a ship sound plays (sounds load with the ship)
+- The browser console lists the game's long frames once a minute with what happened in them (F3 shows the last line)
+- HUD bar: click RAD, HEAT and ASSIST to switch them (same as N, O and Z); Detailed heat view shows in heat colours
+- Speed turns yellow above the speed that breaks parts on impact (6 m/s)
+- Battery bar under power, one segment per battery; new ships start with two batteries
+- Jobs tab: History of finished and abandoned jobs with times, promised and paid rewards (body turn-ins too)
+- Scans no longer stutter when the pulse goes out; found bodies pulse twice as long
+- New HUD: one bar across the top with credits, hold, power, fuel, heat (with Radiators on/off), speed with Assist, and your rank; Settings > Graphics can put it at the bottom
+- Jobs and the Quest station's request show as a short list under the bar, and notices and sales as a toast
+- Hold drawer on the right edge (P or click its tab): credits, a grid of squares coloured by what you carry, each matter's amount and what it would sell for
+- Clearing jobs: Show bodies puts green squares around the asteroids it wants (arrows at the edge for ones off screen)
+- The crafting window is now Operations, with a Jobs tab: Quest stations offer Delivery jobs (bring matter, 2x its price) and Clearing jobs (get rid of the nearest asteroids); take up to 5, saved with your game
+- Build mode shows the centre of mass (yellow and black ball) and the centre of forward thrust (purple ball and arrow), and how far the thrust is off centre
+- The key hints along the bottom are gone: Settings opens on a Keys page listing every control with your current keys
+- Lens flare: drawn over everything, and fades when something in front hides the star
+- Settings menu: Graphics (quality, render scale, anti-aliasing, shadows, frame cap, VSync, full screen), Audio (master volume) and Controls (mouse feel, every key rebindable)
+- Settings opens with Escape, or from the Settings tab at the end of the crafting window's tabs
+- Chase camera: always looks at your ship (a little below the middle) at every zoom and look-around angle, and no longer falls behind at speed
+- Solar generators now use every star in view, each by its direction and distance (the light falls with the inverse square far out)
+- The map remembers your zoom, scan range and toggles
+- Map: Star range is now Scan range, 100 km by default; only the x–z grid is on by default
+- Map: Cell cube on hover is a toggle, off by default
+- Map: a selected star lists what a Scoop gathers there, and at what heights
+- Map: generated stations show, pickable and alignable
+- Parts are bought and sold in menus only: the P and O keys are gone
+- Stations out in space: about as common as stars, Trade posts, Cargo depots and Quest offices, never inside an asteroid field
+
 # 0.13.0 | 2026-12-18
 - Region map (M): fly the galaxy map, with stars at their real size, every planet and moon as a dot, stations, your ship, your fleet and the trail you left, plus hover cards and a pin at the edge for far things
 - On the map: Align (T) turns your ship to face the selected star, body or station, then holds that facing until you steer; the game keeps running while it is open

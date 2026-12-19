@@ -192,7 +192,7 @@ public class ShipPowerTests
     {
         ShipDesign d = StarterShip.Create();
         ShipStats s = ShipStats.Compute(d);
-        Assert.AreEqual(10000f, s.EnergyCapacity);
+        Assert.AreEqual(20000f, s.EnergyCapacity); // two batteries
         Assert.AreEqual(150f, s.SolarOutput);
         float use = 0f;
         foreach (ShipPart p in d.Parts) use += p.Def.PowerUse;

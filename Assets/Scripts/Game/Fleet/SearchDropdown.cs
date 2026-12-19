@@ -27,6 +27,17 @@ public class SearchDropdown : MonoBehaviour
     float width;
 
     public bool IsOpen => popup != null && popup.gameObject.activeSelf;
+
+    static readonly List<SearchDropdown> all = new List<SearchDropdown>();
+    /// <summary>Some dropdown's list is open (Escape closes it).</summary>
+    public static bool AnyOpen
+    {
+        get
+        {
+            for (int i = 0; i < all.Count; i++) if (all[i] != null && all[i].IsOpen) return true;
+            return false;
+        }
+    }
     /// <summary>The popup's screen rectangle while open (so the menu knows the pointer is over it).</summary>
     public RectTransform Popup => popup;
 
@@ -37,6 +48,7 @@ public class SearchDropdown : MonoBehaviour
         var d = b.gameObject.AddComponent<SearchDropdown>();
         d.button = b; d.caption = caption; d.width = size.x;
         d.BuildPopup(size, openUp);
+        all.Add(d);
         b.onClick.AddListener(d.Toggle);
         return d;
     }

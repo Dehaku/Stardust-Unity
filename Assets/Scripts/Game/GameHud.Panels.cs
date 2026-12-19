@@ -7,7 +7,7 @@ public partial class GameHud
 
     void OnEnable() => current = this;
 
-    /// <summary>The screen point is over a HUD panel (credits, cargo, power, fuel, heat, tools, builders, shop, quest, crafting, the build palette and stats).</summary>
+    /// <summary>The screen point is over a HUD panel (the strip, tools, builders, shop, crafting, the build palette and stats).</summary>
     public static bool PointerOverHud(Vector2 pointer)
     {
         GameHud hud = current;
@@ -17,8 +17,8 @@ public partial class GameHud
     bool AnyPanelContains(Vector2 pointer)
     {
         if (avoidRects != null) foreach (RectTransform rect in avoidRects) if (PointerIn(rect, pointer)) return true;
-        return PointerIn(heatPanel, pointer) || PointerIn(fuelPanel, pointer) || PointerIn(powerPanel, pointer) || PointerIn(toolsPanel, pointer)
+        return HudStrip.PointerOver(pointer) || PointerIn(heatPanel, pointer) || PointerIn(fuelPanel, pointer) || PointerIn(powerPanel, pointer) || PointerIn(toolsPanel, pointer)
             || PointerIn(bayPanel, pointer) || PointerIn(buildersPanel, pointer) || PointerIn(shopPanel, pointer) || PointerIn(questPanel, pointer)
-            || CraftingWindow.PointerOver || PointerIn(buildPalette, pointer) || PointerIn(buildStats, pointer);
+            || CraftingWindow.PointerOver || HoldDrawer.PointerOver || PointerIn(buildPalette, pointer) || PointerIn(buildStats, pointer);
     }
 }

@@ -7,9 +7,10 @@ using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 /// <summary>
-/// The game's HUD (uGUI + TextMeshPro): credits, storage bar and what's in it, rank, a marker and edge pointer for each
-/// station (own colour and label), dock, sale and delivery prompts, the tractor's target readout, the Quest station's
-/// current request, a storage-full warning and the last sale's or delivery's receipt. In build mode it also shows the part palette,
+/// The game's HUD (uGUI + TextMeshPro): a marker and edge pointer for each station (own colour and label), dock, sale and delivery prompts,
+/// the tractor's target readout and a storage-full warning. Credits, the hold, power, fuel, heat, speed and rank are the HUD strip's
+/// (HudStrip, filled in by GameHud.Strip.cs, with the job tracker and the toasts for notices and receipts); the old panels for them stay in the
+/// scene but are switched off (RetirePanels). In build mode it also shows the part palette,
 /// the ship's stats (Mass, acceleration each way, turning), what the build ghost's colour means and the build keys. The scene builder makes the canvas and
 /// fills in the references below; this only updates them. It finds the ship through PlayerShip.Active.
 /// </summary>
@@ -53,15 +54,44 @@ public partial class GameHud : MonoBehaviour
     [SerializeField] TMP_Text statsText;
     [Tooltip("Why the ghost is green, amber or red, above the key help.")]
     [SerializeField] TMP_Text buildReason;
+    [Tooltip("Retired like controlsHint: hidden always.")]
     [SerializeField] TMP_Text buildHelp;
-    [Tooltip("The flight controls reminder, hidden while building. Its text is set from ControlsHintText when the HUD starts.")]
+    [Tooltip("Retired: the bottom hint bar is gone (the Keys page of the settings menu replaced it). An old scene may still hold the object; it is hidden when the HUD starts.")]
     [SerializeField] TMP_Text controlsHint;
-    /// <summary>The flight controls reminder at the bottom of the screen (set at start, so a key change needs no scene rebuild).</summary>
-    public const string ControlsHintText = "W S A D move   Space / C up, down   Q E roll   Hold right mouse and move to steer   Shift boost   X brake   Z assist   F latch / release tether   R G reel in / out   Caps Lock camera   T cargo or deliver   B build   J or Tab crafting   N radiators   O heat view   M map   K cargo doors   L clamps   H hyperdrive   1 to 6 tools   Left mouse use tool";
 
-    void Start() { if (controlsHint != null) controlsHint.text = ControlsHintText; }
+    void Start()
+    {
+        if (controlsHint != null) controlsHint.gameObject.SetActive(false);
+        RetirePanels();
+    }
 
-    [Tooltip("HUD panels the station markers are kept out of (credits, cargo, quest, speed).")]
+    /// <summary>
+    /// The panels the HUD strip took over are switched off: credits and rank, the cargo panel, the power, fuel and heat panels, the speed text,
+    /// the quest panel, the toast, the notice line and the sale receipt. The fields stay (the scene wires them); nothing shows them again.
+    /// </summary>
+    void RetirePanels()
+    {
+        Retire(creditsValue); Retire(rankText); Retire(cargoLabel); // children of the "Credits and rank" and "Storage" panels
+        if (flightText != null) flightText.gameObject.SetActive(false);
+        if (questPanel != null) questPanel.gameObject.SetActive(false);
+        if (powerPanel != null) powerPanel.gameObject.SetActive(false);
+        if (fuelPanel != null) fuelPanel.gameObject.SetActive(false);
+        if (heatPanel != null) heatPanel.gameObject.SetActive(false);
+        if (toast != null) toast.gameObject.SetActive(false);
+        if (notice != null) notice.gameObject.SetActive(false);
+        if (salePanel != null) salePanel.gameObject.SetActive(false);
+    }
+
+    /// <summary>Switches off the panel a text lives in (never the HUD's own canvas, when an old scene put the text straight on it).</summary>
+    void Retire(TMP_Text text)
+    {
+        if (text == null) return;
+        Transform parent = text.transform.parent;
+        if (parent != null && parent != transform && parent.GetComponent<GameHud>() == null) parent.gameObject.SetActive(false);
+        else text.gameObject.SetActive(false);
+    }
+
+    [Tooltip("HUD panels the station markers are kept out of (the strip's bar and tracker are added in code).")]
     [SerializeField] RectTransform[] avoidRects;
 
     [Header("Look")]
@@ -90,26 +120,28 @@ public partial class GameHud : MonoBehaviour
     Player player;
     OrbitCamera orbit;
     ShipBuildMode build;
-    float noticeUntil, toastUntil;
     readonly StringBuilder sb = new StringBuilder(256);
     readonly StringBuilder sb2 = new StringBuilder(256);
     readonly List<KeyValuePair<Matter, float>> top = new List<KeyValuePair<Matter, float>>();
     readonly Dictionary<Station, MarkerView> markers = new Dictionary<Station, MarkerView>();
     readonly BodyContents targetContents = new BodyContents();
     readonly List<KeyValuePair<Matter, float>> bodyLines = new List<KeyValuePair<Matter, float>>();
-    int shownCredits = int.MinValue, shownUsed = int.MinValue, shownCapacity = int.MinValue, shownRank = -1;
-    float shownRankProgress = -1f, shownListStamp = -1f, shownTextStamp = -1f;
-    string listCache = "";
+    float shownTextStamp = -1f;
     static readonly CultureInfo Culture = CultureInfo.InvariantCulture;
 
     void OnDisable() => Unhook();
+
+    void OnDestroy()
+    {
+        if (strip != null) Destroy(strip.gameObject);
+        strip = null;
+    }
 
     void Unhook()
     {
         if (ship == null || player == null) { ship = null; return; }
         player.Sold -= OnSold;
         player.BodyDelivered -= OnBodyDelivered;
-        player.QuestCompleted -= OnQuestCompleted;
         player.Notice -= OnNotice;
         ship = null;
     }
@@ -132,9 +164,9 @@ public partial class GameHud : MonoBehaviour
         build = s.Build;
         player.Sold += OnSold;
         player.BodyDelivered += OnBodyDelivered;
-        player.QuestCompleted += OnQuestCompleted;
         player.Notice += OnNotice;
         BuildCatalog.Ensure(); // build mode's part catalog window, made in code
+        if (strip == null) strip = HudStrip.Create();
         if (marker != null) marker.gameObject.SetActive(false); // the template
     }
 
@@ -151,58 +183,47 @@ public partial class GameHud : MonoBehaviour
         if (text.text != s) text.text = s;
     }
 
+    /// <summary>A sale as a toast: the total on top, what sold (the biggest few kinds) and the station's rate under it.</summary>
     void OnSold(SaleReceipt receipt)
     {
+        if (strip == null) return;
         sb.Clear();
-        sb.Append("<color=#").Append(Hex(accent)).Append("><b>SALE COMPLETE</b></color>   <size=70%>station pays ")
-          .Append(Mathf.RoundToInt(receipt.BuyRate * 100f)).Append("% of price</size>\n");
+        int shown = 0;
         foreach (SaleReceipt.Line line in receipt.Lines)
-            sb.Append("<color=#").Append(Hex(AsteroidOres.UiColor(line.Matter))).Append('>').Append(MatterInfo.DisplayName(line.Matter)).Append("</color>")
-              .Append("<pos=45%>").Append(line.Mass.ToString("0.0", Culture)).Append(" Mass<pos=78%>+").Append(line.Credits.ToString("N0", Culture)).Append('\n');
-        sb.Append("<b>TOTAL</b><pos=45%>").Append(receipt.TotalMass.ToString("0.0", Culture)).Append(" Mass<pos=78%><color=#")
-          .Append(Hex(good)).Append("><b>+").Append(receipt.TotalCredits.ToString("N0", Culture)).Append("</b></color>");
-        if (saleText != null) Put(saleText, sb);
+        {
+            if (shown++ >= 3) break;
+            if (shown > 1) sb.Append("   ");
+            sb.Append("<color=#").Append(Hex(AsteroidOres.UiColor(line.Matter))).Append('>').Append(MatterInfo.DisplayName(line.Matter)).Append("</color> ").Append(line.Mass.ToString("0.0", Culture));
+        }
+        if (receipt.Lines.Count > 3) sb.Append("   +").Append(receipt.Lines.Count - 3).Append(" more");
+        sb.Append("   <color=#").Append(Hex(dimColor)).Append(">station pays ").Append(Mathf.RoundToInt(receipt.BuyRate * 100f)).Append("%</color>");
+        strip.Toast("SALE COMPLETE   <color=#" + Hex(good) + ">+" + receipt.TotalCredits.ToString("N0", Culture) + " CR</color>", sb.ToString(), accent, saleSeconds * 0.7f);
     }
 
+    /// <summary>A body delivery (sold whole, or a Quest) as a toast, like a sale.</summary>
     void OnBodyDelivered(BodyReceipt receipt)
     {
+        if (strip == null) return;
         bool quest = receipt.Kind == DeliveryKind.Quest;
         Color head = quest ? questColor : receipt.Kind == DeliveryKind.Cargo ? new Color(1f, 0.78f, 0.35f) : accent;
         sb.Clear();
-        sb.Append("<color=#").Append(Hex(head)).Append("><b>").Append(quest ? "QUEST COMPLETE" : "BODY SOLD").Append("</b></color>   <size=70%>")
-          .Append(receipt.BodyName).Append(" delivered, ").Append(receipt.Multiplier.ToString("0.0#", Culture)).Append("x its value</size>\n");
+        sb.Append(receipt.BodyName).Append(" delivered, ").Append(receipt.Multiplier.ToString("0.0#", Culture)).Append("x its value of ").Append(receipt.BaseValue.ToString("N0", Culture));
         int shown = 0;
         foreach (BodyReceipt.Line line in receipt.Lines)
         {
-            if (shown++ >= 6) break;
-            sb.Append("<color=#").Append(Hex(AsteroidOres.UiColor(line.Matter))).Append('>').Append(MatterInfo.DisplayName(line.Matter)).Append("</color>")
-              .Append("<pos=45%>").Append(line.Mass.ToString("0.0", Culture)).Append(" Mass<pos=78%>").Append(Economy.Credits(line.Value * receipt.Multiplier).ToString("N0", Culture)).Append('\n');
+            if (shown++ >= 3) break;
+            sb.Append(shown == 1 ? "   " : "  ").Append("<color=#").Append(Hex(AsteroidOres.UiColor(line.Matter))).Append('>').Append(MatterInfo.DisplayName(line.Matter)).Append("</color> ").Append(line.Mass.ToString("0", Culture));
         }
-        if (receipt.Lines.Count > 6) sb.Append("<size=70%>... and ").Append(receipt.Lines.Count - 6).Append(" more</size>\n");
-        sb.Append("<b>TOTAL</b><pos=45%>").Append(receipt.TotalMass.ToString("0.0", Culture)).Append(" Mass<pos=78%><color=#")
-          .Append(Hex(good)).Append("><b>+").Append(receipt.TotalCredits.ToString("N0", Culture)).Append("</b></color>\n<size=70%>value ")
-          .Append(receipt.BaseValue.ToString("N0", Culture)).Append(" x ").Append(receipt.Multiplier.ToString("0.0#", Culture)).Append(" = ")
-          .Append(receipt.TotalCredits.ToString("N0", Culture)).Append(" credits</size>");
-        if (saleText != null) Put(saleText, sb);
-    }
-
-    void OnQuestCompleted(BodyReceipt receipt)
-    {
-        if (toast == null) return;
-        sb2.Clear();
-        sb2.Append("QUEST COMPLETE   +").Append(receipt.TotalCredits.ToString("N0", Culture)).Append(" CR");
-        Put(toast, sb2);
-        toast.color = questColor;
-        toastUntil = Time.unscaledTime + toastSeconds;
+        if (receipt.Lines.Count > 3) sb.Append("  +").Append(receipt.Lines.Count - 3).Append(" more");
+        strip.Toast((quest ? "QUEST COMPLETE" : "BODY SOLD") + "   <color=#" + Hex(good) + ">+" + receipt.TotalCredits.ToString("N0", Culture) + " CR</color>", sb.ToString(), head, saleSeconds * 0.7f);
     }
 
     void OnNotice(string message)
     {
-        if (notice == null) return;
+        if (strip == null) return;
         // A refused delivery's reason is already under the prompt's title: don't say it twice.
         if (ship != null && player.Delivery.State == DeliveryState.Refused && message == player.Delivery.Message) return;
-        notice.text = message;
-        noticeUntil = Time.unscaledTime + noticeSeconds;
+        strip.Toast(message, null, Color.white, Mathf.Max(noticeSeconds, 3f));
     }
 
     // Extension points, each implemented in its own file (GameHud.Economy.cs, GameHud.Power.cs, GameHud.Builders.cs). Each runs
@@ -234,15 +255,10 @@ public partial class GameHud : MonoBehaviour
         PlayerState state = player.State;
         if (state == null) return;
 
-        UpdateCredits(state);
-        UpdateRank(state);
-        UpdateCargo(state);
         UpdatePrompts(state);
         UpdateMarkers();
         UpdateSale();
         UpdateTractor();
-        UpdateQuest();
-        UpdateFlight();
         UpdateBuild();
         UpdateEconomy(state);
         UpdatePower(state);
@@ -254,64 +270,7 @@ public partial class GameHud : MonoBehaviour
         UpdateTools(state);
         UpdateHyper(state);
         UpdateHarvest(state);
-        if (notice != null) notice.gameObject.SetActive(Time.unscaledTime < noticeUntil);
-        if (toast != null) toast.gameObject.SetActive(Time.unscaledTime < toastUntil);
-    }
-
-    void UpdateCredits(PlayerState state)
-    {
-        if (creditsValue == null || state.Credits == shownCredits) return;
-        shownCredits = state.Credits;
-        sb.Clear();
-        sb.Append(state.Credits.ToString("N0", Culture)).Append(" <size=50%>CR</size>");
-        Put(creditsValue, sb);
-    }
-
-    void UpdateRank(PlayerState state)
-    {
-        RankStatus rank = PlayerState.RankOf(ship.Body.mass, ship.Storage);
-        int percent = Mathf.RoundToInt(rank.Progress * 100f);
-        if (rank.Index != shownRank || percent != Mathf.RoundToInt(shownRankProgress * 100f))
-        {
-            shownRank = rank.Index;
-            shownRankProgress = rank.Progress;
-            sb.Clear();
-            sb.Append("<size=70%>RANK</size>  <b>").Append(rank.Title.ToUpperInvariant()).Append("</b>");
-            if (rank.IsTop) sb.Append("  <size=70%>top rank</size>");
-            else sb.Append("   <size=70%>").Append(percent).Append("% to ").Append(rank.NextTitle.ToUpperInvariant()).Append("</size>");
-            if (rankText != null) Put(rankText, sb);
-            if (rankFill != null) rankFill.anchorMax = new Vector2(rank.Progress, 1f);
-        }
-    }
-
-    void UpdateCargo(PlayerState state)
-    {
-        IMatterStore storage = ship.Storage;
-        int used = Mathf.RoundToInt(storage.Used), capacity = Mathf.RoundToInt(storage.Capacity);
-        if (used != shownUsed || capacity != shownCapacity)
-        {
-            shownUsed = used;
-            shownCapacity = capacity;
-            sb.Clear();
-            sb.Append("<size=70%>").Append(ship.Net != null && ship.Net.Shared ? "CARGO NETWORK" : "CARGO").Append("</size>  <b>").Append(used.ToString("N0", Culture)).Append("</b> / ").Append(capacity.ToString("N0", Culture)).Append(" <size=70%>Mass</size>");
-            if (cargoLabel != null) Put(cargoLabel, sb);
-            if (cargoFill != null) cargoFill.anchorMax = new Vector2(storage.Fraction, 1f);
-        }
-        if (cargoFillImage != null) cargoFillImage.color = storage.IsFull ? alert : accent;
-
-        // The list changes with every step of grinding: refresh it a few times a second.
-        if (cargoList != null && Time.unscaledTime - shownListStamp > 0.2f)
-        {
-            shownListStamp = Time.unscaledTime;
-            storage.Top(top, listedMatters);
-            sb.Clear();
-            if (top.Count == 0) sb.Append("<color=#7B8794>Empty. Grind an asteroid.</color>");
-            foreach (var entry in top)
-                sb.Append("<color=#").Append(Hex(AsteroidOres.UiColor(entry.Key))).Append('>').Append(MatterInfo.DisplayName(entry.Key))
-                  .Append("</color><pos=62%>").Append(entry.Value.ToString("0.0", Culture)).Append('\n');
-            string text = sb.ToString();
-            if (text != listCache) { listCache = text; cargoList.SetText(text); }
-        }
+        UpdateStrip(state);
     }
 
     void UpdatePrompts(PlayerState state)
@@ -519,23 +478,37 @@ public partial class GameHud : MonoBehaviour
     /// <summary>Moves a marker's screen position (pixels) out of the HUD panels, to the nearest side of whichever it's in (with room for its label).</summary>
     Vector2 KeepOutOfPanels(Vector2 screen)
     {
-        if (avoidRects == null) return screen;
         const float pad = 40f;
         for (int pass = 0; pass < 2; pass++)
-            foreach (RectTransform rect in avoidRects)
+            foreach (RectTransform rect in avoidRects ?? System.Array.Empty<RectTransform>())
             {
                 if (rect == null || !rect.gameObject.activeInHierarchy) continue;
-                rect.GetWorldCorners(corners); // an overlay canvas: world corners are screen pixels
-                float xMin = corners[0].x - pad, yMin = corners[0].y - pad, xMax = corners[2].x + pad, yMax = corners[2].y + pad;
-                if (screen.x < xMin || screen.x > xMax || screen.y < yMin || screen.y > yMax) continue;
-                float left = screen.x - xMin, right = xMax - screen.x, down = screen.y - yMin, up = yMax - screen.y;
-                float least = Mathf.Min(Mathf.Min(left, right), Mathf.Min(down, up));
-                if (least == left) screen.x = xMin;
-                else if (least == right) screen.x = xMax;
-                else if (least == down) screen.y = yMin;
-                else screen.y = yMax;
+                screen = PushOut(screen, rect, pad);
+            }
+        // The strip's bar and its job tracker (own canvas), the same way.
+        if (strip != null && strip.isActiveAndEnabled)
+            for (int pass = 0; pass < 2; pass++)
+            {
+                RectTransform bar = strip.BarRect, list = strip.TrackerRect;
+                if (bar != null) screen = PushOut(screen, bar, pad);
+                if (list != null && list.gameObject.activeInHierarchy) screen = PushOut(screen, list, pad);
             }
         return new Vector2(Mathf.Clamp(screen.x, 20f, Screen.width - 20f), Mathf.Clamp(screen.y, 20f, Screen.height - 20f));
+    }
+
+    /// <summary>A screen point moved out of a rect (grown by Pad), to its nearest side.</summary>
+    Vector2 PushOut(Vector2 screen, RectTransform rect, float pad)
+    {
+        rect.GetWorldCorners(corners); // an overlay canvas: world corners are screen pixels
+        float xMin = corners[0].x - pad, yMin = corners[0].y - pad, xMax = corners[2].x + pad, yMax = corners[2].y + pad;
+        if (screen.x < xMin || screen.x > xMax || screen.y < yMin || screen.y > yMax) return screen;
+        float left = screen.x - xMin, right = xMax - screen.x, down = screen.y - yMin, up = yMax - screen.y;
+        float least = Mathf.Min(Mathf.Min(left, right), Mathf.Min(down, up));
+        if (least == left) screen.x = xMin;
+        else if (least == right) screen.x = xMax;
+        else if (least == down) screen.y = yMin;
+        else screen.y = yMax;
+        return screen;
     }
 
     // ------------------------------------------------------------------ tractor target, quest
@@ -647,81 +620,10 @@ public partial class GameHud : MonoBehaviour
     static string SensorWhy(SensorArray sensor, AsteroidBody body, float distance) =>
         sensor == null ? SensorRules.Unknown : sensor.Why(body, distance);
 
-    void UpdateQuest()
-    {
-        if (questPanel == null || questText == null) return;
-        // A few times a second is plenty, and building the text every frame was garbage every frame.
-        if (Time.unscaledTime < nextQuestText) return;
-        nextQuestText = Time.unscaledTime + 0.25f;
-        QuestStation station = QuestStation.Active;
-        questPanel.gameObject.SetActive(station != null);
-        if (station == null) return;
-
-        sb.Clear();
-        sb.Append("<color=#").Append(Hex(questColor)).Append("><size=70%>QUEST</size>  <b>").Append(station.StationName.ToUpperInvariant()).Append("</b></color>\n");
-        BodyRequest request = station.Request;
-        if (request == null) sb.Append("<color=#7B8794>Waiting for a survey of the bodies...</color>");
-        else
-        {
-            sb.Append("Deliver a body of at least <b>").Append(request.MinMass.ToString("N0", Culture)).Append(" Mass</b> containing <b><color=#")
-              .Append(Hex(AsteroidOres.UiColor(request.Wanted))).Append('>').Append(MatterInfo.DisplayName(request.Wanted)).Append("</color></b>\n");
-            TowingTether beam = ship.Tether;
-            AsteroidBody body = beam != null ? (beam.Latched ? beam.LatchedBody : beam.Target) : null;
-            if (body == null && ship.Sensor != null) body = ship.Sensor.Target;
-            if (body != null && body.HasComposition && ship.Sensor != null && ship.Sensor.Why(body) == null)
-            {
-                BodyLedger.Read(body, targetContents);
-                string why = request.WhyNot(targetContents);
-                if (why == null) sb.Append("<color=#").Append(Hex(good)).Append('>').Append(body.name).Append(" qualifies: pays ")
-                                   .Append(Economy.QuestPayout(targetContents).ToString("N0", Culture)).Append(" credits</color>");
-                else sb.Append("<size=80%><color=#9AA7B3>").Append(body.name).Append(": ").Append(why).Append("</color></size>");
-            }
-            else sb.Append("<size=80%><color=#9AA7B3>Pays 2x the whole body's value</color></size>");
-        }
-        if (station.CompletedCount > 0) sb.Append("\n<size=70%><color=#9AA7B3>completed ").Append(station.CompletedCount).Append("</color></size>");
-        string text = sb.ToString();
-        if (text == questShown) return;
-        questShown = text;
-        questText.text = text;
-        // The panel is as tall as its text.
-        float height = questText.GetPreferredValues(text, questText.rectTransform.rect.width, 0f).y;
-        questText.rectTransform.sizeDelta = new Vector2(questText.rectTransform.sizeDelta.x, height);
-        questPanel.sizeDelta = new Vector2(questPanel.sizeDelta.x, height + 30f);
-    }
-
-    string questShown;
     string promptShown, promptSubShown;
-    float nextQuestText;
 
-    void UpdateSale()
-    {
-        receiptVisible = false;
-        if (salePanel == null) return;
-        float latest = Mathf.Max(player.LastSaleTime, player.LastDeliveryTime);
-        float age = Time.time - latest;
-        bool show = (player.LastSale != null || player.LastDelivery != null) && age < saleSeconds;
-        salePanel.gameObject.SetActive(show);
-        receiptVisible = show;
-        if (show) salePanel.alpha = Mathf.Clamp01((saleSeconds - age) / 1.5f);
-    }
-
-    void UpdateFlight()
-    {
-        if (flightText == null) return;
-        sb.Clear();
-        AppendSpeed(sb);
-        if (build != null && build.Active) sb.Append("\n<size=70%><color=#").Append(Hex(accent)).Append(">BUILD MODE</color></size>");
-        else if (ship.Flight != null)
-            sb.Append("\n<size=70%>ASSIST ").Append(ship.Flight.AssistPaused ? (ship.Flight.FlightAssist ? "PAUSED: DOCKING" : "OFF") : ship.Flight.FlightAssist ? "ON" : "OFF").Append("</size>");
-        if (ship.Tether != null && ship.Tether.Latched)
-        {
-            bool readable = ship.Sensor != null && ship.Sensor.Why(ship.Tether.LatchedBody) == null;
-            sb.Append("\n<size=70%>TOWING");
-            if (readable) sb.Append(' ').Append(ship.Tether.LatchedBody.VisibleMass.ToString("N0", Culture)).Append(" Mass");
-            sb.Append("</size>");
-        }
-        Put(flightText, sb);
-    }
+    /// <summary>No receipt panel any more (sales and deliveries are toasts), so nothing hides the tractor's readout.</summary>
+    void UpdateSale() => receiptVisible = false;
 
     // ------------------------------------------------------------------ build mode
 
@@ -737,8 +639,7 @@ public partial class GameHud : MonoBehaviour
         if (buildPalette != null) buildPalette.gameObject.SetActive(false); // the part catalog (BuildCatalog) took its place
         if (buildStats != null) buildStats.gameObject.SetActive(on);
         if (buildReason != null) buildReason.gameObject.SetActive(on);
-        if (buildHelp != null) buildHelp.gameObject.SetActive(on);
-        if (controlsHint != null) controlsHint.gameObject.SetActive(!on);
+        if (buildHelp != null) buildHelp.gameObject.SetActive(false); // the bottom key help is retired; the Keys page shows them
         if (build == null) return;
         BuildCatalog.StatsLeft = 0f;
         if (on && buildStats != null && buildStats.gameObject.activeInHierarchy)
@@ -747,7 +648,7 @@ public partial class GameHud : MonoBehaviour
             BuildCatalog.StatsLeft = statsCorners[0].x;
         }
         Vector2 pointer = Mouse.current != null ? Mouse.current.position.ReadValue() : Vector2.zero;
-        build.PointerOverUi = HudArranger.Arranging || CraftingWindow.PointerOver || (on && (BuildCatalog.PointerOver || PointerIn(buildStats, pointer)));
+        build.PointerOverUi = HudArranger.Arranging || CraftingWindow.PointerOver || HudStrip.PointerOver(pointer) || (on && (BuildCatalog.PointerOver || PointerIn(buildStats, pointer)));
         if (!on) return;
 
         // The reason under the ghost (or what the last action said), coloured like the ghost.

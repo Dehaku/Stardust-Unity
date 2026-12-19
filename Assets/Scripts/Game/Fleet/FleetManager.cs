@@ -514,6 +514,7 @@ public class FleetManager : MonoBehaviour
             data.dockShipsGiven = dockShipsGiven;
             if (docks != null) data.links = docks.Graph.ToData();
             if (drones != null) data.drones = drones.ToData();
+            HitchLog.Tag("save ships");
             string json = JsonUtility.ToJson(data, true);
             string temp = SavePath + ".tmp";
             File.WriteAllText(temp, json);

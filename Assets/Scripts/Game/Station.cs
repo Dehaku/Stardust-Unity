@@ -63,6 +63,13 @@ public abstract class Station : MonoBehaviour
 
     public abstract StationKind Kind { get; }
     public string StationName => stationName;
+    /// <summary>Renames the station (a generated one gets its name from the layout).</summary>
+    public void SetName(string value) { if (!string.IsNullOrEmpty(value)) stationName = value; }
+    long generatedId;
+    /// <summary>The layout id of a generated station (StationLayout), 0 for a hand-placed home station. Setting it lets the station set itself up for that id.</summary>
+    public long GeneratedId { get => generatedId; set { generatedId = value; OnGeneratedIdSet(); } }
+    /// <summary>The id was set: a subclass can start fresh for this station (a Quest station seeds its requests from it).</summary>
+    protected virtual void OnGeneratedIdSet() { }
     public float DockRadius { get => dockRadius; set => dockRadius = Mathf.Max(1f, value); }
     public float MaxDockSpeed => maxDockSpeed;
     public Color MarkerColor => markerColor;

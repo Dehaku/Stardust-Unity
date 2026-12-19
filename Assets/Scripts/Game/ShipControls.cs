@@ -12,7 +12,8 @@ public sealed class ShipControls : System.IDisposable
 
     static readonly System.Collections.Generic.List<ShipControls> live = new System.Collections.Generic.List<ShipControls>();
     static readonly System.Collections.Generic.Dictionary<(InputActionAsset, string, bool), ShipControls> shared = new System.Collections.Generic.Dictionary<(InputActionAsset, string, bool), ShipControls>();
-    static bool blocked, panelsBlock, craftingBlock, catalogBlock, overlayBlock, mapBlock;
+    static bool blocked, panelsBlock, craftingBlock, catalogBlock, overlayBlock, mapBlock, menuBlock, rebindBlock;
+    static bool hasOverrides;
 
     /// <summary>
     /// True while the Fleet menu has a text field focused (or the pointer is over it): every game action is switched off, in every
@@ -92,8 +93,44 @@ public sealed class ShipControls : System.IDisposable
         }
     }
 
+    /// <summary>True while the settings menu is open (SettingsMenu): like the other blocks, the ship's keys are off; the exempt copies (Fleet, map, HUD arranging) stay on.</summary>
+    public static bool MenuBlock
+    {
+        get => menuBlock;
+        set
+        {
+            if (menuBlock == value) return;
+            menuBlock = value;
+            foreach (ShipControls c in live) c.Apply();
+        }
+    }
+
+    /// <summary>True while the settings menu waits for a key to bind (KeyBindings): every copy is off, the exempt ones too, so the key pressed does nothing else.</summary>
+    public static bool RebindBlock
+    {
+        get => rebindBlock;
+        set
+        {
+            if (rebindBlock == value) return;
+            rebindBlock = value;
+            foreach (ShipControls c in live) c.Apply();
+        }
+    }
+
+    /// <summary>
+    /// Hands the key overrides of an Input Actions asset (the settings menu's rebinds, which land on the asset itself) to every copy made from it, and to the copies made
+    /// from now on. Each copy is its own asset, so an override on the source would otherwise never reach a script that already holds one.
+    /// </summary>
+    public static void SyncBindingOverrides(InputActionAsset source)
+    {
+        if (source == null) return;
+        hasOverrides = true;
+        string json = source.SaveBindingOverridesAsJson();
+        foreach (ShipControls c in live) if (c.source == source && c.copy != null) c.copy.LoadBindingOverridesFromJson(json);
+    }
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() { live.Clear(); shared.Clear(); blocked = false; panelsBlock = false; craftingBlock = false; catalogBlock = false; overlayBlock = false; mapBlock = false; }
+    static void ResetStatics() { live.Clear(); shared.Clear(); blocked = false; panelsBlock = false; craftingBlock = false; catalogBlock = false; overlayBlock = false; mapBlock = false; menuBlock = false; rebindBlock = false; hasOverrides = false; }
 
     readonly InputActionAsset copy;
     readonly InputActionAsset source;
@@ -109,6 +146,7 @@ public sealed class ShipControls : System.IDisposable
     {
         this.source = source;
         copy = Object.Instantiate(source);
+        if (hasOverrides) copy.LoadBindingOverridesFromJson(source.SaveBindingOverridesAsJson()); // a copy made after a rebind starts with it
         map = copy.FindActionMap(string.IsNullOrEmpty(mapName) ? DefaultMap : mapName, true);
         this.exempt = exempt;
         live.Add(this);
@@ -135,7 +173,8 @@ public sealed class ShipControls : System.IDisposable
 
     void Apply()
     {
-        if (wantsEnabled && (exempt || !(blocked || panelsBlock || craftingBlock || catalogBlock || overlayBlock || mapBlock))) map.Enable(); else map.Disable();
+        bool off = rebindBlock || (!exempt && (blocked || panelsBlock || craftingBlock || catalogBlock || overlayBlock || mapBlock || menuBlock));
+        if (wantsEnabled && !off) map.Enable(); else map.Disable();
     }
 
     /// <summary>The Input Actions asset this was made from (for a script that finds its own maps, such as the region map).</summary>

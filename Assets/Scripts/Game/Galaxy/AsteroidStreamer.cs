@@ -93,6 +93,8 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
         /// <summary>The radius of a sphere of its Mass, in metres: what its stand-in is drawn at.</summary>
         public float MeanRadius;
         public AsteroidFamily Family;
+        /// <summary>Source's makeup, worked out once for scans (null until a scan or WarmScan needs it).</summary>
+        public AsteroidMakeup ScanMakeup;
         public int Variant;
         public Sector Sector;
 
@@ -260,6 +262,8 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
         }
         PollSectors();
         PollBodies();
+        if (generating > 0) HitchLog.Tag("bodies generating");
+        DestroyRetired();
         Unload();
         Spawn();
         SaveWorldWhenDue();
@@ -288,6 +292,7 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
         HomeParking.Ensure(gameObject); // the hand-placed bodies parked while the ship is far from them
         SunView.Ensure(gameObject); // draws the stars and steers the sun light
         MapScreen.Ensure(gameObject); // the region map (M)
+        StationStreamer.Ensure(gameObject); // the generated stations
         initialised = true;
         return true;
     }
@@ -304,6 +309,7 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
         foreach (Rock rock in live)
             if (rock.Live != null) { rock.Live.Unloading = true; Destroy(rock.Live.gameObject); }
         live.Clear();
+        DestroyAllRetired();
         loadQueue.Clear();
         unloadQueue.Clear();
         rocks.Clear();
@@ -585,9 +591,20 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
     }
 
     /// <summary>Makes the due bodies, nearest first, within the frame's budget. Not while the hyperdrive runs (LoadsHeld).</summary>
+    // Making a body costs a long frame the frame after (Voxelica sets up its voxels and 64 hull pieces in Start), and removing one costs a long
+    // frame at the end of the frame it is removed (all of that torn down). Two of those in one frame, or one right after another, made the
+    // worst hitches flying through a field, so body work is spaced: one making or removal at a time, a few frames apart. A bulk removal
+    // (BulkRemoval or more queued, say after a hyperdrive drop) isn't held back.
+    const int SpawnGapFrames = 4, RemoveAfterSpawnFrames = 2, SpawnAfterRemoveFrames = 2, BulkRemoval = 8;
+    int lastSpawnFrame = -100, lastRemoveFrame = -100;
+    /// <summary>Spaces body work as above (on); off makes and removes as before, for measuring. Not saved.</summary>
+    public static bool SpaceBodyWork = true;
+
     void Spawn()
     {
         if (loadQueue.Count == 0 || LoadsHeld) return;
+        int frame = Time.frameCount;
+        if (SpaceBodyWork && (frame - lastSpawnFrame < SpawnGapFrames || frame - lastRemoveFrame < SpawnAfterRemoveFrames)) return;
         using var marker = SpawnMarker.Auto();
         var clock = Stopwatch.StartNew();
         int made = 0;
@@ -600,6 +617,8 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
             if (!SpawnBody(rock)) continue;
             made++;
             generating++;
+            lastSpawnFrame = frame;
+            if (SpaceBodyWork) break; // one a frame (see SpawnGapFrames)
         }
         if (made == 0) return;
         spawnMs = (float)clock.Elapsed.TotalMilliseconds;
@@ -615,6 +634,7 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
         BodySpec spec = record != null ? record.Spec : rock.Source.ToSpec();
         GalacticPosition at = rock.Position;
 
+        HitchLog.Tag(rock.Big ? "make moon/planet" : "make asteroid");
         GameObject go = Instantiate(bodyPrefab, holder);
         go.name = (rock.Big ? BigBodyLayout.KindOf(spec.mass).ToString() : "Asteroid") + " " + rock.Id.Key;
         var shape = go.GetComponent<BodyShape>();
@@ -697,6 +717,7 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
             {
                 rock.Ready = true;
                 PerfTrace.Note($"ready {rock.Body.name}");
+                HitchLog.Tag("body ready");
                 if (rock.Sector != null) rock.Sector.Dirty = true;
             }
         }

@@ -14,6 +14,8 @@ public sealed class PlayerState
     public PartInventory Parts { get; } = new PartInventory();
     /// <summary>The part blueprints owned: what a Factory may make.</summary>
     public Blueprints Blueprints { get; } = new Blueprints();
+    /// <summary>The jobs accepted from Quest stations and how many each station has had done. Saved with the rest.</summary>
+    public JobLog Jobs { get; } = new JobLog();
     /// <summary>Creative mode: parts are free and build at once, and the part shop is closed. Saved with the rest. A new game leaves it as it is.</summary>
     public bool Creative { get; set; }
     /// <summary>The galaxy seed (see PlayerData). 0 means none yet: the asteroid streamer makes one and saves it. A new game clears it, so the next one gets a new galaxy.</summary>
@@ -39,6 +41,7 @@ public sealed class PlayerState
         Blueprints.Reset();
         GalaxySeed = 0;
         SensorGiven = false;
+        Jobs.Clear();
     }
 
     /// <summary>What a new game starts with in cargo: this much Propellant.</summary>
@@ -58,7 +61,7 @@ public sealed class PlayerState
 
     /// <summary>Credits, part inventory, creative mode, galaxy seed and the free sensor as save data (player.json).</summary>
     public PlayerData ToData() => new PlayerData { credits = Credits, parts = Parts.ToArray(), tierParts = Parts.TierStock(), creative = Creative, galaxySeed = GalaxySeed, sensorGiven = SensorGiven,
-        blueprintsSaved = true, blueprints = Blueprints.ToData() };
+        blueprintsSaved = true, blueprints = Blueprints.ToData(), jobs = Jobs.ToData() };
 
     /// <summary>Restores saved data (null changes nothing).</summary>
     public void Apply(PlayerData data)
@@ -70,6 +73,7 @@ public sealed class PlayerState
         Parts.Load(data.parts, data.tierParts);
         Blueprints.Apply(data.blueprintsSaved ? data.blueprints ?? new BlueprintData[0] : null);
         SensorGiven = data.sensorGiven;
+        Jobs.Apply(data.jobs);  // a save from before jobs has none
         GiveStarterSensor();   // a save from before the Sensor Array gets one
     }
 

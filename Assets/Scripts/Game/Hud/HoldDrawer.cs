@@ -1,0 +1,451 @@
+using System.Collections.Generic;
+using System.Globalization;
+using TMPro;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.UI;
+
+/// <summary>
+/// The hold drawer: a slim "HOLD" tab on the right screen edge (with a tiny fill bar, and a dot when something came in while it was shut) that slides a
+/// panel out: the credits on top, a grid of squares (each a fixed Mass, HoldGrid) coloured by matter, a row per matter (biggest first), what it would fetch at
+/// a Trade station, and the cargo doors' key. It reads the flown ship's storage network, as the Operations window's Cargo tab does, a few times a second,
+/// and rebuilds only when something changed. Click the tab, or press the Hold key (Hud map, P), to slide it; the choice is remembered. Clicking a matter row
+/// opens the Cargo tab. Made at start (no scene setup). Its canvas sits under the windows (order 14), so the map hides it like the rest of the HUD.
+/// </summary>
+public class HoldDrawer : MonoBehaviour
+{
+    const string OpenPref = "Stardust.HoldDrawerOpen";
+    const float Width = 300f, TabWidth = 34f, TabHeight = 132f, Pad = 14f, RowHeight = 24f, SlideSeconds = 0.2f, PollSeconds = 0.25f;
+    const float GridTop = 74f, FooterBase = 40f, DoorLine = 20f, MaxHeight = 880f, Gap = 3f;
+    const int Columns = 10;
+
+    static HoldDrawer instance;
+
+    /// <summary>The drawer is slid out.</summary>
+    public static bool IsOpen => instance != null && instance.open;
+    /// <summary>The pointer is over the drawer or its tab: the HUD should treat it like a panel (fire and the wheel do nothing to the game).</summary>
+    public static bool PointerOver { get; private set; }
+
+    /// <summary>Slides the drawer out, or back in.</summary>
+    public static void Toggle() { if (instance != null) instance.SetOpen(!instance.open); }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics() { instance = null; PointerOver = false; }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    static void Create()
+    {
+        if (FindFirstObjectByType<HoldDrawer>() != null) return;
+        var go = new GameObject("Hold Drawer");
+        DontDestroyOnLoad(go);
+        go.AddComponent<HoldDrawer>();
+    }
+
+    sealed class Row
+    {
+        public RectTransform Root;
+        public Image Dot;
+        public TMP_Text Name, Amount;
+        public int Matter;
+    }
+
+    // --- the ship
+    Ship ship;
+    ShipCrafting crafting;
+    CargoBays bays;
+    MooringClamps clamps;
+    float[] amounts;
+    float lastMatterSum = -1f;
+    bool freshDot;
+
+    // --- state
+    bool open;
+    float slide;
+    float nextPoll;
+    int lastHash = int.MinValue;
+    ShipControls hudKeys;
+    InputAction aHold;
+
+    // --- the pieces
+    Canvas canvas;
+    RectTransform panel, tab, grid, rowsBox, tabFill;
+    Image tabDot;
+    Image tabFillImage;
+    TMP_Text credits, usage, unitNote, empty, sell, doors;
+    RectTransform dividerTop, dividerBottom;
+    readonly List<Image> cells = new List<Image>();
+    readonly List<Row> rows = new List<Row>();
+    readonly List<KeyValuePair<int, float>> order = new List<KeyValuePair<int, float>>();
+    int[] layout = new int[0];
+
+    void Awake()
+    {
+        instance = this;
+        open = PlayerPrefs.GetInt(OpenPref, 0) != 0;
+        slide = open ? 1f : 0f;
+        amounts = new float[MatterInfo.Count];
+        Build();
+        ApplySlide();
+    }
+
+    void OnDestroy()
+    {
+        if (instance == this) instance = null;
+        PointerOver = false;
+        hudKeys?.Dispose();
+        hudKeys = null;
+    }
+
+    // ------------------------------------------------------------------ building
+
+    void Build()
+    {
+        if (EventSystem.current == null)
+        {
+            var es = new GameObject("EventSystem", typeof(EventSystem));
+            es.AddComponent<InputSystemUIInputModule>().AssignDefaultActions();
+        }
+        var root = new GameObject("Hold Drawer UI", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+        root.transform.SetParent(transform, false);
+        canvas = root.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 14; // above the HUD (10) and the part panels (12), under the build catalog (15) and the windows (16 and up); the map hides canvases under 15
+        var scaler = root.GetComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.matchWidthOrHeight = 0.5f;
+
+        panel = Ui.Node("Panel", root.transform);
+        panel.anchorMin = panel.anchorMax = new Vector2(1f, 0.5f);
+        panel.pivot = new Vector2(1f, 0.5f);
+        panel.sizeDelta = new Vector2(Width, 400f);
+        Ui.Frame(panel, new Color(0.03f, 0.055f, 0.08f, 0.94f), new Color(0.2f, 0.34f, 0.42f, 1f), true, 0.8f);
+
+        BuildTab();
+
+        TMP_Text title = Ui.Label(panel, "HOLD", 15f, Ui.Accent, UiWeight.Bold);
+        title.rectTransform.TopLeft(Pad, 10f, 120f, 28f);
+        title.characterSpacing = 8f;
+        credits = Ui.Label(panel, "", 22f, Ui.Gold, UiWeight.Bold, TextAlignmentOptions.MidlineRight);
+        credits.rectTransform.TopRight(Pad, 8f, 170f, 30f);
+        dividerTop = Ui.Node("Divider", panel).TopBand(Pad, Pad, 42f, 1f);
+        Ui.Flat(dividerTop, new Color(1f, 1f, 1f, 0.1f));
+
+        usage = Ui.Label(panel, "", 17f, Ui.Text, UiWeight.SemiBold);
+        usage.rectTransform.TopLeft(Pad, 48f, 150f, 22f);
+        unitNote = Ui.Label(panel, "", 13f, Ui.Dim, UiWeight.Medium, TextAlignmentOptions.MidlineRight);
+        unitNote.rectTransform.TopRight(Pad, 48f, 128f, 22f);
+
+        grid = Ui.Node("Squares", panel).TopBand(Pad, Pad, GridTop, 10f);
+        var layoutGroup = grid.gameObject.AddComponent<GridLayoutGroup>();
+        float cell = (Width - Pad * 2f - Gap * (Columns - 1)) / Columns;
+        layoutGroup.cellSize = new Vector2(cell, cell);
+        layoutGroup.spacing = new Vector2(Gap, Gap);
+        layoutGroup.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+        layoutGroup.constraintCount = Columns;
+        layoutGroup.startCorner = GridLayoutGroup.Corner.UpperLeft;
+        layoutGroup.childAlignment = TextAnchor.UpperLeft;
+
+        rowsBox = Ui.Node("Matters", panel).TopBand(Pad, Pad, 100f, 10f);
+        empty = Ui.Label(rowsBox, "Nothing in the hold", 16f, Ui.Faint, UiWeight.Medium);
+        empty.rectTransform.TopBand(0f, 0f, 0f, RowHeight);
+
+        dividerBottom = Ui.Node("Divider", panel);
+        Ui.Flat(dividerBottom, new Color(1f, 1f, 1f, 0.1f));
+        sell = Ui.Label(panel, "", 17f, Ui.Gold, UiWeight.SemiBold);
+        doors = Ui.Label(panel, "", 14f, Ui.Dim, UiWeight.Medium, TextAlignmentOptions.BottomLeft);
+        doors.textWrappingMode = TextWrappingModes.Normal;
+    }
+
+    void BuildTab()
+    {
+        tab = Ui.Node("Tab", panel);
+        tab.anchorMin = tab.anchorMax = new Vector2(0f, 0.5f);
+        tab.pivot = new Vector2(1f, 0.5f);
+        tab.anchoredPosition = Vector2.zero;
+        tab.sizeDelta = new Vector2(TabWidth, TabHeight);
+        Image back = Ui.Frame(tab, new Color(0.03f, 0.055f, 0.08f, 0.94f), new Color(0.2f, 0.34f, 0.42f, 1f), true, 0.8f);
+        var button = tab.gameObject.AddComponent<Button>();
+        button.targetGraphic = back;
+        button.navigation = new Navigation { mode = Navigation.Mode.None };
+        ColorBlock colors = button.colors;
+        colors.normalColor = Color.white; colors.highlightedColor = new Color(1.3f, 1.3f, 1.3f); colors.pressedColor = new Color(0.8f, 0.8f, 0.8f); colors.selectedColor = Color.white;
+        button.colors = colors;
+        button.onClick.AddListener(() => { UiSkin.Click(); SetOpen(!open); });
+
+        TMP_Text word = Ui.Label(tab, "HOLD", 15f, Ui.Accent, UiWeight.Bold, TextAlignmentOptions.Midline);
+        word.characterSpacing = 8f;
+        RectTransform w = word.rectTransform;
+        w.anchorMin = w.anchorMax = new Vector2(0.5f, 0.5f);
+        w.pivot = new Vector2(0.5f, 0.5f);
+        w.sizeDelta = new Vector2(92f, 26f);
+        w.anchoredPosition = new Vector2(2f, 8f);
+        w.localRotation = Quaternion.Euler(0f, 0f, -90f);
+
+        RectTransform track = Ui.Node("Fill track", tab);
+        track.anchorMin = track.anchorMax = new Vector2(0.5f, 0f);
+        track.pivot = new Vector2(0.5f, 0f);
+        track.anchoredPosition = new Vector2(0f, 10f);
+        track.sizeDelta = new Vector2(22f, 5f);
+        Ui.Flat(track, Ui.Track);
+        tabFill = Ui.Node("Fill", track);
+        tabFillImage = Ui.Flat(tabFill, Ui.Accent);
+        tabFill.anchorMin = Vector2.zero; tabFill.anchorMax = new Vector2(0f, 1f);
+
+        tabDot = Ui.Swatch(tab, Ui.Gold, 9f);
+        RectTransform d = tabDot.rectTransform;
+        d.anchorMin = d.anchorMax = new Vector2(0.5f, 1f);
+        d.pivot = new Vector2(0.5f, 1f);
+        d.anchoredPosition = new Vector2(0f, -7f);
+        tabDot.gameObject.SetActive(false);
+    }
+
+    // ------------------------------------------------------------------ the frame
+
+    void Update()
+    {
+        FindShip();
+        bool visible = crafting != null && crafting.Storage != null && (ship.Build == null || !ship.Build.Active);
+        if (panel.gameObject.activeSelf != visible) panel.gameObject.SetActive(visible);
+        ReadKey(visible);
+        if (!visible) { PointerOver = false; return; }
+
+        float target = open ? 1f : 0f;
+        if (!Mathf.Approximately(slide, target))
+        {
+            slide = Mathf.MoveTowards(slide, target, Time.unscaledDeltaTime / SlideSeconds);
+            ApplySlide();
+        }
+
+        if (Time.unscaledTime >= nextPoll)
+        {
+            nextPoll = Time.unscaledTime + PollSeconds;
+            Poll();
+        }
+
+        Mouse mouse = Mouse.current;
+        Vector2 at = mouse != null ? mouse.position.ReadValue() : Vector2.zero;
+        PointerOver = mouse != null && !MapScreen.IsOpen
+                      && (RectTransformUtility.RectangleContainsScreenPoint(tab, at, null) || RectTransformUtility.RectangleContainsScreenPoint(panel, at, null));
+    }
+
+    void FindShip()
+    {
+        Ship now = Pilot.Ship;
+        if (now == ship) return;
+        ship = now;
+        crafting = ship != null ? ship.GetComponent<ShipCrafting>() : null;
+        bays = ship != null ? ship.GetComponent<CargoBays>() : null;
+        clamps = ship != null ? ship.GetComponent<MooringClamps>() : null;
+        lastMatterSum = -1f;
+        lastHash = int.MinValue;
+        freshDot = false;
+        nextPoll = 0f;
+    }
+
+    void ReadKey(bool visible)
+    {
+        if (aHold == null && hudKeys == null)
+        {
+            InputActionAsset source = Pilot.Controls != null ? Pilot.Controls.Source : GameSettings.Controls;
+            if (source == null) return;
+            hudKeys = ShipControls.Shared(source, "Hud", true);
+            aHold = hudKeys != null ? hudKeys.FindAction("Hold") : null;
+        }
+        if (!visible || aHold == null || !aHold.WasPressedThisFrame() || TypingInField() || ShipControls.MenuBlock || MapScreen.IsOpen) return;
+        SetOpen(!open);
+    }
+
+    static bool TypingInField()
+    {
+        EventSystem es = EventSystem.current;
+        if (es == null || es.currentSelectedGameObject == null) return false;
+        return es.currentSelectedGameObject.TryGetComponent(out TMP_InputField field) && field.isFocused;
+    }
+
+    void SetOpen(bool value)
+    {
+        if (open == value) return;
+        open = value;
+        PlayerPrefs.SetInt(OpenPref, open ? 1 : 0);
+        if (open) { freshDot = false; if (tabDot != null) tabDot.gameObject.SetActive(false); }
+    }
+
+    void ApplySlide()
+    {
+        float eased = slide * slide * (3f - 2f * slide);
+        panel.anchoredPosition = new Vector2((1f - eased) * Width, 24f);
+    }
+
+    // ------------------------------------------------------------------ reading the hold
+
+    void Poll()
+    {
+        IMatterStore store = crafting.Storage;
+        float matterSum = 0f;
+        int hash = 17;
+        unchecked
+        {
+            for (int i = 0; i < amounts.Length; i++)
+            {
+                float a = store.Amount((Matter)i);
+                amounts[i] = a;
+                matterSum += a;
+                hash = hash * 31 + Mathf.RoundToInt(a * 10f);
+            }
+            hash = hash * 31 + Mathf.RoundToInt(store.Used * 10f);
+            hash = hash * 31 + Mathf.RoundToInt(store.Capacity * 10f);
+            PlayerState state = Player.Active != null ? Player.Active.State : null;
+            hash = hash * 31 + (state != null ? state.Credits : -1);
+            hash = hash * 31 + (bays != null && bays.Count > 0 ? 1 + (int)bays.State * 2 + Mathf.RoundToInt(bays.WeldedMass) * 16 : 0);
+            hash = hash * 31 + (clamps != null && clamps.Count > 0 ? 1 + clamps.Holding * 2 + Mathf.RoundToInt(clamps.HeldMass) * 16 : 0);
+            hash = hash * 31 + KeyHint("Ship", "CargoDoors", "K").GetHashCode();
+        }
+
+        if (lastMatterSum >= 0f && matterSum > lastMatterSum + 0.5f && !open) freshDot = true;
+        lastMatterSum = matterSum;
+        if (tabDot.gameObject.activeSelf != freshDot) tabDot.gameObject.SetActive(freshDot);
+
+        float fill = store.Capacity > 0f ? Mathf.Clamp01(store.Used / store.Capacity) : 0f;
+        tabFill.anchorMax = new Vector2(fill, 1f);
+        tabFill.offsetMin = tabFill.offsetMax = Vector2.zero;
+        tabFillImage.color = fill >= 0.999f ? Ui.Bad : fill >= 0.85f ? Ui.Amber : Ui.Accent;
+
+        if (hash == lastHash) return;
+        lastHash = hash;
+        Refill(store);
+    }
+
+    /// <summary>Everything the drawer says, redone (only when the hold, the credits or the doors changed).</summary>
+    void Refill(IMatterStore store)
+    {
+        PlayerState state = Player.Active != null ? Player.Active.State : null;
+        string cr = (state != null ? state.Credits : 0).ToString("N0", CultureInfo.InvariantCulture);
+        credits.text = cr + Ui.Colored("<size=55%>  CR</size>", Ui.HexDim);
+
+        float capacity = store.Capacity;
+        float used = store.Used;
+        float unit = HoldGrid.UnitFor(capacity);
+        usage.text = Ui.Num(used) + Ui.Colored("<size=80%> / " + Ui.Num(capacity) + " Mass</size>", Ui.HexDim);
+        unitNote.text = "each square is " + Ui.Num(unit) + " Mass";
+
+        float matterSum = 0f;
+        for (int i = 0; i < amounts.Length; i++) matterSum += amounts[i];
+        float other = Mathf.Max(0f, used - matterSum); // parts: Mass that is not matter
+
+        // The squares.
+        int count = HoldGrid.CellCount(capacity, unit);
+        if (layout.Length != count) layout = new int[count];
+        HoldGrid.Layout(amounts, amounts.Length, other, unit, layout);
+        while (cells.Count < count)
+        {
+            RectTransform c = Ui.Node("Square", grid);
+            cells.Add(Ui.Flat(c, Color.white));
+        }
+        for (int i = 0; i < cells.Count; i++)
+        {
+            bool on = i < count;
+            if (cells[i].gameObject.activeSelf != on) cells[i].gameObject.SetActive(on);
+            if (!on) continue;
+            int what = layout[i];
+            cells[i].color = what >= 0 ? CraftingWindow.ColorOfMatter((Matter)what) : what == HoldGrid.Other ? new Color(0.55f, 0.75f, 1f) : new Color(1f, 1f, 1f, 0.07f);
+        }
+        int gridRows = Mathf.Max(1, Mathf.CeilToInt(count / (float)Columns));
+        float cell = (Width - Pad * 2f - Gap * (Columns - 1)) / Columns;
+        float gridHeight = count == 0 ? 0f : gridRows * cell + (gridRows - 1) * Gap;
+        grid.offsetMin = new Vector2(Pad, -GridTop - gridHeight);
+        grid.offsetMax = new Vector2(-Pad, -GridTop);
+
+        // One row per matter, the most first (then parts), as many as fit.
+        order.Clear();
+        for (int i = 0; i < amounts.Length; i++) if (amounts[i] > 0.05f) order.Add(new KeyValuePair<int, float>(i, amounts[i]));
+        order.Sort((a, b) => { int c = b.Value.CompareTo(a.Value); return c != 0 ? c : a.Key.CompareTo(b.Key); });
+        if (other > 0.05f) order.Add(new KeyValuePair<int, float>(HoldGrid.Other, other));
+        float rowsTop = GridTop + gridHeight + 12f;
+        int fits = Mathf.Max(1, Mathf.FloorToInt((MaxHeight - rowsTop - FooterBase - DoorLine * 2f - 10f) / RowHeight));
+        int shown = Mathf.Min(order.Count, fits);
+        int hidden = order.Count - shown;
+        while (rows.Count < shown) rows.Add(MakeRow());
+        for (int i = 0; i < rows.Count; i++)
+        {
+            Row row = rows[i];
+            bool on = i < shown;
+            if (row.Root.gameObject.activeSelf != on) row.Root.gameObject.SetActive(on);
+            if (!on) continue;
+            int m = order[i].Key;
+            row.Matter = m;
+            row.Root.TopBand(0f, 0f, i * RowHeight, RowHeight);
+            row.Dot.color = m >= 0 ? CraftingWindow.ColorOfMatter((Matter)m) : new Color(0.55f, 0.75f, 1f);
+            string name = m >= 0 ? MatterInfo.DisplayName((Matter)m) : "Parts";
+            row.Name.text = i == shown - 1 && hidden > 0 ? name + Ui.Colored("  +" + hidden + " more", Ui.HexDim) : name;
+            row.Amount.text = Ui.Num(order[i].Value);
+        }
+        int lines = shown;
+        empty.gameObject.SetActive(order.Count == 0);
+        if (order.Count == 0) lines = 1;
+        float rowsHeight = lines * RowHeight;
+        rowsBox.offsetMin = new Vector2(Pad, -rowsTop - rowsHeight);
+        rowsBox.offsetMax = new Vector2(-Pad, -rowsTop);
+
+        // The footer: what it would fetch, and the doors.
+        int worth = CargoSale.Quote(amounts);
+        sell.text = Ui.Colored("≈ ", Ui.HexDim) + worth.ToString("N0", CultureInfo.InvariantCulture) + " cr" + Ui.Colored("  if sold", Ui.HexDim);
+        string doorText = DoorsLine();
+        int doorLines = doorText.Length == 0 ? 0 : doorText.Split('\n').Length;
+        doors.text = doorText;
+        doors.gameObject.SetActive(doorLines > 0);
+        float footer = FooterBase + DoorLine * doorLines; // the divider's height above the panel's bottom
+        doors.rectTransform.BottomBand(Pad, Pad, 8f, DoorLine * doorLines);
+        sell.rectTransform.BottomBand(Pad, Pad, 8f + DoorLine * doorLines + 2f, 24f);
+        dividerBottom.BottomBand(Pad, Pad, footer, 1f);
+
+        panel.sizeDelta = new Vector2(Width, Mathf.Min(MaxHeight, rowsTop + rowsHeight + 10f + footer));
+    }
+
+    string DoorsLine()
+    {
+        string line = "";
+        if (bays != null && bays.Count > 0)
+        {
+            line = KeyHint("Ship", "CargoDoors", "K") + " doors  ·  " + bays.State.ToString().ToLowerInvariant();
+            if (bays.WeldedCount > 0) line += "  ·  carrying " + Ui.Num(bays.WeldedMass) + " Mass";
+        }
+        if (clamps != null && clamps.Count > 0 && (clamps.Holding > 0 || line.Length == 0))
+        {
+            string c = KeyHint("Ship", "Clamp", "L") + " clamps  ·  " + (clamps.Holding > 0 ? "holding " + Ui.Num(clamps.HeldMass) + " Mass" : clamps.Engaged ? "engaged" : "off");
+            line = line.Length == 0 ? c : line + "\n" + c;
+        }
+        return line;
+    }
+
+    /// <summary>The key an action is on now (it can be rebound), or the one it ships on.</summary>
+    static string KeyHint(string map, string action, string fallback)
+    {
+        foreach (KeyRow row in KeyBindings.Rows)
+            if (row.Map == map && row.ActionName == action) return row.Display;
+        return fallback;
+    }
+
+    Row MakeRow()
+    {
+        RectTransform root = Ui.Node("Row", rowsBox);
+        Image back = Ui.Flat(root, new Color(1f, 1f, 1f, 0.05f), true);
+        var button = root.gameObject.AddComponent<Button>();
+        button.targetGraphic = back;
+        button.navigation = new Navigation { mode = Navigation.Mode.None };
+        ColorBlock colors = button.colors;
+        colors.normalColor = Color.white; colors.highlightedColor = new Color(2.2f, 2.2f, 2.2f); colors.pressedColor = new Color(1.4f, 1.4f, 1.4f); colors.selectedColor = Color.white;
+        button.colors = colors;
+        var row = new Row { Root = root };
+        button.onClick.AddListener(() => { if (row.Matter >= 0) { UiSkin.Click(); CraftingWindow.OpenCargo(); } });
+        row.Dot = Ui.Swatch(root, Color.white, 12f);
+        row.Dot.rectTransform.TopLeft(6f, 6f, 12f, 12f);
+        row.Name = Ui.Label(root, "", 16f, Ui.Text, UiWeight.SemiBold);
+        row.Name.rectTransform.TopBand(26f, 74f, 0f, RowHeight);
+        row.Amount = Ui.Label(root, "", 16f, Ui.Dim, UiWeight.Medium, TextAlignmentOptions.MidlineRight);
+        row.Amount.rectTransform.TopRight(6f, 0f, 70f, RowHeight);
+        return row;
+    }
+}

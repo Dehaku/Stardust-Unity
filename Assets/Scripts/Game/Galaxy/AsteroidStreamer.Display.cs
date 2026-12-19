@@ -169,6 +169,7 @@ public sealed partial class AsteroidStreamer
         sb.AppendLine($"World: {records.RecordCount} changed, {records.ConsumedCount} used up{(records.Dirty ? " (unsaved)" : "")}");
         sb.AppendLine($"Made {spawnedTotal}, removed {unloadedTotal}, saved {savedTotal}, used up {consumedTotal}");
         sb.AppendLine($"Frame {avg:0.0} ms avg, {p99:0.0} p99, {worst:0.0} worst; {slowFrames} slow");
+        if (HitchLog.LastLine.Length > 0) sb.AppendLine(HitchLog.LastLine);
         sb.Append($"Streamer ms: scan {scanMs:0.00} ({scanMsMax:0.0}), make {spawnMs:0.0} ({spawnMsMax:0.0}), remove {unloadMs:0.0} ({unloadMsMax:0.0}, destroy {destroyMsMax:0.0}), draw {drawMs:0.00} ({drawMsMax:0.0})");
         return sb.ToString();
     }

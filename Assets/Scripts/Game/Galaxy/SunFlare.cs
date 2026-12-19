@@ -5,8 +5,10 @@ using UnityEngine.Rendering;
 /// SunView's lens flare, drawn by hand: a glare on the nearest star and a line of ghosts through the middle of the screen, from the CC0
 /// textures in Resources/Sun. URP's own flare (LensFlareComponentSRP) only runs inside the post-processing pass, and switching that on for
 /// the game's camera also applies the default volume profile, which changes the look of the whole game, so this is separate.
-/// Every quad lies on one plane facing the camera at the depth just in front of the star's sphere, depth tested, so anything nearer than
-/// the star (a ship, a planet) hides the flare where it covers it, and it fades when the star leaves the screen. Nothing is kept between frames.
+/// A lens flare happens inside the camera's lens, so it is drawn over everything (the shader does not depth test): a ship in front of the star
+/// does not cut the flare's shape out. What hides it is the star itself being hidden: rays from the camera to points on the star's disc
+/// measure how much of the disc is clear, and the whole flare dims with that (smoothed, so it fades rather than pops), as URP's own flare
+/// does with its occlusion samples. It also fades when the star leaves the screen. Only that visibility number is kept between frames.
 /// </summary>
 public sealed partial class SunView
 {
@@ -39,6 +41,33 @@ public sealed partial class SunView
     Material flareMaterial;
     Texture2D[] flareTextures;
     bool flareLoaded;
+    /// <summary>How much of the flared star's disc is clear of nearer things (0 to 1), smoothed over a few frames.</summary>
+    float flareClear = 1f;
+    Star flareStar;
+
+    /// <summary>Sample points on the star's disc, in disc radii: the centre and two rings.</summary>
+    static readonly Vector2[] DiscSamples = BuildDiscSamples();
+
+    static Vector2[] BuildDiscSamples()
+    {
+        var points = new System.Collections.Generic.List<Vector2> { Vector2.zero };
+        for (int i = 0; i < 6; i++) { float a = i * Mathf.PI / 3f; points.Add(new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 0.45f); }
+        for (int i = 0; i < 8; i++) { float a = (i + 0.5f) * Mathf.PI / 4f; points.Add(new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 0.85f); }
+        return points.ToArray();
+    }
+
+    /// <summary>The share of the star's disc (centre `sun` and radius `radiusY` in viewport units) that no collider nearer than `range` covers.</summary>
+    static float DiscClear(Camera cam, Vector2 sun, float radiusY, float range)
+    {
+        float radiusX = radiusY / Mathf.Max(cam.aspect, 0.01f);
+        int clear = 0;
+        foreach (Vector2 s in DiscSamples)
+        {
+            Ray ray = cam.ViewportPointToRay(new Vector3(sun.x + s.x * radiusX, sun.y + s.y * radiusY, 0f));
+            if (!Physics.Raycast(ray, range, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) clear++;
+        }
+        return clear / (float)DiscSamples.Length;
+    }
 
     void LoadFlare()
     {
@@ -71,6 +100,12 @@ public sealed partial class SunView
         Vector2 sun = new Vector2(viewport.x, viewport.y);
         Vector2 centre = new Vector2(0.5f, 0.5f);
 
+        // How much of the star is hidden by things in front of it (the disc is at least a few pixels wide, so a point star still samples).
+        float clearNow = DiscClear(cam, sun, Mathf.Max(sunSky * 0.5f, 0.004f), front);
+        if (star != flareStar) { flareStar = star; flareClear = clearNow; }
+        else flareClear = Mathf.Lerp(flareClear, clearNow, 1f - Mathf.Exp(-14f * Time.unscaledDeltaTime));
+        if (flareClear <= 0.002f) return;
+
         for (int i = 0; i < FlareElements.Length; i++)
         {
             FlareElement e = FlareElements[i];
@@ -80,7 +115,7 @@ public sealed partial class SunView
             float screenSize = e.Glare ? Mathf.Max(e.Size, sunSky * e.Size * 5f) : e.Size;
             float world = screenSize * halfHeight * 2f;
             // Ghosts are brightest with the star near the middle of the screen.
-            float alpha = e.Alpha * onScreen * (e.Glare ? 1f : Mathf.Clamp01(1.2f - offset.magnitude * 1.4f));
+            float alpha = e.Alpha * onScreen * flareClear * (e.Glare ? 1f : Mathf.Clamp01(1.2f - offset.magnitude * 1.4f));
             if (alpha <= 0.001f) continue;
             Vector3 position = cam.ViewportToWorldPoint(new Vector3(at2.x, at2.y, front));
             block.Clear();

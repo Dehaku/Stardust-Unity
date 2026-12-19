@@ -8,23 +8,26 @@ using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
 
 /// <summary>
-/// The crafting window (J), in the Shift look (Ui, UiSkin): tabs for Make (the orders, the stock rules and what the cargo can make now),
+/// The Operations window (J / Tab; it was the crafting window), in the Shift look (Ui, UiSkin): tabs for Make (the orders, the stock rules and what the cargo can make now),
 /// Parts (every part and what it costs; the Part makers come later), Machines (every crafting machine, Manual ones with their own recipe and
 /// limits, Auto ones with what they work for) and Cargo (what the ship's storage network holds, where, how fast it changes, and the matter
-/// shop at a Trade station), Scan (the Sensor Array's scan pulse for a matter) and Archives (every matter and part, and how to get it). It works on the ship that is flown; ShipCrafting.PanelOpen opens it. Drag its title bar to move it and its
+/// shop at a Trade station), Scan (the Sensor Array's scan pulse for a matter) Archives (every matter and part, and how to get it) and Jobs (what the Quest stations ask for: Delivery and Clearing jobs, and the Body delivery request). It works on the ship that is flown; ShipCrafting.PanelOpen opens it. Drag its title bar to move it and its
 /// edges to resize it (WindowFrame); the contents follow its size. Each part of a page is a region, made again when what it lists changes
 /// (its signature), and its texts follow the game about 5 times a second. While a field or a list has focus the game's keys are off
 /// (ShipControls.CraftingBlock); the pointer over the window keeps the mouse from steering, zooming, building or firing (PointerOver).
 /// </summary>
 public partial class CraftingWindow : MonoBehaviour
 {
-    enum Tab { Make, Parts, Machines, Cargo, Scan, Archives }
-    const int TabCount = 6;
+    enum Tab { Make, Parts, Machines, Cargo, Scan, Archives, Jobs }
+    const int TabCount = 7;
 
     const float DefaultW = 1680f, DefaultH = 880f, MinW = 1280f, MinH = 640f, Bar = 60f;
 
     /// <summary>The pointer is over the open window: the wheel scrolls its lists, and clicks don't steer, zoom, build or fire.</summary>
     public static bool PointerOver { get; private set; }
+
+    /// <summary>The window is open.</summary>
+    public static bool Showing { get; private set; }
 
     /// <summary>A part of a page made again when its signature changes, with the texts that follow the game.</summary>
     sealed class Region
@@ -42,8 +45,8 @@ public partial class CraftingWindow : MonoBehaviour
     readonly RectTransform[] pages = new RectTransform[TabCount];
     readonly Button[] tabButtons = new Button[TabCount];
     readonly RectTransform[] chipRows = new RectTransform[TabCount];
-    readonly List<Region>[] regions = { new List<Region>(), new List<Region>(), new List<Region>(), new List<Region>(), new List<Region>(), new List<Region>() };
-    readonly List<Action>[] tabRefresh = { new List<Action>(), new List<Action>(), new List<Action>(), new List<Action>(), new List<Action>(), new List<Action>() };
+    readonly List<Region>[] regions = MakeLists<Region>();
+    readonly List<Action>[] tabRefresh = MakeLists<Action>();
     readonly List<SearchDropdown> dropdowns = new List<SearchDropdown>();
     readonly List<TMP_InputField> fields = new List<TMP_InputField>();
     Tab tab = Tab.Make;
@@ -51,8 +54,15 @@ public partial class CraftingWindow : MonoBehaviour
     float nextRefresh;
     bool open;
 
+    static List<T>[] MakeLists<T>()
+    {
+        var lists = new List<T>[TabCount];
+        for (int i = 0; i < TabCount; i++) lists[i] = new List<T>();
+        return lists;
+    }
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() { PointerOver = false; cargoAsked = false; }
+    static void ResetStatics() { PointerOver = false; Showing = false; cargoAsked = false; }
 
     static bool cargoAsked;
 
@@ -71,6 +81,7 @@ public partial class CraftingWindow : MonoBehaviour
 
     void Update()
     {
+        JobsTick();
         Ship ship = Pilot.Ship;
         ShipCrafting c = ship != null ? ship.GetComponent<ShipCrafting>() : null;
         if (c != crafting) { crafting = c; Invalidate(); }
@@ -153,6 +164,7 @@ public partial class CraftingWindow : MonoBehaviour
     void SetOpen(bool on)
     {
         open = on;
+        Showing = on;
         panel.gameObject.SetActive(on);
         if (on) Invalidate();
         else
@@ -205,7 +217,7 @@ public partial class CraftingWindow : MonoBehaviour
         scaler.referenceResolution = new Vector2(1920f, 1080f);
         scaler.matchWidthOrHeight = 0.5f;
 
-        panel = Ui.Node("Crafting", root.transform); // its name keys its place and size in the HUD layout
+        panel = Ui.Node("Crafting", root.transform); // KEEP this name (the window is Operations now): it keys its place and size in the HUD layout
         panel.anchorMin = panel.anchorMax = new Vector2(0.5f, 1f);
         panel.pivot = new Vector2(0.5f, 1f);
         panel.anchoredPosition = new Vector2(0f, -80f);
@@ -215,10 +227,10 @@ public partial class CraftingWindow : MonoBehaviour
         // The title bar: drag it to move the window; the tabs sit on it.
         RectTransform bar = Ui.Node("Title bar", panel).TopBand(0f, 0f, 0f, Bar);
         Ui.Flat(bar, new Color(0f, 0f, 0f, 0f), true);
-        TMP_Text title = Ui.Label(bar, "CRAFTING", 20f, Ui.Accent, UiWeight.Bold);
+        TMP_Text title = Ui.Label(bar, "OPERATIONS", 20f, Ui.Accent, UiWeight.Bold);
         title.characterSpacing = 10f;
-        title.rectTransform.TopLeft(28f, 0f, 160f, Bar);
-        string[] names = { "Make", "Parts", "Machines", "Cargo", "Scan", "Archives" };
+        title.rectTransform.TopLeft(28f, 0f, 200f, Bar);
+        string[] names = { "Make", "Parts", "Machines", "Cargo", "Scan", "Archives", "Jobs" };
         for (int i = 0; i < TabCount; i++)
         {
             int index = i;
@@ -230,7 +242,15 @@ public partial class CraftingWindow : MonoBehaviour
             h.childAlignment = TextAnchor.MiddleRight; h.spacing = 6f;
             h.childControlWidth = true; h.childControlHeight = true; h.childForceExpandWidth = false; h.childForceExpandHeight = true;
         }
-        Ui.TabRow(tabButtons, 190f, 12f, Bar - 12f); // standing on the bar line below
+        float tabsEnd = Ui.TabRow(tabButtons, 236f, 12f, Bar - 12f, 8f, 30f, 84f); // standing on the bar line below
+        // "Settings" is not a page and not a member of Tab: it is built after the loop, so it is always the rightmost tab, however many are added to the enum.
+        // It closes this window and opens the settings menu (the way in where the browser keeps Escape).
+        Button settingsTab = Ui.Button(bar, "Settings", UiButton.Tab, () =>
+        {
+            if (crafting != null) crafting.PanelOpen = false;
+            SettingsMenu.Open();
+        }, 21f);
+        Ui.TabRow(new[] { settingsTab }, tabsEnd, 12f, Bar - 12f);
         Button close = Ui.Button(bar, "", UiButton.Ghost, () => { if (crafting != null) crafting.PanelOpen = false; });
         ((RectTransform)close.transform).TopRight(14f, 12f, 36f, 36f);
         Icon(close.transform, UiSkin.Active != null ? UiSkin.Active.iconClose : null, "X", Ui.Dim, 18f);
@@ -247,6 +267,7 @@ public partial class CraftingWindow : MonoBehaviour
         BuildCargo(pages[(int)Tab.Cargo]);
         BuildScan(pages[(int)Tab.Scan]);
         BuildArchives(pages[(int)Tab.Archives]);
+        BuildJobs(pages[(int)Tab.Jobs]);
         ShowTab(Tab.Make);
         panel.gameObject.SetActive(false);
         HudArranger.AddWindow(panel, canvas, new Vector2(MinW, MinH));

@@ -17,13 +17,10 @@ public partial class GameHud
     readonly StringBuilder hyperSb = new StringBuilder(160);
 
     /// <summary>The flight panel's speed: the real speed (sub-light and hyper together) in m/s, or in km/s from a kilometre a second.</summary>
-    void AppendSpeed(StringBuilder text)
+    float DisplaySpeed()
     {
         if (hyper == null && ship != null) hyper = ship.GetComponent<Hyperdrive>();
-        float speed = hyper != null && hyper.Speed > 0f ? hyper.TotalSpeed : ship.Speed;
-        text.Append("<size=70%>SPEED</size>  <b>");
-        if (speed >= 1000f) text.Append((speed / 1000f).ToString("0.00", Culture)).Append("</b> km/s");
-        else text.Append(speed.ToString("0.0", Culture)).Append("</b> m/s");
+        return hyper != null && hyper.Speed > 0f ? hyper.TotalSpeed : ship.Speed;
     }
 
     partial void UpdateHyper(PlayerState state)

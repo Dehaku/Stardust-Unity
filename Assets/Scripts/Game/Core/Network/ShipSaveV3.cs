@@ -68,6 +68,8 @@ public sealed class PlayerData
     /// <summary>The blueprints (false: a save from before them, which gets a new game's).</summary>
     public bool blueprintsSaved;
     public BlueprintData[] blueprints;
+    /// <summary>The accepted jobs (absent in a save from before jobs).</summary>
+    public JobLogData jobs;
 }
 
 /// <summary>Reads the version 3 save files from their text. A file of another version or one that can't be parsed gives null (the game starts new); it never throws.</summary>

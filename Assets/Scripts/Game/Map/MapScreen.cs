@@ -13,6 +13,8 @@ public struct MapPick
     public MapPickKind Kind;
     public Star Star;
     public GeneratedAsteroid Body;
+    /// <summary>A generated station that is not loaded (Kind Station with no Station).</summary>
+    public GeneratedStation Gen;
     public MapBodyKind BodyKind;
     public Station Station;
     public int VesselId;
@@ -29,7 +31,7 @@ public struct MapPick
         {
             case MapPickKind.Star: return Star == o.Star;
             case MapPickKind.Body: return Body.Id == o.Body.Id;
-            case MapPickKind.Station: return Station == o.Station;
+            case MapPickKind.Station: return Station == o.Station && (Gen == null ? o.Gen == null : o.Gen != null && Gen.Id == o.Gen.Id);
             case MapPickKind.Vessel: return VesselId == o.VesselId;
             default: return true;
         }
@@ -80,15 +82,33 @@ public sealed partial class MapScreen : MonoBehaviour
     // Screen overlays under the map's own (the HUD, fleet markers, part panels) hidden while it is open; windows above (Fleet, Crafting) stay.
     const int HideBelowOrder = 15;
     readonly List<Canvas> hiddenCanvases = new List<Canvas>();
-    bool oriented;
+    bool oriented, zoomLoaded;
 
     // What the map shows.
-    bool showLinks = true;
-    readonly bool[] showGrid = { true, true, true }; // x-z, x-y, z-y
-    float starRangeKm = 330f;
+    bool showLinks = true, showCube;
+    readonly bool[] showGrid = { true, false, false }; // x-z, x-y, z-y
+    /// <summary>The scan range in km (stars, bodies, generated stations); one of RangeChoices. Zoom, range and toggles are remembered (MapPrefs).</summary>
+    float scanRangeKm = DefaultScanKm;
+    const float DefaultScanKm = 100f;
     MapPick hovered, selected;
 
-    void OnEnable() { Active = this; }
+    void OnEnable()
+    {
+        Active = this;
+        LoadPrefs();
+    }
+
+    void LoadPrefs()
+    {
+        showLinks = MapPrefs.LoadLinks(true);
+        showGrid[0] = MapPrefs.LoadGrid(0, true);
+        showGrid[1] = MapPrefs.LoadGrid(1, false);
+        showGrid[2] = MapPrefs.LoadGrid(2, false);
+        showCube = MapPrefs.LoadCube(false);
+        float saved = MapPrefs.LoadRange(DefaultScanKm);
+        scanRangeKm = DefaultScanKm;
+        foreach (float choice in RangeChoices) if (Mathf.Approximately(choice, saved)) scanRangeKm = choice;
+    }
 
     void OnDisable()
     {
@@ -171,7 +191,7 @@ public sealed partial class MapScreen : MonoBehaviour
         GalacticPosition at;
         if (!TryShipAt(out at)) at = FocusAt();
         cam.Centre = at;
-        cam.Distance = MapCamera.DefaultDistance;
+        if (!zoomLoaded) { cam.Distance = MapPrefs.LoadZoom(); zoomLoaded = true; } // later opens keep the zoom they closed with
         // The first time, look in from above and to one side so all three grids read as planes; later opens keep the last view.
         if (!oriented) { cam.Look(new Double3(-0.42, -0.45, 0.79), new Double3(0, 1, 0)); oriented = true; }
         hovered = default; selected = default; lastClick = default;
@@ -203,6 +223,7 @@ public sealed partial class MapScreen : MonoBehaviour
         if (!open) return;
         open = false;
         dragging = false;
+        MapPrefs.SaveZoom(cam.Distance);
         mapKeys?.Disable();
         ShipControls.MapBlock = false;
         if (renderer != null) renderer.Enabled = false;
@@ -242,7 +263,7 @@ public sealed partial class MapScreen : MonoBehaviour
         {
             Vector2 delta = aLook.ReadValue<Vector2>();
             // Dragging right turns the view with the mouse; dragging up tips it up.
-            cam.Orbit(-delta.x * OrbitDegreesPerPixel, delta.y * OrbitDegreesPerPixel);
+            cam.Orbit(-delta.x * OrbitDegreesPerPixel * ControlPrefs.MapOrbit, delta.y * OrbitDegreesPerPixel * ControlPrefs.MapOrbit * ControlPrefs.YSign); // Settings > Controls
         }
 
         float scroll = aZoom.ReadValue<float>();
@@ -277,6 +298,7 @@ public sealed partial class MapScreen : MonoBehaviour
     {
         GatherLive();
         RefreshStars();
+        RefreshGenStations();
         SweepBodies();
         PlaceCamera();
         UpdateHover();

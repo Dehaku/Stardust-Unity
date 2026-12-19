@@ -16,6 +16,8 @@ public sealed class StarKindDef
     public readonly double SurfaceC, HardAltitude;
     /// <summary>A Solar generator makes 1 + this times its output at the surface.</summary>
     public readonly double LightBoost;
+    /// <summary>Within this far of its centre its light is at full strength; past it the light falls as the inverse square (BodyEnvelope.LightRange).</summary>
+    public readonly double LightRange;
     /// <summary>Mass a second one Scoop gathers at the surface.</summary>
     public readonly double ScoopMax;
     /// <summary>Helium-3's share of what is scooped (the rest is about 3 parts Hydrogen to 1 Helium, plus traces).</summary>
@@ -24,17 +26,18 @@ public sealed class StarKindDef
     public readonly float R, G, B;
 
     public StarKindDef(StarKind kind, string name, double weight, double minRadius, double maxRadius, double surfaceC, double hardAltitude,
-                       double lightBoost, double scoopMax, double helium3Share, float r, float g, float b)
+                       double lightBoost, double scoopMax, double helium3Share, float r, float g, float b, double lightRange = 50000.0)
     {
+        LightRange = lightRange;
         Kind = kind; Name = name; Weight = weight; MinRadius = minRadius; MaxRadius = maxRadius; SurfaceC = surfaceC; HardAltitude = hardAltitude;
         LightBoost = lightBoost; ScoopMax = scoopMax; Helium3Share = helium3Share; R = r; G = g; B = b;
     }
 
     public static readonly StarKindDef[] All =
     {
-        new StarKindDef(StarKind.RedDwarf, "Red dwarf", 50, 1500, 3000, 3000, 5000, 3, 1.0, 0.004, 1.00f, 0.42f, 0.22f),
-        new StarKindDef(StarKind.Yellow, "Yellow star", 35, 3000, 5000, 5500, 10000, 9, 2.0, 0.010, 1.00f, 0.88f, 0.62f),
-        new StarKindDef(StarKind.BlueGiant, "Blue giant", 15, 7000, 11000, 20000, 20000, 20, 5.0, 0.030, 0.62f, 0.74f, 1.00f),
+        new StarKindDef(StarKind.RedDwarf, "Red dwarf", 50, 1500, 3000, 3000, 5000, 3, 1.0, 0.004, 1.00f, 0.42f, 0.22f, 30000.0),
+        new StarKindDef(StarKind.Yellow, "Yellow star", 35, 3000, 5000, 5500, 10000, 9, 2.0, 0.010, 1.00f, 0.88f, 0.62f, 60000.0),
+        new StarKindDef(StarKind.BlueGiant, "Blue giant", 15, 7000, 11000, 20000, 20000, 20, 5.0, 0.030, 0.62f, 0.74f, 1.00f, 120000.0),
     };
 
     public static StarKindDef Of(StarKind kind) => All[(int)kind];
@@ -254,6 +257,6 @@ public sealed class StarLayout : IEnvelopeSource
             mix.Add(new KeyValuePair<Matter, float>(Traces[(first + i * 3) % Traces.Length], (float)(TraceShare / traces)));
         // Scooping fades twice as slowly as the heat, so the richest scooping is always a trade against how hot it gets.
         double heatFalloff = def.HardAltitude / Math.Log((def.SurfaceC - PartHeat.AmbientC) / (BodyEnvelope.HardC - PartHeat.AmbientC));
-        return new BodyEnvelope(def.SurfaceC, def.HardAltitude, def.LightBoost, def.ScoopMax, heatFalloff * 2.0, mix);
+        return new BodyEnvelope(def.SurfaceC, def.HardAltitude, def.LightBoost, def.ScoopMax, heatFalloff * 2.0, mix, def.LightRange);
     }
 }

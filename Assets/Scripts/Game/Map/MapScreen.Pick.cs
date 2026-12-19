@@ -66,9 +66,11 @@ public sealed partial class MapScreen
         if (haveShip) Offer(Rel(shipAt), -3f, 9f, new MapPick { Kind = MapPickKind.Ship, At = shipAt });
         for (int i = 0; i < stations.Count; i++)
             Offer(Rel(stationAt[i]), -2f, 7f, new MapPick { Kind = MapPickKind.Station, Station = stations[i], At = stationAt[i] });
+        for (int i = 0; i < genShown.Count; i++)
+            Offer(Rel(genShown[i].Position), -2f, 7f, new MapPick { Kind = MapPickKind.Station, Gen = genShown[i], At = genShown[i].Position });
         for (int i = 0; i < vessels.Count; i++)
             Offer(Rel(vessels[i].At), -1f, 5f, new MapPick { Kind = MapPickKind.Vessel, VesselId = vessels[i].Id, VesselName = vessels[i].Name, At = vessels[i].At });
-        double rangeMetres = starRangeKm * 1000.0;
+        double rangeMetres = scanRangeKm * 1000.0;
         for (int i = 0; i < stars.Count; i++)
         {
             Star s = stars[i];

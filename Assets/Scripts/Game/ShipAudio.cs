@@ -60,6 +60,10 @@ public class ShipAudio : MonoBehaviour
 
     void Awake()
     {
+        // The clips are imported without Preload Audio Data, so the first play of each loaded it there and then (a 30 ms frame, more on the
+        // web): loaded now instead, while the ship is being made.
+        foreach (AudioClip clip in new[] { grinderLoop, thrusterLoop, tractorHum, tractorReel, sellChime, questChime, storageFullBlip, dockBlip, grinderBite, latchClick, releaseHiss, errorBlip })
+            if (clip != null && clip.loadState == AudioDataLoadState.Unloaded) clip.LoadAudioData();
         ship = GetComponent<Ship>();
         tractor = GetComponent<TowingTether>();
         grinderSource = MakeSource("Grinder loop", true);

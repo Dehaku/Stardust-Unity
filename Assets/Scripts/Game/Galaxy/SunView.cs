@@ -21,7 +21,7 @@ using UnityEngine.Rendering;
 public sealed partial class SunView : MonoBehaviour
 {
     /// <summary>Stars further than this from the camera's galactic position are not drawn or marked (the star cells reach about this far anyway).</summary>
-    public const double ViewRange = 200000.0;
+    public const double ViewRange = EnvelopeRules.StarlightRange;
     /// <summary>The same fractions of the camera's far plane the far planets use: true size up to the first, squeezed into the second.</summary>
     const double TrueDrawFraction = 0.5, MostDrawFraction = 0.8;
     /// <summary>Seconds between looks for the stars around (they never move, only which ones are near).</summary>

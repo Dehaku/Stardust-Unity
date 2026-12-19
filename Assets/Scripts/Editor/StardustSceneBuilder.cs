@@ -1105,10 +1105,6 @@ public static partial class StardustSceneBuilder
         // Top centre, under the storage warning: a toast for a completed quest.
         TMP_Text toast = Text("Toast", t, "", 40, QuestColor, TextAlignmentOptions.Top, new Vector2(0.5f, 1f), new Vector2(-40f, -100f), new Vector2(640f, 60f), FontStyles.Bold);
 
-        // Bottom centre: a faint controls reminder.
-        TMP_Text controlsHint = Text("Controls hint", t, GameHud.ControlsHintText,
-            18, new Color(0.6f, 0.7f, 0.78f, 0.55f), TextAlignmentOptions.Bottom, new Vector2(0.5f, 0f), new Vector2(0f, 10f), new Vector2(1700f, 28f));
-
         // Build mode (B): the part palette on the left, the ship's stats on the right, and under them what the ghost's colour means and the keys.
         RectTransform palette = Panel("Build palette", t, new Vector2(0f, 0.5f), new Vector2(32f, -16f), new Vector2(560f, 456f)); // ten part lines: clear of the part shop above (top 328 px from the screen top) and the storage panel below
         TMP_Text paletteText = Text("Palette", palette, "", 26, Color.white, TextAlignmentOptions.TopLeft, new Vector2(0f, 1f), new Vector2(24f, -16f), new Vector2(512f, 316f));
@@ -1119,9 +1115,6 @@ public static partial class StardustSceneBuilder
         TMP_Text statsText = Text("Stats", statsPanel, "", 24, Color.white, TextAlignmentOptions.TopLeft, new Vector2(0f, 1f), new Vector2(24f, -16f), new Vector2(512f, 556f));
         statsText.textWrappingMode = TextWrappingModes.Normal;
         TMP_Text buildReason = Text("Build reason", t, "", 30, Color.white, TextAlignmentOptions.Bottom, new Vector2(0.5f, 0f), new Vector2(0f, 76f), new Vector2(1500f, 44f), FontStyles.Bold);
-        TMP_Text buildHelp = Text("Build help", t, "1-0 part   , . page   [ ] tier (or Shift+wheel)   Arrows/PgUp/PgDn lock and nudge a part   Click place   X remove   Hold X: selection, or part + attached   R / T turn   Ctrl+Z undo   Ctrl+Y redo   I creative   M heat view   P buy  O sell (docked)   B / Esc leave\n" +
-            "Ctrl+click parts: grow selection   Ctrl+C copy (aim at the grab part)   Ctrl+V paste   Arrows, PgUp / PgDn nudge   H mirror   Click a face: move there   Enter place   Backspace x2 new game",
-            18, new Color(0.6f, 0.7f, 0.78f, 0.8f), TextAlignmentOptions.Bottom, new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(1800f, 50f));
 
         var so = new SerializedObject(hud);
         void Ref(string field, Object value)
@@ -1138,8 +1131,7 @@ public static partial class StardustSceneBuilder
         Ref("targetRoot", targetRoot); Ref("reticleText", reticle); Ref("targetText", targetInfo);
         Ref("questPanel", questRect); Ref("questText", questText); Ref("toast", toast);
         Ref("buildPalette", palette); Ref("paletteText", paletteText); Ref("partInfoText", partInfo);
-        Ref("buildStats", statsPanel); Ref("statsText", statsText); Ref("buildReason", buildReason); Ref("buildHelp", buildHelp);
-        Ref("controlsHint", controlsHint);
+        Ref("buildStats", statsPanel); Ref("statsText", statsText); Ref("buildReason", buildReason);
         var extraPanels = new List<Object>();
         HudEconomy(t, so, extraPanels);
         HudPower(t, so, extraPanels);
@@ -1168,7 +1160,6 @@ public static partial class StardustSceneBuilder
         palette.gameObject.SetActive(false); // the HUD shows these while the ship is in build mode
         statsPanel.gameObject.SetActive(false);
         buildReason.gameObject.SetActive(false);
-        buildHelp.gameObject.SetActive(false);
         salePanelRect.gameObject.SetActive(false);
         salePanelRect.SetAsLastSibling(); // the receipt is drawn over everything else
         return SavePrefab(root, "GameHud");

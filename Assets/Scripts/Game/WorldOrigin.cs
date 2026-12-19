@@ -143,6 +143,7 @@ public class WorldOrigin : MonoBehaviour
 
         ShiftCount++;
         LastShiftFrame = Time.frameCount;
+        HitchLog.Tag("origin shift");
         Shifted?.Invoke(delta);
         LastShiftMs = (float)watch.Elapsed.TotalMilliseconds;
     }

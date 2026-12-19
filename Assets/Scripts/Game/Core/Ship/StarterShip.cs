@@ -1,7 +1,7 @@
 /// <summary>
 /// The ship you start with, made by code: the 5 x 5 x 5 grinder at the front (cells 0 to 4 on each axis, its zone in front along +Z),
-/// behind it a compact cluster on the centre line (a storage bay against the grinder, then a gyroscope flanked by hull, then a
-/// battery, a solar generator as a roof over the three and the tractor beam on top of it), and twelve thrusters: two main thrusters
+/// behind it a compact cluster on the centre line (a storage bay against the grinder, then a gyroscope flanked by hull, then two
+/// batteries (one under the other), a solar generator as a roof over the three and the tractor beam on top of it), and twelve thrusters: two main thrusters
 /// pushing forward at the back, and a pair for every other direction on the grinder's flanks beside the centre of mass, so each pair
 /// pushes through it and the ship flies straight. A Builder bay under the gyroscope builds and removes parts, and the cockpit, the ship's
 /// anchor and a second dock for one drone, stands on top of the tractor beam looking forward along the grinder's top. Two radiators,
@@ -28,6 +28,7 @@ public static class StarterShip
         Add(PartKind.Hull, id, 1, 2, -2);
         Add(PartKind.Hull, id, 3, 2, -2);
         Add(PartKind.Battery, id, 2, 2, -3);
+        Add(PartKind.Battery, id, 2, 1, -3);   // a second one under it, beside the Builder bay
         // A 3 x 3 panel lying flat as a roof over the cluster, its face up.
         Add(PartKind.SolarGenerator, Rot24.About(Int3.Right, -1), 1, 3, -3);
         Add(PartKind.TowingTether, id, 2, 4, -2);

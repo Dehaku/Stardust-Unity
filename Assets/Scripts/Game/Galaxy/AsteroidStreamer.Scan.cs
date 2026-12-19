@@ -30,6 +30,25 @@ public sealed partial class AsteroidStreamer
     static bool Holds(Rock rock, Matter matter)
     {
         if (rock.Record != null && rock.Record.Spec != null && rock.Record.Spec.palette != null) return ScanRules.Holds(rock.Record.Spec.palette, matter);
-        return rock.HasSource && ScanRules.Holds(rock.Source.Makeup(), matter);
+        if (!rock.HasSource) return false;
+        if (rock.ScanMakeup == null) rock.ScanMakeup = rock.Source.Makeup();
+        return ScanRules.Holds(rock.ScanMakeup, matter);
+    }
+
+    /// <summary>
+    /// Works out up to Budget bodies' makeups ahead of a scan (a charging Sensor Array calls it every physics step), so the scan itself only
+    /// reads them: working out thousands at once was a long frame. Returns how many it worked out.
+    /// </summary>
+    public int WarmScan(int budget)
+    {
+        int done = 0;
+        foreach (Rock rock in rocks.Values)
+        {
+            if (done >= budget) break;
+            if (!rock.HasSource || rock.ScanMakeup != null || (rock.Record != null && rock.Record.Spec != null && rock.Record.Spec.palette != null)) continue;
+            rock.ScanMakeup = rock.Source.Makeup();
+            done++;
+        }
+        return done;
     }
 }

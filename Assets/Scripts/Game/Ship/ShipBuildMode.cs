@@ -139,6 +139,8 @@ public class ShipBuildMode : MonoBehaviour
     /// <summary>A build mode is on: with Shift held the mouse wheel changes the tier, so the camera must not zoom with it.</summary>
     public static bool WheelIsTier => anyActive && Keyboard.current != null && Keyboard.current.shiftKey.isPressed;
     static bool anyActive;
+    /// <summary>Some ship's build mode is on (its Exit action, Escape among its keys, is listening).</summary>
+    public static bool AnyActive => anyActive;
     /// <summary>The palette page shown (keys 1 to 0 pick from it); picking a part moves it to that part's page.</summary>
     public int Page { get; private set; }
     /// <summary>How the selected part is turned (what the ghost shows).</summary>
@@ -178,6 +180,7 @@ public class ShipBuildMode : MonoBehaviour
         tractor = GetComponent<TowingTether>();
         orbit = GetComponent<OrbitCamera>();
         ship = GetComponent<Ship>();
+        if (!TryGetComponent<BuildMarkers>(out _)) gameObject.AddComponent<BuildMarkers>(); // the centre of mass and thrust markers
     }
 
     void OnEnable()

@@ -9,7 +9,9 @@ using System.Collections.Generic;
 /// Heat: the space around the body is EnvironmentC, from SurfaceC at the surface down to ambient, falling off exponentially so that it is
 /// HardC (where unprotected parts start shutting down) at HardAltitude. A part's sun-facing faces are pulled toward that temperature (see
 /// EnvelopeRules.SunKWPerCPerSquareMetre), so the danger is a gradual limit, not a wall.
-/// Light: a Solar generator makes SolarMultiplier times its usual output: 1 far away, 1 + LightBoost at the surface.
+/// Light: a Solar generator facing the body makes SolarMultiplier times its usual output: 1 far away, 1 + LightBoost at the surface. That is the
+/// old single-star model; the game now adds up every star in view (EnvelopeRules.Starlight) using Starlight, which is the same as SolarMultiplier
+/// within LightRange of the centre and keeps falling as the inverse square of the distance beyond it (so a far star still lights a panel, a little).
 /// Scooping: a Scoop gathers ScoopRate Mass a second (ScoopMax at the surface, falling off over ScoopFalloff), split by Mix.
 /// </summary>
 public sealed class BodyEnvelope
@@ -27,6 +29,13 @@ public sealed class BodyEnvelope
     public readonly double LightBoost;
     /// <summary>Mass a second one fully exposed Scoop gathers at the surface.</summary>
     public readonly double ScoopMax;
+    /// <summary>
+    /// Within this many metres of the body's centre its light's base (the "1" of SolarMultiplier) is a full 1; past it the base falls as the inverse
+    /// square of the distance. Brighter stars reach further. The default is for bodies that do not say.
+    /// </summary>
+    public readonly double LightRange;
+    /// <summary>LightRange when a body does not give one.</summary>
+    public const double DefaultLightRange = 50000.0;
     /// <summary>The scooping rate falls by a factor of e every this many metres up.</summary>
     public readonly double ScoopFalloff;
     /// <summary>What scooping gathers, as fractions adding up to 1.</summary>
@@ -38,8 +47,9 @@ public sealed class BodyEnvelope
     public readonly double Reach;
 
     public BodyEnvelope(double surfaceC, double hardAltitude, double lightBoost, double scoopMax, double scoopFalloff,
-                        IReadOnlyList<KeyValuePair<Matter, float>> mix)
+                        IReadOnlyList<KeyValuePair<Matter, float>> mix, double lightRange = DefaultLightRange)
     {
+        LightRange = Math.Max(1.0, lightRange);
         SurfaceC = surfaceC;
         HardAltitude = Math.Max(1.0, hardAltitude);
         LightBoost = Math.Max(0.0, lightBoost);
@@ -62,6 +72,19 @@ public sealed class BodyEnvelope
 
     /// <summary>How many times its usual output a Solar generator facing this body makes at this altitude (1 when it gives no light).</summary>
     public double SolarMultiplier(double altitude) => 1.0 + LightBoost * Math.Sqrt(HeatFraction(altitude));
+
+    /// <summary>
+    /// How strongly this body lights a panel square on to it, from a distance to its centre and an altitude (0 when it gives no light): the old
+    /// multiplier's close-in part, LightBoost x sqrt(HeatFraction), plus a base of 1 within LightRange of the centre that falls as (LightRange /
+    /// distance)^2 beyond. Inside LightRange this equals SolarMultiplier(altitude) exactly, so close-in values did not change.
+    /// </summary>
+    public double Starlight(double distance, double altitude)
+    {
+        if (LightBoost <= 0) return 0.0;
+        double d = Math.Max(distance, 1.0);
+        double basis = d <= LightRange ? 1.0 : (LightRange / d) * (LightRange / d);
+        return basis + LightBoost * Math.Sqrt(HeatFraction(altitude));
+    }
 
     /// <summary>Mass a second one fully exposed Scoop gathers here at this altitude.</summary>
     public double ScoopRate(double altitude) => ScoopMax * Math.Exp(-Math.Max(0.0, altitude) / ScoopFalloff);

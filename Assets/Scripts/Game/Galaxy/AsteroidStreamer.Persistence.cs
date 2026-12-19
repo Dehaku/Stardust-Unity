@@ -77,9 +77,39 @@ public sealed partial class AsteroidStreamer
     /// Removes the bodies that are due, within a small time budget. An edited body's voxels are saved a chunk a frame first (a big body
     /// is a few million voxels): while that goes on it stays at the front of the queue and is the frame's only work.
     /// </summary>
+    // Bodies switched off by Retire, destroyed later one at a time: switching off (the hulls letting go) and destroying (the voxels freed)
+    // were each a long part of one frame.
+    const int DestroyAfterFrames = 2;
+    readonly System.Collections.Generic.List<(GameObject go, int due)> retired = new System.Collections.Generic.List<(GameObject, int)>();
+
+    /// <summary>Destroys the oldest switched-off body once it is due, at most one a frame and not on a frame a body was made or removed (see SpawnGapFrames).</summary>
+    void DestroyRetired()
+    {
+        if (retired.Count == 0) return;
+        int frame = Time.frameCount;
+        bool bulk = retired.Count >= BulkRemoval;
+        if (SpaceBodyWork && !bulk && (frame == lastRemoveFrame || frame - lastSpawnFrame < RemoveAfterSpawnFrames)) return;
+        (GameObject go, int due) = retired[0];
+        if (frame < due && !bulk) return;
+        retired.RemoveAt(0);
+        HitchLog.Tag("destroy body");
+        if (go != null) Destroy(go);
+        lastRemoveFrame = frame;
+    }
+
+    /// <summary>Destroys every switched-off body now (the world is closing or being reset).</summary>
+    void DestroyAllRetired()
+    {
+        foreach ((GameObject go, int _) in retired) if (go != null) Destroy(go);
+        retired.Clear();
+    }
+
     void Unload()
     {
         if (unloadQueue.Count == 0) return;
+        bool bulk = unloadQueue.Count >= BulkRemoval;
+        int frame = Time.frameCount;
+        if (SpaceBodyWork && !bulk && (frame - lastSpawnFrame < RemoveAfterSpawnFrames || frame == lastRemoveFrame)) return; // spaced from making (see SpawnGapFrames)
         using var marker = UnloadMarker.Auto();
         var clock = Stopwatch.StartNew();
         int done = 0;
@@ -90,7 +120,13 @@ public sealed partial class AsteroidStreamer
             Rock rock = unloadQueue[0];
             unloadQueue.RemoveAt(0);
             if (!rock.IsLive || rock.Body == null) continue;
-            if (Retire(rock, true)) { done++; worked = true; }
+            if (Retire(rock, true))
+            {
+                done++;
+                worked = true;
+                lastRemoveFrame = frame;
+                if (SpaceBodyWork && !bulk) break; // one a frame
+            }
             else if (rock.Saver != null)
             {
                 unloadQueue.Insert(0, rock); // carry on next frame
@@ -160,6 +196,7 @@ public sealed partial class AsteroidStreamer
                         {
                             // A chunk a frame: false until the file is written (the caller comes back next frame).
                             rock.Saver ??= new BodySaves.Saver(body, store.VoxelPath(rock.Id), "");
+                            HitchLog.Tag("save body voxels");
                             if (!rock.Saver.Step()) return false;
                             rock.Saver = null;
                         }
@@ -198,7 +235,13 @@ public sealed partial class AsteroidStreamer
         rock.WaitingSince = -1f;
         streamed.Unloading = true;
         var destroyClock = Stopwatch.StartNew();
-        body.Unload();
+        if (closing || !SpaceBodyWork) body.Unload();
+        else
+        {
+            body.SwitchOffForUnload(); // destroyed a few frames from now (DestroyRetired), so its teardown isn't in this frame too
+            HitchLog.Tag("switch off body");
+            retired.Add((body.gameObject, Time.frameCount + DestroyAfterFrames));
+        }
         destroyMsMax = Mathf.Max(destroyMsMax, (float)destroyClock.Elapsed.TotalMilliseconds);
         live.Remove(rock);
         if (rock.Sector != null) { rock.Sector.LiveCount--; rock.Sector.Dirty = true; }

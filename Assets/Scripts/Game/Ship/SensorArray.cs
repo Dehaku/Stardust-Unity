@@ -147,12 +147,14 @@ public class SensorArray : MonoBehaviour
         ScanStall = granted ? null : "waiting for power";
         if (!granted) return;
         ScanCharge = ScanRules.Charged(ScanCharge, Time.fixedDeltaTime);
+        if (AsteroidStreamer.Active != null) AsteroidStreamer.Active.WarmScan(60); // the bodies' makeups, a few a step, so the pulse itself is quick
         if (ScanCharge >= ScanRules.EnergyKJ) FireScan();
     }
 
     /// <summary>Lets the pulse out: the ship's wave, and an answering pulse from every body within range holding the matter.</summary>
     void FireScan()
     {
+        HitchLog.Tag("scan pulse");
         Matter matter = ScanMatter;
         scanMatter = -1;
         ScanCharge = 0f;

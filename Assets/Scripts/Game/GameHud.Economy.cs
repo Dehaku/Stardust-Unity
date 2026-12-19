@@ -24,7 +24,7 @@ public partial class GameHud
         float rate = ((TradeStation)player.Station).BuyRate;
         int price = PartShop.BuyPrice(kind, tier);
         shopSb.Clear();
-        shopSb.Append("<size=70%><color=#7B8794>PART SHOP  ").Append(player.Station.StationName).Append("</color></size>   <color=#").Append(Hex(accent)).Append("><b>[P] buy  [O] sell</b></color>\n")
+        shopSb.Append("<size=70%><color=#7B8794>PART SHOP  ").Append(player.Station.StationName).Append("</color></size>\n")
               .Append("<b>").Append(def.NameAt(tier)).Append("</b>  buy <color=#").Append(Hex(state.Credits >= price ? good : alert)).Append("><b>").Append(price.ToString("N0", Culture))
               .Append("</b></color>  sell <b>").Append(PartShop.SellValue(kind, rate, tier).ToString("N0", Culture)).Append("</b>  in cargo <b>").Append(player.OwnedParts(kind, tier)).Append("</b>");
         Put(shopText, shopSb);

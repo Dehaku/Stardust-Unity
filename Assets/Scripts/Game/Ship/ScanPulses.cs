@@ -80,7 +80,7 @@ public class ScanPulses : MonoBehaviour
             Instance.Add(new Pulse
             {
                 At = at, Follow = follow, Following = follow != null, Local = local, Rotation = Quaternion.identity,
-                Body = true, Start = Time.time + delay + i * 0.7f, Duration = 3f, From = radius, To = radius * 2.6f + 30f, Strength = 1.1f,
+                Body = true, Start = Time.time + delay + i * 0.7f, Duration = 6f, From = radius, To = radius * 2.6f + 30f, Strength = 1.1f,
             });
     }
 

@@ -923,24 +923,6 @@
                     "initialStateCheck": false
                 },
                 {
-                    "name": "Buy",
-                    "type": "Button",
-                    "id": "d3c4ff3c-bbc4-4a67-a38c-0d9181a3053d",
-                    "expectedControlType": "Button",
-                    "processors": "",
-                    "interactions": "",
-                    "initialStateCheck": false
-                },
-                {
-                    "name": "Sell",
-                    "type": "Button",
-                    "id": "1b83a258-fb81-4579-9e0a-9ab01b9816dd",
-                    "expectedControlType": "Button",
-                    "processors": "",
-                    "interactions": "",
-                    "initialStateCheck": false
-                },
-                {
                     "name": "Copy",
                     "type": "Button",
                     "id": "96f178a6-e82c-49c4-bca7-ea3c8a6ddd2c",
@@ -1308,28 +1290,6 @@
                     "processors": "",
                     "groups": "",
                     "action": "Select9",
-                    "isComposite": false,
-                    "isPartOfComposite": false
-                },
-                {
-                    "name": "P",
-                    "id": "71a3c71b-26fb-4127-974f-82c8a1aec747",
-                    "path": "<Keyboard>/p",
-                    "interactions": "",
-                    "processors": "",
-                    "groups": "",
-                    "action": "Buy",
-                    "isComposite": false,
-                    "isPartOfComposite": false
-                },
-                {
-                    "name": "O",
-                    "id": "fb319a62-abed-4fde-93f2-12f07f3fdc47",
-                    "path": "<Keyboard>/o",
-                    "interactions": "",
-                    "processors": "",
-                    "groups": "",
-                    "action": "Sell",
                     "isComposite": false,
                     "isPartOfComposite": false
                 },
@@ -1702,6 +1662,15 @@
                     "initialStateCheck": false
                 },
                 {
+                    "name": "Hold",
+                    "type": "Button",
+                    "id": "340a0025-471c-4154-afbc-9b44817dbfc6",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                },
+                {
                     "name": "Map",
                     "type": "Button",
                     "id": "d80a1e2f-338a-45e4-8b2d-81e7d5253ab7",
@@ -1775,6 +1744,17 @@
                     "processors": "",
                     "groups": "",
                     "action": "Fleet",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "e563f7eb-4a7a-4707-bf52-79d46e2d7c5a",
+                    "path": "<Keyboard>/p",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "Hold",
                     "isComposite": false,
                     "isPartOfComposite": false
                 },

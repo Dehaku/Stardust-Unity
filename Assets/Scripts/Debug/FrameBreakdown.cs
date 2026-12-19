@@ -55,6 +55,18 @@ public class FrameBreakdown : MonoBehaviour
         (ProfilerCategory.Scripts, "Stardust.Streamer.Spawn"),
         (ProfilerCategory.Scripts, "Stardust.Streamer.Unload"),
         (ProfilerCategory.Scripts, "Stardust.Streamer.Draw"),
+        (ProfilerCategory.Scripts, "FixedBehaviourUpdate"),
+        (ProfilerCategory.Scripts, "BehaviourUpdate"),
+        (ProfilerCategory.Scripts, "PreLateUpdate.ScriptRunBehaviourLateUpdate"),
+        (ProfilerCategory.Internal, "GC.Collect"),
+        (ProfilerCategory.Gui, "Canvas.SendWillRenderCanvases"),
+        (ProfilerCategory.Gui, "Canvas.BuildBatch"),
+        (ProfilerCategory.Physics, "Physics.BakeCollisionMeshes"),
+        (ProfilerCategory.Physics, "Mesh.Bake PhysX CollisionData"),
+        (ProfilerCategory.Internal, "Gfx.WaitForPresentOnGfxThread"),
+        (ProfilerCategory.Render, "RenderPipelineManager.DoRenderLoop_Internal()"),
+        (ProfilerCategory.Scripts, "Stardust.SensorArray.FixedUpdate"),
+        (ProfilerCategory.Scripts, "Stardust.SensorArray.Update"),
         (ProfilerCategory.Memory, "GC Allocated In Frame"),
     };
 

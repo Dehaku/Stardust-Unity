@@ -1,5 +1,5 @@
 // A lens flare element (SunView): a texture drawn additively on a camera-facing quad, tinted by _Color (rgb colour, a strength).
-// Depth tested, so nearer things hide it. The texture's colour is weighted by its alpha, so it works for black-background and
+// Not depth tested: a lens flare is in the lens, so it lies over everything; SunFlare dims it by how much of the star is hidden. The texture's colour is weighted by its alpha, so it works for black-background and
 // transparent-background flare textures alike.
 Shader "Stardust/SunFlare"
 {
@@ -17,7 +17,7 @@ Shader "Stardust/SunFlare"
             Tags { "LightMode"="UniversalForward" }
             Blend One One
             ZWrite Off
-            ZTest LEqual
+            ZTest Always
             Cull Off
 
             HLSLPROGRAM

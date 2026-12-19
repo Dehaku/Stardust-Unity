@@ -8,8 +8,7 @@ using UnityEngine.InputSystem;
 /// <summary>
 /// The player (milestone 18): a scene singleton that is not on any ship. It owns PlayerState (credits, the part inventory, creative mode, the galaxy
 /// seed, the free sensor) and player.json, finds the station nearest the ship the player flies (Pilot.Ship), and does the station's business when Interact is
-/// pressed: sells that ship's cargo at the Trade station, delivers a body inside the dock radius at the Cargo and Quest stations. In build mode at a Trade
-/// station, Buy and Sell trade the selected part. Everything physical (storage, position, the tractor, the clamps) is the piloted ship's. HUD and audio read
+/// pressed: sells that ship's cargo at the Trade station, delivers a body inside the dock radius at the Cargo and Quest stations. Parts are bought and sold in the menus. Everything physical (storage, position, the tractor, the clamps) is the piloted ship's. HUD and audio read
 /// from here.
 /// </summary>
 [DefaultExecutionOrder(-90)]
@@ -74,8 +73,6 @@ public class Player : MonoBehaviour
 
     ShipControls actions;
     InputAction interact;
-    ShipControls buildActions;
-    InputAction buy, sell;
     bool wasFull;
     Ship lastShip;
     DockStatus lastDock;
@@ -154,9 +151,6 @@ public class Player : MonoBehaviour
         if (controls == null) return;
         actions = ShipControls.Shared(controls, ShipControls.DefaultMap);
         interact = actions["Interact"];
-        buildActions = ShipControls.Shared(controls, "Build");
-        buy = buildActions["Buy"];
-        sell = buildActions["Sell"];
     }
 
     void OnDisable()
@@ -171,11 +165,7 @@ public class Player : MonoBehaviour
         Save();
         actions?.Dispose();
         actions = null;
-        buildActions?.Dispose();
-        buildActions = null;
         interact = null;
-        buy = null;
-        sell = null;
     }
 
     void OnSaleDone(SaleReceipt receipt) => Save();
@@ -220,6 +210,7 @@ public class Player : MonoBehaviour
         try
         {
             string temp = SavePath + ".tmp";
+            HitchLog.Tag("save player");
             File.WriteAllText(temp, JsonUtility.ToJson(State.ToData(), true));
             if (File.Exists(SavePath)) File.Delete(SavePath);
             File.Move(temp, SavePath);
@@ -493,11 +484,6 @@ public class Player : MonoBehaviour
         bool pressed = interact != null ? interact.WasPressedThisFrame() : Keyboard.current != null && Keyboard.current.tKey.wasPressedThisFrame;
         bool building = ship.Build != null && ship.Build.Active;
         if (pressed && !building) TryInteract(); // T tips the build ghost in build mode
-        if (building && buy != null)
-        {
-            if (buy.WasPressedThisFrame()) TryBuyPart(ship.Build.Selected, ship.Build.Tier);
-            if (sell.WasPressedThisFrame()) TrySellPart(ship.Build.Selected, ship.Build.Tier);
-        }
     }
 
     /// <summary>

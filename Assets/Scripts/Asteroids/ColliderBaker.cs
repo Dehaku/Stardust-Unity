@@ -325,6 +325,7 @@ public class ColliderBaker : MonoBehaviour
                 if (!StepCut(best, clock)) continue;
                 best.cutDone = true;
                 Recycle(best);
+                HitchLog.Tag("collider cut");
                 if (PerfTrace.On) PerfTrace.Note($"cut {PieceName(best.piece)} -> {best.meshes.Count} pieces");
                 TryFinish(best);
             }

@@ -9,8 +9,11 @@ using UnityEngine;
 /// Draw calls, each under a requester id of its own (this ship, and a part where the user works per part), so two drills on a ship each get their own
 /// answer. The read-outs (Stored, Capacity, Generation, Consumption, Demand) are the NETWORK's.
 ///
-/// A solar generator makes its full output x its exposure to the star x the cosine of the angle between its face and the star (ShipExposure), where
-/// the star is the scene's sun, the direction toward the directional light. That depends on how the ship is turned, so the panels are measured again
+/// A solar generator makes, for every star in view, its full output x its exposure to that star x the cosine of the angle between its face and the
+/// star (ShipExposure) x that star's light strength here (EnvelopeRules.Starlight: the old close-in value near a star, the inverse square of the distance
+/// far away), and adds them all up: the stars within the sun view's range (200 km), the strongest 12 at most. Directions are galactic (doubles), kept
+/// as directions only, so a floating-origin shift changes nothing. With no galaxy (a test scene) the one star is the scene's sun, the direction toward
+/// the directional light, at strength 1. That depends on how the ship is turned, so the panels are measured again
 /// a few times a second and whenever the parts change. The grinder draws 100 kW while it harvests (Grinder.Powered), makes heat and stops while its
 /// part is shut down for being too hot, like a solar generator or a battery. Runs on every ship, piloted or not, docked or not. Put it on the ship root.
 /// </summary>
@@ -35,8 +38,13 @@ public class ShipPower : MonoBehaviour, IPowerRequester, IPartPanelSource
     readonly Dictionary<int, float> thermalByPart = new Dictionary<int, float>();
     float solarKW, thermalKW, thermalMax;
     float starCheckTimer, lightMultiplier = 1f;
-    Vector3 toStar;
-    bool haveStar;
+    // The stars in view (EnvelopeRules.Starlight, refreshed a few times a second) and the same lights in the ship's frame (rebuilt as it turns).
+    readonly List<Star> nearStars = new List<Star>();
+    readonly List<EnvelopeBody> nearBodies = new List<EnvelopeBody>();
+    readonly List<EnvelopeRules.StarLight> lights = new List<EnvelopeRules.StarLight>();
+    readonly List<ShipExposure.LightRay> rays = new List<ShipExposure.LightRay>();
+    int raysFrame = -1;
+    bool haveGalaxy;
     ShipAssembly assembly;
     Ship ship;
     ShipPart grinderPart;
@@ -151,47 +159,67 @@ public class ShipPower : MonoBehaviour, IPowerRequester, IPartPanelSource
     bool IsShutdown(ShipPart part) => assembly.Heat != null && assembly.Heat.IsShutdown(part);
     bool IsOn(ShipPart part) => ship == null || ship.IsOn(part);
 
-    /// <summary>How many times their usual output the Solar generators make here: 1 in open space, more near a star (BodyEnvelope.SolarMultiplier).</summary>
+    /// <summary>
+    /// How many times their usual output the Solar generators make here, all the stars in view added up, for a panel square on to each: about 1 in
+    /// a star's light range (60 km for a yellow star), more near it (EnvelopeRules.Starlight), falling as the inverse square far away.
+    /// </summary>
     public float LightMultiplier { get { CheckStar(); return lightMultiplier; } }
+    /// <summary>How many stars are lighting the ship now.</summary>
+    public int LightingStars { get { CheckStar(); return lights.Count; } }
 
-    /// <summary>Finds the nearest star a few times a second: the way to it and how bright it is here (galactic doubles, so far stars are exact).</summary>
+    /// <summary>Finds the stars in view a few times a second: the way to each and how bright it is here (galactic doubles, so far stars are exact).</summary>
     void CheckStar()
     {
         if (Time.time < starCheckTimer) return;
         starCheckTimer = Time.time + 0.25f;
+        StarLayout layout = Envelopes.Stars;
+        haveGalaxy = layout != null;
+        lights.Clear();
+        lightMultiplier = 1f;
+        raysFrame = -1;
+        if (!haveGalaxy) return;
         GalacticPosition at = WorldOrigin.ToGalactic(transform.position);
-        Star star = Envelopes.NearestStar(at);
-        haveStar = star != null;
-        if (!haveStar) { lightMultiplier = 1f; return; }
-        Double3 d = (star.Centre - at).Normalized;
-        toStar = new Vector3((float)d.X, (float)d.Y, (float)d.Z);
-        lightMultiplier = (float)star.Envelope.SolarMultiplier(star.AsBody.Altitude(at));
+        layout.Around(at, nearStars);
+        nearBodies.Clear();
+        foreach (Star s in nearStars) nearBodies.Add(s.AsBody);
+        lightMultiplier = (float)EnvelopeRules.Starlight(at, nearBodies, lights);
     }
 
-    /// <summary>The direction toward the star in the world: toward the nearest star, else the sun light (no galaxy yet: a test scene).</summary>
-    Vector3 StarDirection()
+    /// <summary>The lights on the ship in its own frame (rebuilt once a frame, or when forced): each star's direction turned into the ship's frame, else the sun light (no galaxy yet: a test scene).</summary>
+    List<ShipExposure.LightRay> Rays(bool force = false)
     {
         CheckStar();
-        if (haveStar) return toStar;
+        if (!force && raysFrame == Time.frameCount) return rays;
+        raysFrame = Time.frameCount;
+        rays.Clear();
+        Quaternion toShip = Quaternion.Inverse(transform.rotation);
+        if (haveGalaxy)
+        {
+            foreach (EnvelopeRules.StarLight l in lights)
+                rays.Add(new ShipExposure.LightRay((toShip * new Vector3((float)l.Toward.X, (float)l.Toward.Y, (float)l.Toward.Z)).ToVec3(), (float)l.Strength));
+            return rays;
+        }
         if (sun == null) sun = RenderSettings.sun;
         if (sun == null)
         {
             foreach (Light l in FindObjectsByType<Light>())
                 if (l.type == LightType.Directional && l.isActiveAndEnabled) { sun = l; break; }
         }
-        return sun != null ? -sun.transform.forward : fallbackStarDirection.normalized;
+        Vector3 dir = sun != null ? -sun.transform.forward : fallbackStarDirection.normalized;
+        rays.Add(new ShipExposure.LightRay((toShip * dir).ToVec3(), 1f));
+        return rays;
     }
 
-    /// <summary>Measures every panel's exposure to the star from the ship's present turn and adds up what they make.</summary>
+    /// <summary>Measures every panel's exposure to the stars from the ship's present turn and adds up what they make.</summary>
     void MeasureSolar()
     {
-        Vec3 star = (Quaternion.Inverse(transform.rotation) * StarDirection()).ToVec3();
+        List<ShipExposure.LightRay> lit = Rays(true);
         float output = 0f;
         exposureSum = 0f;
         foreach (ShipPart p in panels)
         {
-            if (!IsShutdown(p) && IsOn(p)) output += ShipExposure.SolarOutput(assembly.Design, p, star) * lightMultiplier; // an Off panel makes nothing
-            exposureSum += ShipExposure.Star(assembly.Design, p, star);
+            if (!IsShutdown(p) && IsOn(p)) output += ShipExposure.SolarOutput(assembly.Design, p, lit); // an Off panel makes nothing
+            exposureSum += ShipExposure.Star(assembly.Design, p, lit);
         }
         solarKW = output;
     }
@@ -202,16 +230,14 @@ public class ShipPower : MonoBehaviour, IPowerRequester, IPartPanelSource
     public float SolarKWOf(ShipPart part)
     {
         if (part == null || !part.Built || IsShutdown(part) || !IsOn(part) || assembly.Design == null) return 0f;
-        Vec3 star = (Quaternion.Inverse(transform.rotation) * StarDirection()).ToVec3();
-        return ShipExposure.SolarOutput(assembly.Design, part, star) * lightMultiplier;
+        return ShipExposure.SolarOutput(assembly.Design, part, Rays());
     }
 
-    /// <summary>How squarely one Solar generator faces the star now, 0 to 1 (clear of anything shading it).</summary>
+    /// <summary>How squarely one Solar generator faces the stars now, 0 to 1 (clear of anything shading it; the stars' exposures averaged by their strength).</summary>
     public float SolarExposureOf(ShipPart part)
     {
         if (part == null || !part.Built || assembly.Design == null) return 0f;
-        Vec3 star = (Quaternion.Inverse(transform.rotation) * StarDirection()).ToVec3();
-        return ShipExposure.Star(assembly.Design, part, star);
+        return ShipExposure.Star(assembly.Design, part, Rays());
     }
 
     /// <summary>What one Thermal generator makes now, in kW of electricity (as of the last physics step).</summary>
@@ -246,8 +272,8 @@ public class ShipPower : MonoBehaviour, IPowerRequester, IPartPanelSource
             case PartKind.SolarGenerator:
                 panel.Section("Solar generator");
                 panel.Readout("Output", () => part.Built ? SolarKWOf(part).ToString("0.0", culture) + " kW  <size=80%><color=#7B8794>of " + part.PowerOutput.ToString("0.0", culture) + "</color></size>" : "Not built yet");
-                panel.Readout("Facing the star", () => part.Built ? Mathf.RoundToInt(SolarExposureOf(part) * 100f) + "%" : "-");
-                panel.Readout("Starlight", () => "x" + LightMultiplier.ToString("0.0", culture) + (LightMultiplier > 1.05f ? "  <size=80%><color=#7B8794>near a star</color></size>" : ""));
+                panel.Readout("Facing the stars", () => part.Built ? Mathf.RoundToInt(SolarExposureOf(part) * 100f) + "%" : "-");
+                panel.Readout("Starlight", () => "x" + LightMultiplier.ToString("0.0", culture) + (LightMultiplier > 1.05f ? "  <size=80%><color=#7B8794>near a star</color></size>" : LightingStars > 1 ? "  <size=80%><color=#7B8794>" + LightingStars + " stars</color></size>" : ""));
                 break;
             case PartKind.ThermalGenerator:
                 panel.Section("Thermal generator");

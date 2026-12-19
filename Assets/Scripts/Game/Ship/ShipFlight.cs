@@ -53,13 +53,17 @@ public class ShipFlight : MonoBehaviour
     ShipAssembly assembly;
     Grinder grinder;
     Ship ship;
-    Hyperdrive hyper;
     Camera cam;
     ShipControls actions;
     InputAction aMove, aVertical, aRoll, aTurn, aLook, aLookHold, aLookAround, aZoom, aBoost, aBrake, aAssist, aReset;
     Vector3 moveInput, turnInput;
     bool brake, boosting, inputEnabled = true, externalCamera, snapCamera;
     float zoom = 1f, orbitYaw, orbitPitch;
+    // The chase camera's offset from the ship and its up, smoothed (relative to the ship, so speed never makes it trail and a floating-origin shift can't touch it).
+    Vector3 chaseOffset, chaseUp = Vector3.up;
+    bool haveChase;
+    /// <summary>The chase camera aims this far above the ship's centre, as a share of its distance, so the ship sits a little below the middle of the screen at every zoom.</summary>
+    const float ChaseAimLift = 0.15f;
 
     // Per-thruster working state, rebuilt when the parts change.
     bool partsStale = true;
@@ -74,6 +78,8 @@ public class ShipFlight : MonoBehaviour
     public Vector3 MoveInput => inputEnabled ? moveInput : Vector3.zero;
     public bool Boosting => inputEnabled && boosting;
     public bool FlightAssist => flightAssist;
+    /// <summary>The Z key (and the HUD strip's assist chip): flight assist on or off.</summary>
+    public void ToggleAssist() => flightAssist = !flightAssist;
     /// <summary>Docking arms are pulling this ship in: flight assist holds off so it doesn't fight them, and comes back (if it was on) once docked.</summary>
     public bool AssistPaused { get; private set; }
     /// <summary>True while another script (OrbitCamera) drives the camera: the chase camera and mouse steering stand down.</summary>
@@ -117,7 +123,6 @@ public class ShipFlight : MonoBehaviour
         assembly = GetComponent<ShipAssembly>();
         grinder = GetComponent<Grinder>();
         ship = GetComponent<Ship>();
-        hyper = GetComponent<Hyperdrive>();
         body.useGravity = false;
         body.interpolation = RigidbodyInterpolation.Interpolate;
         body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
@@ -152,7 +157,7 @@ public class ShipFlight : MonoBehaviour
         if (actions == null) return;
         if (!inputEnabled || (ship != null && !ship.IsPiloted)) { moveInput = turnInput = Vector3.zero; boosting = brake = false; return; } // only the ship the player flies reads the keys
 
-        if (aAssist.WasPressedThisFrame()) flightAssist = !flightAssist;
+        if (aAssist.WasPressedThisFrame()) ToggleAssist();
         if (aReset.WasPressedThisFrame()) { orbitYaw = orbitPitch = 0f; zoom = 1f; }
 
         Vector2 planar = aMove.ReadValue<Vector2>();
@@ -164,8 +169,8 @@ public class ShipFlight : MonoBehaviour
         Vector3 turn = Vector3.zero;
         if (!externalCamera && aLookHold.IsPressed() && !PartPanels.LookBlocked)
         {
-            Vector2 delta = aLook.ReadValue<Vector2>() / mouseFullTurn;
-            turn.x = Mathf.Clamp(-delta.y, -1f, 1f);
+            Vector2 delta = aLook.ReadValue<Vector2>() * (ControlPrefs.Steer / mouseFullTurn); // Settings > Controls scales it
+            turn.x = Mathf.Clamp(-delta.y * ControlPrefs.YSign, -1f, 1f);
             turn.y = Mathf.Clamp(delta.x, -1f, 1f);
         }
         Vector2 arrows = aTurn.ReadValue<Vector2>();
@@ -176,7 +181,7 @@ public class ShipFlight : MonoBehaviour
 
         // Chase camera: scroll to zoom, middle-drag to look around the ship.
         if (externalCamera) return;
-        float scroll = PartPanels.PointerOver || CraftingWindow.PointerOver ? 0f : aZoom.ReadValue<Vector2>().y;
+        float scroll = PartPanels.PointerOver || CraftingWindow.PointerOver || HoldDrawer.PointerOver ? 0f : aZoom.ReadValue<Vector2>().y;
         if (Mathf.Abs(scroll) > 0.01f) zoom = Mathf.Clamp(zoom * (scroll > 0f ? 1f / 1.12f : 1.12f), 0.35f, 6f);
         if (aLookAround.IsPressed() && !PartPanels.LookBlocked)
         {
@@ -359,20 +364,22 @@ public class ShipFlight : MonoBehaviour
         if (externalCamera || (ship != null && !ship.IsPiloted)) return; // the chase camera follows the ship the player flies
         if (cam == null) { cam = Camera.main; if (cam == null) return; }
 
+        // Behind and above the ship's centre of mass, turned by the look-around angles. Only the offset and the up are smoothed (so the camera
+        // swings round after a turn), never the position itself: at any speed, hyperdrive included, the camera keeps its distance. It always
+        // looks at the ship (a little above its centre), so zooming in or looking around never leaves the ship off to one side.
         float w = Width;
         Quaternion look = transform.rotation * Quaternion.Euler(orbitPitch, orbitYaw, 0f);
-        Vector3 focus = FocusPoint + transform.forward * (w * 0.5f);
-        Vector3 offset = look * new Vector3(0f, height * w, -distance * w) * zoom;
-        Vector3 wantedPosition = focus + offset;
-        Quaternion wantedRotation = Quaternion.LookRotation(focus + transform.forward * w - wantedPosition, transform.up);
-
-        // The hyperdrive carries the ship along at kilometres a second, which the camera's smoothing would trail far behind: the camera is
-        // carried with it, so it lags the ship by no more than it does at any other speed.
-        if (hyper != null && hyper.Speed > 0f) cam.transform.position += hyper.Velocity * Time.deltaTime;
-        float t = snapCamera ? 1f : 1f - Mathf.Exp(-followSharpness * Time.deltaTime);
-        snapCamera = false;
-        cam.transform.SetPositionAndRotation(
-            Vector3.Lerp(cam.transform.position, wantedPosition, t),
-            Quaternion.Slerp(cam.transform.rotation, wantedRotation, t));
+        Vector3 centre = FocusPoint;
+        Vector3 wantedOffset = look * new Vector3(0f, height * w, -distance * w) * zoom;
+        Vector3 wantedUp = look * Vector3.up;
+        float t = snapCamera || !haveChase ? 1f : 1f - Mathf.Exp(-followSharpness * Time.deltaTime);
+        snapCamera = false; haveChase = true;
+        chaseOffset = Vector3.Lerp(chaseOffset, wantedOffset, t);
+        chaseUp = Vector3.Slerp(chaseUp, wantedUp, t);
+        Vector3 position = centre + chaseOffset;
+        Vector3 aim = centre + chaseUp * (ChaseAimLift * chaseOffset.magnitude);
+        Vector3 forward = aim - position;
+        if (forward.sqrMagnitude < 1e-6f) forward = transform.forward;
+        cam.transform.SetPositionAndRotation(position, Quaternion.LookRotation(forward, chaseUp));
     }
 }

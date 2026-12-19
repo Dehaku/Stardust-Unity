@@ -1,0 +1,545 @@
+using System.Collections.Generic;
+using System.Reflection;
+using System.Text.RegularExpressions;
+using TMPro;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+/// <summary>
+/// The HUD strip: one thin bar across the top of the screen (or the bottom: Settings, Interface) holding credits, the hold with a colour bar,
+/// power, fuel, heat, speed and the rank, plus a plain job tracker list under it (above it at the bottom) and a short centred toast for events.
+/// This is only the view, built in code (Ui, UiSkin) on a screen-space overlay canvas of its own that is a root canvas under the windows (11: above the
+/// HUD's 10, below the part panels 12, the map 12-15 and the windows 15-30), so the region map, which hides the overlay canvases under 15, hides it too.
+/// GameHud (GameHud.Strip.cs) reads the ship and fills it in a few times a second. The strip is fixed: the HUD arranger doesn't move it.
+/// It keeps no world position.
+/// </summary>
+public sealed class HudStrip : MonoBehaviour
+{
+    /// <summary>The bar's height in canvas units (1920 x 1080 reference).</summary>
+    public const float BarHeight = 42f;
+    const float TrackerLineHeight = 26f, TrackerWidth = 760f, TrackerPad = 14f, EdgeGap = 8f;
+    const int TrackerPool = HudStripRules.MaxTrackerLines + 1;
+    public const int HoldSegments = 6;
+
+    /// <summary>The Settings > Interface choice: the bar at the bottom of the screen instead of the top.</summary>
+    public static bool AtBottom;
+    public static HudStrip Instance { get; private set; }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics() { AtBottom = false; Instance = null; holdToggle = null; holdLooked = false; }
+
+    // ------------------------------------------------------------------ what GameHud fills in
+
+    public TMP_Text Credits, HoldText, PowerText, FuelText, HeatText, SpeedText, RankName, NextName;
+    public GameObject PowerSection, FuelSection, HeatSection;
+    public const float PowerBarWidth = 150f, PowerBarNub = 4f, PowerBarHeight = 9f;
+    readonly Image[] batteryTracks = new Image[HudStripRules.MaxBatterySegments];
+    readonly Image[] batteryFills = new Image[HudStripRules.MaxBatterySegments];
+    int batterySegments = -1;
+    public Chip CreativeChip, RadChip, ViewChip, AssistChip, ModeChip;
+    public RectTransform BarRect => bar;
+    public RectTransform TrackerRect => tracker;
+
+    /// <summary>The pointer (screen pixels) is over the bar or the tracker or a toast: a click there is the HUD's, not the world's.</summary>
+    public static bool PointerOver(Vector2 screen) =>
+        Instance != null && Instance.isActiveAndEnabled && Instance.canvas.enabled && RectTransformUtility.RectangleContainsScreenPoint(Instance.bar, screen, null);
+
+    /// <summary>A small rounded label: a tinted back with the text in the tint.</summary>
+    public sealed class Chip
+    {
+        public GameObject Root;
+        Image back;
+        TMP_Text text;
+        string shown;
+        Color shownTint;
+        bool clickable, hovered;
+        System.Action onClick;
+
+        internal Chip(Transform parent, float width, string name)
+        {
+            RectTransform rt = Item(parent, width, 22f);
+            rt.name = name;
+            Root = rt.gameObject;
+            back = Ui.Frame(rt, new Color(1f, 1f, 1f, 0.12f), new Color(0f, 0f, 0f, 0f), false, 0.35f);
+            text = Ui.Label(rt, "", 13f, Color.white, UiWeight.Bold, TextAlignmentOptions.Midline);
+            text.characterSpacing = 2f;
+            back.raycastTarget = true;
+            var pointer = Root.AddComponent<ChipPointer>();
+            pointer.Chip = this;
+            Root.SetActive(false);
+        }
+
+        /// <summary>What a click does (nothing while the chip is not Clickable).</summary>
+        public void OnClick(System.Action action) => onClick = action;
+
+        /// <summary>Whether a click does anything: only a clickable chip lights up under the pointer.</summary>
+        public bool Clickable { get => clickable; set { if (clickable == value) return; clickable = value; Paint(); } }
+
+        internal void Hover(bool on) { if (hovered == on) return; hovered = on; Paint(); }
+
+        internal void Click()
+        {
+            if (!clickable || HudArranger.Arranging) return;
+            onClick?.Invoke();
+        }
+
+        void Paint() => back.color = new Color(shownTint.r, shownTint.g, shownTint.b, clickable && hovered ? 0.4f : 0.2f);
+
+        /// <summary>Shows or hides the chip.</summary>
+        public void Show(bool on) { if (Root.activeSelf != on) Root.SetActive(on); }
+
+        /// <summary>Shows it with this text in this tint (only changed values touch the UI).</summary>
+        public void Set(string label, Color tint)
+        {
+            if (!Root.activeSelf) Root.SetActive(true);
+            if (label != shown) { shown = label; text.text = label; }
+            if (tint != shownTint) { shownTint = tint; text.color = tint; Paint(); }
+        }
+    }
+
+    /// <summary>The pointer events of a chip: hover (a brighter back) and click.</summary>
+    sealed class ChipPointer : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerClickHandler
+    {
+        public Chip Chip;
+        public void OnPointerEnter(PointerEventData e) => Chip.Hover(true);
+        public void OnPointerExit(PointerEventData e) => Chip.Hover(false);
+        public void OnPointerClick(PointerEventData e) { if (e.button == PointerEventData.InputButton.Left) Chip.Click(); }
+        void OnDisable() => Chip.Hover(false);
+    }
+
+    // ------------------------------------------------------------------ building
+
+    Canvas canvas;
+    RectTransform bar, tracker, toastRect;
+    Image barBack, barEdge;
+    RectTransform holdBar;
+    readonly Image[] holdSegments = new Image[HoldSegments];
+    RectTransform rankFill;
+    CanvasGroup toastGroup;
+    TMP_Text toastHead, toastDetail;
+    float toastUntil, toastFadeFrom;
+    bool placedAtBottom, placed;
+    CanvasScaler scaler;
+
+    sealed class TrackerLine
+    {
+        public RectTransform Root;
+        public TMP_Text Main, Back;
+        public Image Diamond;
+        public string Shown;
+    }
+    readonly TrackerLine[] lines = new TrackerLine[TrackerPool];
+    int linesShown;
+
+    static readonly Regex ColorTags = new Regex("</?color[^>]*>", RegexOptions.Compiled);
+
+    /// <summary>Makes the strip (a root object of its own: its canvas must be a root canvas so the map can hide it). Call once.</summary>
+    public static HudStrip Create()
+    {
+        if (Instance != null) return Instance;
+        var go = new GameObject("HUD Strip", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+        var strip = go.AddComponent<HudStrip>();
+        Instance = strip;
+        strip.Build(go);
+        return strip;
+    }
+
+    void OnDestroy() { if (Instance == this) Instance = null; }
+
+    /// <summary>Gives a layout child a fixed size.</summary>
+    static RectTransform Item(Transform parent, float width, float height)
+    {
+        RectTransform rt = Ui.Node("Item", parent);
+        rt.anchorMin = rt.anchorMax = new Vector2(0f, 0.5f);
+        rt.pivot = new Vector2(0f, 0.5f);
+        rt.sizeDelta = new Vector2(width, height);
+        LayoutElement le = rt.gameObject.AddComponent<LayoutElement>();
+        le.preferredWidth = le.minWidth = width;
+        le.preferredHeight = le.minHeight = height;
+        return rt;
+    }
+
+    static HorizontalLayoutGroup Row(GameObject go, float spacing, int left = 0, int right = 0)
+    {
+        HorizontalLayoutGroup h = go.AddComponent<HorizontalLayoutGroup>();
+        h.spacing = spacing;
+        h.padding = new RectOffset(left, right, 0, 0);
+        h.childAlignment = TextAnchor.MiddleLeft;
+        h.childControlWidth = h.childControlHeight = true;
+        h.childForceExpandWidth = h.childForceExpandHeight = false;
+        return h;
+    }
+
+    const float SectionSpacing = 8f, SectionPadLeft = 16f, SectionPadRight = 4f;
+
+    /// <summary>A section of the bar, as wide as the items (their widths) it will hold, laid out left to right.</summary>
+    RectTransform Section(string name, params float[] items)
+    {
+        float width = SectionPadLeft + SectionPadRight + SectionSpacing * (items.Length - 1);
+        foreach (float w in items) width += w;
+        RectTransform rt = Item(bar, width, BarHeight);
+        rt.name = name;
+        Row(rt.gameObject, SectionSpacing, (int)SectionPadLeft, (int)SectionPadRight);
+        return rt;
+    }
+
+    void Separator()
+    {
+        RectTransform sep = Item(bar, 1f, 22f);
+        sep.name = "Separator";
+        Ui.Flat(sep, new Color(1f, 1f, 1f, 0.09f));
+    }
+
+    TMP_Text Value(Transform parent, float width, float size = 19f, TextAlignmentOptions align = TextAlignmentOptions.MidlineLeft)
+    {
+        RectTransform rt = Item(parent, width, BarHeight - 4f);
+        TMP_Text t = Ui.Label(rt, "", size, Ui.Text, UiWeight.SemiBold, align);
+        t.textWrappingMode = TextWrappingModes.NoWrap;
+        t.overflowMode = TextOverflowModes.Overflow;
+        return t;
+    }
+
+    void Build(GameObject go)
+    {
+        canvas = go.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 11;
+        scaler = go.GetComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+        scaler.matchWidthOrHeight = 0.5f;
+
+        // The bar.
+        bar = Ui.Node("Bar", go.transform);
+        bar.anchorMin = new Vector2(0f, 1f); bar.anchorMax = new Vector2(1f, 1f); bar.pivot = new Vector2(0.5f, 1f);
+        bar.sizeDelta = new Vector2(0f, BarHeight);
+        barBack = Ui.Flat(bar, new Color(0.02f, 0.035f, 0.055f, 0.9f), true);
+        RectTransform edgeNode = Ui.Node("Edge", bar);
+        edgeNode.gameObject.AddComponent<LayoutElement>().ignoreLayout = true; // the bar lays its sections out; the line is not one
+        barEdge = Ui.Flat(edgeNode, new Color(Ui.Accent.r, Ui.Accent.g, Ui.Accent.b, 0.35f));
+        Row(bar.gameObject, 0f, 4, 14);
+
+        // Credits.
+        RectTransform s = Section("Credits", 130f);
+        Credits = Value(s, 130f, 21f);
+
+        Separator();
+        // Hold: a stacked colour bar of what is in it, and the numbers.
+        s = Section("Hold", 46f, 84f, 110f);
+        RectTransform label = Item(s, 46f, 24f);
+        Ui.Label(label, "HOLD", 14f, Ui.Dim, UiWeight.SemiBold).characterSpacing = 3f;
+        holdBar = Item(s, 84f, 8f);
+        Ui.Flat(holdBar, Ui.Track);
+        for (int i = 0; i < HoldSegments; i++)
+        {
+            RectTransform seg = Ui.Node("Segment", holdBar);
+            seg.anchorMin = new Vector2(0f, 0f); seg.anchorMax = new Vector2(0f, 1f); seg.pivot = new Vector2(0f, 0.5f);
+            seg.offsetMin = seg.offsetMax = Vector2.zero;
+            holdSegments[i] = Ui.Flat(seg, Ui.Accent);
+            seg.gameObject.SetActive(false);
+        }
+        HoldText = Value(s, 110f);
+        // A click on the hold opens the hold drawer, if the build has one (found by name: nothing here depends on it).
+        var holdClick = s.gameObject.AddComponent<Image>();
+        holdClick.color = new Color(0f, 0f, 0f, 0f);
+        holdClick.raycastTarget = true;
+        Button hold = s.gameObject.AddComponent<Button>();
+        hold.transition = Selectable.Transition.None;
+        hold.targetGraphic = holdClick;
+        hold.onClick.AddListener(OpenHold);
+
+        Separator();
+        RectTransform power = Section("Power", 232f);
+        PowerSection = power.gameObject;
+        PowerText = Value(power, 232f, 17f);
+        // The text sits in the upper part of the bar, the battery under it (both placed by hand: the section's layout leaves them).
+        RectTransform powerLine = PowerText.transform.parent as RectTransform;
+        powerLine.GetComponent<LayoutElement>().ignoreLayout = true;
+        powerLine.anchorMin = powerLine.anchorMax = Vector2.zero; powerLine.pivot = Vector2.zero;
+        powerLine.sizeDelta = new Vector2(232f, 24f); powerLine.anchoredPosition = new Vector2(SectionPadLeft, 15f);
+        BuildBattery(power);
+
+        Separator();
+        RectTransform fuel = Section("Fuel", 96f, 76f);
+        FuelSection = fuel.gameObject;
+        FuelText = Value(fuel, 96f);
+        CreativeChip = new Chip(fuel, 76f, "Creative");
+
+        Separator();
+        RectTransform heat = Section("Heat", 150f, 74f, 124f);
+        HeatSection = heat.gameObject;
+        HeatText = Value(heat, 150f);
+        RadChip = new Chip(heat, 74f, "Radiators");
+        ViewChip = new Chip(heat, 124f, "Heat view");
+
+        Separator();
+        s = Section("Speed", 92f, 92f, 100f);
+        SpeedText = Value(s, 92f);
+        AssistChip = new Chip(s, 92f, "Assist");
+        ModeChip = new Chip(s, 100f, "Mode");
+
+        // The rank, at the far right: the flexible gap pushes it there.
+        RectTransform gap = Ui.Node("Gap", bar);
+        gap.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+        s = Item(bar, 8f + 10f + 105f + 72f + 105f + 20f, BarHeight);
+        s.name = "Rank";
+        Row(s.gameObject, 10f, 8, 10);
+        RankName = Value(s, 105f, 17f, TextAlignmentOptions.MidlineRight);
+        RectTransform rankBar = Item(s, 72f, 8f);
+        Ui.Flat(rankBar, Ui.Track);
+        rankFill = Ui.Node("Fill", rankBar);
+        rankFill.anchorMin = Vector2.zero; rankFill.anchorMax = new Vector2(0f, 1f); rankFill.offsetMin = rankFill.offsetMax = Vector2.zero;
+        Ui.Flat(rankFill, Quest);
+        NextName = Value(s, 105f, 17f);
+
+        BuildTracker(go.transform);
+        BuildToast(go.transform);
+        Place();
+    }
+
+    /// <summary>The power bar: a battery on its side (a body and a small terminal on the right) of segments, drawn under the power text.</summary>
+    void BuildBattery(RectTransform parent)
+    {
+        RectTransform root = Ui.Node("Battery", parent);
+        root.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+        root.anchorMin = root.anchorMax = Vector2.zero; root.pivot = Vector2.zero;
+        root.sizeDelta = new Vector2(PowerBarWidth + PowerBarNub, PowerBarHeight); root.anchoredPosition = new Vector2(SectionPadLeft, 5f);
+        RectTransform body = Ui.Node("Body", root);
+        body.anchorMin = Vector2.zero; body.anchorMax = Vector2.one; body.offsetMin = Vector2.zero; body.offsetMax = new Vector2(-PowerBarNub, 0f);
+        Ui.Frame(body, new Color(0.03f, 0.05f, 0.07f, 0.9f), new Color(1f, 1f, 1f, 0.38f), false, 0.25f);
+        RectTransform nub = Ui.Node("Nub", root);
+        nub.anchorMin = nub.anchorMax = new Vector2(1f, 0.5f); nub.pivot = new Vector2(1f, 0.5f);
+        nub.sizeDelta = new Vector2(PowerBarNub, PowerBarHeight * 0.5f); nub.anchoredPosition = Vector2.zero;
+        Ui.Flat(nub, new Color(1f, 1f, 1f, 0.38f));
+        RectTransform cells = Ui.Node("Cells", body);
+        cells.anchorMin = Vector2.zero; cells.anchorMax = Vector2.one; cells.offsetMin = new Vector2(1.5f, 1.5f); cells.offsetMax = new Vector2(-1.5f, -1.5f);
+        for (int i = 0; i < batteryTracks.Length; i++)
+        {
+            RectTransform seg = Ui.Node("Segment", cells);
+            batteryTracks[i] = Ui.Flat(seg, new Color(1f, 1f, 1f, 0.07f));
+            RectTransform fill = Ui.Node("Fill", seg);
+            fill.anchorMin = Vector2.zero; fill.anchorMax = new Vector2(0f, 1f); fill.offsetMin = fill.offsetMax = Vector2.zero;
+            batteryFills[i] = Ui.Flat(fill, Color.white);
+            seg.gameObject.SetActive(false);
+        }
+    }
+
+    /// <summary>The power bar: Segments cells (one per battery), the whole bar holding this fraction of its charge, in this colour.</summary>
+    public void SetBattery(int segments, float fraction, Color color)
+    {
+        segments = Mathf.Clamp(segments, 1, batteryTracks.Length);
+        const float gap = 1.5f;
+        bool relayout = segments != batterySegments;
+        batterySegments = segments;
+        for (int i = 0; i < batteryTracks.Length; i++)
+        {
+            RectTransform seg = batteryTracks[i].rectTransform;
+            bool on = i < segments;
+            if (seg.gameObject.activeSelf != on) seg.gameObject.SetActive(on);
+            if (!on) continue;
+            if (relayout)
+            {
+                seg.anchorMin = new Vector2((float)i / segments, 0f); seg.anchorMax = new Vector2((float)(i + 1) / segments, 1f);
+                seg.offsetMin = new Vector2(i == 0 ? 0f : gap * 0.5f, 0f); seg.offsetMax = new Vector2(i == segments - 1 ? 0f : -gap * 0.5f, 0f);
+            }
+            float f = HudStripRules.SegmentFill(fraction, segments, i);
+            RectTransform fill = batteryFills[i].rectTransform;
+            if (!Mathf.Approximately(fill.anchorMax.x, f)) fill.anchorMax = new Vector2(f, 1f);
+            if (batteryFills[i].color != color) batteryFills[i].color = color;
+        }
+    }
+
+    /// <summary>The violet of jobs and the rank.</summary>
+    public static readonly Color Quest = new Color(0.82f, 0.58f, 1f);
+
+    void BuildTracker(Transform parent)
+    {
+        tracker = Ui.Node("Tracker", parent);
+        tracker.sizeDelta = new Vector2(TrackerWidth, TrackerLineHeight);
+        for (int i = 0; i < TrackerPool; i++)
+        {
+            var line = new TrackerLine { Root = Ui.Node("Line", tracker) };
+            line.Root.anchorMin = new Vector2(0f, 1f); line.Root.anchorMax = new Vector2(1f, 1f); line.Root.pivot = new Vector2(0.5f, 1f);
+            line.Root.offsetMin = new Vector2(0f, -(i + 1) * TrackerLineHeight); line.Root.offsetMax = new Vector2(0f, -i * TrackerLineHeight);
+            line.Back = Ui.Label(line.Root, "", 18f, new Color(0f, 0f, 0f, 0.85f), UiWeight.SemiBold, TextAlignmentOptions.MidlineRight);
+            // The shadow: the same text a pixel and a half down and right, in black.
+            RectTransform back = line.Back.rectTransform;
+            back.offsetMin = new Vector2(1.5f, -1.5f);
+            back.offsetMax = new Vector2(1.5f - (TrackerPad + 22f), -1.5f);
+            line.Main = Ui.Label(line.Root, "", 18f, Ui.Text, UiWeight.SemiBold, TextAlignmentOptions.MidlineRight);
+            line.Main.rectTransform.Stretch(0f, 0f, TrackerPad + 22f, 0f);
+            RectTransform d = Ui.Node("Diamond", line.Root);
+            d.anchorMin = d.anchorMax = new Vector2(1f, 0.5f); d.pivot = new Vector2(0.5f, 0.5f);
+            d.anchoredPosition = new Vector2(-TrackerPad - 5f, 0f); d.sizeDelta = new Vector2(8f, 8f);
+            d.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            line.Diamond = Ui.Flat(d, Quest);
+            line.Root.gameObject.SetActive(false);
+            lines[i] = line;
+        }
+    }
+
+    void BuildToast(Transform parent)
+    {
+        toastRect = Ui.Node("Toast", parent);
+        toastRect.sizeDelta = new Vector2(300f, 46f);
+        Ui.Frame(toastRect, new Color(0.02f, 0.035f, 0.055f, 0.92f), new Color(1f, 1f, 1f, 0.12f), false, 0.5f);
+        toastGroup = toastRect.gameObject.AddComponent<CanvasGroup>();
+        toastGroup.blocksRaycasts = false; toastGroup.interactable = false;
+        toastHead = Ui.Label(toastRect, "", 20f, Ui.Text, UiWeight.Bold, TextAlignmentOptions.Midline);
+        toastHead.textWrappingMode = TextWrappingModes.NoWrap; toastHead.overflowMode = TextOverflowModes.Overflow;
+        toastDetail = Ui.Label(toastRect, "", 15f, Ui.Dim, UiWeight.Medium, TextAlignmentOptions.Midline);
+        toastDetail.textWrappingMode = TextWrappingModes.NoWrap; toastDetail.overflowMode = TextOverflowModes.Overflow;
+        toastGroup.alpha = 0f;
+        toastRect.gameObject.SetActive(false);
+    }
+
+    // ------------------------------------------------------------------ placing (top or bottom)
+
+    void Place()
+    {
+        placed = true;
+        placedAtBottom = AtBottom;
+        bool b = AtBottom;
+        float y = BarHeight + EdgeGap;
+        bar.anchorMin = new Vector2(0f, b ? 0f : 1f); bar.anchorMax = new Vector2(1f, b ? 0f : 1f); bar.pivot = new Vector2(0.5f, b ? 0f : 1f);
+        bar.anchoredPosition = Vector2.zero;
+        // The accent line is on the edge facing the screen.
+        RectTransform edge = barEdge.rectTransform;
+        edge.anchorMin = new Vector2(0f, b ? 1f : 0f); edge.anchorMax = new Vector2(1f, b ? 1f : 0f); edge.pivot = new Vector2(0.5f, b ? 1f : 0f);
+        edge.offsetMin = edge.offsetMax = Vector2.zero; edge.sizeDelta = new Vector2(0f, 2f); edge.anchoredPosition = Vector2.zero;
+
+        tracker.anchorMin = tracker.anchorMax = new Vector2(1f, b ? 0f : 1f); tracker.pivot = new Vector2(1f, b ? 0f : 1f);
+        tracker.anchoredPosition = new Vector2(0f, b ? y : -y);
+        toastRect.anchorMin = toastRect.anchorMax = new Vector2(0.5f, b ? 0f : 1f); toastRect.pivot = new Vector2(0.5f, b ? 0f : 1f);
+        toastRect.anchoredPosition = new Vector2(0f, b ? y : -y);
+    }
+
+    // ------------------------------------------------------------------ the parts GameHud drives
+
+    /// <summary>Sets a text only when it changed.</summary>
+    public static void Put(TMP_Text text, string value)
+    {
+        if (text != null && text.text != value) text.text = value;
+    }
+
+    /// <summary>The hold's colour bar: Count segments of these colours and widths (0 to 1 of the bar, left to right).</summary>
+    public void SetHold(Color[] colors, float[] widths, int count)
+    {
+        float x = 0f;
+        for (int i = 0; i < HoldSegments; i++)
+        {
+            Image seg = holdSegments[i];
+            float w = i < count ? widths[i] : 0f;
+            bool on = w > 0.002f;
+            if (seg.gameObject.activeSelf != on) seg.gameObject.SetActive(on);
+            if (!on) continue;
+            seg.color = colors[i];
+            RectTransform r = seg.rectTransform;
+            r.anchorMin = new Vector2(x, 0f); r.anchorMax = new Vector2(Mathf.Min(1f, x + w), 1f);
+            r.offsetMin = r.offsetMax = Vector2.zero;
+            x += w;
+        }
+    }
+
+    /// <summary>The rank bar's fill, 0 to 1.</summary>
+    public void SetRank(float fraction)
+    {
+        Vector2 max = rankFill.anchorMax;
+        if (!Mathf.Approximately(max.x, fraction)) rankFill.anchorMax = new Vector2(Mathf.Clamp01(fraction), 1f);
+    }
+
+    /// <summary>The tracker: these rich-text lines (at most the pool's size), each with a violet diamond. Only a changed line touches its text.</summary>
+    public void SetTracker(IReadOnlyList<string> text)
+    {
+        int count = Mathf.Min(text.Count, TrackerPool);
+        for (int i = 0; i < TrackerPool; i++)
+        {
+            TrackerLine line = lines[i];
+            bool on = i < count;
+            if (line.Root.gameObject.activeSelf != on) line.Root.gameObject.SetActive(on);
+            if (!on) { line.Shown = null; continue; }
+            string t = text[i];
+            if (t == line.Shown) continue;
+            line.Shown = t;
+            line.Main.text = t;
+            line.Back.text = ColorTags.Replace(t, "");
+        }
+        if (tracker.gameObject.activeSelf != (count > 0)) tracker.gameObject.SetActive(count > 0);
+        if (count != linesShown)
+        {
+            linesShown = count;
+            tracker.sizeDelta = new Vector2(TrackerWidth, Mathf.Max(1f, count * TrackerLineHeight));
+        }
+    }
+
+    /// <summary>Shows a toast just under the bar (above it at the bottom), replacing the one showing. Detail is a smaller second line (may be empty).</summary>
+    public void Toast(string head, string detail, Color color, float seconds)
+    {
+        toastHead.text = head;
+        toastHead.color = color;
+        bool two = !string.IsNullOrEmpty(detail);
+        toastDetail.text = two ? detail : "";
+        float width = Mathf.Max(toastHead.GetPreferredValues(head).x, two ? toastDetail.GetPreferredValues(detail).x : 0f) + 44f;
+        float height = two ? 62f : 42f;
+        toastRect.sizeDelta = new Vector2(Mathf.Clamp(width, 160f, 1100f), height);
+        RectTransform h = toastHead.rectTransform, d = toastDetail.rectTransform;
+        if (two)
+        {
+            h.anchorMin = new Vector2(0f, 0.5f); h.anchorMax = new Vector2(1f, 1f); h.offsetMin = h.offsetMax = Vector2.zero;
+            d.anchorMin = new Vector2(0f, 0f); d.anchorMax = new Vector2(1f, 0.5f); d.offsetMin = d.offsetMax = Vector2.zero;
+        }
+        else h.Stretch();
+        toastDetail.gameObject.SetActive(two);
+        toastUntil = Time.unscaledTime + seconds;
+        toastRect.gameObject.SetActive(true);
+        toastGroup.alpha = 1f;
+    }
+
+    // ------------------------------------------------------------------ per frame
+
+    /// <summary>Whether the strip is drawn (off with no ship to read).</summary>
+    public void SetVisible(bool on)
+    {
+        if (canvas != null && canvas.gameObject.activeSelf != on) canvas.gameObject.SetActive(on);
+    }
+
+    void Update()
+    {
+        if (!placed || placedAtBottom != AtBottom) Place();
+        // The bar needs 1920 canvas units across: on a screen narrower than 16:9 the canvas matches the width, else the usual half and half of the HUD.
+        float match = Screen.width * 9f < Screen.height * 16f ? 0f : 0.5f;
+        if (!Mathf.Approximately(scaler.matchWidthOrHeight, match)) scaler.matchWidthOrHeight = match;
+        if (toastRect.gameObject.activeSelf)
+        {
+            float left = toastUntil - Time.unscaledTime;
+            if (left <= 0f) { toastRect.gameObject.SetActive(false); toastGroup.alpha = 0f; }
+            else toastGroup.alpha = Mathf.Clamp01(left / 0.6f);
+        }
+    }
+
+    // ------------------------------------------------------------------ the hold drawer (another file; looked up by name)
+
+    static System.Action holdToggle;
+    static bool holdLooked;
+
+    static void OpenHold()
+    {
+        if (HudArranger.Arranging) return;
+        if (!holdLooked)
+        {
+            holdLooked = true;
+            MethodInfo m = null;
+            foreach (System.Reflection.Assembly a in System.AppDomain.CurrentDomain.GetAssemblies())
+            {
+                System.Type t = a.GetType("HoldDrawer", false);
+                if (t == null) continue;
+                m = t.GetMethod("Toggle", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static, null, System.Type.EmptyTypes, null);
+                if (m != null) break;
+            }
+            if (m != null) holdToggle = (System.Action)System.Delegate.CreateDelegate(typeof(System.Action), m);
+        }
+        holdToggle?.Invoke();
+    }
+}

@@ -40,9 +40,9 @@ public sealed partial class MapScreen
         centreKm[0] = c.Sector.X * 2.0 + c.Offset.X * 0.001;
         centreKm[1] = c.Sector.Y * 2.0 + c.Offset.Y * 0.001;
         centreKm[2] = c.Sector.Z * 2.0 + c.Offset.Z * 0.001;
-        float half = starRangeKm;
+        float half = scanRangeKm;
 
-        float spacing = starRangeKm <= 100f ? 10f : (starRangeKm <= 330f ? 25f : 50f);
+        float spacing = scanRangeKm <= 100f ? 10f : (scanRangeKm <= 330f ? 25f : 50f);
         if (showGrid[0]) AddGrid(0, 2, half, spacing, GridPlaneXZ);
         if (showGrid[1]) AddGrid(0, 1, half, spacing, GridPlaneXY);
         if (showGrid[2]) AddGrid(2, 1, half, spacing, GridPlaneZY);
@@ -129,7 +129,7 @@ public sealed partial class MapScreen
 
     void AddLinks()
     {
-        double range = starRangeKm * 1000.0;
+        double range = scanRangeKm * 1000.0;
         for (int i = 0; i < links.Count; i++)
         {
             Star a = stars[links[i].a], b = stars[links[i].b];
@@ -142,7 +142,7 @@ public sealed partial class MapScreen
     /// <summary>The glowing outline of the 130 km star cell the hovered thing is in.</summary>
     void AddHoverCube()
     {
-        if (!hovered.Valid || !PickAt(hovered, out GalacticPosition at)) return;
+        if (!showCube || !hovered.Valid || !PickAt(hovered, out GalacticPosition at)) return;
         MapQuery.StarCellBounds(MapQuery.StarCellOf(at), out GalacticPosition min, out GalacticPosition max);
         Vector3 lo = Rel(min), hi = Rel(max);
         for (int pass = 0; pass < 2; pass++)
@@ -205,7 +205,7 @@ public sealed partial class MapScreen
 
     void AddStars()
     {
-        double range = starRangeKm * 1000.0;
+        double range = scanRangeKm * 1000.0;
         for (int i = 0; i < stars.Count; i++)
         {
             Star s = stars[i];
@@ -224,6 +224,8 @@ public sealed partial class MapScreen
 
         for (int i = 0; i < stations.Count; i++)
             sprites.Sprite(Rel(stationAt[i]), 7f, MapBatch.SpriteDiamond, 0f, 0f, Px(stations[i].MarkerColor, 0.95f));
+        for (int i = 0; i < genShown.Count; i++)
+            sprites.Sprite(Rel(genShown[i].Position), 7f, MapBatch.SpriteDiamond, 0f, 0f, Px(RoleColour(genShown[i].Role), 0.95f));
         for (int i = 0; i < vessels.Count; i++)
             sprites.Sprite(Rel(vessels[i].At), 4f, MapBatch.SpriteSquare, 0f, 0f, Px(VesselColour, 0.95f));
         if (haveShip)

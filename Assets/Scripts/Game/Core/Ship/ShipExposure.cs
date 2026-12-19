@@ -6,10 +6,19 @@ using System.Collections.Generic;
 /// one from each corner-most block of the face and one from its centre block (5 rays; 1 for a face of one block, fewer where
 /// corners coincide). A ray gets out if it leaves the ship's grid without crossing another part's cell, and the exposure is the
 /// fraction of the rays that do, 0 to 1. Only the ship's own cells block this milestone (scaffolds included: they fill their cells).
-/// A thruster's nozzle looks out along its exhaust; a solar generator's face looks toward the star. Plain C#, tested in EditMode.
+/// A thruster's nozzle looks out along its exhaust; a solar generator's face looks toward the stars: toward each of them in turn (LightRay),
+/// each adding its own strength. Plain C#, tested in EditMode.
 /// </summary>
 public static class ShipExposure
 {
+    /// <summary>One light on a ship: the unit direction toward it in the ship's frame and how strong it is (a multiple of a panel's output).</summary>
+    public readonly struct LightRay
+    {
+        public readonly Vec3 Toward;
+        public readonly float Strength;
+        public LightRay(Vec3 toward, float strength) { Toward = toward; Strength = strength; }
+    }
+
     /// <summary>
     /// The fraction of a part's rays that get out. The rays start on the part's face with this outward Normal (a unit axis
     /// vector) and run along Direction (any length): 0 when Direction doesn't point out of the face at all.
@@ -67,6 +76,26 @@ public static class ShipExposure
     {
         float cosine = Math.Max(0f, new Vec3(part.Facing).Dot(towardStar.Normalized));
         return cosine > 0f ? part.PowerOutput * Star(design, part, towardStar) * cosine : 0f;
+    }
+
+    /// <summary>What a solar generator makes under several lights, in kW: the sum over the lights of its output toward each x that light's strength.</summary>
+    public static float SolarOutput(ShipDesign design, ShipPart part, IReadOnlyList<LightRay> lights)
+    {
+        float sum = 0f;
+        for (int i = 0; i < lights.Count; i++) sum += SolarOutput(design, part, lights[i].Toward) * lights[i].Strength;
+        return sum;
+    }
+
+    /// <summary>A solar generator's exposure under several lights: the average of its exposure to each, weighted by strength (0 with no light).</summary>
+    public static float Star(ShipDesign design, ShipPart part, IReadOnlyList<LightRay> lights)
+    {
+        float sum = 0f, weight = 0f;
+        for (int i = 0; i < lights.Count; i++)
+        {
+            sum += Star(design, part, lights[i].Toward) * lights[i].Strength;
+            weight += lights[i].Strength;
+        }
+        return weight > 0f ? sum / weight : 0f;
     }
 
     static void Bounds(ShipDesign design, out Int3 min, out Int3 max)

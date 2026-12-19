@@ -51,6 +51,8 @@ public sealed class PartPanels : MonoBehaviour
 
     public IReadOnlyList<PartPanel> Panels => panels;
     public int Count => panels.Count;
+    /// <summary>A part panel is open: Escape closes the top one.</summary>
+    public static bool AnyOpen => Active != null && Active.stack.Count > 0;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics() { Active = null; PointerOver = false; LookBlocked = false; Opened = null; Closed = null; }
@@ -288,7 +290,7 @@ public sealed class PartPanels : MonoBehaviour
     /// <summary>A tap opens a panel only when nothing else owns the right button here: not while arranging the HUD or building, not over a HUD panel or the Fleet menu.</summary>
     static bool CanOpenFrom(Vector2 pointer)
     {
-        if (HudArranger.Arranging || ShipControls.Blocked || CraftingWindow.PointerOver) return false;
+        if (HudArranger.Arranging || ShipControls.Blocked || CraftingWindow.PointerOver || SettingsMenu.IsOpen) return false;
         Ship piloted = Pilot.Ship;
         if (piloted != null && piloted.Build != null && piloted.Build.Active) return false;
         return !GameHud.PointerOverHud(pointer);

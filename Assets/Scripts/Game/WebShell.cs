@@ -120,6 +120,7 @@ public sealed class WebShell : MonoBehaviour
             // What a leak would pile up: meshes (collider pieces most of all) and Unity's own native memory.
             long native = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() >> 20;
             int meshes = Resources.FindObjectsOfTypeAll<Mesh>().Length;
+            HitchLog.Tag("memory line");
             Debug.Log($"[Stardust] {MemoryLine()} (held {held} MB); bodies {(streamer != null ? streamer.LiveBodies : 0)} live; meshes {meshes}" +
                       (native > 0 ? $"; native {native} MB" : "") + "\n[Stardust] Growth: " + LeakWatch.Line());
         }

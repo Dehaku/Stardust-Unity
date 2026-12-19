@@ -8,19 +8,21 @@ using UnityEngine.UI;
 
 /// <summary>
 /// The region map's screen furniture, built in code in the Crafting window's style (Ui, the Shift kit): the bar along the top (map centre, Back to ship), the hint
-/// box, the panel on the right (selected card, Align, toggles, star range), the gizmo, the hover card, and pooled labels and edge pins. Everything is placed from
+/// box, the panel on the right (selected card, Align, toggles, scan range), the scoop card beside it for a selected star, the gizmo, the hover card, and pooled labels and edge pins. Everything is placed from
 /// the map's projection each frame, so it follows the map and never holds a Unity world position.
 /// </summary>
 public sealed partial class MapScreen
 {
-    const float PanelWidth = 360f, PanelRight = 24f, PanelTop = 170f, PanelHeight = 722f;
+    const float PanelWidth = 360f, PanelRight = 24f, PanelTop = 170f, PanelHeight = 762f, ScoopCardWidth = 440f;
     static readonly CultureInfo Culture = CultureInfo.InvariantCulture;
 
     sealed class PinItem { public GameObject Go; public RectTransform Rt, Arrow, Tick; public TMP_Text Text; }
 
     GameObject uiRoot;
     Canvas canvas;
-    RectTransform overlay, panel, hoverCard, gizmo;
+    RectTransform overlay, panel, hoverCard, gizmo, scoopCard;
+    TMP_Text scoopText;
+    Star scoopStar;
     TMP_Text centreText, selName, selKind, selInfo, alignStatus, bodyStatus, hoverTitle, hoverInfo;
     Button alignButton;
     readonly Button[] rangeButtons = new Button[3];
@@ -117,23 +119,34 @@ public sealed partial class MapScreen
         alignStatus.rectTransform.TopLeft(20f, 350f, 320f, 26f);
 
         Ui.Divider(panel, 388f);
-        AddToggle("Star links", 402f, showLinks, v => showLinks = v);
-        AddToggle("Grid  x–z", 442f, showGrid[0], v => showGrid[0] = v);
-        AddToggle("Grid  x–y", 482f, showGrid[1], v => showGrid[1] = v);
-        AddToggle("Grid  z–y", 522f, showGrid[2], v => showGrid[2] = v);
-        Ui.Divider(panel, 570f);
+        AddToggle("Star links", 402f, showLinks, v => { showLinks = v; MapPrefs.SaveLinks(v); });
+        AddToggle("Grid  x–z", 442f, showGrid[0], v => { showGrid[0] = v; MapPrefs.SaveGrid(0, v); });
+        AddToggle("Grid  x–y", 482f, showGrid[1], v => { showGrid[1] = v; MapPrefs.SaveGrid(1, v); });
+        AddToggle("Grid  z–y", 522f, showGrid[2], v => { showGrid[2] = v; MapPrefs.SaveGrid(2, v); });
+        AddToggle("Cell cube on hover", 562f, showCube, v => { showCube = v; MapPrefs.SaveCube(v); });
+        Ui.Divider(panel, 610f);
 
-        TMP_Text range = Ui.Label(panel, "Star range", 19f, Ui.Text, UiWeight.Medium);
-        range.rectTransform.TopLeft(20f, 582f, 200f, 28f);
+        TMP_Text range = Ui.Label(panel, "Scan range", 19f, Ui.Text, UiWeight.Medium);
+        range.rectTransform.TopLeft(20f, 622f, 200f, 28f);
         for (int i = 0; i < RangeChoices.Length; i++)
         {
             int index = i;
-            rangeButtons[i] = Ui.Button(panel, RangeChoices[i].ToString("0", Culture) + " km", UiButton.Chip, () => SetRange(RangeChoices[index]), 17f);
-            ((RectTransform)rangeButtons[i].transform).TopLeft(16f + i * 112f, 616f, 104f, 40f);
+            rangeButtons[i] = Ui.Button(panel, RangeChoices[i].ToString("0", Culture) + " km", UiButton.Chip, () => { SetRange(RangeChoices[index]); MapPrefs.SaveRange(RangeChoices[index]); }, 17f);
+            ((RectTransform)rangeButtons[i].transform).TopLeft(16f + i * 112f, 656f, 104f, 40f);
         }
-        SetRange(starRangeKm);
+        SetRange(scanRangeKm);
         bodyStatus = Ui.Label(panel, "", 16f, Ui.Faint, UiWeight.Medium);
-        bodyStatus.rectTransform.TopLeft(20f, 672f, 320f, 26f);
+        bodyStatus.rectTransform.TopLeft(20f, 712f, 320f, 26f);
+
+        // What a Scoop gathers at the selected star: a card beside the panel, shown only then.
+        scoopCard = Ui.Node("Scoop card", uiRoot.transform).TopRight(PanelRight + PanelWidth + 10f, PanelTop, ScoopCardWidth, 320f);
+        Ui.Frame(scoopCard, new Color(0.03f, 0.055f, 0.08f, 0.94f), Ui.CardEdge, false, 0.8f);
+        TMP_Text scoopTitle = Ui.Label(scoopCard, "SCOOP", 18f, Ui.Accent, UiWeight.Bold);
+        scoopTitle.characterSpacing = 6f;
+        scoopTitle.rectTransform.TopLeft(16f, 10f, 300f, 28f);
+        scoopText = Ui.Para(scoopCard, "", 17f, Ui.Text, UiWeight.Medium);
+        scoopText.rectTransform.TopLeft(16f, 44f, ScoopCardWidth - 32f, 260f);
+        scoopCard.gameObject.SetActive(false);
     }
 
     void AddToggle(string label, float y, bool on, System.Action<bool> changed)
@@ -146,7 +159,7 @@ public sealed partial class MapScreen
 
     void SetRange(float km)
     {
-        starRangeKm = km;
+        scanRangeKm = km;
         starsStale = true;
         for (int i = 0; i < rangeButtons.Length; i++)
             if (rangeButtons[i] != null) Ui.Style(rangeButtons[i], Mathf.Approximately(RangeChoices[i], km) ? UiButton.ChipOn : UiButton.Chip);
@@ -206,7 +219,7 @@ public sealed partial class MapScreen
         {
             case MapPickKind.Star: return pick.Star.Name;
             case MapPickKind.Body: return BodyWord(pick.BodyKind);
-            case MapPickKind.Station: return pick.Station != null ? pick.Station.StationName : "Station";
+            case MapPickKind.Station: return pick.Gen != null ? pick.Gen.Name : pick.Station != null ? pick.Station.StationName : "Station";
             case MapPickKind.Ship: return "You";
             case MapPickKind.Vessel: return pick.VesselName;
         }
@@ -219,7 +232,7 @@ public sealed partial class MapScreen
         {
             case MapPickKind.Star: return "Star";
             case MapPickKind.Body: return "Mass " + CompactMass(pick.Body.Mass); // the name already says planet or moon
-            case MapPickKind.Station: return pick.Station != null ? pick.Station.Kind + " station" : "Station";
+            case MapPickKind.Station: return pick.Gen != null ? pick.Gen.Role + " station" : pick.Station != null ? pick.Station.Kind + " station" : "Station";
             case MapPickKind.Ship: return "The ship you fly";
             case MapPickKind.Vessel: return "Fleet vessel";
         }
@@ -383,15 +396,27 @@ public sealed partial class MapScreen
             if (Project(Rel(stationAt[i]), out float sx, out float sy, out bool _) && OnScreen(sx, sy)) { if (!Crowded(sx, sy)) PlaceLabel(name, sx, sy, new Vector2(14f, 0f), colour); }
             else AddPin(stationAt[i], colour, name + " · " + Distance(haveShip ? GalacticPosition.Distance(shipAt, stationAt[i]) : 0.0));
         }
-        if (selected.Valid && PickAt(selected, out GalacticPosition selectedAt) && selected.Kind != MapPickKind.Ship && selected.Kind != MapPickKind.Station)
+        if (selected.Valid && PickAt(selected, out GalacticPosition selectedAt) && selected.Kind != MapPickKind.Ship && !(selected.Kind == MapPickKind.Station && selected.Gen == null))
         {
             string name = NameOf(selected);
             if (Project(Rel(selectedAt), out float sx, out float sy, out bool _) && OnScreen(sx, sy)) PlaceLabel(name, sx, sy, new Vector2(18f, 16f), SelectColour);
             else AddPin(selectedAt, SelectColour, name + (haveShip ? " · " + Distance(GalacticPosition.Distance(shipAt, selectedAt)) : ""));
         }
-        if (hovered.Valid && (!selected.Valid || !hovered.Same(selected)) && hovered.Kind == MapPickKind.Star && PickAt(hovered, out GalacticPosition hoveredAt))
+        if (hovered.Valid && (!selected.Valid || !hovered.Same(selected)) && (hovered.Kind == MapPickKind.Star || (hovered.Kind == MapPickKind.Station && hovered.Gen != null))
+            && PickAt(hovered, out GalacticPosition hoveredAt))
         {
-            if (Project(Rel(hoveredAt), out float sx, out float sy, out bool _)) PlaceLabel(hovered.Star.Name, sx, sy, new Vector2(18f, 14f), Ui.Text);
+            if (Project(Rel(hoveredAt), out float sx, out float sy, out bool _)) PlaceLabel(NameOf(hovered), sx, sy, new Vector2(18f, 14f), Ui.Text);
+        }
+        // Generated stations: a label when near the middle of the view (never an edge pin; only the selected one gets that).
+        for (int i = 0; i < genShown.Count; i++)
+        {
+            GeneratedStation g = genShown[i];
+            if (selected.Valid && selected.Gen != null && selected.Gen.Id == g.Id) continue;
+            if (hovered.Valid && hovered.Gen != null && hovered.Gen.Id == g.Id) continue;
+            if (!Project(Rel(g.Position), out float sx, out float sy, out bool _) || !OnScreen(sx, sy)) continue;
+            float cx = sx - screenW * 0.5f, cy = sy - screenH * 0.5f;
+            if (cx * cx + cy * cy > 0.09f * screenH * screenH || Crowded(sx, sy)) continue;
+            PlaceLabel(g.Name, sx, sy, new Vector2(14f, 0f), RoleColour(g.Role));
         }
         for (int i = 0; i < ticks.Count; i++)
         {
@@ -419,6 +444,7 @@ public sealed partial class MapScreen
             + (haveShip ? "  ·  " + Distance(GalacticPosition.Distance(shipAt, c)) + " from your ship" : "");
         if (centre != lastCentreText) { lastCentreText = centre; centreText.text = centre; }
 
+        RefreshScoopCard();
         if (selected.Valid && PickAt(selected, out GalacticPosition at))
         {
             selName.text = NameOf(selected);
@@ -447,6 +473,23 @@ public sealed partial class MapScreen
         bodyStatus.text = building != null && sweep != null && sweep.CellsTotal > 0
             ? "Planets and moons  " + count.ToString("#,0", Culture) + "  ·  sweeping " + Mathf.RoundToInt(BodyProgress * 100f) + "%"
             : "Planets and moons  " + count.ToString("#,0", Culture);
+    }
+
+    /// <summary>The scoop card: what a Scoop gathers at the selected star, and at what altitudes.</summary>
+    void RefreshScoopCard()
+    {
+        bool on = selected.Valid && selected.Kind == MapPickKind.Star && selected.Star != null && selected.Star.Envelope != null;
+        if (scoopCard.gameObject.activeSelf != on) scoopCard.gameObject.SetActive(on);
+        if (!on) return;
+        if (scoopStar != selected.Star)
+        {
+            scoopStar = selected.Star;
+            scoopText.text = ScoopTable.Describe(scoopStar.Envelope);
+            scoopText.ForceMeshUpdate();
+            float height = Mathf.Max(60f, scoopText.preferredHeight);
+            scoopText.rectTransform.sizeDelta = new Vector2(ScoopCardWidth - 32f, height);
+            scoopCard.sizeDelta = new Vector2(ScoopCardWidth, height + 60f);
+        }
     }
 
     void RefreshHoverCard()

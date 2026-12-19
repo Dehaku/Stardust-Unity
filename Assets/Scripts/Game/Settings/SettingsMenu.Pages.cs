@@ -1,0 +1,71 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+// What each page of the settings menu holds. What a setting does is in GameSettings (its KAMGAM connection); this lists them with a range and a note.
+// Left out because nothing here would use them: music and effects volumes (no mixer groups or separate buses), bloom and other post effects (the scene
+// has no URP Volume), and in a web build VSync, the frame cap and the window mode (the browser's).
+public sealed partial class SettingsMenu
+{
+    static string Whole(float v) => SettingsMath.Percent(v);
+
+    void BuildGraphics(RectTransform list, List<Action> r)
+    {
+        bool web = GameSettings.Web;
+        Header(list, "PICTURE");
+        if (QualitySettings.names.Length > 1)
+            OptionRow(list, r, "Quality level", "A set of graphics defaults; changing it re-reads the settings below.", GameSettings.Quality);
+        SliderRow(list, r, "Render scale", web ? "Lower is faster, sharper is slower." : "Below 100% is faster; above it is sharper but slower.", GameSettings.RenderScale,
+                  SettingsMath.RenderScaleMin, SettingsMath.RenderScaleMax(web), SettingsMath.RenderScaleStep, Whole);
+        OptionRow(list, r, "Anti-aliasing", "Smooths the edges of ships and parts (MSAA). Costs speed.", GameSettings.Msaa);
+        Header(list, "SHADOWS");
+        SwitchRow(list, r, "Shadows", "Off is faster.", GameSettings.Shadows);
+        OptionRow(list, r, "Shadow distance", "How far from the camera things cast shadows.", GameSettings.ShadowDistance, () => GameSettings.Shadows == null || GameSettings.Shadows.GetValue());
+        Header(list, web ? "WINDOW" : "DISPLAY");
+        if (web)
+        {
+            ButtonRow(list, r, "Full screen", "The browser leaves it with Esc (hold it in a browser that lets the game take the key).",
+                      () => Screen.fullScreen ? "Leave full screen" : "Enter full screen", () => Screen.fullScreen = !Screen.fullScreen);
+        }
+        else
+        {
+            SwitchRow(list, r, "Full screen", null, GameSettings.FullScreen);
+            SwitchRow(list, r, "VSync", "Matches the screen's refresh; stops tearing.", GameSettings.VSync);
+            OptionRow(list, r, "Frame-rate cap", "Without VSync, the most frames a second.", GameSettings.FrameCap);
+        }
+        Header(list, "INTERFACE");
+        SwitchRow(list, r, "HUD bar at the bottom", "Credits, hold, power, fuel, heat and speed in one bar: off puts it along the top of the screen, on along the bottom.", GameSettings.HudBottom);
+    }
+
+    void BuildAudio(RectTransform list, List<Action> r)
+    {
+        Header(list, "VOLUME");
+        SliderRow(list, r, "Master volume", "Everything you hear: the engines, tools, the interface.", GameSettings.MasterVolume,
+                  SettingsMath.VolumeMin, SettingsMath.VolumeMax, SettingsMath.VolumeStep, v => SettingsMath.Percent(v, true));
+    }
+
+    void BuildControls(RectTransform list, List<Action> r)
+    {
+        Header(list, "MOUSE");
+        SliderRow(list, r, "Steering", "How fast the ship turns with the mouse (hold the look button).", GameSettings.Steer,
+                  SettingsMath.SensitivityMin, SettingsMath.SensitivityMax, SettingsMath.SensitivityStep, Whole);
+        SliderRow(list, r, "Chase camera", "How fast the camera looks around the ship.", GameSettings.Orbit,
+                  SettingsMath.SensitivityMin, SettingsMath.SensitivityMax, SettingsMath.SensitivityStep, Whole);
+        SliderRow(list, r, "Map camera", "How fast the region map turns when dragged.", GameSettings.MapOrbit,
+                  SettingsMath.SensitivityMin, SettingsMath.SensitivityMax, SettingsMath.SensitivityStep, Whole);
+        SwitchRow(list, r, "Invert mouse Y", "Mouse up looks down, for the ship, the camera and the map.", GameSettings.InvertY);
+
+        if (KeyBindings.Rows.Count == 0)
+        {
+            Header(list, "KEYS");
+            Ui.Note(list, "Key rebinding is unavailable: the settings provider (Resources/Settings/StardustSettings) names no Input Actions asset.");
+            return;
+        }
+        foreach (string map in KeyBindings.Maps)
+        {
+            Header(list, KeyBindings.MapTitle(map).ToUpperInvariant() + " KEYS");
+            foreach (KeyRow key in KeyBindings.Rows)
+                if (key.Map == map) KeyRowUi(list, r, key);
+        }
+    }
+}

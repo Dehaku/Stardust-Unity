@@ -15,7 +15,7 @@ public enum UiButton { Normal, Primary, Ghost, Chip, ChipOn, Tab, TabOn, Link }
 /// A rect is placed by one of: Stretch (fill the parent, inset), TopLeft / TopRight (a fixed box from a top corner), TopBand (a strip across
 /// the top part, inset from the sides), or Anchors (fractions of the parent, for columns).
 /// </summary>
-public static class Ui
+public static partial class Ui
 {
     public static readonly Color Text = new Color(0.9f, 0.94f, 0.96f);
     public static readonly Color Dim = new Color(0.56f, 0.64f, 0.7f);

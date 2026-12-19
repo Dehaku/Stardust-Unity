@@ -17,10 +17,33 @@ public class QuestStation : Station
     [Tooltip("Seconds between checks that the current request can still be satisfied.")]
     [SerializeField, Range(0.2f, 10f)] float checkInterval = 1f;
 
-    public static QuestStation Active { get; private set; }
+    /// <summary>The quest station the ship is at (the nearest station, when it is a Quest station), else the hand-placed one, else any.</summary>
+    public static QuestStation Active
+    {
+        get
+        {
+            Player player = Player.Active;
+            if (player != null && player.Station is QuestStation near) return near;
+            QuestStation any = null;
+            foreach (Station s in All)
+            {
+                if (!(s is QuestStation q) || q == null) continue;
+                if (q.GeneratedId == 0) return q;
+                if (any == null) any = q;
+            }
+            return any;
+        }
+    }
 
     public override StationKind Kind => StationKind.Quest;
     public override bool BuysBodies => true;
+
+    /// <summary>The station's name in saved jobs: its generated id, or its name for the hand-placed home station (stable between runs).</summary>
+    public string JobKey => GeneratedId != 0 ? "g" + GeneratedId : "h:" + StationName;
+    /// <summary>What this station's job offers are seeded from (see JobRules.MakeOffer).</summary>
+    public long JobSeed => GeneratedId != 0 ? GeneratedId : seed;
+    /// <summary>Counts a job done here (Delivery or Clearing) with the requests completed, for the HUD.</summary>
+    public void NoteJobDone() => CompletedCount++;
 
     /// <summary>The current request, or null while no body has been counted yet.</summary>
     public BodyRequest Request { get; private set; }
@@ -39,7 +62,6 @@ public class QuestStation : Station
     protected override void OnEnable()
     {
         base.OnEnable();
-        Active = this;
         random = new System.Random(seed);
         Request = null;
         posted = false;
@@ -49,7 +71,15 @@ public class QuestStation : Station
     protected override void OnDisable()
     {
         base.OnDisable();
-        if (Active == this) Active = null;
+    }
+
+    /// <summary>A generated station asks its own questions: its requests are seeded from its id, so the same station always starts the same way.</summary>
+    protected override void OnGeneratedIdSet()
+    {
+        random = new System.Random(unchecked((int)(GeneratedId ^ (GeneratedId >> 32))));
+        Request = null;
+        posted = false;
+        nextCheck = 0f;
     }
 
     static readonly Unity.Profiling.ProfilerMarker ProfileUpdate = new Unity.Profiling.ProfilerMarker("Stardust.QuestStation.Update");
@@ -129,6 +159,7 @@ public class QuestStation : Station
         BodyReceipt receipt = BodyDelivery.Quest(body != null ? body.name : "Body", contents, Request);
         if (receipt == null) return null;
         state.Accept(receipt);
+        state.Jobs.NoteBodyDone(JobKey, StationName, Request != null ? "Deliver " + Request.Describe() : null, receipt.TotalCredits, "2x body value");
         CompletedCount++;
         ignored = body;
         BodyRequest done = Request;

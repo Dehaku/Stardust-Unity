@@ -51,6 +51,7 @@ public sealed class WorldStore
         {
             Directory.CreateDirectory(folder);
             string temp = FilePath + ".tmp";
+            HitchLog.Tag("save world");
             File.WriteAllText(temp, JsonUtility.ToJson(records.ToData(), true));
             if (File.Exists(FilePath)) File.Delete(FilePath);
             File.Move(temp, FilePath);

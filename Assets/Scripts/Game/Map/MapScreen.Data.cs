@@ -7,7 +7,7 @@ public sealed partial class MapScreen
 {
     /// <summary>Stars are looked up this far beyond the shown range, and again when the centre has moved a quarter of it, so the edge never pops.</summary>
     const double StarMarginMetres = 30000.0, StarRelookMetres = 25000.0;
-    /// <summary>Planets and moons are swept out to the star range, but no further than this (thousands of dots sit in 330 km), and swept again when the centre has moved this far.</summary>
+    /// <summary>Planets and moons are swept out to the scan range, but no further than this (thousands of dots sit in 330 km), and swept again when the centre has moved this far.</summary>
     const float BodyRangeKm = 330f;
     const double BodyRecentreMetres = 30000.0;
     /// <summary>Milliseconds a frame may spend sweeping cells.</summary>
@@ -22,6 +22,14 @@ public sealed partial class MapScreen
     readonly List<VesselMark> vessels = new List<VesselMark>();
     readonly List<Station> stations = new List<Station>();
     readonly List<GalacticPosition> stationAt = new List<GalacticPosition>();
+
+    // Generated stations (the layout's, within the scan range), minus any that are loaded as a live Station.
+    readonly List<GeneratedStation> genAll = new List<GeneratedStation>();
+    readonly List<GeneratedStation> genShown = new List<GeneratedStation>();
+    StationLayout genLayout;
+    GalacticPosition genAt;
+    double genRange;
+    bool genStale = true;
 
     // Stars.
     readonly List<Star> stars = new List<Star>();
@@ -125,6 +133,7 @@ public sealed partial class MapScreen
             case MapPickKind.Star: at = pick.Star.Centre; return true;
             case MapPickKind.Body: at = pick.Body.Position; return true;
             case MapPickKind.Station:
+                if (pick.Gen != null) { at = pick.Gen.Position; return true; }
                 for (int i = 0; i < stations.Count; i++) if (stations[i] == pick.Station) { at = stationAt[i]; return true; }
                 return false;
             case MapPickKind.Ship: at = shipAt; return haveShip;
@@ -135,13 +144,49 @@ public sealed partial class MapScreen
         return false;
     }
 
+    // ------------------------------------------------------------------ generated stations
+
+    static bool IsLive(IReadOnlyList<Station> live, long generatedId)
+    {
+        for (int i = 0; i < live.Count; i++) if (live[i].GeneratedId == generatedId) return true;
+        return false;
+    }
+
+    void RefreshGenStations()
+    {
+        StationLayout layout = StationStreamer.Layout;
+        if (layout == null) { genAll.Clear(); genShown.Clear(); genLayout = null; genStale = true; return; }
+        double range = scanRangeKm * 1000.0 + StarMarginMetres;
+        if (genStale || layout != genLayout || range != genRange || GalacticPosition.Distance(genAt, cam.Centre) > StarRelookMetres)
+        {
+            genLayout = layout;
+            genRange = range;
+            genAt = cam.Centre;
+            genStale = false;
+            layout.Within(cam.Centre, range, genAll);
+        }
+        // A station that is loaded is drawn as the live one; the rest only while inside the scan range.
+        genShown.Clear();
+        double shown = scanRangeKm * 1000.0;
+        for (int i = 0; i < genAll.Count; i++)
+        {
+            GeneratedStation g = genAll[i];
+            if (IsLive(stations, g.Id) || GalacticPosition.Distance(g.Position, cam.Centre) > shown) continue;
+            genShown.Add(g);
+        }
+    }
+
+    /// <summary>The colour of a generated station's marker: the same as the station prefabs' (Trade cyan, Cargo amber, Quest violet).</summary>
+    public static Color RoleColour(StationRole role) =>
+        role == StationRole.Cargo ? new Color(1f, 0.74f, 0.28f) : role == StationRole.Quest ? new Color(0.82f, 0.58f, 1f) : new Color(0.5f, 0.89f, 1f);
+
     // ------------------------------------------------------------------ stars
 
     void RefreshStars()
     {
         StarLayout layout = Envelopes.Stars;
         if (layout == null) return;
-        double range = starRangeKm * 1000.0 + StarMarginMetres;
+        double range = scanRangeKm * 1000.0 + StarMarginMetres;
         if (starsStale || layout != starLayout || range != starsRange || GalacticPosition.Distance(starsAt, cam.Centre) > StarRelookMetres)
         {
             starLayout = layout;
@@ -167,7 +212,7 @@ public sealed partial class MapScreen
             sweep = new BodySweep(bodyLayout);
         }
 
-        double wantRange = Mathf.Min(starRangeKm, BodyRangeKm) * 1000.0;
+        double wantRange = Mathf.Min(scanRangeKm, BodyRangeKm) * 1000.0;
         GalacticPosition centre = cam.Centre;
         if (building != null && (GalacticPosition.Distance(building.Centre, centre) > BodyRecentreMetres || building.RangeMetres != wantRange))
         {
@@ -225,6 +270,7 @@ public sealed partial class MapScreen
         stars.Clear(); links.Clear();
         starLayout = null;
         starsStale = true;
+        genAll.Clear(); genShown.Clear(); genLayout = null; genStale = true;
         vessels.Clear(); stations.Clear(); stationAt.Clear();
     }
 }
