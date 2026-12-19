@@ -19,6 +19,7 @@ public class PartCraftingTests
     {
         foreach (PartKind kind in Enum.GetValues(typeof(PartKind)))
         {
+            if (PartDef.Of(kind).Findable) { Assert.IsFalse(PartRecipes.CanMake(kind), kind + " is only found, with no recipe"); continue; }
             Assert.IsTrue(PartRecipes.CanMake(kind), kind + " has a recipe");
             float share = 0f;
             foreach (RecipePart p in PartRecipes.For(kind)) { share += p.Share; Assert.AreNotEqual(Matter.Regolith, p.Matter); }

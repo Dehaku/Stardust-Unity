@@ -48,6 +48,9 @@ public class Player : MonoBehaviour
     public float StationDistance { get; private set; } = float.PositiveInfinity;
     public DockStatus Dock { get; private set; }
 
+    /// <summary>The derelict ship (not looted) within Derelict.DockRadius of the flown ship, or null. Interact loots it.</summary>
+    public Derelict Wreck { get; private set; }
+
     /// <summary>What delivering a body at the nearest station would do (State None away from the Cargo and Quest stations): the body is the best one inside the dock radius, see RefreshDelivery.</summary>
     public DeliveryQuote Delivery { get; private set; }
 
@@ -280,6 +283,20 @@ public class Player : MonoBehaviour
         return cockpit != null ? cockpit.Center : Vec3.Zero;
     }
 
+    /// <summary>The docked Trade station's credit pool, stock and trade progress (null when not at a Trade station).</summary>
+    public StationTrade Ledger => Station is TradeStation trade ? trade.LedgerFor(State) : null;
+
+    /// <summary>Why the station can't sell something: it doesn't stock it, or it is out and says when it restocks.</summary>
+    static string OutOfStock(string name, double secondsToRestock) =>
+        secondsToRestock < 0.0 ? $"The station doesn't have {name} for sale" : $"{name} is out of stock: restocks in {TradeRules.Duration(secondsToRestock)}";
+
+    /// <summary>"The station is out of credits" and when it refills, for a sale that was refused.</summary>
+    string BrokeText(int asked)
+    {
+        StationTrade ledger = Ledger;
+        return $"The station is out of credits: it has {(ledger != null ? ledger.Credits : 0):N0} of {asked:N0} cr. Refills in {TradeRules.Duration(ledger != null ? ledger.SecondsUntilCredits(asked) : 0.0)}";
+    }
+
     /// <summary>How many of a part the flown ship's cargo holds (with any still waiting to go in).</summary>
     public int OwnedParts(PartKind kind, int tier)
     {
@@ -299,9 +316,10 @@ public class Player : MonoBehaviour
         PartDef def = PartDef.Of(kind);
         string name = def.NameAt(tier);
         int price = PartShop.BuyPrice(kind, tier);
-        switch (PartShop.Buy(State, ship.Hold, kind, tier, CargoDoor(ship)))
+        switch (PartShop.Buy(State, ship.Hold, kind, tier, CargoDoor(ship), Ledger))
         {
             case ShopResult.Ok: break;
+            case ShopResult.OutOfStock: return Refuse(OutOfStock(name, Ledger != null && Ledger.SellsPart(kind, tier) ? Ledger.SecondsToPart(kind, tier) : -1.0));
             case ShopResult.NoRoom: return Refuse($"No room in the cargo for {name} ({new PartType(kind, tier).Mass:0.#} Mass)");
             default: return Refuse($"Can't afford {name}: {price:N0} cr (have {State.Credits:N0})");
         }
@@ -323,9 +341,11 @@ public class Player : MonoBehaviour
         string name = PartDef.Of(kind).NameAt(tier);
         int value = PartShop.SellValue(kind, ((TradeStation)Station).BuyRate, tier);
         int sold = 0;
-        while (sold < count && PartShop.Sell(State, ship.Hold, kind, ((TradeStation)Station).BuyRate, tier, CargoDoor(ship)) == ShopResult.Ok) sold++;
-        if (sold == 0) return Refuse($"No {name} in the cargo to sell");
-        Notice?.Invoke(sold == 1 ? $"Sold {name} +{value:N0} cr" : $"Sold {sold} {name} +{value * sold:N0} cr");
+        ShopResult last = ShopResult.Ok;
+        while (sold < count && (last = PartShop.Sell(State, ship.Hold, kind, ((TradeStation)Station).BuyRate, tier, CargoDoor(ship), Ledger)) == ShopResult.Ok) sold++;
+        if (sold == 0) return Refuse(last == ShopResult.StationBroke ? BrokeText(value) : $"No {name} in the cargo to sell");
+        string more = last == ShopResult.StationBroke && sold < count && ship.Hold.PartCount(new PartType(kind, tier)) > 0 ? $". The station is out of credits: refills in {TradeRules.Duration(Ledger.SecondsUntilCredits(value))}" : "";
+        Notice?.Invoke((sold == 1 ? $"Sold {name} +{value:N0} cr" : $"Sold {sold} {name} +{value * sold:N0} cr") + more);
         Save();
         return true;
     }
@@ -340,9 +360,10 @@ public class Player : MonoBehaviour
         if (closed != null) return Refuse(closed);
         string name = PartDef.Of(kind).NameAt(tier);
         int price = Blueprints.Price(kind, tier);
-        switch (State.Blueprints.Buy(State, kind, tier))
+        switch (State.Blueprints.Buy(State, kind, tier, Ledger))
         {
             case ShopResult.Ok: break;
+            case ShopResult.OutOfStock: return Refuse($"The station doesn't sell the {name} blueprint");
             case ShopResult.NotForSale: return Refuse(PartRecipes.CanMake(kind) ? $"The {name} blueprint is owned already" : $"{PartDef.Of(kind).Name} can't be made: buy it finished");
             default: return Refuse($"Can't afford the {name} blueprint: {price:N0} cr (have {State.Credits:N0})");
         }
@@ -365,9 +386,10 @@ public class Player : MonoBehaviour
         string name = MatterInfo.DisplayName(matter);
         float markup = ((TradeStation)Station).MatterMarkup;
         ShipPart cockpit = Ship.Assembly != null ? Ship.Assembly.Design.Find(PartKind.Cockpit) : null; // bought matter comes in at the cockpit: the nearest bay with room takes it
-        switch (MatterShop.Buy(State, cargo, matter, mass, out float bought, markup, cockpit != null ? cockpit.Center : Vec3.Zero))
+        switch (MatterShop.Buy(State, cargo, matter, mass, out float bought, markup, cockpit != null ? cockpit.Center : Vec3.Zero, Ledger))
         {
             case ShopResult.NotForSale: return Refuse($"The station doesn't sell {name}");
+            case ShopResult.OutOfStock: return Refuse(OutOfStock(name, Ledger != null && Ledger.SellsMatter(matter) ? Ledger.SecondsToStock(TradeRules.MatterKey(matter), 1) : -1.0));
             case ShopResult.NoRoom: return Refuse("No room in the cargo hold");
             case ShopResult.CannotAfford: return Refuse($"Can't afford {name}: {MatterShop.Cost(matter, Math.Min(mass, cargo.Free), markup):N0} cr (have {State.Credits:N0})");
         }
@@ -386,14 +408,17 @@ public class Player : MonoBehaviour
         if (closed != null) return Refuse(closed);
         IMatterStore cargo = Ship != null ? Ship.Storage : null;
         if (cargo == null) return Refuse("You are not flying a ship");
-        float taken = cargo.Take(matter, Math.Min(mass, cargo.Amount(matter)));
-        if (!(taken > 0f)) return Refuse($"No {MatterInfo.DisplayName(matter)} to sell");
+        float want = Math.Min(mass, cargo.Amount(matter));
+        if (!(want > 0f)) return Refuse($"No {MatterInfo.DisplayName(matter)} to sell");
         var amounts = new float[ShipStorage.MatterCount];
-        amounts[(int)matter] = taken;
-        SaleReceipt receipt = CargoSale.Sell(amounts, State, ((TradeStation)Station).BuyRate);
+        amounts[(int)matter] = want;
+        SaleReceipt receipt = CargoSale.Sell(amounts, State, ((TradeStation)Station).BuyRate, Ledger);   // limited by the station's credit pool: what it can't pay for stays in the cargo
+        if (receipt.IsEmpty && receipt.PoolShort) return Refuse(receipt.ShortNote);
+        foreach (SaleReceipt.Line line in receipt.Lines) cargo.Take(line.Matter, line.Mass);
         LastSale = receipt;
         LastSaleTime = Time.time;
         Sold?.Invoke(receipt);
+        if (receipt.PoolShort) Notice?.Invoke(receipt.ShortNote);
         Save();
         return true;
     }
@@ -466,8 +491,9 @@ public class Player : MonoBehaviour
         using var profileUpdate = ProfileUpdate.Auto();
         MovePendingParts();
         Ship ship = Ship;
-        if (ship == null || ship.Body == null) { Station = null; Dock = DockStatus.NoStation; Delivery = default; return; }
+        if (ship == null || ship.Body == null) { Station = null; Dock = DockStatus.NoStation; Delivery = default; Wreck = null; return; }
         Vector3 at = ship.transform.position;
+        Wreck = Derelict.InReach(at, out _);
 
         Station = Station.Nearest(at, out float distance);
         StationDistance = distance;
@@ -573,6 +599,13 @@ public class Player : MonoBehaviour
     public bool TryInteract()
     {
         if (Ship == null) return false;
+        Derelict wreck = Derelict.InReach(Ship.transform.position, out _);
+        if (wreck != null)
+        {
+            bool looted = DerelictLooter.TryLoot(this, wreck, out string line);
+            if (looted) { Notice?.Invoke(line); Save(); return true; }
+            return Refuse(line);
+        }
         switch (Dock)
         {
             case DockStatus.NoStation:
@@ -582,6 +615,7 @@ public class Player : MonoBehaviour
                 return Refuse($"Too fast to dock: slow below {Station.MaxDockSpeed:0} m/s");
         }
         if (Station.Kind == StationKind.Trade) { CraftingWindow.OpenCargo(); return true; }
+        if (Station is ExchangeStation exchange) { ExchangePanel.Open(exchange); return true; }
         return TryDeliver();
     }
 
@@ -608,9 +642,11 @@ public class Player : MonoBehaviour
         if (cargo == null || cargo.IsEmpty) return Refuse("Storage is empty: nothing to sell");
 
         SaleReceipt receipt = trade.Sell(State, cargo);
+        if (receipt.IsEmpty && receipt.PoolShort) return Refuse(receipt.ShortNote);
         LastSale = receipt;
         LastSaleTime = Time.time;
         Sold?.Invoke(receipt);
+        if (receipt.PoolShort) Notice?.Invoke(receipt.ShortNote);
         return true;
     }
 
@@ -621,8 +657,8 @@ public class Player : MonoBehaviour
         RefreshDelivery(true);
         switch (Delivery.State)
         {
-            case DeliveryState.NoBody: return Refuse("Bring a body inside the dock radius");
-            case DeliveryState.BodyFar: return Refuse($"Bring {Delivery.BodyName} inside the dock radius first");
+            case DeliveryState.NoBody: return Refuse(Station.Kind == StationKind.Cargo ? "Bring a body into the intake box" : "Bring a body inside the dock radius");
+            case DeliveryState.BodyFar: return Refuse(Station.Kind == StationKind.Cargo ? $"Bring {Delivery.BodyName} into the intake box first" : $"Bring {Delivery.BodyName} inside the dock radius first");
             case DeliveryState.Scanning: return Refuse("Scanning composition: wait a moment");
             case DeliveryState.Refused: return Refuse(Delivery.Message);
             case DeliveryState.Ready: break;
@@ -633,6 +669,7 @@ public class Player : MonoBehaviour
         BodyReceipt receipt = Station.PayForBody(State, body, contents);
         if (receipt == null) return Refuse("The station won't take it");
 
+        Station.OnBodyAccepted(body);
         LetGo(body);
         body.Remove($"delivered to {Station.StationName}");
         LastDelivery = receipt;

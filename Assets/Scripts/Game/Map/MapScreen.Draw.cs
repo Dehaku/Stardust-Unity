@@ -226,6 +226,8 @@ public sealed partial class MapScreen
             sprites.Sprite(Rel(stationAt[i]), 7f, MapBatch.SpriteDiamond, 0f, 0f, Px(stations[i].MarkerColor, 0.95f));
         for (int i = 0; i < genShown.Count; i++)
             sprites.Sprite(Rel(genShown[i].Position), 7f, MapBatch.SpriteDiamond, 0f, 0f, Px(RoleColour(genShown[i].Role), 0.95f));
+        for (int i = 0; i < derelictShown.Count; i++)
+            sprites.Sprite(Rel(derelictShown[i].Position), 4.5f, MapBatch.SpriteSquare, 0f, 0f, Px(Derelict.MarkerColour, DerelictLooted(derelictShown[i]) ? 0.4f : 0.9f));
         for (int i = 0; i < vessels.Count; i++)
             sprites.Sprite(Rel(vessels[i].At), 4f, MapBatch.SpriteSquare, 0f, 0f, Px(VesselColour, 0.95f));
         if (haveShip)
@@ -255,6 +257,7 @@ public sealed partial class MapScreen
             case MapPickKind.Station: return 7f;
             case MapPickKind.Ship: return 11f;
             case MapPickKind.Vessel: return 5f;
+            case MapPickKind.Derelict: return 5f;
             default: return 3f;
         }
     }

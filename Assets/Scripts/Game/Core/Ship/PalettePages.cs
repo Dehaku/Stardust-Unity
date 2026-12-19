@@ -22,7 +22,8 @@ public static class PalettePages
             PartKind.Gyroscope, PartKind.Battery, PartKind.SolarGenerator, PartKind.Hyperdrive),
         new Page("Mining", PartKind.Grinder, PartKind.TowingTether, PartKind.MassCannon, PartKind.LaserCutter, PartKind.ChargeLauncher,
             PartKind.Drill, PartKind.OozeBeam, PartKind.Scoop),
-        new Page("Industry", PartKind.Fabricator, PartKind.Assembler, PartKind.Refinery, PartKind.Electrolysis, PartKind.Factory),
+        new Page("Industry", PartKind.Fabricator, PartKind.Assembler, PartKind.Refinery, PartKind.Electrolysis, PartKind.Factory,
+            PartKind.MooviumProducer, PartKind.GravititeProducer, PartKind.Helium3Producer, PartKind.CryoniteProducer),
         new Page("Heat and power", PartKind.Radiator, PartKind.HeatSink, PartKind.Insulation, PartKind.ThermalGenerator, PartKind.CombustionHeater, PartKind.RadioisotopeHeater, PartKind.FissionGenerator,
             PartKind.FusionGenerator, PartKind.CoolantPump, PartKind.CryoniteCoolantPump),
     };

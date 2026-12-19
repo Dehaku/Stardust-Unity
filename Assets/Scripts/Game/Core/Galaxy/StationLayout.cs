@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 
-/// <summary>What a generated station does (the same three jobs as the hand-placed stations: Station.Kind).</summary>
-public enum StationRole { Trade, Cargo, Quest }
+/// <summary>What a generated station does (the same jobs as the hand-placed stations: Station.Kind; Exchange has no hand-placed one).</summary>
+public enum StationRole { Trade, Cargo, Quest, Exchange }
 
 /// <summary>One generated station: where, what it does and what it is called. Everything follows from the galaxy seed and its cell.</summary>
 public sealed class GeneratedStation
@@ -33,6 +33,10 @@ public sealed class GeneratedStation
 /// never changed by stations (fields never reach into another field cell); if every clear point is in a field cell, the one furthest from
 /// that field's lobes is used. A cell with no clear point gets no station.
 ///
+/// Exchange stations are a second, separate roll made only in cells that have none of the three above (so every existing station stays where
+/// and what it was): a cell without a station holds an Exchange with chance ExchangeChance, at a clear point in empty space (never in a field
+/// cell). They are not returned by InCell or Within (which keep the classic stations); ExchangeInCell, InCellAny and WithinAll include them.
+///
 /// An instance caches what it works out, so keep one per galaxy seed. Not thread safe.
 /// </summary>
 public sealed class StationLayout
@@ -51,6 +55,8 @@ public sealed class StationLayout
     public const double HomeKeepOut = 30000.0;
     /// <summary>Role weights: Trade, Cargo, Quest.</summary>
     public const double TradeWeight = 40, CargoWeight = 35, QuestWeight = 25;
+    /// <summary>Chance a cell with no Trade, Cargo or Quest station holds an Exchange station.</summary>
+    public const double ExchangeChance = 0.2;
     /// <summary>Station ids start here, clear of star ids (below 1 &lt;&lt; 57) and body ids.</summary>
     public const long FirstId = 1L << 57;
 
@@ -63,6 +69,8 @@ public sealed class StationLayout
     readonly BigBodyLayout bodies;
     readonly Dictionary<Long3, GeneratedStation> cache = new Dictionary<Long3, GeneratedStation>();
     readonly HashSet<Long3> rolledNone = new HashSet<Long3>();
+    readonly Dictionary<Long3, GeneratedStation> exchangeCache = new Dictionary<Long3, GeneratedStation>();
+    readonly HashSet<Long3> exchangeNone = new HashSet<Long3>();
 
     public StationLayout(long galaxySeed)
     {
@@ -87,8 +95,26 @@ public sealed class StationLayout
         return made;
     }
 
-    /// <summary>Clears the list and fills it with the stations within range of a position, nearest first.</summary>
-    public void Within(GalacticPosition centre, double range, List<GeneratedStation> into)
+    /// <summary>The Exchange station in a cell, or null (the cell has a classic station, rolled none, or had no clear place in empty space).</summary>
+    public GeneratedStation ExchangeInCell(Long3 cell)
+    {
+        if (exchangeCache.TryGetValue(cell, out GeneratedStation known)) return known;
+        if (exchangeNone.Contains(cell)) return null;
+        GeneratedStation made = InCell(cell) == null ? MakeExchange(cell) : null;
+        if (made != null) exchangeCache[cell] = made; else exchangeNone.Add(cell);
+        return made;
+    }
+
+    /// <summary>The station of any role in a cell (the classic one, else the Exchange), or null.</summary>
+    public GeneratedStation InCellAny(Long3 cell) => InCell(cell) ?? ExchangeInCell(cell);
+
+    /// <summary>Clears the list and fills it with the classic stations (Trade, Cargo, Quest) within range of a position, nearest first.</summary>
+    public void Within(GalacticPosition centre, double range, List<GeneratedStation> into) => Gather(centre, range, into, false);
+
+    /// <summary>Like Within, with the Exchange stations too.</summary>
+    public void WithinAll(GalacticPosition centre, double range, List<GeneratedStation> into) => Gather(centre, range, into, true);
+
+    void Gather(GalacticPosition centre, double range, List<GeneratedStation> into, bool withExchange)
     {
         into.Clear();
         Long3 lo = CellOf(centre - new Double3(range, range, range));
@@ -97,7 +123,7 @@ public sealed class StationLayout
             for (long y = lo.Y; y <= hi.Y; y++)
                 for (long z = lo.Z; z <= hi.Z; z++)
                 {
-                    GeneratedStation s = InCell(new Long3(x, y, z));
+                    GeneratedStation s = withExchange ? InCellAny(new Long3(x, y, z)) : InCell(new Long3(x, y, z));
                     if (s != null && GalacticPosition.Distance(centre, s.Position) <= range) into.Add(s);
                 }
         into.Sort((a, b) => GalacticPosition.Distance(centre, a.Position).CompareTo(GalacticPosition.Distance(centre, b.Position)));
@@ -108,6 +134,8 @@ public sealed class StationLayout
     {
         cache.Clear();
         rolledNone.Clear();
+        exchangeCache.Clear();
+        exchangeNone.Clear();
         bodies.Trim();
     }
 
@@ -118,6 +146,26 @@ public sealed class StationLayout
         var rng = new Rng(SeedHash.Hash(seed, 0x53544154494F4E, cell.X, cell.Y, cell.Z));
         if (!rng.Chance(StationChance)) return null;
         StationRole role = RollRole(ref rng);
+        GalacticPosition? at = Place(cell, ref rng, false);
+        if (at == null) return null;
+        long id = FirstId + IdOf(cell);
+        return new GeneratedStation(id, role, at.Value, NameFor(id, role), cell);
+    }
+
+    /// <summary>The Exchange roll for a cell with no classic station: its own hash, then a clear point in empty space.</summary>
+    GeneratedStation MakeExchange(Long3 cell)
+    {
+        var rng = new Rng(SeedHash.Hash(seed, 0x45584348414E47, cell.X, cell.Y, cell.Z));
+        if (!rng.Chance(ExchangeChance)) return null;
+        GalacticPosition? at = Place(cell, ref rng, true);
+        if (at == null) return null;
+        long id = FirstId + IdOf(cell);
+        return new GeneratedStation(id, StationRole.Exchange, at.Value, NameFor(id, StationRole.Exchange), cell);
+    }
+
+    /// <summary>The place for a station in a cell (see the class summary), or null. VoidOnly: only a point with no asteroid field counts.</summary>
+    GalacticPosition? Place(Long3 cell, ref Rng rng, bool voidOnly)
+    {
         GalacticPosition cellCentre = StarLayout.CellCentre(cell);
         double room = CellSize * 0.5 - EdgeMargin;
 
@@ -131,13 +179,12 @@ public sealed class StationLayout
             GalaxyField field = GalaxyLayout.FieldOfCell(seed, GalaxyLayout.CellOf(p.Sector));
             if (!ClearOfBodies(p)) continue;
             if (field == null) { best = p; haveBest = true; break; } // empty space: no asteroid is ever generated here
+            if (voidOnly) continue;
             double score = FieldGap(field, p);
             if (score > bestScore) { bestScore = score; best = p; haveBest = true; }
         }
         if (!haveBest) return null;
-
-        long id = FirstId + IdOf(cell);
-        return new GeneratedStation(id, role, best, NameFor(id, role), cell);
+        return best;
     }
 
     bool ClearOfHomeAndStars(GalacticPosition p)
@@ -198,6 +245,7 @@ public sealed class StationLayout
     static readonly string[] TradeWords = { "Trade Post", "Market", "Exchange" };
     static readonly string[] CargoWords = { "Cargo Depot", "Freight Hub", "Warehouse" };
     static readonly string[] QuestWords = { "Quest Office", "Bounty Board", "Contract Desk" };
+    static readonly string[] ExchangeWords = { "Rare Exchange", "Swap Hub", "Bourse" };
 
     /// <summary>A station's name, worked out from its id and role alone (a made-up word and a word for the job).</summary>
     public static string NameFor(long id, StationRole role)
@@ -205,7 +253,7 @@ public sealed class StationLayout
         var rng = new Rng(SeedHash.Hash(id, 0x4E414D45));
         string word = Starts[rng.Range(0, Starts.Length)] + Ends[rng.Range(0, Ends.Length)];
         if (rng.Chance(0.3)) word += Ends[rng.Range(0, Ends.Length)];
-        string[] words = role == StationRole.Trade ? TradeWords : role == StationRole.Cargo ? CargoWords : QuestWords;
+        string[] words = role == StationRole.Trade ? TradeWords : role == StationRole.Cargo ? CargoWords : role == StationRole.Exchange ? ExchangeWords : QuestWords;
         return word + " " + words[rng.Range(0, words.Length)];
     }
 }

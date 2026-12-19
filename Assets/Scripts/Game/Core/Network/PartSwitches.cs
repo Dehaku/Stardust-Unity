@@ -32,6 +32,10 @@ public static class PartSwitches
             case PartKind.CoolantPump:
             case PartKind.CryoniteCoolantPump:
             case PartKind.Scoop:
+            case PartKind.MooviumProducer:
+            case PartKind.GravititeProducer:
+            case PartKind.Helium3Producer:
+            case PartKind.CryoniteProducer:
                 return true;
             default:
                 return false;
@@ -63,6 +67,10 @@ public static class PartSwitches
             case PartKind.CoolantPump: return "coolant pumps";
             case PartKind.CryoniteCoolantPump: return "cryonite coolant pumps";
             case PartKind.Scoop: return "scoops";
+            case PartKind.MooviumProducer: return "Moovium producers";
+            case PartKind.GravititeProducer: return "Gravitite producers";
+            case PartKind.Helium3Producer: return "Helium-3 producers";
+            case PartKind.CryoniteProducer: return "Cryonite producers";
             default: return kind.ToString().ToLowerInvariant() + "s";
         }
     }

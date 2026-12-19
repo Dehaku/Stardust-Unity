@@ -208,10 +208,18 @@ public partial class FleetMenu
             Set(row.Text[3], metres < 0 ? "" : $"{metres / TransportRules.DroneSpeed:0} s");
             string value;
             if (d.Returning) value = "coming back";
-            else if (d.To.Kind == UnloadKind.Station) value = $"<color=#FFB873>sells ~{CargoSale.Quote(d.Cargo, StationRate(d.To.StationName)):N0} cr</color>";
+            else if (d.To.Kind == UnloadKind.Station) value = $"<color=#FFB873>sells ~{CargoSale.Quote(d.Cargo, StationRate(d.To.StationName), StationLedger(d.To.StationName)):N0} cr</color>";
             else value = "to its bays";
             Set(row.Text[4], value);
         }
+    }
+
+    /// <summary>The credit pool of the named Trade station for the current player (null when there is none), which limits what a drone's sale pays.</summary>
+    static StationTrade StationLedger(string name)
+    {
+        TradeStation station = TradeStation.Named(name);
+        Player p = Player.Active;
+        return station != null && p != null ? station.LedgerFor(p.State) : null;
     }
 
     static float StationRate(string name)

@@ -208,11 +208,15 @@ public class HarvestRunner : MonoBehaviour, IStreamTarget
             {
                 Player p = Player.Active;
                 float rate = Economy.StationBuyRate;
-                foreach (Station s in Station.All) if (s is TradeStation ts && ts.StationName == unload.StationName) rate = ts.BuyRate;
+                TradeStation ts = TradeStation.Named(unload.StationName);
+                if (ts != null) rate = ts.BuyRate;
                 if (p != null)
                 {
-                    SaleReceipt r = CargoSale.SellAll(cargo, p.State, rate);
-                    if (r.TotalCredits > 0) Debug.Log($"[Stardust] {record.Name} sold {r.TotalMass:0.#} Mass at {unload.StationName} for {r.TotalCredits} credits.");
+                    // The station pays only what its credit pool holds: what it can't pay for stays in the hold, and the vessel tries again as the pool refills.
+                    StationTrade ledger = ts != null ? ts.LedgerFor(p.State) : null;
+                    bool worthTrying = ledger == null || ledger.Credits >= Mathf.Min(TradeRules.MinFleetSale, PlayerState.QuoteSellAll(cargo, rate));
+                    SaleReceipt r = worthTrying ? CargoSale.SellAll(cargo, p.State, rate, ledger) : null;
+                    if (r != null && r.TotalCredits > 0) Debug.Log($"[Stardust] {record.Name} sold {r.TotalMass:0.#} Mass at {unload.StationName} for {r.TotalCredits} credits.{(r.PoolShort ? " The station is out of credits: the rest stays in the hold." : "")}");
                 }
                 v.Fleet.MarkDirty();
                 break;

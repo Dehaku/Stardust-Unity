@@ -234,7 +234,7 @@ public partial class CraftingWindow
             {
                 Matter m = (Matter)i;
                 bool has = store.Amount(m) > 0.005f;
-                if (!has && !(filter.Length > 0 || (shop && MatterShop.IsForSale(m)))) continue;
+                if (!has && !(filter.Length > 0 || (shop && ShopSells(m)))) continue;
                 if (cargoGroup != CargoGroup.All && (int)MatterInfo.Group(m) != (int)cargoGroup - 1) continue;
                 if (filter.Length > 0 && MatterInfo.DisplayName(m).IndexOf(filter, StringComparison.OrdinalIgnoreCase) < 0) continue;
                 shown.Add(m);
@@ -350,6 +350,8 @@ public partial class CraftingWindow
             rate.text = Mathf.Abs(net) < 0.05f ? "" : (net > 0f ? "+" : "-") + Num(Mathf.Abs(net));
             rate.color = net > 0f ? Ui.Good : Ui.Amber;
             aside.text = AsideText(m);
+            string stockText = ShopStockText(m);
+            if (stockText.Length > 0) aside.text = aside.text.Length > 0 ? stockText + "  ·  " + aside.text : stockText;
             // Where: a bar split by ship, and the ships' names.
             List<(int ship, float amount)> by = HeldBy(m);
             while (segments.Count < by.Count) segments.Add(Ui.Flat(Ui.Node("Ship", whereBar), Color.white));
@@ -442,6 +444,93 @@ public partial class CraftingWindow
         return string.Join(", ", parts);
     }
 
+    // ------------------------------------------------------------------ the docked station's limits
+
+    /// <summary>The docked Trade station's credit pool and stock (null when not docked at one, and in Creative mode, where the shop is free).</summary>
+    static StationTrade ShopLedger()
+    {
+        Player p = Player.Active;
+        return p != null && !p.Creative && p.CanBuyMatter ? p.Ledger : null;
+    }
+
+    /// <summary>The docked station sells this matter (in stock or not); without a station's limits, what Trade stations sell at all.</summary>
+    static bool ShopSells(Matter m)
+    {
+        Player p = Player.Active;
+        if (p != null && p.CanGetMatterFree) return MatterShop.IsForSale(m);
+        StationTrade ledger = ShopLedger();
+        return ledger != null ? ledger.SellsMatter(m) : MatterShop.IsForSale(m);
+    }
+
+    /// <summary>"in stock 120", or the restock time dim when it is out, for a matter the docked station sells. Empty otherwise.</summary>
+    static string ShopStockText(Matter m)
+    {
+        StationTrade ledger = ShopLedger();
+        if (ledger == null || !ledger.SellsMatter(m)) return "";
+        int stock = ledger.MatterInStock(m);
+        if (stock > 0) return Ui.Colored("stock " + stock.ToString("N0", Ui.Culture), Ui.HexGood);
+        double wait = ledger.SecondsToStock(TradeRules.MatterKey(m), 1);
+        return Ui.Colored(wait >= 0.0 ? "out of stock · back in " + TradeRules.Duration(wait) : "out of stock", Ui.HexDim);
+    }
+
+    /// <summary>What a stock line is called: a part with its tier, a blueprint, or a matter.</summary>
+    static string OfferName(StockOffer o)
+    {
+        switch (o.Kind)
+        {
+            case StockKind.Part: return PartDef.Of(o.Part).NameAt(o.Tier);
+            case StockKind.Blueprint: return PartDef.Of(o.Part).NameAt(o.Tier) + " blueprint";
+            default: return MatterInfo.DisplayName(o.Matter);
+        }
+    }
+
+    /// <summary>
+    /// The docked Trade station's block: its credit pool and when it refills, and its 3 locked slots of better stock with the Mass still to trade
+    /// to reveal each. Returns the y below it. Nothing is added when no station is docked at (the block's height is 0).
+    /// </summary>
+    float StationPanel(Region region, RectTransform box, float y)
+    {
+        StationTrade ledger = ShopLedger();
+        if (ledger == null) return y;
+        Caption(box, "THIS STATION").rectTransform.TopBand(0f, 0f, y, 22f);
+        y += 24f;
+        TMP_Text pool = Ui.Label(box, "", 17f, Ui.Text, UiWeight.SemiBold);
+        pool.rectTransform.TopBand(0f, 0f, y, 26f);
+        y += 28f;
+        TMP_Text slots = Ui.Para(box, "", 16f, Ui.Text);
+        slots.rectTransform.TopBand(0f, 0f, y, 76f);
+        y += 84f;
+        region.Refresh.Add(() =>
+        {
+            StationTrade l = ShopLedger();
+            if (l == null) return;
+            int credits = l.Credits;
+            string refill = credits >= l.CreditMax ? "" : "  ·  full in " + TradeRules.Duration(l.SecondsUntilFull);
+            pool.text = Ui.Colored(credits.ToString("N0", Ui.Culture), credits > l.CreditMax * 0.2f ? Ui.HexGood : Ui.HexAmber) + Ui.Colored(" / " + l.CreditMax.ToString("N0", Ui.Culture) + " cr to pay out" + refill, Ui.HexDim);
+            var lines = new List<string>();
+            for (int i = 0; i < TradeRules.LockedSlots; i++)
+            {
+                StockOffer o = l.LockedOffer(i);
+                float left = l.MassToUnlock(i);
+                lines.Add(left <= 0f && o != null
+                    ? Ui.Colored("Unlocked: ", Ui.HexGood) + OfferName(o)
+                    : Ui.Colored("Locked: ", Ui.HexDim) + "Trade " + Mathf.CeilToInt(left).ToString("N0", Ui.Culture) + " more Mass to unlock");
+            }
+            slots.text = string.Join("\n", lines);
+        });
+        return y;
+    }
+
+    /// <summary>"Out of stock: restocks in 12 min" (or that the station doesn't sell it); empty when it is in stock.</summary>
+    static string PartStockNote(StationTrade ledger, PartKind kind, int tier)
+    {
+        if (ledger == null) return "";
+        if (!ledger.SellsPart(kind, tier)) return "This station doesn't sell it";
+        if (ledger.PartsInStock(kind, tier) > 0) return "";
+        double wait = ledger.SecondsToPart(kind, tier);
+        return wait >= 0.0 ? "Out of stock: restocks in " + TradeRules.Duration(wait) : "Out of stock";
+    }
+
     // ------------------------------------------------------------------ the chosen matter
 
     void BuildCargoDetail(Region region)
@@ -479,6 +568,9 @@ public partial class CraftingWindow
         Caption(box, "SELL / BUY").rectTransform.TopBand(0f, 0f, y, 22f);
         y += 26f;
         bool trade = player != null && player.CanBuyMatter && player.Station is TradeStation;
+        var buys = new List<Button>();
+        TMP_Text buyNote = null;
+        string priceLine = null;
         // Sell 1, 10, 100 or all of it, like Eject; the line beside them says what all of it is worth.
         var sells = new List<(Button button, float amount)>();
         float sx = 0f;
@@ -509,7 +601,7 @@ public partial class CraftingWindow
             Ui.Label(box, "free (creative)", 16f, Ui.Dim).rectTransform.TopLeft(x + 6f, y, 160f, 34f);
             y += 40f;
         }
-        else if (trade && MatterShop.IsForSale(m))
+        else if (trade && ShopSells(m))
         {
             var station = (TradeStation)player.Station;
             float x = 0f;
@@ -519,13 +611,18 @@ public partial class CraftingWindow
                 Button b = Ui.Button(box, "Buy " + n, UiButton.Normal, () => player.TryBuyMatter(m, amount), 17f);
                 ((RectTransform)b.transform).TopLeft(x, y, 96f, 34f);
                 x += 102f;
+                buys.Add(b);
             }
-            Ui.Label(box, MatterShop.UnitPrice(m, station.MatterMarkup).ToString("0.0#", Ui.Culture) + " cr each", 16f, Ui.Dim).rectTransform.TopLeft(x + 6f, y, 160f, 34f);
+            TMP_Text priceText = Ui.Label(box, MatterShop.UnitPrice(m, station.MatterMarkup).ToString("0.0#", Ui.Culture) + " cr each", 16f, Ui.Dim);
+            priceText.rectTransform.TopLeft(x + 6f, y, 260f, 34f);
+            buyNote = priceText;
             y += 40f;
         }
         TMP_Text shopNote = Ui.Label(box, trade || (player != null && player.CanGetMatterFree) ? "" : (player != null ? player.MatterShopClosedReason : "") ?? "", 15f, Ui.Dim);
         shopNote.rectTransform.TopBand(0f, 0f, y, 22f);
         y += 34f;
+
+        y = StationPanel(region, box, y);
 
         // Eject: out of the cargo as chips, anywhere.
         Caption(box, "EJECT AS CHIPS").rectTransform.TopBand(0f, 0f, y, 22f);
@@ -558,8 +655,22 @@ public partial class CraftingWindow
             var lines = new List<string>();
             foreach ((int ship, float amount) in HeldBy(m)) lines.Add(ShipName(ship) + Ui.Colored("  ·  ", Ui.HexDim) + Num(amount));
             held.text = lines.Count > 0 ? string.Join("\n", lines) : Ui.Colored("none held", Ui.HexDim);
-            worth.text = "all: " + Economy.SaleValue(m, have, trade ? ((TradeStation)player.Station).BuyRate : Economy.StationBuyRate).ToString("N0", Ui.Culture) + " cr";
+            var one = new float[ShipStorage.MatterCount];
+            one[(int)m] = have;
+            StationTrade pool = trade ? ShopLedger() : null;
+            int allWorth = CargoSale.Quote(one, trade ? ((TradeStation)player.Station).BuyRate : Economy.StationBuyRate, pool);
+            worth.text = "all: " + allWorth.ToString("N0", Ui.Culture) + " cr" + (pool != null && allWorth < Economy.SaleValue(m, have, ((TradeStation)player.Station).BuyRate) ? " (pool)" : "");
             foreach ((Button b, float amount) in sells) b.interactable = trade && have > 0.005f && (amount < 0f || have >= amount * 0.999f);
+            if (buyNote != null)
+            {
+                // The station sells only what it has in stock: Buy greys out when it has none, and the line says when it restocks.
+                StationTrade ledger = ShopLedger();
+                int stock = ledger != null ? ledger.MatterInStock(m) : int.MaxValue;
+                for (int i = 0; i < buys.Count; i++) buys[i].interactable = stock >= 1;
+                string stockText = ledger != null ? ShopStockText(m) : "";
+                priceLine = priceLine ?? buyNote.text;
+                buyNote.text = stockText.Length > 0 ? priceLine + "  ·  " + stockText : priceLine;
+            }
             foreach (Button b in ejects) b.interactable = player != null && have >= CannonChips.MinMass;
         });
     }
@@ -596,7 +707,10 @@ public partial class CraftingWindow
         Button buy = Ui.Button(box, "Buy one  ·  " + PartShop.BuyPrice(part.Kind, part.Tier).ToString("N0", Ui.Culture) + " cr", UiButton.Normal, () => player.TryBuyPart(part.Kind, part.Tier), 18f);
         ((RectTransform)buy.transform).TopLeft(0f, y, 220f, 38f);
         buy.interactable = trade;
+        TMP_Text stockNote = Ui.Label(box, "", 15f, Ui.Dim);
+        stockNote.rectTransform.TopBand(230f, 0f, y, 38f);
         y += 46f;
+        y = StationPanel(region, box, y);
         if (!trade)
         {
             Ui.Label(box, "Dock at a Trade station to buy or sell parts.", 15f, Ui.Dim).rectTransform.TopBand(0f, 0f, y, 22f);
@@ -609,7 +723,14 @@ public partial class CraftingWindow
         {
             int n = player != null ? player.OwnedParts(part.Kind, part.Tier) : 0;
             sub.text = "Part  ·  x" + n + "  ·  " + Num(part.Mass * n) + " Mass  ·  " + PartAsideText(part);
-            foreach ((Button b, int count) in sells) b.interactable = trade && n > 0 && (count < 0 || n >= count);
+            StationTrade ledger = trade ? ShopLedger() : null;
+            int value = PartShop.SellValue(part.Kind, rate, part.Tier);
+            bool broke = ledger != null && ledger.Credits < value;
+            foreach ((Button b, int count) in sells) b.interactable = trade && n > 0 && !broke && (count < 0 || n >= count);
+            string note = PartStockNote(ledger, part.Kind, part.Tier);
+            buy.interactable = trade && (ledger == null || note.Length == 0);
+            if (ledger != null && note.Length == 0) note = Ui.Colored("in stock " + ledger.PartsInStock(part.Kind, part.Tier), Ui.HexGood);
+            stockNote.text = broke && n > 0 ? Ui.Colored("The station is out of credits: refills in " + TradeRules.Duration(ledger.SecondsUntilCredits(value)), Ui.HexAmber) : note;
         });
         return y;
     }

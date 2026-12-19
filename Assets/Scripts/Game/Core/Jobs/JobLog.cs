@@ -13,8 +13,11 @@ public sealed class ActiveJob
     public int Goal;
     public float Delivered;
     public int Paid;
-    /// <summary>What the whole job pays.</summary>
+    /// <summary>What the whole job pays (credits; for a job that PaysPart, what the part is worth).</summary>
     public int Reward;
+    /// <summary>It pays a Specialized producer (RewardPart, tier 1) when done, instead of credits.</summary>
+    public bool PaysPart;
+    public PartKind RewardPart;
     /// <summary>Clearing: the bodies to harvest (BodyId.Key) and how many of them are gone.</summary>
     public readonly List<string> Bodies = new List<string>();
     public int Gone;
@@ -44,6 +47,8 @@ public sealed class JobRecord
     public int Promised;
     /// <summary>What it really paid.</summary>
     public int Paid;
+    /// <summary>The part it paid (a producer's name), or null.</summary>
+    public string PaidPart;
 }
 
 /// <summary>
@@ -55,6 +60,7 @@ public sealed class JobLog
     readonly List<ActiveJob> active = new List<ActiveJob>();
     readonly Dictionary<string, int> done = new Dictionary<string, int>();
     readonly List<JobRecord> history = new List<JobRecord>();
+    readonly List<PartType> owed = new List<PartType>();
     int nextId = 1;
 
     /// <summary>The most records kept; the oldest go first.</summary>
@@ -65,6 +71,8 @@ public sealed class JobLog
     public IReadOnlyList<ActiveJob> Active => active;
     /// <summary>Finished jobs, oldest first.</summary>
     public IReadOnlyList<JobRecord> History => history;
+    /// <summary>Parts that finished jobs have won and the player hasn't been given yet (TakeOwedParts); saved, so none is lost.</summary>
+    public IReadOnlyList<PartType> OwedParts => owed;
     /// <summary>Jobs finished, all stations together.</summary>
     public int CompletedTotal { get; private set; }
 
@@ -106,6 +114,7 @@ public sealed class JobLog
         {
             Id = nextId, Kind = offer.Kind, StationKey = stationKey, StationName = stationName,
             Wanted = offer.Wanted, Goal = offer.GoalMass, Reward = offer.Reward, AcceptedAt = Now().Ticks,
+            PaysPart = offer.PaysPart && SpecializedProducers.Is(offer.RewardPart), RewardPart = offer.RewardPart,
         };
         if (offer.Kind == JobKind.Clearing)
         {
@@ -153,7 +162,7 @@ public sealed class JobLog
         job.Delivered += taken;
         bool finished = job.Goal - job.Delivered < 0.01f;
         if (finished) job.Delivered = job.Goal;
-        int owedNow = finished ? job.Reward : Math.Min(job.Reward, JobRules.DeliveryReward(job.Wanted, job.Delivered));
+        int owedNow = job.PaysPart ? 0 : finished ? job.Reward : Math.Min(job.Reward, JobRules.DeliveryReward(job.Wanted, job.Delivered));
         int pay = Math.Max(0, owedNow - job.Paid);
         job.Paid += pay;
         if (finished) Finish(job, JobOutcome.Completed);
@@ -175,19 +184,33 @@ public sealed class JobLog
             foreach (string key in j.Bodies) if (isGone(key)) gone++;
             j.Gone = gone;
             if (j.Bodies.Count == 0 || gone < j.Bodies.Count) continue;
-            credits += j.Reward;
-            j.Paid = j.Reward;
+            if (!j.PaysPart) { credits += j.Reward; j.Paid = j.Reward; }
             finished?.Add(j);
             Finish(j, JobOutcome.Completed);
         }
         return credits;
     }
 
+    /// <summary>The parts won and not yet given (a Quest job that paid a producer): empties the list, and the caller must put them in the player's hands.</summary>
+    public List<PartType> TakeOwedParts()
+    {
+        var list = new List<PartType>(owed);
+        owed.Clear();
+        return list;
+    }
+
     void Finish(ActiveJob job, JobOutcome outcome)
     {
         active.Remove(job);
+        string paidPart = null;
         if (outcome == JobOutcome.Completed)
         {
+            if (job.PaysPart)
+            {
+                var part = new PartType(job.RewardPart, JobRules.ProducerTier);
+                owed.Add(part);
+                paidPart = part.Name;
+            }
             string key = DoneKey(job.StationKey, job.Kind);
             done[key] = Completed(job.StationKey, job.Kind) + 1;
             CompletedTotal++;
@@ -198,7 +221,7 @@ public sealed class JobLog
         Record(new JobRecord
         {
             Kind = job.Kind, Outcome = outcome, Title = TitleOf(job), StationKey = job.StationKey, StationName = job.StationName, Note = note,
-            AcceptedAt = job.AcceptedAt, FinishedAt = Now().Ticks, Promised = job.Reward, Paid = job.Paid,
+            AcceptedAt = job.AcceptedAt, FinishedAt = Now().Ticks, Promised = job.PaysPart ? 0 : job.Reward, Paid = job.Paid, PaidPart = paidPart,
         });
     }
 
@@ -224,6 +247,7 @@ public sealed class JobLog
         active.Clear();
         done.Clear();
         history.Clear();
+        owed.Clear();
         nextId = 1;
         CompletedTotal = 0;
     }
@@ -240,6 +264,7 @@ public sealed class JobLog
             {
                 id = j.Id, kind = (int)j.Kind, stationKey = j.StationKey, stationName = j.StationName, wanted = (int)j.Wanted,
                 goal = j.Goal, delivered = j.Delivered, paid = j.Paid, reward = j.Reward, bodies = j.Bodies.ToArray(), shown = j.Shown, acceptedAt = j.AcceptedAt,
+                rewardPart = j.PaysPart ? j.RewardPart.ToString() : null,
             };
         }
         data.history = new JobRecordData[history.Count];
@@ -249,9 +274,11 @@ public sealed class JobLog
             data.history[i] = new JobRecordData
             {
                 kind = (int)r.Kind, outcome = (int)r.Outcome, title = r.Title, stationKey = r.StationKey, stationName = r.StationName, note = r.Note,
-                acceptedAt = r.AcceptedAt, finishedAt = r.FinishedAt, promised = r.Promised, paid = r.Paid,
+                acceptedAt = r.AcceptedAt, finishedAt = r.FinishedAt, promised = r.Promised, paid = r.Paid, paidPart = r.PaidPart,
             };
         }
+        data.owedParts = new int[owed.Count];
+        for (int i = 0; i < owed.Count; i++) data.owedParts[i] = owed[i].Slot;
         int n = 0;
         foreach (KeyValuePair<string, int> d in done) data.done[n++] = new JobDoneData { key = d.Key, count = d.Value };
         return data;
@@ -274,6 +301,7 @@ public sealed class JobLog
                     Goal = Math.Max(0, d.goal), Delivered = Math.Max(0f, d.delivered), Paid = Math.Max(0, d.paid), Reward = Math.Max(0, d.reward), Shown = d.shown, AcceptedAt = d.acceptedAt,
                 };
                 if (d.bodies != null) j.Bodies.AddRange(d.bodies);
+                if (!string.IsNullOrEmpty(d.rewardPart) && PartKindNames.TryParse(d.rewardPart, out PartKind rk) && SpecializedProducers.Is(rk)) { j.PaysPart = true; j.RewardPart = rk; }
                 if (j.Kind == JobKind.Delivery && j.Goal <= 0) continue;
                 if (j.Kind == JobKind.Clearing && j.Bodies.Count == 0) continue;
                 nextId = Math.Max(nextId, j.Id + 1);
@@ -286,9 +314,11 @@ public sealed class JobLog
                 Record(new JobRecord
                 {
                     Kind = (JobKind)d.kind, Outcome = (JobOutcome)d.outcome, Title = d.title ?? "", StationKey = d.stationKey, StationName = d.stationName ?? d.stationKey ?? "",
-                    Note = d.note, AcceptedAt = d.acceptedAt, FinishedAt = d.finishedAt, Promised = d.promised, Paid = d.paid,
+                    Note = d.note, AcceptedAt = d.acceptedAt, FinishedAt = d.finishedAt, Promised = d.promised, Paid = d.paid, PaidPart = d.paidPart,
                 });
             }
+        if (data.owedParts != null)
+            foreach (int slot in data.owedParts) if (PartType.TryFromSlot(slot, out PartType part)) owed.Add(part);
         if (data.done != null)
             foreach (JobDoneData d in data.done)
                 if (d != null && !string.IsNullOrEmpty(d.key) && d.count > 0) done[d.key] = d.count;
@@ -305,6 +335,8 @@ public sealed class JobLogData
     public JobDoneData[] done;
     /// <summary>Finished jobs, oldest first (absent in a save from before the history).</summary>
     public JobRecordData[] history;
+    /// <summary>Parts won by finished jobs and not given yet (PartType.Slot each); absent in older saves.</summary>
+    public int[] owedParts;
 }
 
 [Serializable]
@@ -316,6 +348,8 @@ public sealed class ActiveJobData
     public string[] bodies;
     public bool shown;
     public long acceptedAt;
+    /// <summary>The producer it pays instead of credits (a PartKind name), or empty.</summary>
+    public string rewardPart;
 }
 
 [Serializable]
@@ -324,6 +358,8 @@ public sealed class JobRecordData
     public int kind, outcome, promised, paid;
     public string title, stationKey, stationName, note;
     public long acceptedAt, finishedAt;
+    /// <summary>The part it paid (a producer's name), or empty.</summary>
+    public string paidPart;
 }
 
 [Serializable]

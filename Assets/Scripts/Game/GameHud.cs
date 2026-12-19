@@ -294,13 +294,20 @@ public partial class GameHud : MonoBehaviour
         string main = null, sub = null;
         Color color = accent;
         Station station = player.Station;
-        switch (player.Dock)
+        bool atWreck = DerelictPrompt.Describe(player, ship, out main, out sub, out color); // a derelict in reach comes before any station
+        if (!atWreck) color = accent;
+        if (!atWreck) switch (player.Dock)
         {
+            case DockStatus.Ready when station is ExchangeStation exchange:
+                main = "[T]  OPEN EXCHANGE";
+                sub = $"{exchange.StationName}: pay in matter from your hold for rare materials";
+                color = good;
+                break;
             case DockStatus.Ready when station is TradeStation trade:
                 main = "[T]  OPEN CARGO";
-                int worth = PlayerState.QuoteSellAll(ship.Storage, trade.BuyRate);
+                int worth = trade.Quote(player.State, ship.Storage); // capped by the station's credit pool
                 sub = ship.Storage.IsEmpty ? "Cargo hold is empty: buy here in the Cargo tab"
-                                           : $"Sell or buy in the Cargo tab. Your cargo is worth {worth.ToString("N0", Culture)} credits here ({Mathf.RoundToInt(trade.BuyRate * 100f)}% of price)";
+                                           : $"Sell or buy in the Cargo tab. The station can pay {worth.ToString("N0", Culture)} credits for your cargo ({Mathf.RoundToInt(trade.BuyRate * 100f)}% of price)";
                 color = good;
                 break;
             case DockStatus.Ready when station != null && station.BuysBodies:
@@ -324,7 +331,7 @@ public partial class GameHud : MonoBehaviour
                 promptButton.transition = UnityEngine.UI.Selectable.Transition.None;
                 promptButton.onClick.AddListener(() => { if (Player.Active != null) Player.Active.TryInteract(); });
             }
-            prompt.raycastTarget = player.Dock == DockStatus.Ready;
+            prompt.raycastTarget = player.Dock == DockStatus.Ready || atWreck;
             prompt.gameObject.SetActive(main != null);
             // Only when it changes: TMP's SetText makes a fresh copy of the text every call (garbage every frame).
             if (main != null) { if (main != promptShown) { promptShown = main; prompt.SetText(main); } prompt.color = color; }
@@ -336,11 +343,12 @@ public partial class GameHud : MonoBehaviour
         }
     }
 
-    /// <summary>The prompt at a Cargo or Quest station, from what delivering the best body inside the dock radius would do.</summary>
+    /// <summary>The prompt at a Cargo or Quest station, from what delivering the best body inside the dock radius (the intake box, at a Cargo station) would do.</summary>
     void BodyPrompt(Station station, out string main, out string sub, out Color color)
     {
         DeliveryQuote quote = player.Delivery;
         bool quest = station.Kind == StationKind.Quest;
+        bool cargo = station.Kind == StationKind.Cargo;
         color = accent;
         switch (quote.State)
         {
@@ -356,15 +364,30 @@ public partial class GameHud : MonoBehaviour
                 sub = $"{quote.BodyName}: counting what it's made of";
                 break;
             case DeliveryState.Refused:
-                main = "THIS BODY WON'T DO";
+                bool intakeBusy = station is CargoStation busyStation && busyStation.IsBusy;
+                main = intakeBusy ? "INTAKE PROCESSING" : "THIS BODY WON'T DO";
                 sub = quote.Message;
                 color = alert;
                 break;
             case DeliveryState.BodyFar:
+                if (cargo)
+                {
+                    main = "BRING THE BODY INTO THE INTAKE BOX";
+                    sub = $"{quote.BodyName} is still outside the intake box     tether [F] or clamp [L] it in";
+                    break;
+                }
                 main = "BRING THE BODY INSIDE THE DOCK RADIUS";
                 sub = $"{quote.BodyName} is still outside {station.StationName.ToLowerInvariant()}'s range     tether [F] or clamp [L] it in";
                 break;
             default:
+                if (cargo)
+                {
+                    bool processing = station is CargoStation processingStation && processingStation.IsBusy;
+                    main = processing ? "INTAKE PROCESSING" : "BRING A BODY TO THE INTAKE BOX";
+                    sub = processing ? CargoIntake.BusyMessage(((CargoStation)station).Remaining) : "Put a whole body in the box beside the station to sell it";
+                    if (processing) color = alert;
+                    break;
+                }
                 BodyRequest request = quest ? (station as QuestStation)?.Request : null;
                 main = quest ? "BRING A BODY FOR THE REQUEST" : "BRING A BODY INSIDE THE DOCK RADIUS";
                 sub = request != null ? $"Wanted: {request.Describe()}     bring a body inside the dock radius" : "Bring a body inside the dock radius to sell it whole";

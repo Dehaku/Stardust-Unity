@@ -27,6 +27,10 @@ public sealed partial class MapScreen
     readonly List<GeneratedStation> genAll = new List<GeneratedStation>();
     readonly List<GeneratedStation> genShown = new List<GeneratedStation>();
     StationLayout genLayout;
+    // Derelict ships the player has seen or scanned, within the scan range (the streamer keeps the full list).
+    readonly List<GeneratedDerelict> derelictShown = new List<GeneratedDerelict>();
+    /// <summary>The marker colour of an Exchange station on the map and the HUD (green).</summary>
+    public static readonly Color ExchangeColour = new Color(0.45f, 1f, 0.55f);
     GalacticPosition genAt;
     double genRange;
     bool genStale = true;
@@ -137,6 +141,7 @@ public sealed partial class MapScreen
                 for (int i = 0; i < stations.Count; i++) if (stations[i] == pick.Station) { at = stationAt[i]; return true; }
                 return false;
             case MapPickKind.Ship: at = shipAt; return haveShip;
+            case MapPickKind.Derelict: at = pick.Wreck.Position; return true;
             case MapPickKind.Vessel:
                 for (int i = 0; i < vessels.Count; i++) if (vessels[i].Id == pick.VesselId) { at = vessels[i].At; return true; }
                 return false;
@@ -163,7 +168,7 @@ public sealed partial class MapScreen
             genRange = range;
             genAt = cam.Centre;
             genStale = false;
-            layout.Within(cam.Centre, range, genAll);
+            layout.WithinAll(cam.Centre, range, genAll);
         }
         // A station that is loaded is drawn as the live one; the rest only while inside the scan range.
         genShown.Clear();
@@ -176,9 +181,21 @@ public sealed partial class MapScreen
         }
     }
 
-    /// <summary>The colour of a generated station's marker: the same as the station prefabs' (Trade cyan, Cargo amber, Quest violet).</summary>
+    /// <summary>Whether the player has emptied a derelict (it is drawn dim then).</summary>
+    static bool DerelictLooted(GeneratedDerelict d) => Player.Active != null && Player.Active.State != null && Player.Active.State.Stations.DerelictLooted(d.Key);
+
+    /// <summary>Fills the shown derelicts: the seen and scanned ones within the scan range of the map's centre.</summary>
+    void RefreshDerelicts()
+    {
+        derelictShown.Clear();
+        double shown = scanRangeKm * 1000.0;
+        foreach (GeneratedDerelict d in DerelictStreamer.Seen)
+            if (GalacticPosition.Distance(d.Position, cam.Centre) <= shown) derelictShown.Add(d);
+    }
+
+    /// <summary>The colour of a generated station's marker: the same as the station prefabs' (Trade cyan, Cargo amber, Quest violet, Exchange green).</summary>
     public static Color RoleColour(StationRole role) =>
-        role == StationRole.Cargo ? new Color(1f, 0.74f, 0.28f) : role == StationRole.Quest ? new Color(0.82f, 0.58f, 1f) : new Color(0.5f, 0.89f, 1f);
+        role == StationRole.Exchange ? ExchangeColour : role == StationRole.Cargo ? new Color(1f, 0.74f, 0.28f) : role == StationRole.Quest ? new Color(0.82f, 0.58f, 1f) : new Color(0.5f, 0.89f, 1f);
 
     // ------------------------------------------------------------------ stars
 

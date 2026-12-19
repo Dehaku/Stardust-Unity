@@ -212,7 +212,20 @@ public partial class CraftingWindow
         for (int t = 1; t <= def.MaxTier; t++) owned += OwnedCount(kind, t);
         Ui.Label(card, "x" + owned, 15f, owned > 0 ? Ui.Good : Ui.Faint, UiWeight.Bold, TextAlignmentOptions.MidlineRight).rectTransform.TopRight(8f, 4f, 40f, 20f);
         Ui.Label(card, def.Name, 18f, Ui.Text, UiWeight.SemiBold, TextAlignmentOptions.Midline).rectTransform.TopBand(6f, 6f, 64f, 26f);
-        Ui.Label(card, PartShop.BuyPrice(kind, 1).ToString("N0", Ui.Culture) + " cr", 15f, Ui.Gold, UiWeight.SemiBold, TextAlignmentOptions.Midline).rectTransform.TopBand(6f, 6f, 92f, 22f);
+        TMP_Text price = Ui.Label(card, PartShop.BuyPrice(kind, 1).ToString("N0", Ui.Culture) + " cr", 15f, Ui.Gold, UiWeight.SemiBold, TextAlignmentOptions.Midline);
+        price.rectTransform.TopBand(6f, 6f, 92f, 22f);
+        // Docked at a Trade station: what it has of the part (the lowest tier it sells), greyed out when it has none.
+        region.Refresh.Add(() =>
+        {
+            StationTrade ledger = ShopLedger();
+            string cost = PartShop.BuyPrice(kind, 1).ToString("N0", Ui.Culture) + " cr";
+            if (ledger == null) { price.text = cost; price.color = Ui.Gold; return; }
+            int total = 0;
+            bool sells = false;
+            for (int t = 1; t <= def.MaxTier; t++) if (ledger.SellsPart(kind, t)) { sells = true; total += ledger.PartsInStock(kind, t); }
+            price.text = !sells ? "not sold here" : total > 0 ? cost + "  ·  " + total + " left" : "out of stock";
+            price.color = sells && total > 0 ? Ui.Gold : Ui.Faint;
+        });
     }
 
     void BuildPartDetail(Region region)
@@ -269,16 +282,25 @@ public partial class CraftingWindow
         buy.interactable = shop;
         Button sell = Ui.Button(box, "Sell one", UiButton.Normal, () => player.TrySellPart(kind, partTier), 18f);
         ((RectTransform)sell.transform).TopLeft(228f, y, 130f, 38f);
+        TMP_Text stockNote = Ui.Label(box, "", 15f, Ui.Dim);
+        stockNote.rectTransform.TopBand(366f, 0f, y, 38f);
         y += 46f;
         Ui.Label(box, shop ? "Bought parts go into the cargo, by Mass." : "Dock at a Trade station to buy or sell parts.", 15f, Ui.Dim).rectTransform.TopBand(0f, 0f, y, 22f);
         y += 32f;
+        y = StationPanel(region, box, y);
         y = PartMaking(region, box, kind, y);
         height.preferredHeight = y + 6f;
         region.Refresh.Add(() =>
         {
             int n = OwnedCount(kind, partTier);
             owned.text = n > 0 ? n + " at T" + partTier + " in the cargo" : Ui.Colored("none at T" + partTier, Ui.HexDim);
-            sell.interactable = shop && n > 0;
+            StationTrade ledger = shop ? ShopLedger() : null;
+            string note = PartStockNote(ledger, kind, partTier);
+            bool broke = ledger != null && n > 0 && ledger.Credits < PartShop.SellValue(kind, ((TradeStation)player.Station).BuyRate, partTier);
+            sell.interactable = shop && n > 0 && !broke;
+            buy.interactable = shop && (ledger == null || note.Length == 0);
+            if (ledger != null && note.Length == 0) note = Ui.Colored("in stock " + ledger.PartsInStock(kind, partTier), Ui.HexGood);
+            stockNote.text = broke ? Ui.Colored("The station is out of credits to buy it back", Ui.HexAmber) : note;
         });
     }
 
@@ -303,12 +325,14 @@ public partial class CraftingWindow
         y += 28f;
         if (!has)
         {
-            bool open = player != null && player.BlueprintShopClosedReason == null;
+            StationTrade bpLedger = player != null && player.BlueprintShopClosedReason == null ? player.Ledger : null;
+            bool sold = bpLedger == null || bpLedger.SellsBlueprint(kind, partTier);
+            bool open = player != null && player.BlueprintShopClosedReason == null && sold;
             Button buyBp = Ui.Button(box, "Buy T" + partTier + " blueprint  ·  " + Blueprints.Price(kind, partTier).ToString("N0", Ui.Culture) + " cr",
                                      open ? UiButton.Primary : UiButton.Normal, () => player.TryBuyBlueprint(kind, partTier), 17f);
             ((RectTransform)buyBp.transform).TopLeft(0f, y, 320f, 36f);
             buyBp.interactable = open;
-            Ui.Label(box, open ? "unlocks T1–T" + partTier : "at a Trade station", 15f, Ui.Dim).rectTransform.TopBand(328f, 0f, y, 36f);
+            Ui.Label(box, open ? "unlocks T1–T" + partTier : !sold ? "this station doesn't sell it" : "at a Trade station", 15f, Ui.Dim).rectTransform.TopBand(328f, 0f, y, 36f);
             y += 44f;
         }
 

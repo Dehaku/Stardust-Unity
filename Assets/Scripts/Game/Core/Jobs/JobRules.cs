@@ -14,8 +14,12 @@ public sealed class JobOffer
     public int GoalMass;
     /// <summary>Clearing: how many of the nearest asteroids to harvest.</summary>
     public int BodyCount;
-    /// <summary>What it pays when done, in credits.</summary>
+    /// <summary>What it pays when done, in credits. A job that PaysPart is worth this much, but pays the part instead.</summary>
     public int Reward;
+    /// <summary>It pays a Specialized producer (RewardPart, at tier 1) instead of credits.</summary>
+    public bool PaysPart;
+    /// <summary>The producer part it pays when PaysPart.</summary>
+    public PartKind RewardPart;
 
     public string Title => Kind == JobKind.Delivery
         ? "Deliver " + GoalMass.ToString("N0", CultureInfo.InvariantCulture) + " Mass of " + MatterInfo.DisplayName(Wanted)
@@ -43,6 +47,13 @@ public static class JobRules
     /// <summary>Each job a station has had done (of a kind) makes its next offer this much bigger, up to MaxGrowth jobs.</summary>
     public const float GrowthPerJob = 0.25f;
     public const int MaxGrowth = 8;
+    /// <summary>The chance a first job pays a Specialized producer instead of credits (placeholder: 1 in 25); bigger jobs (Scale) get more.</summary>
+    public const float ProducerChance = 1f / 25f;
+    /// <summary>The tier of the producer a job pays.</summary>
+    public const int ProducerTier = 1;
+
+    /// <summary>The chance the next offer pays a producer: ProducerChance times how much bigger than the default it is (Scale), so 1 in 25 at first and up to 3 in 25 later.</summary>
+    public static float ProducerChanceFor(int completed) => ProducerChance * Scale(completed);
 
     /// <summary>What a Delivery pays for Mass of a matter: 2x its price per Mass (the full price, not the station's 0.8x buy rate).</summary>
     public static int DeliveryReward(Matter matter, float mass) => Economy.Credits(Economy.BasePrice(matter) * DeliveryMultiplier * mass);
@@ -77,13 +88,27 @@ public static class JobRules
         if (kind == JobKind.Clearing)
         {
             int count = rng.Range(MinClearCount, MaxClearCount + 1);
-            return new JobOffer { Kind = kind, BodyCount = count, Reward = ClearingReward(count, completed) };
+            return WithProducer(new JobOffer { Kind = kind, BodyCount = count, Reward = ClearingReward(count, completed) }, stationSeed, completed);
         }
         var pool = new System.Collections.Generic.List<Matter>();
         for (int i = 0; i < MatterInfo.Count; i++) if (CanAskFor((Matter)i)) pool.Add((Matter)i);
         Matter wanted = pool[rng.Range(0, pool.Count)];
         double price = Math.Max(0.1, Economy.BasePrice(wanted));
         int goal = Tidy(DefaultReward * scale / (DeliveryMultiplier * price));
-        return new JobOffer { Kind = kind, Wanted = wanted, GoalMass = goal, Reward = DeliveryReward(wanted, goal) };
+        return WithProducer(new JobOffer { Kind = kind, Wanted = wanted, GoalMass = goal, Reward = DeliveryReward(wanted, goal) }, stationSeed, completed);
+    }
+
+    /// <summary>
+    /// Sometimes (ProducerChanceFor) makes the offer pay a Specialized producer instead of credits. Drawn from a stream of its own, so the
+    /// rest of the offer is the same as ever. Nothing changes while there are no producers.
+    /// </summary>
+    static JobOffer WithProducer(JobOffer offer, long stationSeed, int completed)
+    {
+        if (SpecializedProducers.All.Length == 0) return offer;
+        var rng = new Rng(SeedHash.Hash(stationSeed, 104729, (long)offer.Kind, completed));
+        if (!rng.Chance(ProducerChanceFor(completed))) return offer;
+        offer.PaysPart = true;
+        offer.RewardPart = SpecializedProducers.All[rng.Range(0, SpecializedProducers.All.Length)];
+        return offer;
     }
 }

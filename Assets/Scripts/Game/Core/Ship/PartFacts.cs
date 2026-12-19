@@ -168,6 +168,14 @@ public static class PartFacts
                 Add("Gathers", Num((float)EnvelopeRules.TraceScoopRate * o * 3600f) + " Mass an hour in open space", Num((float)EnvelopeRules.TraceScoopRate * 3600f) + " an hour" + Out);
                 Add("Near a star", "up to " + Num((float)StarKindDef.Of(StarKind.Yellow).ScoopMax * o) + " Mass a second at a Yellow star's surface", "falls off with altitude; hotter stars give more, and more Helium-3");
                 break;
+            case PartKind.MooviumProducer:
+            case PartKind.GravititeProducer:
+            case PartKind.Helium3Producer:
+            case PartKind.CryoniteProducer:
+                Add("Makes", Num(ProducerRules.RateFor(blocks)) + " Mass a second of " + MatterInfo.DisplayName(SpecializedProducers.MaterialOf(kind)),
+                    Num(ProducerRules.MassPerBlockPerSecond) + " Mass a second × blocks (the material's recipe inputs from the hold)");
+                Add("Found", "derelict ships and Quest jobs", "it can't be built or bought");
+                break;
             case PartKind.OozeBeam:
                 Add("Melts", Num(OozeRules.RateFor(blocks)) + " Mass a second", Num(OozeRules.RatePerBlock) + " Mass a second × blocks");
                 Add("Range", Num(OozeRules.Range) + " m", "always " + Num(OozeRules.Range) + " m");
@@ -225,6 +233,7 @@ public static class PartFacts
             case PartKind.OozeBeam: return "while melting";
             case PartKind.CoolantPump: case PartKind.CryoniteCoolantPump: return "while pumping";
             case PartKind.Scoop: return "while scooping";
+            case PartKind.MooviumProducer: case PartKind.GravititeProducer: case PartKind.Helium3Producer: case PartKind.CryoniteProducer: return "while producing";
             default: return "while working";
         }
     }

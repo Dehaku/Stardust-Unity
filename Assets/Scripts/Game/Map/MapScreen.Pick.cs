@@ -68,6 +68,8 @@ public sealed partial class MapScreen
             Offer(Rel(stationAt[i]), -2f, 7f, new MapPick { Kind = MapPickKind.Station, Station = stations[i], At = stationAt[i] });
         for (int i = 0; i < genShown.Count; i++)
             Offer(Rel(genShown[i].Position), -2f, 7f, new MapPick { Kind = MapPickKind.Station, Gen = genShown[i], At = genShown[i].Position });
+        for (int i = 0; i < derelictShown.Count; i++)
+            Offer(Rel(derelictShown[i].Position), -1f, 6f, new MapPick { Kind = MapPickKind.Derelict, Wreck = derelictShown[i], At = derelictShown[i].Position });
         for (int i = 0; i < vessels.Count; i++)
             Offer(Rel(vessels[i].At), -1f, 5f, new MapPick { Kind = MapPickKind.Vessel, VesselId = vessels[i].Id, VesselName = vessels[i].Name, At = vessels[i].At });
         double rangeMetres = scanRangeKm * 1000.0;

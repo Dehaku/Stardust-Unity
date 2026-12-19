@@ -153,8 +153,10 @@ public class TransportDrones : MonoBehaviour
         {
             Player p = Player.Active;
             float rate = Economy.StationBuyRate;
-            foreach (Station s in Station.All) if (s is TradeStation ts && ts.StationName == dest.StationName) rate = ts.BuyRate;
-            SaleReceipt receipt = CargoSale.Sell(d.Cargo, p != null ? p.State : null, rate);
+            TradeStation ts = TradeStation.Named(dest.StationName);
+            if (ts != null) rate = ts.BuyRate;
+            StationTrade ledger = ts != null && p != null ? ts.LedgerFor(p.State) : null;
+            SaleReceipt receipt = CargoSale.Sell(d.Cargo, p != null ? p.State : null, rate, ledger);   // limited by the station's credit pool
             Delivered++;
             if (p != null && receipt.TotalCredits > 0)
             {
@@ -162,6 +164,13 @@ public class TransportDrones : MonoBehaviour
                 Note($"{NameOf(d.FromId)}'s drone sold {receipt.TotalMass:0.#} Mass at {dest.StationName} for {receipt.TotalCredits:N0} cr");
                 Debug.Log($"[Stardust] A drone sold {receipt.TotalMass:0.#} Mass at {dest.StationName} for {receipt.TotalCredits} credits.");
                 if (fleet != null && fleet.Roster.Resolve(d.FromId) == fleet.Roster.PilotedId) p.Say($"Transport drone sold {receipt.TotalMass:0.#} Mass at {dest.StationName} for {receipt.TotalCredits:N0} cr");
+            }
+            if (receipt.PoolShort && d.Mass > 0.01f)
+            {
+                // The station couldn't pay for it all: the drone keeps the rest and flies it home rather than losing it.
+                Note($"{NameOf(d.FromId)}'s drone: {dest.StationName} is out of credits, flying {d.Mass:0.#} Mass back");
+                d.Returning = true;
+                return !SenderExists(d); // no ship to go home to: nothing left to carry it to
             }
             return true;
         }

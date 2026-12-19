@@ -41,12 +41,43 @@ public partial class CraftingWindow
         foreach (ActiveJob job in jobsFinished)
         {
             FindJobStation(job.StationKey)?.NoteJobDone();
-            Player.Active.Say("Job complete: " + JobTitle(job, false) + "  +" + job.Reward.ToString("N0", CultureInfo.InvariantCulture) + " credits");
+            Player.Active.Say("Job complete: " + JobTitle(job, false) + "  " + (job.PaysPart ? "+ " + new PartType(job.RewardPart, JobRules.ProducerTier).Name : "+" + job.Reward.ToString("N0", CultureInfo.InvariantCulture) + " credits"));
         }
+        GiveOwedParts(state);
         Player.Active.Save();
     }
 
     // ------------------------------------------------------------------ helpers
+
+    /// <summary>
+    /// Hands over the parts finished jobs won (a Specialized producer): into the flown ship's cargo when it has room, else into the player's
+    /// part list (Player moves those into a ship's bays as soon as there is room).
+    /// </summary>
+    void GiveOwedParts(PlayerState state)
+    {
+        if (state == null) return;
+        foreach (PartType part in state.Jobs.TakeOwedParts())
+        {
+            IPartStore cargo = crafting != null ? crafting.Parts : null;
+            Ship ship = Pilot.Ship;
+            Vec3 at = Vec3.Zero;
+            if (ship != null && ship.Assembly != null && ship.Assembly.Design != null)
+            {
+                ShipPart cockpit = ship.Assembly.Design.Find(PartKind.Cockpit);
+                if (cockpit != null) at = cockpit.Center;
+            }
+            if (cargo != null && cargo.HasRoomFor(part) && cargo.DepositPart(part, 1, at, true)) Player.Active.Say(part.Name + " is in your cargo");
+            else
+            {
+                state.Parts.Give(part.Kind, 1, part.Tier);
+                Player.Active.Say(part.Name + " is waiting for room in your cargo");
+            }
+        }
+    }
+
+    /// <summary>The reward as the job lists show it: credits, or the producer's name.</summary>
+    static string RewardText(bool paysPart, PartKind part, int credits) =>
+        paysPart ? PartDef.Of(part).Name : credits.ToString("N0", CultureInfo.InvariantCulture) + " cr";
 
     static QuestStation FindJobStation(string key)
     {
@@ -217,6 +248,7 @@ public partial class CraftingWindow
         string money = r.Promised > 0 && r.Promised != r.Paid
             ? Ui.Colored("promised " + r.Promised.ToString("N0", CultureInfo.InvariantCulture) + " cr, paid ", Ui.HexDim) + Ui.Colored(paid + " cr", Ui.HexGold)
             : Ui.Colored(paid + " cr", Ui.HexGold);
+        if (!string.IsNullOrEmpty(r.PaidPart)) money = Ui.Colored(r.PaidPart, Ui.HexGold) + (r.Paid > 0 ? Ui.Colored("  +" + paid + " cr", Ui.HexDim) : "");
         Ui.Label(row, money, 17f, Ui.Text, UiWeight.Bold, TextAlignmentOptions.MidlineRight).rectTransform.TopRight(14f, 8f, 260f, 26f);
     }
 
@@ -243,7 +275,7 @@ public partial class CraftingWindow
         RectTransform card = Ui.Row(region.Root, height, Ui.Card, Ui.CardEdge);
         Caption(card, clearing ? "CLEARING" : "DELIVERY").rectTransform.TopLeft(14f, 10f, 200f, 18f);
         Ui.Label(card, JobTitle(job, true), 21f, Ui.Text, UiWeight.Bold).rectTransform.TopBand(14f, 190f, 28f, 28f);
-        Ui.Label(card, job.Reward.ToString("N0", CultureInfo.InvariantCulture) + " cr", 21f, Ui.Gold, UiWeight.Bold, TextAlignmentOptions.MidlineRight)
+        Ui.Label(card, RewardText(job.PaysPart, job.RewardPart, job.Reward), job.PaysPart ? 18f : 21f, Ui.Gold, UiWeight.Bold, TextAlignmentOptions.MidlineRight)
             .rectTransform.TopRight(14f, 28f, 170f, 28f);
 
         TMP_Text where = Ui.Label(card, "", 17f, Ui.Dim, UiWeight.Medium);
@@ -326,7 +358,8 @@ public partial class CraftingWindow
         state.AddCredits(pay);
         bool finished = state.Jobs.Get(job.Id) == null;
         if (finished) station.NoteJobDone();
-        Player.Active.Say("Delivered " + Ui.Num(taken) + " " + MatterInfo.DisplayName(job.Wanted) + ": +" + pay.ToString("N0", CultureInfo.InvariantCulture) + " credits" + (finished ? ". Job complete" : ""));
+        Player.Active.Say("Delivered " + Ui.Num(taken) + " " + MatterInfo.DisplayName(job.Wanted) + (job.PaysPart ? "" : ": +" + pay.ToString("N0", CultureInfo.InvariantCulture) + " credits") + (finished ? ". Job complete" : ""));
+        GiveOwedParts(state);
         Player.Active.Save();
     }
 
@@ -374,9 +407,9 @@ public partial class CraftingWindow
         Caption(row, clearing ? "CLEARING" : "DELIVERY").rectTransform.TopLeft(14f, 8f, 200f, 18f);
         string title = clearing ? offer.Title : "Deliver " + offer.GoalMass.ToString("N0", CultureInfo.InvariantCulture) + " Mass of <color=#" + MatterHex(offer.Wanted) + ">" + MatterInfo.DisplayName(offer.Wanted) + "</color>";
         Ui.Label(row, title, 20f, Ui.Text, UiWeight.Bold).rectTransform.TopBand(14f, 300f, 26f, 28f);
-        Ui.Label(row, clearing ? "Harvest them all: pays when the last is gone" : "2x the price per Mass; partial deliveries count", 16f, Ui.Dim, UiWeight.Medium)
-            .rectTransform.TopBand(14f, 300f, 52f, 22f);
-        Ui.Label(row, offer.Reward.ToString("N0", CultureInfo.InvariantCulture) + " cr", 20f, Ui.Gold, UiWeight.Bold, TextAlignmentOptions.MidlineRight)
+        string how = offer.PaysPart ? "Pays a rare part instead of credits, when done" : clearing ? "Harvest them all: pays when the last is gone" : "2x the price per Mass; partial deliveries count";
+        Ui.Label(row, how, 16f, offer.PaysPart ? Ui.Gold : Ui.Dim, UiWeight.Medium).rectTransform.TopBand(14f, 300f, 52f, 22f);
+        Ui.Label(row, RewardText(offer.PaysPart, offer.RewardPart, offer.Reward), offer.PaysPart ? 17f : 20f, Ui.Gold, UiWeight.Bold, TextAlignmentOptions.MidlineRight)
             .rectTransform.TopRight(150f, 12f, 130f, 28f);
         Button accept = Ui.Button(row, taken != null ? "Taken" : "Accept", taken != null ? UiButton.Ghost : UiButton.Primary, () => AcceptJob(station, offer), 18f);
         ((RectTransform)accept.transform).TopRight(14f, 22f, 124f, 36f);

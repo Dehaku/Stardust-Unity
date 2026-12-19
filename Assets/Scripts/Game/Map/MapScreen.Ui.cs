@@ -222,6 +222,7 @@ public sealed partial class MapScreen
             case MapPickKind.Station: return pick.Gen != null ? pick.Gen.Name : pick.Station != null ? pick.Station.StationName : "Station";
             case MapPickKind.Ship: return "You";
             case MapPickKind.Vessel: return pick.VesselName;
+            case MapPickKind.Derelict: return pick.Wreck.Name;
         }
         return "";
     }
@@ -235,6 +236,7 @@ public sealed partial class MapScreen
             case MapPickKind.Station: return pick.Gen != null ? pick.Gen.Role + " station" : pick.Station != null ? pick.Station.Kind + " station" : "Station";
             case MapPickKind.Ship: return "The ship you fly";
             case MapPickKind.Vessel: return "Fleet vessel";
+            case MapPickKind.Derelict: return DerelictLooted(pick.Wreck) ? "Derelict ship, looted" : "Derelict ship";
         }
         return "";
     }
@@ -402,7 +404,7 @@ public sealed partial class MapScreen
             if (Project(Rel(selectedAt), out float sx, out float sy, out bool _) && OnScreen(sx, sy)) PlaceLabel(name, sx, sy, new Vector2(18f, 16f), SelectColour);
             else AddPin(selectedAt, SelectColour, name + (haveShip ? " · " + Distance(GalacticPosition.Distance(shipAt, selectedAt)) : ""));
         }
-        if (hovered.Valid && (!selected.Valid || !hovered.Same(selected)) && (hovered.Kind == MapPickKind.Star || (hovered.Kind == MapPickKind.Station && hovered.Gen != null))
+        if (hovered.Valid && (!selected.Valid || !hovered.Same(selected)) && (hovered.Kind == MapPickKind.Star || hovered.Kind == MapPickKind.Derelict || (hovered.Kind == MapPickKind.Station && hovered.Gen != null))
             && PickAt(hovered, out GalacticPosition hoveredAt))
         {
             if (Project(Rel(hoveredAt), out float sx, out float sy, out bool _)) PlaceLabel(NameOf(hovered), sx, sy, new Vector2(18f, 14f), Ui.Text);

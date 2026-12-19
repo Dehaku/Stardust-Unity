@@ -43,6 +43,7 @@ public class HeatGenerators : MonoBehaviour, IPartPanelSource
     {
         assembly = GetComponent<ShipAssembly>(); flight = GetComponent<ShipFlight>(); vessel = GetComponent<Ship>(); power = GetComponent<ShipPower>();
         if (GetComponent<ShipScoops>() == null) gameObject.AddComponent<ShipScoops>(); // every ship that runs heat parts runs its Scoops too
+        if (GetComponent<ShipProducers>() == null) gameObject.AddComponent<ShipProducers>(); // and its Specialized producers
     }
     void OnEnable() { if (assembly != null) { assembly.Changed += Rescan; Rescan(); } }
     void OnDisable() { if (assembly != null) assembly.Changed -= Rescan; }

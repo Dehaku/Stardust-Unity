@@ -164,6 +164,13 @@ public static class Archive
     {
         var lines = new List<string>();
         PartDef def = PartDef.Of(kind);
+        if (def.Findable)
+        {
+            lines.Add("Can't be built or bought. Derelict ships may hold one, and Quest stations sometimes pay one for a job.");
+            lines.Add($"It slowly makes {MatterInfo.DisplayName(SpecializedProducers.MaterialOf(kind))} from its recipe's inputs in the hold.");
+            lines.Add($"Trade stations buy it for {PartShop.SellValue(kind):N0} cr at tier 1.");
+            return lines;
+        }
         lines.Add($"Trade stations sell it: {PartShop.BuyPrice(kind, 1):N0} cr at tier 1" + (def.MaxTier > 1 ? $", up to tier {def.MaxTier}." : "."));
         IReadOnlyList<RecipePart> recipe = PartRecipes.For(kind);
         if (recipe != null)

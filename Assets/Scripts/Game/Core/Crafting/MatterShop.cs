@@ -38,12 +38,19 @@ public static class MatterShop
 
     /// <summary>
     /// Buys up to Mass of the matter: no more than the cargo has room for and the credits pay for. Takes the credits and stores it; Bought is
-    /// how much came in. Changes nothing unless Ok.
+    /// how much came in. With the station's StationTrade it sells only what that has in stock (OutOfStock when none), and the price joins its
+    /// credit pool. Changes nothing unless Ok.
     /// </summary>
-    public static ShopResult Buy(PlayerState state, IMatterStore storage, Matter matter, float mass, out float bought, float markup = Economy.MatterMarkup, Vec3 from = default)
+    public static ShopResult Buy(PlayerState state, IMatterStore storage, Matter matter, float mass, out float bought, float markup = Economy.MatterMarkup, Vec3 from = default, StationTrade trade = null)
     {
         bought = 0f;
-        if (!IsForSale(matter)) return ShopResult.NotForSale;
+        if (trade != null ? !TradeRules.Stockable(matter) : !IsForSale(matter)) return ShopResult.NotForSale;
+        if (trade != null)
+        {
+            int stock = trade.MatterInStock(matter);
+            if (stock < 1) return ShopResult.OutOfStock;
+            mass = Math.Min(mass, stock);
+        }
         float room = (float)Math.Floor(storage.Free);
         mass = Math.Min(mass, room);
         if (!(mass >= 1f)) return ShopResult.NoRoom;
@@ -51,6 +58,14 @@ public static class MatterShop
         if (!(mass >= 1f)) return ShopResult.CannotAfford;
         int cost = Cost(matter, mass, markup);
         bought = storage.Deposit(matter, mass, from);
+        if (trade != null)
+        {
+            // Pay for what really came in.
+            cost = Math.Max(1, Cost(matter, bought, markup));
+            trade.TakeMatter(matter, Math.Min((int)Math.Ceiling(bought - 1e-3f), trade.MatterInStock(matter)));
+            trade.Earn(cost);
+            trade.AddTraded(bought);
+        }
         state.AddCredits(-cost);
         return ShopResult.Ok;
     }

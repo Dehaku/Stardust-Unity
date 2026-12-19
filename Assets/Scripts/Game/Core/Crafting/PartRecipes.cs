@@ -180,13 +180,18 @@ public sealed class Blueprints
     /// <summary>Whether a station sells this blueprint at all: the part can be made, and the tier isn't owned yet.</summary>
     public bool ForSale(PartKind kind, int tier) => PartRecipes.CanMake(kind) && tier >= 1 && tier <= PartDef.Of(kind).MaxTier && !Has(kind, tier);
 
-    /// <summary>Buys a blueprint: takes the credits and unlocks the part up to the tier. Changes nothing unless Ok.</summary>
-    public ShopResult Buy(PlayerState state, PartKind kind, int tier)
+    /// <summary>
+    /// Buys a blueprint: takes the credits and unlocks the part up to the tier. With the station's StationTrade it must sell that blueprint
+    /// (OutOfStock when it doesn't, or it is a locked slot not revealed yet), and the price joins its credit pool. Changes nothing unless Ok.
+    /// </summary>
+    public ShopResult Buy(PlayerState state, PartKind kind, int tier, StationTrade trade = null)
     {
         if (!ForSale(kind, tier)) return ShopResult.NotForSale;
+        if (trade != null && !trade.SellsBlueprint(kind, tier)) return ShopResult.OutOfStock;
         int price = Price(kind, tier);
         if (state.Credits < price) return ShopResult.CannotAfford;
         state.AddCredits(-price);
+        if (trade != null) { trade.Earn(price); trade.AddTraded(PartDef.Of(kind).MassAt(tier)); }
         Unlock(kind, tier);
         return ShopResult.Ok;
     }

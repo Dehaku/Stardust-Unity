@@ -3,6 +3,12 @@
 // Lines starting with // are notes for us and are not shown. Keep the top version the same as Player Settings' version.
 
 # 0.14.0 | 2026-12-19
+- Trade stations have a credit pool that refills over an hour: a big sale sells what they can pay for and leaves the rest
+- Trade stations have limited, restocking stock, and 3 locked slots of better stock that open as you trade Mass with them
+- Cargo stations have an intake box with a sign: bodies go in the box, and each takes 10 minutes to process (with a working hum)
+- Exchange stations: trade matter for rare materials
+- Derelict freighters, mining barges and survey ships drift in asteroid fields: dock and press T to loot them
+- Specialized producers: four found-only parts that each make one rare material; from survey ship wrecks and rare quest rewards
 - Smoother flying through fields: asteroids are made and removed a few frames apart, and a removal is split over two frames
 - No hitch the first time a ship sound plays (sounds load with the ship)
 - The browser console lists the game's long frames once a minute with what happened in them (F3 shows the last line)

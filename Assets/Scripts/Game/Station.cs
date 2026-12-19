@@ -5,7 +5,7 @@ using UnityEngine;
 public enum DockStatus { NoStation, Far, TooFast, Ready }
 
 /// <summary>What a station does for the player.</summary>
-public enum StationKind { Trade, Cargo, Quest }
+public enum StationKind { Trade, Cargo, Quest, Exchange }
 
 /// <summary>Whether a body inside the dock radius can be delivered at the nearest station right now, and for how much.</summary>
 public enum DeliveryState
@@ -76,6 +76,8 @@ public abstract class Station : MonoBehaviour
     public Vector3 MarkerPosition => marker != null ? marker.position : transform.position;
     /// <summary>True for the stations that take whole bodies.</summary>
     public virtual bool BuysBodies => false;
+    /// <summary>This station's key in StationBook and JobLog: "g" + its layout id, or "h:" + its name for a home station.</summary>
+    public string StationKey => StationBook.StationKey(GeneratedId, StationName);
 
     protected virtual void OnEnable() { if (!all.Contains(this)) all.Add(this); }
     protected virtual void OnDisable() => all.Remove(this);
@@ -89,13 +91,16 @@ public abstract class Station : MonoBehaviour
     }
 
     /// <summary>Whether a point (a body's centre of mass) is inside the dock radius. That is all it takes for a body to count as delivered-able here, held or not.</summary>
-    public bool Contains(Vector3 point) => (point - MarkerPosition).sqrMagnitude <= dockRadius * dockRadius;
+    public virtual bool Contains(Vector3 point) => (point - MarkerPosition).sqrMagnitude <= dockRadius * dockRadius;
 
     /// <summary>What this station would pay for a body (stations that don't take bodies return State None). Fills Contents.</summary>
     public virtual DeliveryQuote QuoteBody(AsteroidBody body, BodyContents contents) => default;
 
     /// <summary>Pays for a body that was quoted Ready: credits the player and returns the receipt. Null if it doesn't take bodies.</summary>
     public virtual BodyReceipt PayForBody(PlayerState state, AsteroidBody body, BodyContents contents) => null;
+
+    /// <summary>The body was paid for and is about to be removed (the tractor and clamps have not let go yet): a station can show what becomes of it.</summary>
+    public virtual void OnBodyAccepted(AsteroidBody body) { }
 
     public static Station Nearest(Vector3 from, out float distance)
     {

@@ -611,12 +611,13 @@ public class FleetManager : MonoBehaviour
         bool hasTarget;
         double metres = 0.0;
         float rate = Economy.StationBuyRate;
+        StationTrade ledger = null;
         if (target.Kind == UnloadKind.Station)
         {
             Station station = FindTradeStation(target.StationName);
             hasTarget = station != null;
             if (hasTarget) metres = (WorldOrigin.ToGalactic(station.MarkerPosition) - WorldOrigin.ToGalactic(origin)).Length;
-            if (station is TradeStation trade) rate = trade.BuyRate;
+            if (station is TradeStation trade) { rate = trade.BuyRate; ledger = trade.LedgerFor(Player.Active != null ? Player.Active.State : null); }
         }
         else
         {
@@ -628,7 +629,7 @@ public class FleetManager : MonoBehaviour
         ShipPower power = from.Power;
         ManualLaunchPlan plan = TransportPlanner.Manual(hasBay, hasTarget, load, held, metres,
             power != null ? power.Stored : 0f, power != null ? power.Capacity : 0f, cooldown);
-        if (target.Kind == UnloadKind.Station && hasTarget) plan.SaleCredits = CargoSale.Quote(TransportDrone.Mix(from.Storage, load, only), rate);
+        if (target.Kind == UnloadKind.Station && hasTarget) plan.SaleCredits = CargoSale.Quote(TransportDrone.Mix(from.Storage, load, only), rate, ledger);
         return plan;
     }
 

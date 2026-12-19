@@ -6,7 +6,7 @@ using UnityEngine;
 /// camera) is made from its role's prefab, put where its galactic position is, named and given its id; one beyond DespawnRange is destroyed.
 /// A live station is a root object, so the floating origin moves it with everything else; after each shift it is set to its exact place again.
 ///
-/// The prefabs come from Resources/Stations/{Trade,Cargo,Quest}Station; when they are not there the hand-placed home station of that role is
+/// The prefabs come from Resources/Stations/{Trade,Cargo,Quest,Exchange}Station (the Exchange one is made by the poi_exchange_prefab eval script); when they are not there the hand-placed home station of that role is
 /// cloned instead. Created at run time by the streamer (StationStreamer.Ensure), so no scene needs changing.
 /// </summary>
 public class StationStreamer : MonoBehaviour
@@ -33,6 +33,7 @@ public class StationStreamer : MonoBehaviour
     readonly List<GeneratedStation> near = new List<GeneratedStation>();
     readonly List<long> gone = new List<long>();
     readonly Dictionary<StationRole, GameObject> prefabs = new Dictionary<StationRole, GameObject>();
+    readonly HashSet<StationRole> missing = new HashSet<StationRole>();
     long seed;
     float nextRefresh;
 
@@ -77,7 +78,7 @@ public class StationStreamer : MonoBehaviour
             if (pair.Value.Station == null || GalacticPosition.Distance(at, pair.Value.Data.Position) > DespawnRange) gone.Add(pair.Key);
         foreach (long id in gone) Remove(id);
 
-        Layout.Within(at, SpawnRange, near);
+        Layout.WithinAll(at, SpawnRange, near);
         foreach (GeneratedStation s in near)
             if (!live.ContainsKey(s.Id)) Spawn(s);
     }
@@ -99,6 +100,7 @@ public class StationStreamer : MonoBehaviour
     GameObject PrefabFor(StationRole role)
     {
         if (prefabs.TryGetValue(role, out GameObject known) && known != null) return known;
+        if (missing.Contains(role)) return null;
         GameObject found = Resources.Load<GameObject>("Stations/" + role + "Station");
         if (found == null)
         {
@@ -107,6 +109,7 @@ public class StationStreamer : MonoBehaviour
                 if (s != null && s.GeneratedId == 0 && s.Kind == kind) { found = s.gameObject; break; }
         }
         if (found != null) prefabs[role] = found;
+        else if (missing.Add(role)) Debug.LogWarning($"[Stardust] No prefab for {role} stations (Resources/Stations/{role}Station): none will appear. Run the poi_exchange_prefab eval script for Exchange.");
         return found;
     }
 

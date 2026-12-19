@@ -16,6 +16,8 @@ public sealed class PlayerState
     public Blueprints Blueprints { get; } = new Blueprints();
     /// <summary>The jobs accepted from Quest stations and how many each station has had done. Saved with the rest.</summary>
     public JobLog Jobs { get; } = new JobLog();
+    /// <summary>Each station's state from the player's dealings (credit pools, stock, the cargo intake, looted derelicts). Saved with the rest.</summary>
+    public StationBook Stations { get; } = new StationBook();
     /// <summary>Creative mode: parts are free and build at once, and the part shop is closed. Saved with the rest. A new game leaves it as it is.</summary>
     public bool Creative { get; set; }
     /// <summary>The galaxy seed (see PlayerData). 0 means none yet: the asteroid streamer makes one and saves it. A new game clears it, so the next one gets a new galaxy.</summary>
@@ -42,6 +44,7 @@ public sealed class PlayerState
         GalaxySeed = 0;
         SensorGiven = false;
         Jobs.Clear();
+        Stations.Clear();
     }
 
     /// <summary>What a new game starts with in cargo: this much Propellant.</summary>
@@ -61,7 +64,7 @@ public sealed class PlayerState
 
     /// <summary>Credits, part inventory, creative mode, galaxy seed and the free sensor as save data (player.json).</summary>
     public PlayerData ToData() => new PlayerData { credits = Credits, parts = Parts.ToArray(), tierParts = Parts.TierStock(), creative = Creative, galaxySeed = GalaxySeed, sensorGiven = SensorGiven,
-        blueprintsSaved = true, blueprints = Blueprints.ToData(), jobs = Jobs.ToData() };
+        blueprintsSaved = true, blueprints = Blueprints.ToData(), jobs = Jobs.ToData(), stations = Stations.ToData() };
 
     /// <summary>Restores saved data (null changes nothing).</summary>
     public void Apply(PlayerData data)
@@ -74,6 +77,7 @@ public sealed class PlayerState
         Blueprints.Apply(data.blueprintsSaved ? data.blueprints ?? new BlueprintData[0] : null);
         SensorGiven = data.sensorGiven;
         Jobs.Apply(data.jobs);  // a save from before jobs has none
+        Stations.Apply(data.stations);
         GiveStarterSensor();   // a save from before the Sensor Array gets one
     }
 
@@ -83,32 +87,17 @@ public sealed class PlayerState
         if (receipt != null && receipt.TotalCredits > 0) Credits += receipt.TotalCredits;
     }
 
-    /// <summary>What selling everything in a ship's cargo at this buy rate would pay.</summary>
-    public static int QuoteSellAll(IMatterStore cargo, float buyRate = Economy.StationBuyRate)
+    /// <summary>What selling everything in a ship's cargo at this buy rate would pay (with the station's StationTrade: no more than its credit pool holds).</summary>
+    public static int QuoteSellAll(IMatterStore cargo, float buyRate = Economy.StationBuyRate, StationTrade trade = null)
     {
-        int total = 0;
-        for (int i = 0; i < ShipStorage.MatterCount; i++) total += Economy.SaleValue((Matter)i, cargo.Amount((Matter)i), buyRate);
-        return total;
+        var amounts = new float[ShipStorage.MatterCount];
+        for (int i = 0; i < amounts.Length; i++) amounts[i] = cargo.Amount((Matter)i);
+        return CargoSale.Plan(amounts, buyRate, trade != null ? trade.Credits : -1).TotalCredits;
     }
 
-    /// <summary>Sells all matter in a ship's cargo: empties it and adds the credits. An empty hold gives an empty receipt.</summary>
-    public SaleReceipt SellAll(IMatterStore cargo, float buyRate = Economy.StationBuyRate)
-    {
-        var receipt = new SaleReceipt { BuyRate = buyRate };
-        for (int i = 0; i < ShipStorage.MatterCount; i++)
-        {
-            Matter matter = (Matter)i;
-            float mass = cargo.Amount(matter);
-            if (!(mass > 0f)) continue;
-            int credits = Economy.SaleValue(matter, mass, buyRate);
-            receipt.Lines.Add(new SaleReceipt.Line { Matter = matter, Mass = mass, Credits = credits });
-            receipt.TotalMass += mass;
-            receipt.TotalCredits += credits;
-        }
-        // Largest earners first.
-        receipt.Lines.Sort((a, b) => b.Credits.CompareTo(a.Credits));
-        for (int i = 0; i < ShipStorage.MatterCount; i++) cargo.Take((Matter)i, cargo.Amount((Matter)i));
-        Credits += receipt.TotalCredits;
-        return receipt;
-    }
+    /// <summary>
+    /// Sells all matter in a ship's cargo: takes it out and adds the credits. An empty hold gives an empty receipt. With the station's
+    /// StationTrade the sale stops where its credit pool runs out (the rest stays in the cargo; see SaleReceipt.ShortNote).
+    /// </summary>
+    public SaleReceipt SellAll(IMatterStore cargo, float buyRate = Economy.StationBuyRate, StationTrade trade = null) => CargoSale.SellAll(cargo, this, buyRate, trade);
 }

@@ -5,7 +5,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 
 /// <summary>What the pointer is on, or what is selected, on the region map.</summary>
-public enum MapPickKind { None, Star, Body, Station, Ship, Vessel }
+public enum MapPickKind { None, Star, Body, Station, Ship, Vessel, Derelict }
 
 /// <summary>One thing on the map: a star, a planet or moon, a station, the player's ship or a fleet vessel. Stars and bodies are data (their position never changes), the rest are looked up again each frame.</summary>
 public struct MapPick
@@ -17,6 +17,8 @@ public struct MapPick
     public GeneratedStation Gen;
     public MapBodyKind BodyKind;
     public Station Station;
+    /// <summary>A derelict ship the player has seen or scanned (Kind Derelict).</summary>
+    public GeneratedDerelict Wreck;
     public int VesselId;
     public string VesselName;
     /// <summary>Where it was last seen (the truth for Star and Body).</summary>
@@ -33,6 +35,7 @@ public struct MapPick
             case MapPickKind.Body: return Body.Id == o.Body.Id;
             case MapPickKind.Station: return Station == o.Station && (Gen == null ? o.Gen == null : o.Gen != null && Gen.Id == o.Gen.Id);
             case MapPickKind.Vessel: return VesselId == o.VesselId;
+            case MapPickKind.Derelict: return Wreck != null && o.Wreck != null && Wreck.Key == o.Wreck.Key;
             default: return true;
         }
     }
@@ -299,6 +302,7 @@ public sealed partial class MapScreen : MonoBehaviour
         GatherLive();
         RefreshStars();
         RefreshGenStations();
+        RefreshDerelicts();
         SweepBodies();
         PlaceCamera();
         UpdateHover();

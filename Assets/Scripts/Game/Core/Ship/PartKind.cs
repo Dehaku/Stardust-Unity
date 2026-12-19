@@ -53,6 +53,14 @@ public enum PartKind
     CryoniteCoolantPump,
     /// <summary>Gathers gas from open space, and lots of it near a star (ScoopRules, BodyEnvelope).</summary>
     Scoop,
+    /// <summary>A Specialized producer (ProducerRules): slowly makes Moovium from its recipe's inputs. Can't be built or bought, only found.</summary>
+    MooviumProducer,
+    /// <summary>A Specialized producer: slowly makes Gravitite from its recipe's inputs. Can't be built or bought, only found.</summary>
+    GravititeProducer,
+    /// <summary>A Specialized producer: slowly makes Helium-3 from Helium. Can't be built or bought, only found.</summary>
+    Helium3Producer,
+    /// <summary>A Specialized producer: slowly makes Cryonite from its recipe's inputs. Can't be built or bought, only found.</summary>
+    CryoniteProducer,
 }
 
 /// <summary>
@@ -148,6 +156,11 @@ public sealed class PartDef
     public int MaxTier { get; }
     /// <summary>Scales in width only: it stays as deep as its tier 1 size (the solar generator: 3x3x1, 5x5x1...).</summary>
     public bool Flat { get; }
+    /// <summary>
+    /// Only found, never made or bought (a Specialized producer, from a derelict or a Quest job): it has no recipe or blueprint, and a Trade
+    /// station's part shop must not list it. Its Price is what it is worth when sold.
+    /// </summary>
+    public bool Findable { get; }
     /// <summary>Cells it grows on every axis with each tier above the first (a Flat part: on X and Y).</summary>
     public int WidthStep { get; }
 
@@ -226,11 +239,11 @@ public sealed class PartDef
 
     PartDef(PartKind kind, string name, string summary, Int3 size, float price, float thrust = 0f, float torque = 0f, float storage = 0f,
         bool unique = false, float buildSeconds = DefaultBuildSeconds, float powerUse = 0f, float powerOutput = 0f, float energyCapacity = 0f, int drones = 0,
-        bool hollow = false, float massPerBlock = MassPerCell, int maxTier = TierCount, bool flat = false, int widthStep = WidthPerTier, bool omni = false)
+        bool hollow = false, float massPerBlock = MassPerCell, int maxTier = TierCount, bool flat = false, int widthStep = WidthPerTier, bool omni = false, bool findable = false)
     {
         Kind = kind; Name = name; Summary = summary; Size = size; Price = price; Thrust = thrust; Torque = torque; Storage = storage; Unique = unique;
         BuildSeconds = buildSeconds; PowerUse = powerUse; PowerOutput = powerOutput; EnergyCapacity = energyCapacity; Drones = drones;
-        Hollow = hollow; MassPerBlock = massPerBlock; MaxTier = maxTier; Flat = flat; WidthStep = widthStep; Omni = omni;
+        Hollow = hollow; MassPerBlock = massPerBlock; MaxTier = maxTier; Flat = flat; WidthStep = widthStep; Omni = omni; Findable = findable;
     }
 
     static readonly PartDef[] defs =
@@ -276,6 +289,11 @@ public sealed class PartDef
         new PartDef(PartKind.CoolantPump, "Coolant pump", "Moves heat from the part behind it to the part in front, even into a hotter part, on electricity. Pumps in a line pass the heat along. It stops before it overheats the part in front.", new Int3(1, 1, 1), 29.9f, powerUse: PumpPowerUse),
         new PartDef(PartKind.CryoniteCoolantPump, "Cryonite coolant pump", "A Coolant pump filled with Cryonite: moves ten times as much heat.", new Int3(1, 1, 1), 120f, powerUse: PumpPowerUse),
         new PartDef(PartKind.Scoop, "Scoop", "Gathers Hydrogen and Helium from space into the hold: a trickle anywhere, a lot near a star, with some Helium-3. The nearer the star, the more it gathers, and the hotter it gets. Its face needs a clear view of space. Needs no power.", new Int3(3, 3, 1), 252.9f, buildSeconds: 15f, flat: true),
+        // Specialized producers: each Price is 100 x its material's price per Mass (Economy), what they are worth when sold.
+        new PartDef(PartKind.MooviumProducer, "Moovium producer", "Makes Moovium slowly from its recipe's inputs in the hold, a little electricity a block. Can't be built or bought: found in derelict ships and won from Quest jobs.", new Int3(1, 1, 1), 2800f, powerUse: ProducerRules.PowerPerBlockKW, findable: true),
+        new PartDef(PartKind.GravititeProducer, "Gravitite producer", "Makes Gravitite slowly from its recipe's inputs in the hold, a little electricity a block. Can't be built or bought: found in derelict ships and won from Quest jobs.", new Int3(1, 1, 1), 16400f, powerUse: ProducerRules.PowerPerBlockKW, findable: true),
+        new PartDef(PartKind.Helium3Producer, "Helium-3 producer", "Makes Helium-3 slowly from Helium in the hold, a little electricity a block. Can't be built or bought: found in derelict ships and won from Quest jobs.", new Int3(1, 1, 1), 1200f, powerUse: ProducerRules.PowerPerBlockKW, findable: true),
+        new PartDef(PartKind.CryoniteProducer, "Cryonite producer", "Makes Cryonite slowly from its recipe's inputs in the hold, a little electricity a block. Can't be built or bought: found in derelict ships and won from Quest jobs.", new Int3(1, 1, 1), 2000f, powerUse: ProducerRules.PowerPerBlockKW, findable: true),
     };
 
     /// <summary>Every part, in palette order.</summary>

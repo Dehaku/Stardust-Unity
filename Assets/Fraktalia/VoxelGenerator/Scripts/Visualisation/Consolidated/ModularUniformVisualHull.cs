@@ -798,9 +798,13 @@ namespace Fraktalia.VoxelGen.Visualisation
 		static readonly Unity.Profiling.ProfilerMarker FinishMarker = new Unity.Profiling.ProfilerMarker("Voxelica.HullFinish"); // Stardust edit
 		private void finishCalculation()
 		{
+			// Stardust edit: a hull already cleaned up (switched off while another hull's OnDisable stepped the shared engine routine) has no
+			// mesh data left to apply; skip it instead of indexing the cleared lists.
+			if (!isInitialized || nativeMeshData.Count == 0 || VoxelMeshes == null || VoxelMeshes.Count == 0) { activeCores = 0; return; }
             for (int i = 0; i < activeCores; i++)
             {
 				int cellIndex = activeCells[i];
+				if (cellIndex >= nativeMeshData.Count || cellIndex >= VoxelMeshes.Count) continue; // Stardust edit: its pieces are being cleaned up
 				NativeMeshData data = nativeMeshData[cellIndex];
 
 				

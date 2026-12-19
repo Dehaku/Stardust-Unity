@@ -282,6 +282,15 @@ public bool BatchInFlight => isWorking; // Stardust edit
 
 **Why:** with Memory Optimized on, each dimension's 12 edit queues are cut back to `MINCAPACITY` (10,000, rounded up to 16,384) after every use, so they never go below it. With 13 dimensions (rock and 12 ore layers), that is about 72 MB of empty queues per chunk, whatever the chunk holds: 4.6 GB for the 64-chunk planet, and another ~2.5 GB for each split, which copies up to 32 chunks. The voxels themselves were about 0.5 MB per dimension. The queues only grow through `Add`/`AddRange`, which resize as needed, so a small resting size is safe. `MINCAPACITY` still sets the node pool's floor (`NativeVoxelReservoir.ResetGarbage`).
 
+### 1.13 A cleaned-up hull skips finishing its batch
+
+**File:** `Assets/Fraktalia/VoxelGenerator/Scripts/Visualisation/Consolidated/ModularUniformVisualHull.cs`, at the top of `finishCalculation()`:
+```csharp
+if (!isInitialized || nativeMeshData.Count == 0 || VoxelMeshes == null || VoxelMeshes.Count == 0) { activeCores = 0; return; } // Stardust edit
+```
+and in its loop, a cell whose index is past `nativeMeshData` or `VoxelMeshes` is skipped (`continue`).
+**Why:** the streamer switches a body off (`SetActive(false)`) a few frames before destroying it, to spread the cost (2026-12-19). A hull's `OnDisable` runs `cleanup`, whose `cleanUpCalculation` steps the generator's shared update routine to finish work in flight. That can finish a batch of a hull that was already cleaned up, which then indexed its cleared `nativeMeshData` or `VoxelMeshes` and threw `ArgumentOutOfRangeException`. A cleaned-up hull has nothing to apply, so it now stops there.
+
 ### Not ours
 
 `Assets/Fraktalia/VoxelGenerator/Scripts/Internal/VoxelTree/NativeVoxelTree.cs.orig` and
