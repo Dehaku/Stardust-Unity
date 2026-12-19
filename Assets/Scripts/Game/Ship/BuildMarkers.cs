@@ -32,7 +32,10 @@ public class BuildMarkers : MonoBehaviour
     ThrustCentre thrust;
     float offset;
     readonly List<Vec3> positions = new List<Vec3>(), forces = new List<Vec3>();
-    GUIStyle style;
+    TMPro.TMP_Text label;
+    Camera cam;
+    string shownText;
+    bool shownCentred;
 
     void Awake()
     {
@@ -49,6 +52,7 @@ public class BuildMarkers : MonoBehaviour
 
     void LateUpdate()
     {
+        UpdateLabel();
         if (build == null || assembly == null || !build.Active) return;
         ShipStats stats = assembly.Stats;
         if (stats == null || stats.PartCount == 0) return;
@@ -98,20 +102,50 @@ public class BuildMarkers : MonoBehaviour
         Graphics.RenderMesh(parameters, mesh, 0, matrix);
     }
 
-    void OnGUI()
+    /// <summary>Puts the "Thrust off-centre" label on the screen over the thrust marker (a screen-space TMP label, shown only while the markers are).</summary>
+    void UpdateLabel()
     {
-        if (build == null || !build.Active || !hasThrust || assembly == null || assembly.Stats == null || Camera.main == null) return;
-        Vector3 world = transform.TransformPoint(thrust.Centre.ToVector3() + thrust.Direction.ToVector3() * 1.5f);
-        Vector3 screen = Camera.main.WorldToScreenPoint(world);
-        if (screen.z <= 0f) return;
-        if (style == null) style = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 12, fontStyle = FontStyle.Bold };
+        bool show = build != null && build.Active && hasThrust && assembly != null && assembly.Stats != null;
+        if (show)
+        {
+            if (cam == null) cam = Camera.main;
+            show = cam != null;
+        }
+        Vector3 screen = Vector3.zero;
+        if (show)
+        {
+            Vector3 world = transform.TransformPoint(thrust.Centre.ToVector3() + thrust.Direction.ToVector3() * 1.5f);
+            screen = cam.WorldToScreenPoint(world);
+            show = screen.z > 0f;
+        }
+        if (!show)
+        {
+            if (label != null && label.gameObject.activeSelf) label.gameObject.SetActive(false);
+            return;
+        }
+        if (label == null) MakeLabel();
+        if (!label.gameObject.activeSelf) label.gameObject.SetActive(true);
         bool centred = offset <= CentredWithin;
         string text = centred ? "Thrust centred" : $"Thrust off-centre: {offset:0.0} m";
-        var rect = new Rect(screen.x - 100f, Screen.height - screen.y - 12f, 200f, 24f);
-        style.normal.textColor = Color.black;
-        GUI.Label(new Rect(rect.x + 1f, rect.y + 1f, rect.width, rect.height), text, style);
-        style.normal.textColor = centred ? new Color(0.35f, 1f, 0.45f) : new Color(1f, 0.75f, 0.3f);
-        GUI.Label(rect, text, style);
+        if (text != shownText) { shownText = text; label.text = text; }
+        if (centred != shownCentred || label.color == default) { shownCentred = centred; label.color = centred ? new Color(0.35f, 1f, 0.45f) : new Color(1f, 0.75f, 0.3f); }
+        label.rectTransform.anchoredPosition = new Vector2(screen.x, screen.y);
+    }
+
+    void MakeLabel()
+    {
+        var go = new GameObject("Build markers label", typeof(RectTransform), typeof(Canvas));
+        go.transform.SetParent(transform, false);
+        var canvas = go.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 5;
+        label = Ui.Label(go.transform, "", 20f, Color.white, UiWeight.Bold, TMPro.TextAlignmentOptions.Center);
+        RectTransform rt = label.rectTransform;
+        rt.anchorMin = rt.anchorMax = Vector2.zero; // lower left: the anchored position is the screen pixel
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.sizeDelta = new Vector2(300f, 30f);
+        label.gameObject.AddComponent<UnityEngine.UI.Shadow>().effectDistance = new Vector2(1f, -1f);
+        shownText = null;
     }
 
     // ------------------------------------------------------------------ resources

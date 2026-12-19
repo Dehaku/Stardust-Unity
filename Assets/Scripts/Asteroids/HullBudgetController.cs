@@ -50,7 +50,7 @@ public class HullBudgetController : MonoBehaviour
     [SerializeField, Range(0, 100)] int loadingBudget = 24;
 
     [Header("Readout")]
-    [SerializeField] bool showOnScreen = true;
+    [SerializeField] bool showOnScreen = false;
     [SerializeField] float budget;
     [SerializeField] float smoothedFrameRate;
     [SerializeField] int hullsRebuilding;
@@ -164,8 +164,8 @@ public class HullBudgetController : MonoBehaviour
     static readonly Unity.Profiling.ProfilerMarker ProfileOnGUI = new Unity.Profiling.ProfilerMarker("Stardust.HullBudget.OnGUI");
     void OnGUI()
     {
+        if (!DebugReadout.Visible || !showOnScreen) return;
         using var profileOnGUI = ProfileOnGUI.Auto();
-        if (!showOnScreen) return;
         style ??= new GUIStyle(GUI.skin.label) { fontSize = 12, alignment = TextAnchor.LowerRight, richText = true };
         string text = $"<color=#9AA0AA>Hull budget</color> {budget:0.0}  <color=#9AA0AA>({Mathf.Min(Mathf.RoundToInt(budget), movingBodyMax)} on asteroids)</color>   " +
                       $"{smoothedFrameRate:0} fps <color=#9AA0AA>/ {targetFrameRate:0}</color>   " +

@@ -14,6 +14,8 @@ public partial class GameHud
     [SerializeField] TMP_Text toolsDetail;
 
     ShipTools tools;
+    int shownToolKey = -1, shownToolCount = -1;
+    string shownToolDetail;
 
     partial void UpdateTools(PlayerState state)
     {
@@ -27,12 +29,19 @@ public partial class GameHud
         int count = tools.Count(tool);
         int key = (int)tool; // 1, 2, 3 in ToolKind order
         string name = ShipTools.NameOf(tool);
-        if (toolsTitle != null)
+        // Set the text only when it changed: TMP rebuilds its mesh on every assignment, even of the same string.
+        if (toolsTitle != null && (key != shownToolKey || count != shownToolCount))
+        {
+            shownToolKey = key; shownToolCount = count;
             toolsTitle.text = $"<size=70%><color=#7B8794>TOOL {key}</color></size>  <b>{name}</b>" +
                               (count > 1 ? $"  <size=75%>x{count}</size>" : "") + "   <size=65%><color=#7B8794>Left mouse use   " + key + " put away</color></size>";
+        }
         if (toolsDetail != null)
-            toolsDetail.text = count == 0
+        {
+            string detail = count == 0
                 ? $"<color=#{Hex(alert)}>No {name} on the ship.</color> <size=80%><color=#7B8794>Build one facing where you want to work.</color></size>"
                 : tools.Status;
+            if (detail != shownToolDetail) { shownToolDetail = detail; toolsDetail.text = detail; }
+        }
     }
 }

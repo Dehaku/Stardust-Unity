@@ -44,7 +44,8 @@ public class FleetManager : MonoBehaviour
     [SerializeField, Range(10f, 100f)] float testVesselDistance = 40f;
 
     public FleetRoster Roster { get; private set; } = new FleetRoster();
-    public string SavePath => Path.Combine(Application.persistentDataPath, saveFile);
+    /// <summary>ships.json of the profile being played (Profiles).</summary>
+    public string SavePath => Path.Combine(Profiles.Folder, saveFile);
 
     readonly Dictionary<int, Ship> live = new Dictionary<int, Ship>();
     readonly Dictionary<int, (Vector3 position, Quaternion rotation)> carried = new Dictionary<int, (Vector3, Quaternion)>();
@@ -144,6 +145,9 @@ public class FleetManager : MonoBehaviour
     }
 
     void OnApplicationQuit() { if (started) { Save(); quitSaved = true; } }
+
+    /// <summary>Saves the fleet and keeps the save as it is: the game is about to be left for the main menu, and unloading the scene must not write over it.</summary>
+    public void SaveAndStop() { if (started) { Save(); quitSaved = true; } }
 
     // ------------------------------------------------------------------ the roster
 
@@ -515,11 +519,8 @@ public class FleetManager : MonoBehaviour
             if (docks != null) data.links = docks.Graph.ToData();
             if (drones != null) data.drones = drones.ToData();
             HitchLog.Tag("save ships");
-            string json = JsonUtility.ToJson(data, true);
-            string temp = SavePath + ".tmp";
-            File.WriteAllText(temp, json);
-            if (File.Exists(SavePath)) File.Delete(SavePath);
-            File.Move(temp, SavePath);
+            string json = JsonUtility.ToJson(data, false);
+            SaveProfiles.SafeWrite(SavePath, json);
             dirty = false;
             savedRevision = Roster.Revision;
             lastSave = Time.unscaledTime;
@@ -856,7 +857,7 @@ public class FleetManager : MonoBehaviour
         catch (Exception e)
         {
             Debug.LogWarning($"[Stardust] Couldn't read the ships save ({SavePath}): {e.Message}. Starting a new game.");
-            try { File.Copy(SavePath, SavePath + ".broken", true); } catch { /* the copy is a courtesy */ }
+            Profiles.KeepBroken(SavePath, e.Message);
             loadedData = null;
             drillShipGiven = dockShipsGiven = false;
             return true;

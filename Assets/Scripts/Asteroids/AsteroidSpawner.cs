@@ -46,7 +46,7 @@ public class AsteroidSpawner : MonoBehaviour
     [SerializeField] int seed;
 
     [Header("Readout")]
-    [SerializeField] bool showOnScreen = true;
+    [SerializeField] bool showOnScreen = false;
     [SerializeField] int alive;
     [SerializeField] int spawnedTotal;
     [Tooltip("Main-thread time of the last wave's spawn frame (copying and enabling). Generation happens over the frames after.")]
@@ -218,8 +218,8 @@ public class AsteroidSpawner : MonoBehaviour
     static readonly Unity.Profiling.ProfilerMarker ProfileOnGUI = new Unity.Profiling.ProfilerMarker("Stardust.Spawner.OnGUI");
     void OnGUI()
     {
+        if (!DebugReadout.Visible || !showOnScreen) return;
         using var profileOnGUI = ProfileOnGUI.Auto();
-        if (!showOnScreen) return;
         style ??= new GUIStyle(GUI.skin.label) { fontSize = 12, alignment = TextAnchor.LowerRight, richText = true };
         string state = spawning ? (maxAlive > 0 && alive >= maxAlive ? "at max" : $"next in {Mathf.Max(0f, timer):0.0}s") : "paused";
         string text = $"<color=#9AA0AA>Spawned asteroids</color> {alive}{(maxAlive > 0 ? $"/{maxAlive}" : "")}  " +

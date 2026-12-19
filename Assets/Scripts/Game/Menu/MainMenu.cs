@@ -1,0 +1,375 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Text;
+using TMPro;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+/// <summary>
+/// The title screen (Assets/Scenes/MainMenu.unity, first in the build): "STARDUST" floating at the top, a column of buttons on the left (Continue,
+/// New Game, Settings, About, Quit) and the chosen page to their right, over the scripted scenes MenuVignettes plays behind. Continue lists the save
+/// profiles (unplayable ones greyed out with what is wrong in yellow, rename and delete with a confirm); New Game makes a profile and starts it;
+/// Settings opens the game's settings window; About says what the game is and credits the packs it uses. Loading the game shows a "Loading" cover.
+/// The scene holds only a camera, the sky and this component: everything else is built here, in code, in the game's UI look.
+/// </summary>
+public sealed class MainMenu : MonoBehaviour
+{
+    enum Page { None, Continue, New, About }
+
+    const float ColumnX = 70f, ColumnY = 300f, ButtonW = 320f, ButtonH = 66f, ButtonGap = 14f;
+    const float PageX = 450f, PageY = 300f, PageW = 780f, PageH = 600f;
+    static readonly Color Yellow = new Color(1f, 0.9f, 0.25f);
+
+    RectTransform root, pageHost;
+    readonly Dictionary<Page, RectTransform> pages = new Dictionary<Page, RectTransform>();
+    readonly Dictionary<Page, Button> pageButtons = new Dictionary<Page, Button>();
+    Button continueButton;
+    Page page = Page.None;
+    RectTransform continueList;
+    TMP_InputField nameField;
+    bool creative, loading;
+    GameObject cover;
+    TMP_Text coverText;
+
+    void Awake()
+    {
+        Time.timeScale = 1f;
+        Cursor.visible = true;
+        Cursor.lockState = CursorLockMode.None;
+        ShipControls.MenuBlock = false;
+        EnsureEventSystem();
+        Build();
+        // The scenes behind the menu: the menu scene holds them (built by Stardust/Build Main Menu Scene, so their prefab references are
+        // saved with it); added here only when a scene lacks them, which works in the editor alone.
+        if (FindAnyObjectByType<MenuVignettes>() == null)
+        {
+            var scenes = new GameObject("Menu Vignettes");
+            scenes.AddComponent<MenuVignettes>();
+            scenes.transform.SetParent(transform, false);
+        }
+    }
+
+    void Start() => RefreshProfiles(true);
+
+    static void EnsureEventSystem()
+    {
+        if (EventSystem.current != null || FindAnyObjectByType<EventSystem>() != null) return;
+        var es = new GameObject("EventSystem", typeof(EventSystem));
+        es.AddComponent<InputSystemUIInputModule>().AssignDefaultActions();
+    }
+
+    // ------------------------------------------------------------------ layout
+
+    void Build()
+    {
+        var canvasGo = new GameObject("Menu Canvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+        canvasGo.transform.SetParent(transform, false);
+        var canvas = canvasGo.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 10;
+        var scaler = canvasGo.GetComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.matchWidthOrHeight = 0.5f;
+        root = (RectTransform)canvasGo.transform;
+
+        MenuTitle.Create(root, 40f);
+        BuildColumn();
+
+        pageHost = Ui.Node("Page host", root).TopLeft(PageX, PageY, PageW, PageH);
+        pages[Page.Continue] = NewPage("Continue");
+        pages[Page.New] = NewPage("New Game");
+        pages[Page.About] = NewPage("About");
+        BuildContinue(pages[Page.Continue]);
+        BuildNew(pages[Page.New]);
+        BuildAbout(pages[Page.About]);
+        foreach (RectTransform p in pages.Values) p.gameObject.SetActive(false);
+
+        TMP_Text version = Ui.Label(root, "v" + Application.version, 18f, new Color(0.7f, 0.8f, 0.88f, 0.6f), UiWeight.Medium, TextAlignmentOptions.BottomLeft);
+        version.rectTransform.anchorMin = version.rectTransform.anchorMax = version.rectTransform.pivot = new Vector2(0f, 0f);
+        version.rectTransform.anchoredPosition = new Vector2(ColumnX, 22f);
+        version.rectTransform.sizeDelta = new Vector2(300f, 28f);
+        BuildCover();
+    }
+
+    void BuildColumn()
+    {
+        float y = ColumnY;
+        continueButton = AddPageButton("Continue", Page.Continue, y);
+        y += ButtonH + ButtonGap;
+        AddPageButton("New Game", Page.New, y);
+        y += ButtonH + ButtonGap;
+        Button settings = Ui.Button(root, "Settings", UiButton.Normal, OpenSettings, 24f);
+        ((RectTransform)settings.transform).TopLeft(ColumnX, y, ButtonW, ButtonH);
+        y += ButtonH + ButtonGap;
+        AddPageButton("About", Page.About, y);
+        y += ButtonH + ButtonGap;
+#if !UNITY_WEBGL || UNITY_EDITOR
+        Button quit = Ui.Button(root, "Quit", UiButton.Normal, Quit, 24f);
+        ((RectTransform)quit.transform).TopLeft(ColumnX, y, ButtonW, ButtonH);
+#endif
+    }
+
+    Button AddPageButton(string label, Page p, float y)
+    {
+        Button b = Ui.Button(root, label, UiButton.Normal, () => TogglePage(p), 24f);
+        ((RectTransform)b.transform).TopLeft(ColumnX, y, ButtonW, ButtonH);
+        pageButtons[p] = b;
+        return b;
+    }
+
+    RectTransform NewPage(string title)
+    {
+        RectTransform page = Ui.Node("Page " + title, pageHost);
+        Ui.WindowBack(page);
+        var back = page.GetComponent<Image>();
+        if (back != null) back.color = new Color(back.color.r, back.color.g, back.color.b, 0.82f); // the scenes show a little through
+        TMP_Text t = Ui.Label(page, title.ToUpperInvariant(), 22f, Ui.Accent, UiWeight.Bold);
+        t.characterSpacing = 8f;
+        t.rectTransform.TopBand(30f, 30f, 14f, 40f);
+        Ui.Flat(Ui.Node("Line", page).TopBand(16f, 16f, 60f, 2f), new Color(Ui.Accent.r, Ui.Accent.g, Ui.Accent.b, 0.7f));
+        return page;
+    }
+
+    /// <summary>A page button: opens its page, or closes it when it is already open (the scenes behind then show in full).</summary>
+    void TogglePage(Page p)
+    {
+        if (pageOpen && page == p) HidePages();
+        else ShowPage(p);
+    }
+
+    void HidePages()
+    {
+        pageOpen = false;
+        foreach (var kv in pages) kv.Value.gameObject.SetActive(false);
+        foreach (var kv in pageButtons) Ui.Style(kv.Value, UiButton.Normal);
+    }
+
+    bool pageOpen;
+
+    void ShowPage(Page p)
+    {
+        pageOpen = true;
+        page = p;
+        foreach (var kv in pages) kv.Value.gameObject.SetActive(kv.Key == p);
+        foreach (var kv in pageButtons) Ui.Style(kv.Value, kv.Key == p ? UiButton.Primary : UiButton.Normal);
+        if (p == Page.Continue) RefreshProfiles(false);
+        if (p == Page.New && nameField != null && string.IsNullOrWhiteSpace(nameField.text)) nameField.text = Profiles.Store.DefaultName();
+    }
+
+    void OpenSettings()
+    {
+        if (SettingsMenu.Active != null) SettingsMenu.Open();
+    }
+
+    void Quit()
+    {
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.isPlaying = false;
+#else
+        Application.Quit();
+#endif
+    }
+
+    // ------------------------------------------------------------------ the Continue page
+
+    void BuildContinue(RectTransform p)
+    {
+        RectTransform view = Ui.Node("List", p).Stretch(20f, 76f, 14f, 18f);
+        continueList = Ui.Scroll(view, 10f);
+    }
+
+    /// <summary>Reads the profiles again and redraws the list. Opens a page first on the first call: Continue when something can be played, else New Game.</summary>
+    void RefreshProfiles(bool first)
+    {
+        Profiles.MigrateIfNeeded(); // a save from before profiles becomes "Profile 1" (a copy)
+        List<ProfileEntry> list;
+        try { list = Profiles.Store.List(); }
+        catch (Exception e) { Debug.LogWarning($"[Stardust] Couldn't list the profiles: {e.Message}"); list = new List<ProfileEntry>(); }
+        bool anyPlayable = false;
+        foreach (ProfileEntry e in list) if (e.Playable) anyPlayable = true;
+        continueButton.gameObject.SetActive(anyPlayable);
+        if (continueList != null) FillList(list);
+        // The menu opens with no page, so the scenes behind show in full.
+        if (!first && pageOpen && !anyPlayable && page == Page.Continue) ShowPage(Page.New);
+    }
+
+    void FillList(List<ProfileEntry> list)
+    {
+        for (int i = continueList.childCount - 1; i >= 0; i--) Destroy(continueList.GetChild(i).gameObject);
+        if (list.Count == 0) { Ui.Note(continueList, "No games yet. Start one with New Game.", 50f); return; }
+        foreach (ProfileEntry entry in list) AddCard(entry);
+    }
+
+    void AddCard(ProfileEntry entry)
+    {
+        bool ok = entry.Playable;
+        RectTransform row = Ui.Row(continueList, ok ? 118f : 132f, ok ? Ui.Card : new Color(0.05f, 0.075f, 0.095f, 1f), Ui.CardEdge);
+        // The info dims when the profile can't be played; its reason below stays bright.
+        RectTransform info = Ui.Node("Info", row).Stretch(); // the labels below are placed inside the whole row
+        info.gameObject.AddComponent<CanvasGroup>().alpha = ok ? 1f : 0.42f;
+        TMP_Text name = Ui.Label(info, entry.Name, 27f, Ui.Text, UiWeight.Bold);
+        name.rectTransform.TopBand(22f, 380f, 6f, 42f); // taller than the font's line, or TextMeshPro drops the text
+        TMP_Text stats = Ui.Label(info, Describe(entry), 18f, Ui.Dim, UiWeight.Medium);
+        stats.rectTransform.TopBand(22f, 380f, 46f, 26f);
+        if (!ok)
+        {
+            TMP_Text why = Ui.Para(row, entry.Reason + ".", 17f, Yellow, UiWeight.SemiBold);
+            why.rectTransform.TopBand(22f, 250f, 76f, 50f); // no Play button here: the reason gets the room, on two lines
+        }
+        string id = entry.Id, nm = entry.Name;
+        Button del = Ui.Button(row, "Delete", UiButton.Ghost, () => AskDelete(id, nm), 18f);
+        ((RectTransform)del.transform).TopRight(16f, 36f, 100f, 46f);
+        Button ren = Ui.Button(row, "Rename", UiButton.Ghost, () => AskRename(id, nm), 18f);
+        ((RectTransform)ren.transform).TopRight(124f, 36f, 110f, 46f);
+        if (ok)
+        {
+            Button play = Ui.Button(row, entry.Status == ProfileStatus.Empty ? "Start" : "Play", UiButton.Primary, () => Play(id), 20f);
+            ((RectTransform)play.transform).TopRight(242f, 30f, 120f, 58f);
+        }
+    }
+
+    static string Describe(ProfileEntry e)
+    {
+        if (e.Status == ProfileStatus.Empty) return "A new game: nothing played yet";
+        var sb = new StringBuilder();
+        DateTime at = e.LastPlayed;
+        sb.Append("Last played ").Append(at <= DateTime.MinValue.AddDays(2) ? "never" : at.ToLocalTime().ToString("yyyy-MM-dd HH:mm"));
+        sb.Append("   |   ").Append(e.Data.credits.ToString("#,0", Ui.Culture)).Append(" credits");
+        if (!string.IsNullOrEmpty(e.Data.rank)) sb.Append("   |   ").Append(e.Data.rank);
+        if (e.Data.creative) sb.Append("   |   Creative");
+        return sb.ToString();
+    }
+
+    void AskDelete(string id, string name) =>
+        ConfirmDialog.Confirm("Delete this profile?",
+            $"\"{name}\" leaves the list. Its files are moved to a Profiles/_deleted folder in the save folder, not erased, so they can be put back by hand.",
+            "Delete", () => { Profiles.DeleteProfile(id); RefreshProfiles(false); });
+
+    void AskRename(string id, string name) =>
+        ConfirmDialog.Prompt("Rename profile", "A name for this game.", name, "Rename",
+            text => { try { Profiles.Store.Rename(id, text); } catch (Exception e) { Debug.LogWarning($"[Stardust] Couldn't rename: {e.Message}"); } RefreshProfiles(false); });
+
+    void Play(string id)
+    {
+        if (loading) return;
+        Profiles.Select(id);
+        LoadGame();
+    }
+
+    // ------------------------------------------------------------------ the New Game page
+
+    void BuildNew(RectTransform p)
+    {
+        TMP_Text intro = Ui.Para(p, "Starts a new game in its own save profile. Your other profiles are never touched.", 20f, Ui.Dim);
+        intro.rectTransform.TopBand(30f, 30f, 84f, 56f);
+        TMP_Text label = Ui.Label(p, "Name", 20f, Ui.Text, UiWeight.SemiBold);
+        label.rectTransform.TopLeft(30f, 160f, 160f, 40f);
+        nameField = Ui.Field(p, "Profile name", TMP_InputField.ContentType.Standard, 24f);
+        nameField.characterLimit = 32;
+        ((RectTransform)nameField.transform).TopBand(200f, 30f, 156f, 48f);
+
+        TMP_Text cLabel = Ui.Label(p, "Creative mode", 20f, Ui.Text, UiWeight.SemiBold);
+        cLabel.rectTransform.TopLeft(30f, 240f, 200f, 40f);
+        Toggle sw = Ui.Switch(p, false, v => creative = v);
+        ((RectTransform)sw.transform).TopLeft(240f, 249f, 44f, 22f);
+        TMP_Text cNote = Ui.Para(p, "Parts are free and build at once, and the part shop is closed. It can be changed later in build mode.", 17f, Ui.Dim);
+        cNote.rectTransform.TopBand(30f, 30f, 292f, 56f);
+
+        Button start = Ui.Button(p, "Start", UiButton.Primary, StartNew, 26f);
+        ((RectTransform)start.transform).TopLeft(30f, 380f, 260f, 70f);
+    }
+
+    void StartNew()
+    {
+        if (loading) return;
+        string name = SaveProfiles.CleanName(nameField != null ? nameField.text : "");
+        if (nameField != null && string.IsNullOrWhiteSpace(nameField.text)) name = Profiles.Store.DefaultName();
+        string id;
+        try { id = Profiles.CreateProfile(name, creative); }
+        catch (Exception e) { Debug.LogError($"[Stardust] Couldn't make the profile: {e.Message}"); return; }
+        Profiles.Select(id);
+        LoadGame();
+    }
+
+    // ------------------------------------------------------------------ the About page
+
+    static readonly string[] Credits =
+    {
+        "Voxelica (Fraktalia): the voxel engine every asteroid, moon and planet is made with",
+        "Shift UI kit: the windows, buttons and fonts",
+        "KAMGAM settings: the settings system",
+        "ithappy: sound packs",
+        "Sci-Fi Game Sound Effects: sound packs",
+        "SineVFX: visual effects",
+        "ARTnGAME: shaders and effects",
+        "Archanor: models",
+        "Space Stations Creator: station parts",
+        "Modular Space Fighter PBR: ship parts",
+        "MultiTexture URP: materials",
+        "Unity, with the Input System, TextMesh Pro and the Universal Render Pipeline",
+    };
+
+    void BuildAbout(RectTransform p)
+    {
+        RectTransform view = Ui.Node("About", p).Stretch(20f, 76f, 14f, 18f);
+        RectTransform list = Ui.Scroll(view, 8f, 8f);
+        TMP_Text about = Ui.Para(Ui.Row(list, 96f, new Color(0, 0, 0, 0), new Color(0, 0, 0, 0)),
+            "Space game about harvesting asteroids, moons, planets, and stars, all while making yourself into a technological celestial body.", 24f, Ui.Text, UiWeight.SemiBold);
+        about.rectTransform.Stretch(8f, 6f, 8f, 0f);
+        TMP_Text version = Ui.Label(Ui.Row(list, 36f, new Color(0, 0, 0, 0), new Color(0, 0, 0, 0)), "Version " + Application.version, 20f, Ui.Accent, UiWeight.SemiBold);
+        version.rectTransform.Stretch(8f, 0f, 8f, 0f);
+        TMP_Text head = Ui.Label(Ui.Row(list, 44f, new Color(0, 0, 0, 0), new Color(0, 0, 0, 0)), "CREDITS", 18f, Ui.Dim, UiWeight.Bold);
+        head.characterSpacing = 6f;
+        head.rectTransform.Stretch(8f, 8f, 8f, 0f);
+        foreach (string line in Credits)
+        {
+            TMP_Text t = Ui.Para(Ui.Row(list, 34f, new Color(0, 0, 0, 0), new Color(0, 0, 0, 0)), line, 19f, Ui.Text);
+            t.rectTransform.Stretch(8f, 4f, 8f, 0f);
+        }
+    }
+
+    // ------------------------------------------------------------------ loading
+
+    void BuildCover()
+    {
+        RectTransform c = Ui.Node("Loading cover", root);
+        Ui.Flat(c, new Color(0.01f, 0.02f, 0.035f, 1f), true);
+        coverText = Ui.Label(c, "Loading...", 40f, Ui.Text, UiWeight.Bold, TextAlignmentOptions.Midline);
+        coverText.characterSpacing = 8f;
+        coverText.rectTransform.Stretch();
+        cover = c.gameObject;
+        cover.SetActive(false);
+    }
+
+    void LoadGame()
+    {
+        if (loading) return;
+        if (!Application.CanStreamedLevelBeLoaded(SceneFlow.GameScene))
+        {
+            Debug.LogError($"[Stardust] The scene \"{SceneFlow.GameScene}\" isn't in the build settings.");
+            return;
+        }
+        loading = true;
+        StartCoroutine(LoadRoutine());
+    }
+
+    IEnumerator LoadRoutine()
+    {
+        cover.SetActive(true);
+        cover.transform.SetAsLastSibling();
+        coverText.text = "Loading...";
+        yield return null; // let the cover draw before the load takes the frame
+        yield return null;
+        AsyncOperation op = SceneManager.LoadSceneAsync(SceneFlow.GameScene);
+        while (op != null && !op.isDone)
+        {
+            coverText.text = "Loading... " + Mathf.RoundToInt(Mathf.Clamp01(op.progress / 0.9f) * 100f) + "%";
+            yield return null;
+        }
+    }
+}

@@ -34,6 +34,7 @@ public class JobMarkers : MonoBehaviour
     {
         public RectTransform Root, Square, Pin;
         public TMP_Text Label;
+        public int ShownKey = int.MinValue; // the rounded distance the label shows
     }
 
     readonly List<Marker> markers = new List<Marker>();
@@ -119,7 +120,8 @@ public class JobMarkers : MonoBehaviour
                     m.Label.rectTransform.anchoredPosition = new Vector2(0f, -side * 0.5f - 2f);
                 }
                 if (off) m.Label.rectTransform.anchoredPosition = new Vector2(0f, -22f);
-                m.Label.text = Dist(distance);
+                int shown = distance < 1000.0 ? (int)System.Math.Round(distance) : 100000 + (int)System.Math.Round(distance / 100.0); // text only when what it says changes
+                if (shown != m.ShownKey) { m.ShownKey = shown; m.Label.text = Dist(distance); }
             }
         }
         return used;

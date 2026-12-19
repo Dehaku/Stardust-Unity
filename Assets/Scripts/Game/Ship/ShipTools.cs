@@ -139,13 +139,16 @@ public class ShipTools : MonoBehaviour
         }
 
         bool blocked = building || HudArranger.Arranging || (crafting != null && crafting.PanelOpen) || GameHud.PointerOverPalette ||
-                       CraftingWindow.PointerOver || PartPanels.PointerOver || Selected == ToolKind.None;
+                       CraftingWindow.PointerOver || PartPanels.PointerOver || PointerOverAnyHud() || Selected == ToolKind.None;
         bool held = piloted && !blocked && (FireOverride || (aFire != null && aFire.IsPressed()));
         FirePressed = held && !wasHeld;
         FireReleased = !held && wasHeld;
         FireHeld = held;
         wasHeld = held;
     }
+
+    /// <summary>The mouse is over a HUD panel or window (the hold drawer, strip, shop, Fleet menu and so on): clicks there don't fire.</summary>
+    static bool PointerOverAnyHud() => UnityEngine.InputSystem.Mouse.current != null && GameHud.PointerOverHud(UnityEngine.InputSystem.Mouse.current.position.ReadValue());
 
     static bool Pressed(InputAction action) => action != null && action.WasPressedThisFrame();
 }

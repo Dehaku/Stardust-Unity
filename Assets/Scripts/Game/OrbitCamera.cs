@@ -90,6 +90,9 @@ public class OrbitCamera : MonoBehaviour
     }
 
     static readonly Unity.Profiling.ProfilerMarker ProfileUpdate = new Unity.Profiling.ProfilerMarker("Stardust.Orbit.Update");
+    /// <summary>The mouse is over a HUD panel or window: the wheel leaves the camera zoom alone.</summary>
+    static bool PointerOverHud() => Mouse.current != null && GameHud.PointerOverHud(Mouse.current.position.ReadValue());
+
     void Update()
     {
         using var profileUpdate = ProfileUpdate.Auto();
@@ -104,7 +107,7 @@ public class OrbitCamera : MonoBehaviour
             yaw += delta.x;
             pitch = Mathf.Clamp(pitch + delta.y * ControlPrefs.YSign, -85f, 85f); // mouse up lifts the camera
         }
-        float scroll = GameHud.PointerOverPalette || CraftingWindow.PointerOver || PartPanels.PointerOver || HoldDrawer.PointerOver || ShipBuildMode.WheelIsTier ? 0f : aZoom.ReadValue<Vector2>().y; // the wheel turns palette pages or scrolls the crafting list there, and with Shift in build mode it changes the part's tier
+        float scroll = GameHud.PointerOverPalette || CraftingWindow.PointerOver || PartPanels.PointerOver || HoldDrawer.PointerOver || PointerOverHud() || ShipBuildMode.WheelIsTier ? 0f : aZoom.ReadValue<Vector2>().y; // the wheel turns palette pages or scrolls the crafting list there, and with Shift in build mode it changes the part's tier
         if (Mathf.Abs(scroll) > 0.01f) zoomDistance = Mathf.Clamp(zoomDistance * (scroll > 0f ? 1f / 1.12f : 1.12f), minDistance, maxDistance);
     }
 

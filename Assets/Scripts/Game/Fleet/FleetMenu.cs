@@ -89,8 +89,17 @@ public partial class FleetMenu : MonoBehaviour
 
     public bool IsOpen => open;
 
+    static FleetMenu current;
+    /// <summary>The Fleet menu is open (Escape closes it before it opens Settings).</summary>
+    public static bool AnyOpen => current != null && current.open;
+    /// <summary>The screen point is over the open Fleet menu's panel: the game's mouse (fire, look, zoom) leaves it alone.</summary>
+    public static bool PointerOver(Vector2 pointer) => AnyOpen && current.panel != null && RectTransformUtility.RectangleContainsScreenPoint(current.panel, pointer, null);
+    /// <summary>Closes the Fleet menu if it is open.</summary>
+    public static void CloseOpen() { if (AnyOpen) current.SetOpen(false); }
+
     void OnEnable()
     {
+        current = this;
         if (controls == null) return;
         actions = new ShipControls(controls, "Hud", true);
         aFleet = actions.FindAction("Fleet");
@@ -99,6 +108,7 @@ public partial class FleetMenu : MonoBehaviour
 
     void OnDisable()
     {
+        if (current == this) current = null;
         actions?.Dispose();
         actions = null;
         ShipControls.Blocked = false;

@@ -69,6 +69,7 @@ public class AsteroidPlayerTools : MonoBehaviour
     void Awake()
     {
         cam = GetComponent<Camera>();
+        useGUILayout = false; // its OnGUI uses no GUILayout
     }
 
     // Also runs when the grinder's pilot mode hands the camera back: pick up wherever the chase camera left it.
@@ -297,6 +298,7 @@ public class AsteroidPlayerTools : MonoBehaviour
     static readonly Unity.Profiling.ProfilerMarker ProfileOnGUI = new Unity.Profiling.ProfilerMarker("Stardust.Tools.OnGUI");
     void OnGUI()
     {
+        if (!DebugReadout.Visible) return;
         using var profileOnGUI = ProfileOnGUI.Auto();
         string status = SplitStatus;
         float helpHeight = (hasGrinderPilot ? 210 : 190) + (DebugMiningLaser.Active != null ? 20 : 0);

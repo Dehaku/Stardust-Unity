@@ -28,6 +28,11 @@ public class HoldDrawer : MonoBehaviour
     /// <summary>The pointer is over the drawer or its tab: the HUD should treat it like a panel (fire and the wheel do nothing to the game).</summary>
     public static bool PointerOver { get; private set; }
 
+    /// <summary>The drawer is out.</summary>
+    public static bool AnyOpen => instance != null && instance.open;
+    /// <summary>Slides the drawer back in if it is out.</summary>
+    public static void CloseOpen() { if (instance != null) instance.SetOpen(false); }
+
     /// <summary>Slides the drawer out, or back in.</summary>
     public static void Toggle() { if (instance != null) instance.SetOpen(!instance.open); }
 

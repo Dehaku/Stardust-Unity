@@ -409,7 +409,7 @@ public class HudArranger : MonoBehaviour
 
     void Save()
     {
-        try { File.WriteAllText(SavePath, JsonUtility.ToJson(layout.ToData(), true)); }
+        try { File.WriteAllText(SavePath, JsonUtility.ToJson(layout.ToData(), false)); }
         catch (Exception e) { Debug.LogWarning($"[Stardust] Couldn't save the HUD layout: {e.Message}"); }
     }
 }

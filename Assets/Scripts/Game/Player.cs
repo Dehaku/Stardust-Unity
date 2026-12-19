@@ -34,7 +34,8 @@ public class Player : MonoBehaviour
 
     /// <summary>Creative mode is on: parts are free and unlimited, placing and removing are instant, and the part shop is closed.</summary>
     public bool Creative => State != null ? State.Creative : creative;
-    public string SavePath => Path.Combine(Application.persistentDataPath, saveFile);
+    /// <summary>player.json of the profile being played (Profiles).</summary>
+    public string SavePath => Path.Combine(Profiles.Folder, saveFile);
 
     public PlayerState State { get; private set; }
     /// <summary>There was no valid player.json: this is a new game (the fleet starts new too).</summary>
@@ -96,12 +97,33 @@ public class Player : MonoBehaviour
         Active = this;
         State = new PlayerState(startingCredits) { Creative = creative };
         LoadedSave = Load();
-        if (!LoadedSave) State.GiveStarterSensor();
+        if (!LoadedSave)
+        {
+            State.GiveStarterSensor();
+            if (Profiles.TakePendingCreative()) State.Creative = true; // the New Game page's Creative switch
+        }
+    }
+
+    void Start()
+    {
+        // The HUD isn't listening while the saves load: what went wrong with them (a file copied aside) is said a moment later.
+        StartCoroutine(SayWarnings());
+    }
+
+    IEnumerator SayWarnings()
+    {
+        yield return new WaitForSecondsRealtime(1.5f);
+        foreach (string line in Profiles.TakeWarnings())
+        {
+            Notice?.Invoke(line);
+            yield return new WaitForSecondsRealtime(4f);
+        }
     }
 
     /// <summary>The first ship is made and the fleet is new: the player starts a new game too (starting credits, no parts, a new galaxy).</summary>
     public void StartNewGame()
     {
+        Profiles.BackupBeforeNewGame();
         State.NewGame();
         State.GiveStarterSensor();
         ApplyCreative();
@@ -184,6 +206,7 @@ public class Player : MonoBehaviour
     /// <summary>The ship the player flies went back to the starter ship: that is a new game too (starting credits and propellant, no other cargo, no parts, default crafting settings).</summary>
     public void OnShipReset(Ship ship)
     {
+        Profiles.BackupBeforeNewGame();
         State.NewGame();
         State.GiveStarterSensor();
         ApplyCreative();
@@ -198,11 +221,20 @@ public class Player : MonoBehaviour
         {
             if (!File.Exists(SavePath)) return false;
             PlayerData data = SaveV3.LoadPlayer(File.ReadAllText(SavePath), JsonUtility.FromJson<PlayerData>);
-            if (data == null) return false;
+            if (data == null)
+            {
+                // Not a readable save of this version: keep it before the new game's first save writes over it.
+                Profiles.KeepBroken(SavePath, "it is empty, damaged or from another save version");
+                return false;
+            }
             State.Apply(data);
             return true;
         }
-        catch (Exception e) { Debug.LogWarning($"[Stardust] Couldn't read the saved game ({SavePath}): {e.Message}"); }
+        catch (Exception e)
+        {
+            Debug.LogWarning($"[Stardust] Couldn't read the saved game ({SavePath}): {e.Message}");
+            Profiles.KeepBroken(SavePath, e.Message);
+        }
         return false;
     }
 
@@ -212,11 +244,11 @@ public class Player : MonoBehaviour
         if (!persist || State == null) return;
         try
         {
-            string temp = SavePath + ".tmp";
             HitchLog.Tag("save player");
-            File.WriteAllText(temp, JsonUtility.ToJson(State.ToData(), true));
-            if (File.Exists(SavePath)) File.Delete(SavePath);
-            File.Move(temp, SavePath);
+            SaveProfiles.SafeWrite(SavePath, JsonUtility.ToJson(State.ToData(), false));
+            Ship flown = Pilot.Ship;
+            string rank = flown != null && flown.Body != null ? PlayerState.RankOf(flown.Body.mass, flown.Storage).Title : null;
+            Profiles.NoteSave(State.Credits, rank, State.Creative);
         }
         catch (Exception e) { Debug.LogWarning($"[Stardust] Couldn't save the game: {e.Message}"); }
     }

@@ -9,7 +9,8 @@ using UnityEngine;
 /// Finds what grows over a long session, for the web build's memory line (WebShell). Every list, dictionary, set or queue held by a static
 /// field of the game's own types, or by a field of a live game component (or of a plain object one of those holds, one level down), is
 /// counted by name ("Type.field", summed over every component of that type). Line names those that grew most since the last call and the
-/// biggest overall, so a leak shows up as the same name growing minute after minute. Costs a few milliseconds a call: call it rarely.
+/// biggest overall, so a leak shows up as the same name growing minute after minute. Costs a few milliseconds a call: call it rarely, and only
+/// while the F3 readout is up (DebugReadout.Visible), as WebShell does.
 /// </summary>
 public static class LeakWatch
 {

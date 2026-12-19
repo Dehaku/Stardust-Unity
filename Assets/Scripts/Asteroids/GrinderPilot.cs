@@ -73,6 +73,7 @@ public class GrinderPilot : MonoBehaviour
 
     void Awake()
     {
+        useGUILayout = false; // its OnGUI uses no GUILayout
         body = GetComponent<Rigidbody>();
         grinder = GetComponent<Grinder>();
         body.useGravity = false;
@@ -294,8 +295,8 @@ public class GrinderPilot : MonoBehaviour
     static readonly Unity.Profiling.ProfilerMarker ProfileOnGUI = new Unity.Profiling.ProfilerMarker("Stardust.Pilot.OnGUI");
     void OnGUI()
     {
+        if (!DebugReadout.Visible || !debugGui) return;
         using var profileOnGUI = ProfileOnGUI.Auto();
-        if (!debugGui) return;
         helpStyle ??= new GUIStyle(GUI.skin.box) { richText = true, alignment = TextAnchor.UpperLeft, fontSize = 14, padding = new RectOffset(10, 10, 8, 8) };
         if (!piloting) return; // free-fly mode shows its own help, which includes T
 

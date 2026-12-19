@@ -33,7 +33,7 @@ public sealed partial class SettingsMenu : MonoBehaviour
     readonly Button[] tabs = new Button[PageCount];
     readonly List<Action>[] refreshers = { new List<Action>(), new List<Action>(), new List<Action>(), new List<Action>() };
     Page page = Page.Keys;
-    Button resetButton;
+    Button resetButton, menuButton;
     bool open, dirty, othersPrev;
     float nextRefresh;
 
@@ -91,7 +91,7 @@ public sealed partial class SettingsMenu : MonoBehaviour
         if (escape && !usedByKeyCapture)
         {
             if (open) SetOpen(false);
-            else if (!othersPrev && !OthersWantEscape()) Open();
+            else if (!othersPrev && !OthersWantEscape() && !CloseTopmostWindow()) Open();
         }
         if (!open) return;
         if (dirty || Time.unscaledTime >= nextRefresh)
@@ -106,7 +106,21 @@ public sealed partial class SettingsMenu : MonoBehaviour
     void LateUpdate() => othersPrev = OthersWantEscape();
 
     static bool OthersWantEscape() =>
-        MapScreen.IsOpen || ShipBuildMode.AnyActive || PartPanels.AnyOpen || SearchDropdown.AnyOpen || IsTyping();
+        MapScreen.IsOpen || ShipBuildMode.AnyActive || PartPanels.AnyOpen || ExchangePanel.IsOpen || SearchDropdown.AnyOpen || IsTyping();
+
+    /// <summary>Escape closes the topmost open window (Crafting, then the Fleet menu, then the hold drawer) before it opens Settings; true if it closed one.</summary>
+    static bool CloseTopmostWindow()
+    {
+        if (CraftingWindow.Showing)
+        {
+            Ship ship = Pilot.Ship;
+            ShipCrafting crafting = ship != null ? ship.GetComponent<ShipCrafting>() : null;
+            if (crafting != null) { crafting.PanelOpen = false; return true; }
+        }
+        if (FleetMenu.AnyOpen) { FleetMenu.CloseOpen(); return true; }
+        if (HoldDrawer.AnyOpen) { HoldDrawer.CloseOpen(); return true; }
+        return false;
+    }
 
     static bool IsTyping()
     {
@@ -148,6 +162,7 @@ public sealed partial class SettingsMenu : MonoBehaviour
             Ui.Style(tabs[i], i == (int)p ? UiButton.TabOn : UiButton.Tab);
         }
         if (resetButton != null) resetButton.gameObject.SetActive(p != Page.Keys);
+        if (menuButton != null) menuButton.gameObject.SetActive(!SceneFlow.InMenu);
         dirty = true;
     }
 
@@ -222,6 +237,13 @@ public sealed partial class SettingsMenu : MonoBehaviour
         rr.pivot = new Vector2(0f, 0f);
         rr.anchoredPosition = new Vector2(22f, 12f);
         rr.sizeDelta = new Vector2(330f, 40f);
+        // Back to the title screen (saves first). Not shown on the title screen itself.
+        menuButton = Ui.Button(panel, "Main menu", UiButton.Normal, () => { SetOpen(false); SceneFlow.LeaveToMenu(); }, 18f);
+        var mr = (RectTransform)menuButton.transform;
+        mr.anchorMin = mr.anchorMax = new Vector2(0f, 0f);
+        mr.pivot = new Vector2(0f, 0f);
+        mr.anchoredPosition = new Vector2(372f, 12f);
+        mr.sizeDelta = new Vector2(170f, 40f);
         TMP_Text note = Ui.Label(panel, "Changes apply at once and are saved.", 16f, Ui.Dim, UiWeight.Medium, TextAlignmentOptions.MidlineRight);
         var nr = note.rectTransform;
         nr.anchorMin = nr.anchorMax = new Vector2(1f, 0f);

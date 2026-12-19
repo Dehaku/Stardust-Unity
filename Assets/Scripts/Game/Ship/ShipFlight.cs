@@ -151,6 +151,9 @@ public class ShipFlight : MonoBehaviour
     }
 
     static readonly Unity.Profiling.ProfilerMarker ProfileUpdate = new Unity.Profiling.ProfilerMarker("Stardust.Flight.Update");
+    /// <summary>The mouse is over a HUD panel or window: the wheel leaves the camera zoom alone.</summary>
+    static bool PointerOverHud() => Mouse.current != null && GameHud.PointerOverHud(Mouse.current.position.ReadValue());
+
     void Update()
     {
         using var profileUpdate = ProfileUpdate.Auto();
@@ -181,7 +184,7 @@ public class ShipFlight : MonoBehaviour
 
         // Chase camera: scroll to zoom, middle-drag to look around the ship.
         if (externalCamera) return;
-        float scroll = PartPanels.PointerOver || CraftingWindow.PointerOver || HoldDrawer.PointerOver ? 0f : aZoom.ReadValue<Vector2>().y;
+        float scroll = PartPanels.PointerOver || CraftingWindow.PointerOver || HoldDrawer.PointerOver || PointerOverHud() ? 0f : aZoom.ReadValue<Vector2>().y;
         if (Mathf.Abs(scroll) > 0.01f) zoom = Mathf.Clamp(zoom * (scroll > 0f ? 1f / 1.12f : 1.12f), 0.35f, 6f);
         if (aLookAround.IsPressed() && !PartPanels.LookBlocked)
         {

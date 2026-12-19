@@ -3,6 +3,15 @@
 // Lines starting with // are notes for us and are not shown. Keep the top version the same as Player Settings' version.
 
 # 0.14.0 | 2026-12-19
+- Main menu: Continue, New Game, Settings and About, with short scenes of the game playing behind it
+- Save profiles: each game has its own profile; your old save becomes "Profile 1" (the old files are kept)
+- A profile that is damaged or from an old version is greyed out with the reason; an unreadable save is kept aside, never overwritten
+- Saves are written safely (the old file is kept as .bak), and "Main menu" in the settings saves and returns to the menu
+- New game (Backspace in build mode) asks in a window first, and keeps a copy of the save
+- Esc closes the open window (Crafting, Fleet, hold drawer, Exchange) before it opens the settings
+- Clicks and the mouse wheel over the HUD's panels no longer fire tools or zoom
+- Sell All asks to be clicked again before it sells
+- The debug readouts and memory report only run while F3 is up
 - Trade stations have a credit pool that refills over an hour: a big sale sells what they can pay for and leaves the rest
 - Trade stations have limited, restocking stock, and 3 locked slots of better stock that open as you trade Mass with them
 - Cargo stations have an intake box with a sign: bodies go in the box, and each takes 10 minutes to process (with a working hum)

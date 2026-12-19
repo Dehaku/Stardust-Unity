@@ -1,0 +1,178 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+
+/// <summary>JsonUtility as the save-profile rules' JSON reader and writer.</summary>
+public sealed class UnityJson : ISaveJson
+{
+    public T Parse<T>(string json) where T : class => JsonUtility.FromJson<T>(json);
+    public string Write(object value) => JsonUtility.ToJson(value, true);
+}
+
+/// <summary>
+/// The save profile the game plays (see SaveProfiles for the folders and rules). Everything per-game goes through Folder / FilePath: player.json,
+/// ships.json, world_state.json and world_bodies/. The profile in use is remembered in PlayerPrefs ("Stardust.Profile"); the main menu picks one
+/// with Select before it loads the game, and a game started straight from the scene (the editor) uses the last one, migrating an old root save
+/// into "Profile 1" the first time. It also carries what the menu hands to the new game (creative mode) and the warnings the game shows as toasts
+/// (an unreadable file that was copied aside).
+/// </summary>
+public static class Profiles
+{
+    const string PrefKey = "Stardust.Profile";
+    /// <summary>How often the list's summary (credits, rank) is written while the game saves.</summary>
+    const float SummarySeconds = 20f;
+
+    static SaveProfiles store;
+    static string current;
+    static bool pendingCreative;
+    static readonly List<string> warnings = new List<string>();
+    static int summaryCredits;
+    static string summaryRank;
+    static bool summaryCreative, summaryDirty;
+    static float summaryStamp = float.NegativeInfinity;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics()
+    {
+        store = null; current = null; pendingCreative = false; warnings.Clear();
+        summaryDirty = false; summaryStamp = float.NegativeInfinity;
+    }
+
+    public static SaveProfiles Store => store ?? (store = new SaveProfiles(Application.persistentDataPath, new UnityJson()));
+
+    /// <summary>The id of the profile the game plays (made, migrated or chosen on first use).</summary>
+    public static string CurrentId { get { Ensure(); return current; } }
+
+    /// <summary>The folder of the profile the game plays.</summary>
+    public static string Folder { get { Ensure(); return current.Length == 0 ? Store.Root : Store.FolderOf(current); } }
+
+    /// <summary>A per-game file of the current profile.</summary>
+    public static string FilePath(string file) => Path.Combine(Folder, file);
+
+    /// <summary>Copies a save from before profiles into "Profile 1" when there is one and no profiles yet (the menu calls this before listing).</summary>
+    public static void MigrateIfNeeded()
+    {
+        try { if (Store.NeedsMigration()) Ensure(); }
+        catch (Exception e) { Debug.LogWarning($"[Stardust] Couldn't copy the old save into a profile: {e.Message}"); }
+    }
+
+    static void Ensure()
+    {
+        if (current != null) return;
+        try
+        {
+            if (Store.NeedsMigration())
+            {
+                current = Store.Migrate("Profile 1", DateTime.UtcNow);
+                Debug.Log($"[Stardust] Your save was copied into the profile \"Profile 1\" ({Store.FolderOf(current)}). The old files stay where they were as a backup.");
+            }
+            else
+            {
+                string wanted = PlayerPrefs.GetString(PrefKey, "");
+                List<ProfileEntry> list = Store.List();
+                if (wanted.Length > 0 && Directory.Exists(Store.FolderOf(wanted))) current = wanted;
+                else if (list.Count > 0) current = list[0].Id;
+                else current = Store.Create("Profile 1", DateTime.UtcNow);
+            }
+            PlayerPrefs.SetString(PrefKey, current);
+        }
+        catch (Exception e)
+        {
+            // The profile folders can't be made (a read-only disk): play from the root, as before profiles, rather than not at all.
+            Debug.LogError($"[Stardust] Couldn't set up save profiles: {e.Message}");
+            current = "";
+        }
+    }
+
+    /// <summary>The profile the game will play from now on (the main menu calls this before it loads the game).</summary>
+    public static void Select(string id)
+    {
+        current = id;
+        PlayerPrefs.SetString(PrefKey, id);
+        PlayerPrefs.Save();
+        try { Store.Touch(id, DateTime.UtcNow); } catch (Exception e) { Debug.LogWarning($"[Stardust] Couldn't update the profile: {e.Message}"); }
+    }
+
+    /// <summary>Makes a profile for a new game and returns its id. Creative mode is handed to the game when it starts.</summary>
+    public static string CreateProfile(string name, bool creative)
+    {
+        string id = Store.Create(name, DateTime.UtcNow, creative);
+        pendingCreative = creative;
+        return id;
+    }
+
+    /// <summary>True once when the new game should start in creative mode (the New Game page's switch).</summary>
+    public static bool TakePendingCreative()
+    {
+        bool value = pendingCreative;
+        pendingCreative = false;
+        return value;
+    }
+
+    /// <summary>Removes the profile from the list (moved to Profiles/_deleted, never deleted). The current one can't be removed while it is played.</summary>
+    public static bool DeleteProfile(string id)
+    {
+        try { return Store.Delete(id, DateTime.UtcNow) != null; }
+        catch (Exception e) { Debug.LogWarning($"[Stardust] Couldn't remove the profile: {e.Message}"); return false; }
+    }
+
+    // ------------------------------------------------------------------ warnings
+
+    /// <summary>A warning for the player to see once the game is running (the HUD isn't there yet while the saves load).</summary>
+    public static void Warn(string text)
+    {
+        Debug.LogWarning("[Stardust] " + text);
+        if (!warnings.Contains(text)) warnings.Add(text);
+    }
+
+    /// <summary>Takes the warnings gathered so far (they are shown once).</summary>
+    public static List<string> TakeWarnings()
+    {
+        var copy = new List<string>(warnings);
+        warnings.Clear();
+        return copy;
+    }
+
+    /// <summary>
+    /// A per-game file that exists but can't be used: copies it to &lt;name&gt;.broken-&lt;stamp&gt; before anything can save over it, and warns.
+    /// </summary>
+    public static void KeepBroken(string path, string why)
+    {
+        string copy = SaveProfiles.Backup(path, "broken", DateTime.UtcNow);
+        string name = Path.GetFileName(path);
+        Warn(copy != null
+            ? $"{name} couldn't be used ({why}). A copy was kept as {Path.GetFileName(copy)}; this game starts new."
+            : $"{name} couldn't be used ({why}), and keeping a copy failed.");
+    }
+
+    /// <summary>
+    /// A new game is about to replace this profile's game: its per-game files are copied to .before-new-game first (the world's bodies are
+    /// moved aside by WorldStore.DeleteAll).
+    /// </summary>
+    public static void BackupBeforeNewGame()
+    {
+        DateTime now = DateTime.UtcNow;
+        foreach (string file in new[] { SaveProfiles.PlayerFile, SaveProfiles.ShipsFile, SaveProfiles.WorldFile })
+            SaveProfiles.Backup(FilePath(file), "before-new-game", now);
+    }
+
+    // ------------------------------------------------------------------ the list's summary
+
+    /// <summary>The game saved: what the profile list shows (credits, rank) is written now and then, and at the end (Flush).</summary>
+    public static void NoteSave(int credits, string rank, bool creative)
+    {
+        summaryCredits = credits; summaryRank = rank; summaryCreative = creative; summaryDirty = true;
+        if (Time.realtimeSinceStartup - summaryStamp >= SummarySeconds) Flush();
+    }
+
+    /// <summary>Writes the summary if it changed.</summary>
+    public static void Flush()
+    {
+        if (!summaryDirty || string.IsNullOrEmpty(current)) return;
+        summaryDirty = false;
+        summaryStamp = Time.realtimeSinceStartup;
+        try { Store.Touch(current, DateTime.UtcNow, summaryCredits, summaryRank, summaryCreative); }
+        catch (Exception e) { Debug.LogWarning($"[Stardust] Couldn't update the profile's summary: {e.Message}"); }
+    }
+}

@@ -852,20 +852,17 @@ public class ShipBuildMode : MonoBehaviour
 
     void HandleReset()
     {
-        if (ResetArmed)
-        {
-            resetUntil = 0f;
-            CenterWarning.Hide();
-            assembly.ResetToStarter();
-            hoverPart = null;
-            Say("Ship reset to the starter design");
-        }
-        else
-        {
-            resetUntil = Time.unscaledTime + resetConfirmSeconds;
-            Say("Press Backspace again to reset the ship to the starter design");
-            CenterWarning.Show("Reset the ship?", "Press <b>Backspace</b> again to reset the ship to the starter design.", resetConfirmSeconds);
-        }
+        // A real confirm window: a new game erases the profile's credits, parts, ships and jobs (Player backs the files up first).
+        if (ConfirmDialog.IsOpen) return;
+        ConfirmDialog.Confirm("Erase this profile's game?",
+            "The ship goes back to the starter design and the game starts over. Credits, parts, ships and jobs are lost " +
+            "(a copy of the save is kept as .before-new-game).", "Erase and start over", () =>
+            {
+                if (assembly == null) return;
+                assembly.ResetToStarter();
+                hoverPart = null;
+                Say("New game: ship reset to the starter design");
+            });
     }
 
     void Say(string text)

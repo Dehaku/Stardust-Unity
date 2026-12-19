@@ -11,7 +11,9 @@ public sealed class WorldStore
 {
     readonly string folder;
 
-    public WorldStore(string folder = null) { this.folder = folder ?? Application.persistentDataPath; }
+    public WorldStore(string folder = null) { this.folder = folder ?? Profiles.Folder; }
+
+    bool brokenKept;
 
     public string FilePath => Path.Combine(folder, "world_state.json");
     public string VoxelFolder => Path.Combine(folder, "world_bodies");
@@ -37,6 +39,8 @@ public sealed class WorldStore
         catch (Exception e)
         {
             Debug.LogWarning($"[Stardust] Couldn't read the world file ({FilePath}): {e.Message}");
+            // Keep it (once) before the first world save writes over it.
+            if (!brokenKept) { brokenKept = true; Profiles.KeepBroken(FilePath, e.Message); }
             return null;
         }
     }
@@ -50,11 +54,8 @@ public sealed class WorldStore
         try
         {
             Directory.CreateDirectory(folder);
-            string temp = FilePath + ".tmp";
             HitchLog.Tag("save world");
-            File.WriteAllText(temp, JsonUtility.ToJson(records.ToData(), true));
-            if (File.Exists(FilePath)) File.Delete(FilePath);
-            File.Move(temp, FilePath);
+            SaveProfiles.SafeWrite(FilePath, JsonUtility.ToJson(records.ToData(), false));
             records.Dirty = false;
             return true;
         }
@@ -72,13 +73,14 @@ public sealed class WorldStore
         catch (Exception e) { Debug.LogWarning($"[Stardust] Couldn't delete a body's voxel file: {e.Message}"); }
     }
 
-    /// <summary>A new game: the world file and every saved body go.</summary>
+    /// <summary>A new game: the world file and every saved body are moved aside (world_state.json.before-new-game-..., world_bodies.before-new-game-...), never deleted.</summary>
     public void DeleteAll()
     {
         try
         {
-            if (File.Exists(FilePath)) File.Delete(FilePath);
-            if (Directory.Exists(VoxelFolder)) Directory.Delete(VoxelFolder, true);
+            DateTime now = DateTime.UtcNow;
+            SaveProfiles.MoveAside(FilePath, "before-new-game", now);
+            SaveProfiles.MoveAside(VoxelFolder, "before-new-game", now);
         }
         catch (Exception e) { Debug.LogWarning($"[Stardust] Couldn't clear the old world: {e.Message}"); }
     }

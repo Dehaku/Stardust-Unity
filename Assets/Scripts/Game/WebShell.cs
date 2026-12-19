@@ -92,6 +92,7 @@ public sealed class WebShell : MonoBehaviour
 
     bool steer = true;
     float nextMemoryLog;
+    float shownSeen = -1f; // DebugReadout.ShownAt as last seen: a new one means F3 just came up
     long lowest = long.MaxValue; // the least managed memory in use seen since the last line: what is really held, garbage aside
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -111,7 +112,10 @@ public sealed class WebShell : MonoBehaviour
     void Update()
     {
         lowest = System.Math.Min(lowest, UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong());
-        if (Time.unscaledTime >= nextMemoryLog)
+        // The memory report scans every object (a hitch on the web): only while the F3 readout is up, at once when it comes up, then every minute.
+        if (!DebugReadout.Visible) shownSeen = -1f;
+        else if (shownSeen != DebugReadout.ShownAt) { shownSeen = DebugReadout.ShownAt; nextMemoryLog = 0f; }
+        if (DebugReadout.Visible && Time.unscaledTime >= nextMemoryLog)
         {
             nextMemoryLog = Time.unscaledTime + 60f;
             long held = lowest == long.MaxValue ? 0 : lowest >> 20;

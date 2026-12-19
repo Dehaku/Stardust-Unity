@@ -55,7 +55,7 @@ public class DebugMiningLaser : MonoBehaviour
     int bodyCount;
     float nextBodyCount;
 
-    void OnEnable() => Active = this;
+    void OnEnable() { Active = this; useGUILayout = false; } // its OnGUI uses no GUILayout
 
     void OnDisable()
     {
@@ -231,6 +231,7 @@ public class DebugMiningLaser : MonoBehaviour
 
     void OnGUI()
     {
+        if (!DebugReadout.Visible) return;
         style ??= new GUIStyle(GUI.skin.label) { richText = true, fontSize = 14, alignment = TextAnchor.UpperRight };
         text.Clear();
         text.Append("Debug laser (G)   bodies: ").Append(bodyCount).Append("   strength ").Append(strength.ToString("0.00"));

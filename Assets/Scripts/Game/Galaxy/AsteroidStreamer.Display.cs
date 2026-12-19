@@ -145,7 +145,7 @@ public sealed partial class AsteroidStreamer
     void Readout()
     {
         Keyboard keyboard = Keyboard.current;
-        if (keyboard != null && keyboard.f3Key.wasPressedThisFrame) showReadout = !showReadout;
+        if (keyboard != null && keyboard.f3Key.wasPressedThisFrame) { showReadout = !showReadout; DebugReadout.Visible = showReadout; }
     }
 
     /// <summary>The readout's text (also for scripted checks).</summary>
@@ -176,7 +176,7 @@ public sealed partial class AsteroidStreamer
 
     void OnGUI()
     {
-        if (!showReadout) return;
+        if (!showReadout || !DebugReadout.Visible) return;
         style ??= new GUIStyle(GUI.skin.label) { fontSize = 12, richText = false, alignment = TextAnchor.UpperLeft };
         if (Time.unscaledTime >= reportAt) { cachedReport = Report(); reportAt = Time.unscaledTime + 0.2f; }
         var rect = new Rect(10f, 10f, 520f, 220f);

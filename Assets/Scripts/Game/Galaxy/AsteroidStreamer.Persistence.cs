@@ -302,7 +302,7 @@ public sealed partial class AsteroidStreamer
     }
 
     /// <summary>Keeps every live body that changed, then writes the world file. Run when the game closes.</summary>
-    void SaveAll()
+    public void SaveAll()
     {
         if (!initialised || records == null) return;
         foreach (Rock rock in live.ToArray())

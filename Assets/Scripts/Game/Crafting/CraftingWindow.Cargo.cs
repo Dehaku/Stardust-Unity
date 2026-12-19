@@ -574,17 +574,20 @@ public partial class CraftingWindow
         // Sell 1, 10, 100 or all of it, like Eject; the line beside them says what all of it is worth.
         var sells = new List<(Button button, float amount)>();
         float sx = 0f;
+        TMP_Text worth = null;
+        ConfirmClick sellAll = null;
         foreach (float n in new[] { 1f, 10f, 100f, -1f })
         {
             float amount = n;
             Button b = Ui.Button(box, "Sell " + (n < 0f ? "All" : n.ToString("0", Ui.Culture)), n < 0f && trade ? UiButton.Primary : UiButton.Normal,
-                                 () => player.TrySellMatter(m, amount < 0f ? Have(m) : amount), 17f);
+                                 () => { if (amount >= 0f) player.TrySellMatter(m, amount); else sellAll.Click(); }, 17f);
             ((RectTransform)b.transform).TopLeft(sx, y, 96f, 34f);
             sx += 102f;
             b.interactable = trade;
             sells.Add((b, n));
+            if (n < 0f) sellAll = new ConfirmClick(b, "Sell All", () => player.TrySellMatter(m, Have(m)), () => worth);
         }
-        TMP_Text worth = Ui.Label(box, "", 16f, Ui.Gold, UiWeight.SemiBold);
+        worth = Ui.Label(box, "", 16f, Ui.Gold, UiWeight.SemiBold);
         worth.rectTransform.TopLeft(sx + 6f, y, 200f, 34f);
         y += 40f;
         if (player != null && player.CanGetMatterFree)
@@ -659,6 +662,8 @@ public partial class CraftingWindow
             one[(int)m] = have;
             StationTrade pool = trade ? ShopLedger() : null;
             int allWorth = CargoSale.Quote(one, trade ? ((TradeStation)player.Station).BuyRate : Economy.StationBuyRate, pool);
+            sellAll.SureText = "Sure? (sells " + Num(have) + " for " + allWorth.ToString("N0", Ui.Culture) + " cr)";
+            sellAll.Tick();
             worth.text = "all: " + allWorth.ToString("N0", Ui.Culture) + " cr" + (pool != null && allWorth < Economy.SaleValue(m, have, ((TradeStation)player.Station).BuyRate) ? " (pool)" : "");
             foreach ((Button b, float amount) in sells) b.interactable = trade && have > 0.005f && (amount < 0f || have >= amount * 0.999f);
             if (buyNote != null)
@@ -692,17 +697,20 @@ public partial class CraftingWindow
         float rate = trade ? ((TradeStation)player.Station).BuyRate : Economy.StationBuyRate;
         var sells = new List<(Button button, int count)>();
         float sx = 0f;
+        TMP_Text each = null;
+        ConfirmClick sellAllParts = null;
         foreach (int n in new[] { 1, 10, 100, -1 })
         {
             int count = n;
             Button b = Ui.Button(box, "Sell " + (n < 0 ? "All" : n.ToString(Ui.Culture)), n == 1 && trade ? UiButton.Primary : UiButton.Normal,
-                                 () => player.TrySellParts(part.Kind, part.Tier, count < 0 ? int.MaxValue : count), 17f);
+                                 () => { if (count >= 0) player.TrySellParts(part.Kind, part.Tier, count); else sellAllParts.Click(); }, 17f);
             ((RectTransform)b.transform).TopLeft(sx, y, 96f, 34f);
             sx += 102f;
             sells.Add((b, n));
+            if (n < 0) sellAllParts = new ConfirmClick(b, "Sell All", () => player.TrySellParts(part.Kind, part.Tier, int.MaxValue), () => each);
         }
-        Ui.Label(box, PartShop.SellValue(part.Kind, rate, part.Tier).ToString("N0", Ui.Culture) + " cr each", 16f, Ui.Gold, UiWeight.SemiBold)
-          .rectTransform.TopLeft(sx + 6f, y, 160f, 34f);
+        each = Ui.Label(box, PartShop.SellValue(part.Kind, rate, part.Tier).ToString("N0", Ui.Culture) + " cr each", 16f, Ui.Gold, UiWeight.SemiBold);
+        each.rectTransform.TopLeft(sx + 6f, y, 160f, 34f);
         y += 40f;
         Button buy = Ui.Button(box, "Buy one  ·  " + PartShop.BuyPrice(part.Kind, part.Tier).ToString("N0", Ui.Culture) + " cr", UiButton.Normal, () => player.TryBuyPart(part.Kind, part.Tier), 18f);
         ((RectTransform)buy.transform).TopLeft(0f, y, 220f, 38f);
@@ -725,6 +733,8 @@ public partial class CraftingWindow
             sub.text = "Part  ·  x" + n + "  ·  " + Num(part.Mass * n) + " Mass  ·  " + PartAsideText(part);
             StationTrade ledger = trade ? ShopLedger() : null;
             int value = PartShop.SellValue(part.Kind, rate, part.Tier);
+            sellAllParts.SureText = "Sure? (sells " + n + " for " + (value * n).ToString("N0", Ui.Culture) + " cr)";
+            sellAllParts.Tick();
             bool broke = ledger != null && ledger.Credits < value;
             foreach ((Button b, int count) in sells) b.interactable = trade && n > 0 && !broke && (count < 0 || n >= count);
             string note = PartStockNote(ledger, part.Kind, part.Tier);
@@ -753,5 +763,57 @@ public partial class CraftingWindow
                 text += "\n" + Ui.Colored("A " + r.Machine + " breaks it down into " + string.Join(", ", outs) + ".", Ui.HexDim);
             }
         return text;
+    }
+
+    /// <summary>A button that needs a second click within 3 seconds: the first turns it to a "Sure?" line (wider, hiding the label beside it), the second acts.</summary>
+    sealed class ConfirmClick
+    {
+        const float Seconds = 3f;
+        const float ArmedWidth = 300f;
+        readonly Button button;
+        readonly string idle;
+        readonly Action act;
+        readonly Func<TMP_Text> beside;
+        float until;
+        float idleWidth;
+
+        /// <summary>What the button says while it waits for the second click.</summary>
+        public string SureText = "Sure?";
+
+        public ConfirmClick(Button button, string idle, Action act, Func<TMP_Text> beside)
+        {
+            this.button = button; this.idle = idle; this.act = act; this.beside = beside;
+        }
+
+        /// <summary>A click: the first arms the button, a second inside the window acts.</summary>
+        public void Click()
+        {
+            if (until > 0f && Time.unscaledTime < until) { Disarm(); act(); return; }
+            until = Time.unscaledTime + Seconds;
+            var rt = (RectTransform)button.transform;
+            idleWidth = rt.sizeDelta.x;
+            rt.sizeDelta = new Vector2(ArmedWidth, rt.sizeDelta.y);
+            Ui.LabelOf(button).text = SureText;
+            TMP_Text other = beside();
+            if (other != null) other.gameObject.SetActive(false);
+        }
+
+        /// <summary>Keeps the "Sure?" line up to date, and puts the button back when the time is up.</summary>
+        public void Tick()
+        {
+            if (until <= 0f) return;
+            if (Time.unscaledTime >= until || !button.interactable) { Disarm(); return; }
+            Ui.LabelOf(button).text = SureText;
+        }
+
+        void Disarm()
+        {
+            until = 0f;
+            var rt = (RectTransform)button.transform;
+            rt.sizeDelta = new Vector2(idleWidth > 0f ? idleWidth : 96f, rt.sizeDelta.y);
+            Ui.LabelOf(button).text = idle;
+            TMP_Text other = beside();
+            if (other != null) other.gameObject.SetActive(true);
+        }
     }
 }
