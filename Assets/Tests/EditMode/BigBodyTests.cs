@@ -20,6 +20,18 @@ public class BigBodyTests
 
     static bool IsPlanet(GeneratedAsteroid b) => BigBodyLayout.KindOf(b.Mass) == BigBodyKind.Planet;
 
+    /// <summary>Whether a star's clear zone reaches into a region's bounding sphere: such a region may go without its forced planet or moon (stars keep bodies out).</summary>
+    static bool StarMayFill(long seed, Long3 region)
+    {
+        double half = BigBodyLayout.RegionCells * BigBodyLayout.CellHalf; // a region is 3 cells wide: its half width
+        GalacticPosition centre = GalacticPosition.CentreOf(new Long3(region.X * 21, region.Y * 21, region.Z * 21));
+        var stars = new List<Star>();
+        StarKeepOut.StarsNear(seed, centre, half * 2.0, stars);
+        foreach (Star s in stars)
+            if (GalacticPosition.Distance(centre, s.Centre) < s.ClearRadius + half * Math.Sqrt(3.0)) return true;
+        return false;
+    }
+
     [Test]
     public void TheSameSeedGivesTheSameBodiesAndAnotherSeedGivesOthers()
     {
@@ -247,8 +259,9 @@ public class BigBodyTests
                     {
                         var region = new Long3(x, y, z);
                         List<GeneratedAsteroid> bodies = layout.BodiesOfRegion(region);
-                        Assert.IsTrue(bodies.Any(IsPlanet), $"region {region} of seed {seed} has no planet");
-                        Assert.IsTrue(bodies.Any(b => !IsPlanet(b)), $"region {region} of seed {seed} has no moon");
+                        bool star = StarMayFill(seed, region); // a star may fill a region, which then goes without
+                        Assert.IsTrue(star || bodies.Any(IsPlanet), $"region {region} of seed {seed} has no planet");
+                        Assert.IsTrue(star || bodies.Any(b => !IsPlanet(b)), $"region {region} of seed {seed} has no moon");
                         foreach (GeneratedAsteroid b in bodies) Assert.AreEqual(region, BigBodyLayout.RegionOf(BigBodyLayout.CellOf(b.Position)));
                     }
         }
@@ -269,8 +282,12 @@ public class BigBodyTests
                         var region = new Long3(x, y, z);
                         List<GeneratedAsteroid> bodies = layout.BodiesOfRegion(region);
                         string name = $"region {region} of seed {seed}";
-                        Assert.AreEqual(1, bodies.Count(IsPlanet), name);
-                        Assert.AreEqual(1, bodies.Count(b => !IsPlanet(b)), name);
+                        if (StarMayFill(seed, region)) { Assert.LessOrEqual(bodies.Count(IsPlanet), 1, name); Assert.LessOrEqual(bodies.Count(b => !IsPlanet(b)), 1, name); }
+                        else
+                        {
+                            Assert.AreEqual(1, bodies.Count(IsPlanet), name);
+                            Assert.AreEqual(1, bodies.Count(b => !IsPlanet(b)), name);
+                        }
                         foreach (GeneratedAsteroid b in bodies)
                         {
                             Assert.AreEqual(region, BigBodyLayout.RegionOf(BigBodyLayout.CellOf(b.Position)), name);

@@ -80,6 +80,7 @@ public static class PartRecipes
         Set(PartKind.LaserCutter, Matter.Glass, Matter.CopperWire, Matter.CircuitBoard);
         Set(PartKind.ChargeLauncher, Matter.Steel, Matter.Actuator);
         Set(PartKind.Drill, Matter.Tungsten, Matter.Steel);
+        Set(PartKind.Scoop, Matter.TitaniumAlloy, Matter.CarbonFiber);
         Set(PartKind.TransportBay, Matter.Steel, Matter.Actuator, Matter.CircuitBoard);
         Set(PartKind.SensorArray, Matter.Glass, Matter.CircuitBoard, Matter.Silicon);
         Set(PartKind.DockingArm, Matter.Steel, Matter.Actuator);

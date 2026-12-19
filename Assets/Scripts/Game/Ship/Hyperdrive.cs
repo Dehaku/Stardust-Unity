@@ -463,16 +463,42 @@ public class Hyperdrive : MonoBehaviour, IPartPanelSource
             IReadOnlyList<LockZone> data = streamer.LockZones(at);
             double scanAhead = Math.Max(minScanAhead, lookahead * 1.5);
             Double3 alongD = WorldOrigin.ToDouble3(along), facingD = WorldOrigin.ToDouble3(facing);
+            IReadOnlyList<LockZone> suns = StarZones(at);
             best = Nearer(best, MassLock.Look(at, alongD, lookahead, data));
+            best = Nearer(best, MassLock.Look(at, alongD, lookahead, suns));
             best = Nearer(best, streamer.RockLook(at, alongD, lookahead, scanAhead));
             if (Vector3.Angle(along, facing) > 3f)
             {
                 best = Nearer(best, MassLock.Look(at, facingD, lookahead, data));
+                best = Nearer(best, MassLock.Look(at, facingD, lookahead, suns));
                 best = Nearer(best, streamer.RockLook(at, facingD, lookahead, scanAhead));
             }
         }
         best = Nearer(best, HyperPhysicsLook.Look(body, assembly, tractor, along, lookahead));
         return best;
+    }
+
+    // The stars around, as lock zones: rebuilt only when the ship moves into another star cell (a star cell is 130 km; the 27 around cover 195 km
+    // every way, far more than the longest lookahead), so the per-step cost is a few ray tests.
+    readonly List<LockZone> starZones = new List<LockZone>();
+    readonly List<Star> starScratch = new List<Star>();
+    StarLayout starsFor;
+    Long3 starCell;
+    bool starZonesBuilt;
+
+    IReadOnlyList<LockZone> StarZones(GalacticPosition at)
+    {
+        StarLayout stars = Envelopes.Stars;
+        if (stars == null) return starZones;
+        Long3 cell = StarLayout.CellOf(at);
+        if (!starZonesBuilt || stars != starsFor || cell != starCell)
+        {
+            starsFor = stars; starCell = cell; starZonesBuilt = true;
+            stars.Around(at, starScratch);
+            starZones.Clear();
+            foreach (Star s in starScratch) starZones.Add(MassLock.OfStar(s));
+        }
+        return starZones;
     }
 
     static LockVerdict Nearer(LockVerdict a, LockVerdict b) => !b.Locked ? a : !a.Locked || b.Distance < a.Distance ? b : a;

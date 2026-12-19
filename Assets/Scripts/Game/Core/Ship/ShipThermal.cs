@@ -52,6 +52,8 @@ public sealed class ShipThermal
     bool radiatorsOn = true;
     bool[] radiatorOff = new bool[0];
     int[] radiatorIndex = new int[0];
+    float[] sunG = new float[0], sunTaken = new float[0], sunKW = new float[0];
+    float environmentC = PartHeat.AmbientC, sunTotalKW;
 
     /// <summary>The built parts the simulation tracks.</summary>
     public IReadOnlyList<ShipPart> Parts => parts;
@@ -150,6 +152,27 @@ public sealed class ShipThermal
         return Clamp01((Temperature(part) - GlowStartC) / Math.Max(1f, shutdown - GlowStartC));
     }
 
+    /// <summary>
+    /// The temperature of the space around the ship, in °C (a star's envelope, EnvelopeRules): parts whose faces look toward it are pulled
+    /// toward it by their SunCoupling. Ambient (the default) means nothing comes in from outside. It never cools a part.
+    /// </summary>
+    public float EnvironmentC { get => environmentC; set => environmentC = Math.Max(PartHeat.AmbientC, value); }
+
+    /// <summary>How strongly the environment pulls on a part, kW per °C (EnvelopeRules.SunCoupling); set again whenever the design or the way to the star turns.</summary>
+    public void SetSunCoupling(ShipPart part, float kwPerC)
+    {
+        if (part != null && index.TryGetValue(part.Id, out int i)) sunG[i] = Math.Max(0f, kwPerC);
+    }
+
+    /// <summary>A part's coupling to the environment, kW per °C.</summary>
+    public float SunCoupling(ShipPart part) => part != null && index.TryGetValue(part.Id, out int i) ? sunG[i] : 0f;
+
+    /// <summary>The heat coming into a part from outside now, in kW (as of the last step).</summary>
+    public float SunKW(ShipPart part) => part != null && index.TryGetValue(part.Id, out int i) ? sunKW[i] : 0f;
+
+    /// <summary>The heat coming into the whole ship from outside now, in kW (as of the last step).</summary>
+    public float SunTotalKW => sunTotalKW;
+
     /// <summary>Sets a part's temperature outright (a part that starts hot, in tests or after a flare). A part set past shutdown is shut down.</summary>
     public void SetTemperature(ShipPart part, float celsius)
     {
@@ -171,7 +194,8 @@ public sealed class ShipThermal
     {
         parts = new ShipPart[0];
         index = new Dictionary<int, int>();
-        capacity = temp = pending = spaceG = radiatorG = flow = made = extracted = extractedKW = new float[0];
+        capacity = temp = pending = spaceG = radiatorG = flow = made = extracted = extractedKW = sunG = sunTaken = sunKW = new float[0];
+        sunTotalKW = 0f;
         down = new bool[0];
         radiatorOff = new bool[0];
         radiatorIndex = new int[0];
@@ -198,6 +222,7 @@ public sealed class ShipThermal
         parts = list.ToArray();
         index = new Dictionary<int, int>(n);
         capacity = new float[n]; temp = new float[n]; pending = new float[n]; spaceG = new float[n]; radiatorG = new float[n]; flow = new float[n]; made = new float[n]; extracted = new float[n]; extractedKW = new float[n]; down = new bool[n]; radiatorOff = new bool[n];
+        sunG = new float[n]; sunTaken = new float[n]; sunKW = new float[n]; // set again by whoever knows the way to the star (SetSunCoupling)
         for (int i = 0; i < n; i++)
         {
             ShipPart p = parts[i];
@@ -296,11 +321,21 @@ public sealed class ShipThermal
                 if (radiatorsOn && !radiatorOff[i]) { float r = radiatorG[i] * above; lost += r; shed += r; }
                 float heat = flow[i] + pending[i] / substeps - lost * h;
                 if (capacity[i] > 0f) temp[i] = Math.Max(PartHeat.AmbientC, temp[i] + heat / capacity[i]);
+                // The environment pulls the part toward its temperature, never past it (exact for this substep, however strong the pull).
+                if (sunG[i] > 0f && environmentC > temp[i] && capacity[i] > 0f)
+                {
+                    float rise = (environmentC - temp[i]) * (1f - (float)Math.Exp(-sunG[i] * h / capacity[i]));
+                    temp[i] += rise;
+                    sunTaken[i] += rise * capacity[i];
+                }
             }
         }
         radiatedKW = shed / substeps;
         float follow = 1f - (float)Math.Exp(-dt / ReadoutSeconds);
         for (int i = 0; i < n; i++) { made[i] += (pending[i] / dt - made[i]) * follow; extractedKW[i] += (extracted[i] / dt - extractedKW[i]) * follow; }
+        sunTotalKW = 0f;
+        for (int i = 0; i < n; i++) { sunKW[i] += (sunTaken[i] / dt - sunKW[i]) * follow; sunTotalKW += sunKW[i]; }
+        Array.Clear(sunTaken, 0, n);
         Array.Clear(pending, 0, n);
         Array.Clear(extracted, 0, n);
         for (int i = 0; i < n; i++) UpdateShutdown(i);

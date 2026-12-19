@@ -1,0 +1,294 @@
+using System.Collections.Generic;
+using TMPro;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+
+/// <summary>What the pointer is on, or what is selected, on the region map.</summary>
+public enum MapPickKind { None, Star, Body, Station, Ship, Vessel }
+
+/// <summary>One thing on the map: a star, a planet or moon, a station, the player's ship or a fleet vessel. Stars and bodies are data (their position never changes), the rest are looked up again each frame.</summary>
+public struct MapPick
+{
+    public MapPickKind Kind;
+    public Star Star;
+    public GeneratedAsteroid Body;
+    public MapBodyKind BodyKind;
+    public Station Station;
+    public int VesselId;
+    public string VesselName;
+    /// <summary>Where it was last seen (the truth for Star and Body).</summary>
+    public GalacticPosition At;
+
+    public bool Valid => Kind != MapPickKind.None;
+
+    public bool Same(MapPick o)
+    {
+        if (Kind != o.Kind) return false;
+        switch (Kind)
+        {
+            case MapPickKind.Star: return Star == o.Star;
+            case MapPickKind.Body: return Body.Id == o.Body.Id;
+            case MapPickKind.Station: return Station == o.Station;
+            case MapPickKind.Vessel: return VesselId == o.VesselId;
+            default: return true;
+        }
+    }
+}
+
+/// <summary>
+/// The in-game region map (M): a full-screen view of the stars (sized by their real radius), every planet and moon in range as tiny dots, stations, the
+/// ship the player flies, the fleet's vessels and the trail the ship has left, with grids, rulers, star links, a gizmo, edge pins, a hover cube and card,
+/// and a panel with the selected thing, Align, and the map's toggles. You fly the map itself (WASD across, Q/E along, Shift faster, drag to orbit, wheel to
+/// zoom, double-click to glide, F to centre, H back to the ship). The game keeps running underneath; while the map is open the Ship action maps are off
+/// (ShipControls.MapBlock), so the ship gets no key input and flight assist holds it, and the map reads its own exempt copy of the Map action map.
+///
+/// Floating origin (CLAUDE.md): the map keeps only a MapCamera (a GalacticPosition and an orientation) and a selection of stars/bodies (data). Everything
+/// drawn is worked out every frame from galactic positions in MAP SPACE (km from the map centre) and drawn by the map's own camera, whose pose is set every
+/// LateUpdate, so an origin shift moves nothing. Created at run time by the streamer (MapScreen.Ensure); partial files: Data, Pick, Draw, Ui.
+/// </summary>
+[DisallowMultipleComponent]
+[DefaultExecutionOrder(950)]
+public sealed partial class MapScreen : MonoBehaviour
+{
+    public static MapScreen Active { get; private set; }
+    public static bool IsOpen => Active != null && Active.open;
+
+    public static MapScreen Ensure(GameObject host) => host.TryGetComponent(out MapScreen own) ? own : host.AddComponent<MapScreen>();
+
+    const float PickPixels = 14f;
+    const float DoubleClickSeconds = 0.35f;
+    const float OrbitDegreesPerPixel = 0.2f;
+    const float RollDegreesPerSecond = 70f;
+
+    bool open;
+    readonly MapCamera cam = new MapCamera();
+    MapRenderer renderer;
+
+    // Input: an exempt copy of the Hud map (the M key) and one of the Map map (everything while open).
+    ShipControls hudKeys, mapKeys;
+    InputAction aMap, aFly, aDepth, aFast, aRoll, aLook, aOrbitRight, aOrbitMiddle, aZoom, aSelect, aPoint, aCentre, aHome, aAlign, aClose;
+    bool dragging;
+    float lastClickTime = float.NegativeInfinity;
+    MapPick lastClick;
+
+    // The game's own camera and HUD, put aside while the map covers them.
+    Camera mainCamera;
+    int savedMask;
+    CameraClearFlags savedClear;
+    Color savedBackground;
+    // Screen overlays under the map's own (the HUD, fleet markers, part panels) hidden while it is open; windows above (Fleet, Crafting) stay.
+    const int HideBelowOrder = 15;
+    readonly List<Canvas> hiddenCanvases = new List<Canvas>();
+    bool oriented;
+
+    // What the map shows.
+    bool showLinks = true;
+    readonly bool[] showGrid = { true, true, true }; // x-z, x-y, z-y
+    float starRangeKm = 330f;
+    MapPick hovered, selected;
+
+    void OnEnable() { Active = this; }
+
+    void OnDisable()
+    {
+        if (open) Close();
+        if (Active == this) Active = null;
+        hudKeys?.Dispose(); hudKeys = null;
+        mapKeys?.Dispose(); mapKeys = null;
+        aMap = null;
+    }
+
+    void OnDestroy()
+    {
+        renderer?.Destroy();
+        lines?.Destroy(); sprites?.Destroy();
+        DisposeData();
+    }
+
+    void EnsureInput()
+    {
+        if (aMap != null) return;
+        InputActionAsset source = Pilot.Controls != null ? Pilot.Controls.Source : null;
+        if (source == null) return;
+        hudKeys = new ShipControls(source, "Hud", true);
+        aMap = hudKeys.FindAction("Map");
+        hudKeys.Enable();
+        mapKeys = new ShipControls(source, "Map", true);
+        aFly = mapKeys.FindAction("Fly"); aDepth = mapKeys.FindAction("Depth"); aFast = mapKeys.FindAction("Fast"); aRoll = mapKeys.FindAction("RollKey");
+        aLook = mapKeys.FindAction("Look"); aOrbitRight = mapKeys.FindAction("OrbitRight"); aOrbitMiddle = mapKeys.FindAction("OrbitMiddle");
+        aZoom = mapKeys.FindAction("Zoom"); aSelect = mapKeys.FindAction("Select"); aPoint = mapKeys.FindAction("Point");
+        aCentre = mapKeys.FindAction("Centre"); aHome = mapKeys.FindAction("Home"); aAlign = mapKeys.FindAction("Align"); aClose = mapKeys.FindAction("Close");
+        if (aFly == null || aClose == null || aPoint == null || aSelect == null) { aMap = null; hudKeys.Dispose(); hudKeys = null; mapKeys.Dispose(); mapKeys = null; }
+    }
+
+    static bool TypingInField()
+    {
+        EventSystem es = EventSystem.current;
+        if (es == null || es.currentSelectedGameObject == null) return false;
+        return es.currentSelectedGameObject.TryGetComponent(out TMP_InputField field) && field.isFocused;
+    }
+
+    /// <summary>Why the map can't open now (null when it can).</summary>
+    static string OpenRefusal()
+    {
+        if (Envelopes.Stars == null) return "The galaxy isn't ready yet";
+        Ship ship = Pilot.Ship;
+        if (ship != null && ship.Build != null && ship.Build.Active) return "Leave build mode first";
+        return null;
+    }
+
+    void Update()
+    {
+        EnsureInput();
+        if (aMap == null) return;
+        bool toggle = aMap.WasPressedThisFrame() && !TypingInField();
+        if (!open)
+        {
+            if (toggle && OpenRefusal() == null) Open();
+            return;
+        }
+        if (toggle || aClose.WasPressedThisFrame()) { Close(); return; }
+        ReadInput();
+    }
+
+    void LateUpdate()
+    {
+        if (!open) return;
+        if (Envelopes.Stars == null) { Close(); return; }
+        Frame();
+    }
+
+    // ------------------------------------------------------------------ open and close
+
+    public void Open()
+    {
+        if (open || mapKeys == null) return;
+        open = true;
+        renderer ??= new MapRenderer(transform);
+        BuildUi();
+
+        GalacticPosition at;
+        if (!TryShipAt(out at)) at = FocusAt();
+        cam.Centre = at;
+        cam.Distance = MapCamera.DefaultDistance;
+        // The first time, look in from above and to one side so all three grids read as planes; later opens keep the last view.
+        if (!oriented) { cam.Look(new Double3(-0.42, -0.45, 0.79), new Double3(0, 1, 0)); oriented = true; }
+        hovered = default; selected = default; lastClick = default;
+        starsStale = true;
+
+        ShipControls.MapBlock = true;
+        mapKeys.Enable();
+
+        mainCamera = Camera.main;
+        if (mainCamera != null)
+        {
+            savedMask = mainCamera.cullingMask; savedClear = mainCamera.clearFlags; savedBackground = mainCamera.backgroundColor;
+            mainCamera.cullingMask = 0; mainCamera.clearFlags = CameraClearFlags.SolidColor; mainCamera.backgroundColor = Color.black;
+        }
+        hiddenCanvases.Clear();
+        foreach (Canvas c in FindObjectsByType<Canvas>(FindObjectsSortMode.None))
+        {
+            if (!c.isRootCanvas || !c.enabled || c == canvas || c.renderMode != RenderMode.ScreenSpaceOverlay || c.sortingOrder >= HideBelowOrder) continue;
+            c.enabled = false;
+            hiddenCanvases.Add(c);
+        }
+
+        renderer.Enabled = true;
+        SetUiVisible(true);
+    }
+
+    public void Close()
+    {
+        if (!open) return;
+        open = false;
+        dragging = false;
+        mapKeys?.Disable();
+        ShipControls.MapBlock = false;
+        if (renderer != null) renderer.Enabled = false;
+        SetUiVisible(false);
+        if (mainCamera != null)
+        {
+            mainCamera.cullingMask = savedMask; mainCamera.clearFlags = savedClear; mainCamera.backgroundColor = savedBackground;
+            mainCamera = null;
+        }
+        foreach (Canvas c in hiddenCanvases) if (c != null) c.enabled = true;
+        hiddenCanvases.Clear();
+        DisposeData();
+    }
+
+    // ------------------------------------------------------------------ input
+
+    void ReadInput()
+    {
+        float dt = Time.unscaledDeltaTime;
+        bool overUi = PointerOverUi();
+        bool fast = aFast.IsPressed();
+        bool roll = aRoll.IsPressed();
+
+        Vector2 fly = aFly.ReadValue<Vector2>();
+        float depth = aDepth.ReadValue<float>();
+        if (roll)
+        {
+            if (Mathf.Abs(depth) > 0.01f) cam.Orbit(0, 0, depth * RollDegreesPerSecond * dt);
+            depth = 0f;
+        }
+        if (fly != Vector2.zero || Mathf.Abs(depth) > 0.01f) cam.Fly(new Double3(fly.x, fly.y, depth), dt, fast);
+
+        bool orbitHeld = aOrbitRight.IsPressed() || aOrbitMiddle.IsPressed();
+        if (!orbitHeld) dragging = false;
+        else if (aOrbitRight.WasPressedThisFrame() || aOrbitMiddle.WasPressedThisFrame()) dragging = !overUi;
+        if (dragging)
+        {
+            Vector2 delta = aLook.ReadValue<Vector2>();
+            // Dragging right turns the view with the mouse; dragging up tips it up.
+            cam.Orbit(-delta.x * OrbitDegreesPerPixel, delta.y * OrbitDegreesPerPixel);
+        }
+
+        float scroll = aZoom.ReadValue<float>();
+        if (!overUi && Mathf.Abs(scroll) > 0.01f) cam.Zoom(Mathf.Sign(scroll));
+
+        if (aCentre.WasPressedThisFrame() && hovered.Valid && PickAt(hovered, out GalacticPosition target)) cam.GlideTo(target);
+        if (aHome.WasPressedThisFrame()) BackToShip();
+        if (aAlign.WasPressedThisFrame()) ToggleAlign();
+        cam.Step(dt);
+    }
+
+    static bool PointerOverUi() => EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
+
+    /// <summary>"Back to ship": glide the map centre to the ship the player flies.</summary>
+    public void BackToShip()
+    {
+        if (TryShipAt(out GalacticPosition at)) cam.GlideTo(at);
+    }
+
+    /// <summary>Align (T): turn the ship toward the selection (or stop turning when it is already doing that).</summary>
+    public void ToggleAlign()
+    {
+        Ship ship = Pilot.Ship;
+        ShipAlign align = ShipAlign.For(ship);
+        if (align == null) return;
+        if (align.IsActive) { align.Stop(); return; }
+        if (!selected.Valid || selected.Kind == MapPickKind.Ship || !PickAt(selected, out GalacticPosition target)) return;
+        align.Begin(target);
+    }
+
+    void Frame()
+    {
+        GatherLive();
+        RefreshStars();
+        SweepBodies();
+        PlaceCamera();
+        UpdateHover();
+        HandleClicks();
+        DrawMap();
+        RefreshUi();
+    }
+
+    /// <summary>Where the camera focus is when there is no ship (the main camera).</summary>
+    static GalacticPosition FocusAt()
+    {
+        Transform focus = WorldOrigin.CurrentFocus;
+        return focus != null ? WorldOrigin.ToGalactic(focus.position) : GalacticPosition.Zero;
+    }
+}

@@ -286,6 +286,8 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
         bigLayout = new BigBodyLayout(seed);
         records = store.Load(seed);
         HomeParking.Ensure(gameObject); // the hand-placed bodies parked while the ship is far from them
+        SunView.Ensure(gameObject); // draws the stars and steers the sun light
+        MapScreen.Ensure(gameObject); // the region map (M)
         initialised = true;
         return true;
     }

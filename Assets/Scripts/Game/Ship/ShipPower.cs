@@ -34,6 +34,9 @@ public class ShipPower : MonoBehaviour, IPowerRequester, IPartPanelSource
     readonly List<ShipPart> thermals = new List<ShipPart>();
     readonly Dictionary<int, float> thermalByPart = new Dictionary<int, float>();
     float solarKW, thermalKW, thermalMax;
+    float starCheckTimer, lightMultiplier = 1f;
+    Vector3 toStar;
+    bool haveStar;
     ShipAssembly assembly;
     Ship ship;
     ShipPart grinderPart;
@@ -148,9 +151,28 @@ public class ShipPower : MonoBehaviour, IPowerRequester, IPartPanelSource
     bool IsShutdown(ShipPart part) => assembly.Heat != null && assembly.Heat.IsShutdown(part);
     bool IsOn(ShipPart part) => ship == null || ship.IsOn(part);
 
-    /// <summary>The direction toward the star in the world: from the ship toward the sun light.</summary>
+    /// <summary>How many times their usual output the Solar generators make here: 1 in open space, more near a star (BodyEnvelope.SolarMultiplier).</summary>
+    public float LightMultiplier { get { CheckStar(); return lightMultiplier; } }
+
+    /// <summary>Finds the nearest star a few times a second: the way to it and how bright it is here (galactic doubles, so far stars are exact).</summary>
+    void CheckStar()
+    {
+        if (Time.time < starCheckTimer) return;
+        starCheckTimer = Time.time + 0.25f;
+        GalacticPosition at = WorldOrigin.ToGalactic(transform.position);
+        Star star = Envelopes.NearestStar(at);
+        haveStar = star != null;
+        if (!haveStar) { lightMultiplier = 1f; return; }
+        Double3 d = (star.Centre - at).Normalized;
+        toStar = new Vector3((float)d.X, (float)d.Y, (float)d.Z);
+        lightMultiplier = (float)star.Envelope.SolarMultiplier(star.AsBody.Altitude(at));
+    }
+
+    /// <summary>The direction toward the star in the world: toward the nearest star, else the sun light (no galaxy yet: a test scene).</summary>
     Vector3 StarDirection()
     {
+        CheckStar();
+        if (haveStar) return toStar;
         if (sun == null) sun = RenderSettings.sun;
         if (sun == null)
         {
@@ -168,7 +190,7 @@ public class ShipPower : MonoBehaviour, IPowerRequester, IPartPanelSource
         exposureSum = 0f;
         foreach (ShipPart p in panels)
         {
-            if (!IsShutdown(p) && IsOn(p)) output += ShipExposure.SolarOutput(assembly.Design, p, star); // an Off panel makes nothing
+            if (!IsShutdown(p) && IsOn(p)) output += ShipExposure.SolarOutput(assembly.Design, p, star) * lightMultiplier; // an Off panel makes nothing
             exposureSum += ShipExposure.Star(assembly.Design, p, star);
         }
         solarKW = output;
@@ -181,7 +203,7 @@ public class ShipPower : MonoBehaviour, IPowerRequester, IPartPanelSource
     {
         if (part == null || !part.Built || IsShutdown(part) || !IsOn(part) || assembly.Design == null) return 0f;
         Vec3 star = (Quaternion.Inverse(transform.rotation) * StarDirection()).ToVec3();
-        return ShipExposure.SolarOutput(assembly.Design, part, star);
+        return ShipExposure.SolarOutput(assembly.Design, part, star) * lightMultiplier;
     }
 
     /// <summary>How squarely one Solar generator faces the star now, 0 to 1 (clear of anything shading it).</summary>
@@ -225,6 +247,7 @@ public class ShipPower : MonoBehaviour, IPowerRequester, IPartPanelSource
                 panel.Section("Solar generator");
                 panel.Readout("Output", () => part.Built ? SolarKWOf(part).ToString("0.0", culture) + " kW  <size=80%><color=#7B8794>of " + part.PowerOutput.ToString("0.0", culture) + "</color></size>" : "Not built yet");
                 panel.Readout("Facing the star", () => part.Built ? Mathf.RoundToInt(SolarExposureOf(part) * 100f) + "%" : "-");
+                panel.Readout("Starlight", () => "x" + LightMultiplier.ToString("0.0", culture) + (LightMultiplier > 1.05f ? "  <size=80%><color=#7B8794>near a star</color></size>" : ""));
                 break;
             case PartKind.ThermalGenerator:
                 panel.Section("Thermal generator");

@@ -164,6 +164,10 @@ public static class PartFacts
                 Add("Moves heat", "up to " + Num(ReactorRules.PumpCapKW(kind) * o) + " kW", Num(ReactorRules.PumpCapKW(kind)) + " kW" + Out + "; a line of pumps moves its weakest pump's");
                 Add("Stops at", Num(ReactorRules.OutletMarginC) + " °C under the front part's limit", "slows over the " + Num(ReactorRules.FadeC) + " °C before");
                 break;
+            case PartKind.Scoop:
+                Add("Gathers", Num((float)EnvelopeRules.TraceScoopRate * o * 3600f) + " Mass an hour in open space", Num((float)EnvelopeRules.TraceScoopRate * 3600f) + " an hour" + Out);
+                Add("Near a star", "up to " + Num((float)StarKindDef.Of(StarKind.Yellow).ScoopMax * o) + " Mass a second at a Yellow star's surface", "falls off with altitude; hotter stars give more, and more Helium-3");
+                break;
             case PartKind.OozeBeam:
                 Add("Melts", Num(OozeRules.RateFor(blocks)) + " Mass a second", Num(OozeRules.RatePerBlock) + " Mass a second × blocks");
                 Add("Range", Num(OozeRules.Range) + " m", "always " + Num(OozeRules.Range) + " m");
@@ -220,6 +224,7 @@ public static class PartFacts
             case PartKind.DockingArm: return "while engaged or linked";
             case PartKind.OozeBeam: return "while melting";
             case PartKind.CoolantPump: case PartKind.CryoniteCoolantPump: return "while pumping";
+            case PartKind.Scoop: return "while scooping";
             default: return "while working";
         }
     }

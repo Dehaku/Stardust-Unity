@@ -729,6 +729,7 @@ public static partial class StardustSceneBuilder
         m.ByKind[(int)PartKind.FissionGenerator] = LitMaterial("PartFission", new Color(0.5f, 0.53f, 0.56f), "floortile4.png", "floortile4_n.png", 0.7f, 0.5f);
         m.ByKind[(int)PartKind.FusionGenerator] = LitMaterial("PartFusion", new Color(0.66f, 0.7f, 0.78f), "floortile09.png", "floortile09_n.png", 0.7f, 0.55f);
         m.ByKind[(int)PartKind.CoolantPump] = LitMaterial("PartCoolantPump", new Color(0.45f, 0.72f, 0.82f), "pipe01.png", "pipe01_n.png", 0.7f, 0.5f);
+        m.ByKind[(int)PartKind.Scoop] = LitMaterial("PartScoop", new Color(0.5f, 0.52f, 0.55f), "floortile4.png", "floortile4_n.png", 0.6f, 0.5f);
         m.ByKind[(int)PartKind.CryoniteCoolantPump] = LitMaterial("PartCryonitePump", new Color(0.82f, 0.9f, 1f), "pipe01.png", "pipe01_n.png", 0.7f, 0.6f);
         m.ByKind[(int)PartKind.TransportBay] = LitMaterial("PartTransportBay", new Color(0.5f, 0.62f, 0.7f), "floortile4.png", "floortile4_n.png", 0.6f, 0.5f);
         m.Nozzle = LitMaterial("PartNozzle", new Color(1f, 0.55f, 0.2f), null, null, 0.2f, 0.4f, new Color(1f, 0.4f, 0.1f) * 1.5f);
@@ -785,6 +786,7 @@ public static partial class StardustSceneBuilder
             PartLookOoze(def, t, view, m, ref drawn);
             PartLookOmni(def, t, view, m, ref drawn);
             PartLookReactor(def, t, view, m, ref drawn);
+            PartLookScoop(def, t, view, m, ref drawn);
             if (!drawn) Prim(PrimitiveType.Cube, t, "Body", Vector3.zero, Quaternion.identity, size, body);
             if (!drawn) switch (def.Kind)
             {

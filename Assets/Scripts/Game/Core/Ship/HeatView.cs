@@ -1,5 +1,5 @@
 /// <summary>
-/// What the heat view (M) shows: nothing, the glow of hot parts, or every part coloured by its temperature. M steps through them in this
+/// What the heat view (O) shows: nothing, the glow of hot parts, or every part coloured by its temperature. O steps through them in this
 /// order and wraps round. Plain C#; ShipHeat keeps the choice (and saves it) and draws it.
 /// </summary>
 public enum HeatView

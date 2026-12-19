@@ -57,7 +57,7 @@ public partial class GameHud : MonoBehaviour
     [Tooltip("The flight controls reminder, hidden while building. Its text is set from ControlsHintText when the HUD starts.")]
     [SerializeField] TMP_Text controlsHint;
     /// <summary>The flight controls reminder at the bottom of the screen (set at start, so a key change needs no scene rebuild).</summary>
-    public const string ControlsHintText = "W S A D move   Space / C up, down   Q E roll   Hold right mouse and move to steer   Shift boost   X brake   Z assist   F latch / release tether   R G reel in / out   Caps Lock camera   T cargo or deliver   B build   J or Tab crafting   N radiators   M heat view   K cargo doors   L clamps   H hyperdrive   1 to 6 tools   Left mouse use tool";
+    public const string ControlsHintText = "W S A D move   Space / C up, down   Q E roll   Hold right mouse and move to steer   Shift boost   X brake   Z assist   F latch / release tether   R G reel in / out   Caps Lock camera   T cargo or deliver   B build   J or Tab crafting   N radiators   O heat view   M map   K cargo doors   L clamps   H hyperdrive   1 to 6 tools   Left mouse use tool";
 
     void Start() { if (controlsHint != null) controlsHint.text = ControlsHintText; }
 
@@ -452,11 +452,13 @@ public partial class GameHud : MonoBehaviour
         }
         UpdateFieldMarker(cam);
         UpdateBodyMarkers(cam);
+        UpdateStarMarkers(cam);
         SpreadMarkers();
     }
 
     partial void UpdateFieldMarker(Camera cam);
     partial void UpdateBodyMarkers(Camera cam);
+    partial void UpdateStarMarkers(Camera cam);
 
     /// <summary>A marker view copied from the station marker template.</summary>
     MarkerView NewMarkerView(string name)

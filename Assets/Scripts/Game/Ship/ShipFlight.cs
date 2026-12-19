@@ -91,6 +91,13 @@ public class ShipFlight : MonoBehaviour
     public bool PropellantOut { get; private set; }
     /// <summary>An autopilot that flies the ship instead of the keys (the Ship, while nobody pilots it). Null for the ship the player flies.</summary>
     public IFlightCommander Commander { get; set; }
+    /// <summary>
+    /// A turn rate (ship axes, rad/s) that replaces the turn part of the PILOTED control while set (ShipAlign sets it each physics step, before this
+    /// runs). The thrust side is untouched; an axis the player is steering by hand ignores it. Null: no override.
+    /// </summary>
+    public Vector3? TurnOverride { get; set; }
+    /// <summary>The player's turn input this frame (arrows, mouse steer, roll), ship axes, -1.5 to 1.5; zero while not piloting.</summary>
+    public Vector3 TurnInput => inputEnabled ? turnInput : Vector3.zero;
     /// <summary>The acceleration the thrusters that can fire right now give along a direction (ShipDirs index), in m/s2.</summary>
     public float UsableAcceleration(int dirIndex) => body != null && body.mass > 0f ? usableThrust[dirIndex] / body.mass : 0f;
     readonly float[] usableThrust = new float[ShipDirs.Count];
@@ -228,6 +235,7 @@ public class ShipFlight : MonoBehaviour
             if (auto) { alpha[axis] = (command.LocalTurnRate[axis] - localSpin[axis]) / dt; held[axis] = 1f; continue; }
             float input = piloting ? turnInput[axis] : 0f;
             bool steering = Mathf.Abs(input) > 0.01f;
+            if (!steering && piloting && TurnOverride.HasValue) { alpha[axis] = (TurnOverride.Value[axis] - localSpin[axis]) / dt; held[axis] = 1f; continue; }
             if (!steering && !assist && !brake) continue;
             float target = steering ? input * rate : 0f;
             alpha[axis] = (target - localSpin[axis]) / dt;

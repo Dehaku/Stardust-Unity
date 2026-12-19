@@ -108,6 +108,8 @@ public enum LockKind
     Asteroid,
     Moon,
     Planet,
+    /// <summary>A star: not solid, but the drive stops short of its surface and hard altitude (Star.ClearRadius) plus a margin.</summary>
+    Star,
     /// <summary>Anything else solid.</summary>
     Object,
     /// <summary>Not solid: the sectors ahead are still being scanned for asteroids, so the way isn't known to be clear.</summary>
@@ -195,6 +197,8 @@ public static class MassLock
     public const double MoonSafe = 0.0;
     /// <summary>Clear distance kept past a planet's surface (its stand-in sphere), in metres.</summary>
     public const double PlanetSafe = 100.0;
+    /// <summary>Clear distance kept past a star's clear zone (its radius plus hard altitude), in metres: the drive stops outside the zone, never in it.</summary>
+    public const double StarSafe = 300.0;
 
     public static double SafeFor(LockKind kind)
     {
@@ -203,6 +207,7 @@ public static class MassLock
             case LockKind.Moon: return MoonSafe;
             case LockKind.Planet: return PlanetSafe;
             case LockKind.Station: return StationSafe;
+            case LockKind.Star: return StarSafe;
             default: return AsteroidSafe;
         }
     }
@@ -224,6 +229,13 @@ public static class MassLock
         }
         return found ? new LockVerdict(best, surface, kind) : LockVerdict.Clear;
     }
+
+    /// <summary>
+    /// A star as a zone: its surface is the solid (so the distance told to the player is to the star), and the hard altitude plus StarSafe is
+    /// kept clear past it, so the drive stops outside the star's clear zone, where nothing else is generated and the heat is hard.
+    /// </summary>
+    public static LockZone OfStar(Star star) =>
+        new LockZone(star.Centre, star.Radius, star.Def.HardAltitude + StarSafe, LockKind.Star);
 
     /// <summary>
     /// A moon or planet as a zone: the sphere its far stand-in is drawn as (the body's mean surface, the radius of its Mass: BodyResolution.RadiusOfMass),

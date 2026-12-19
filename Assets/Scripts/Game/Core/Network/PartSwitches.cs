@@ -31,6 +31,7 @@ public static class PartSwitches
             case PartKind.FusionGenerator:
             case PartKind.CoolantPump:
             case PartKind.CryoniteCoolantPump:
+            case PartKind.Scoop:
                 return true;
             default:
                 return false;
@@ -61,6 +62,7 @@ public static class PartSwitches
             case PartKind.FusionGenerator: return "fusion generators";
             case PartKind.CoolantPump: return "coolant pumps";
             case PartKind.CryoniteCoolantPump: return "cryonite coolant pumps";
+            case PartKind.Scoop: return "scoops";
             default: return kind.ToString().ToLowerInvariant() + "s";
         }
     }

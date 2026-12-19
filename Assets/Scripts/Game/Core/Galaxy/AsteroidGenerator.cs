@@ -111,7 +111,7 @@ public sealed class AsteroidGenerator
                 Double3 direction = rng.Direction();
                 double altitude = rng.Range(SatelliteMinAltitude, SatelliteMaxAltitude);
                 position = planet.Position + direction * (planet.BoundingRadius + altitude + bound);
-                placed = Clear(position, bound, planet, neighbours, into, first);
+                placed = Clear(seed, position, bound, planet, neighbours, into, first);
             }
             if (!placed) continue;
 
@@ -133,13 +133,14 @@ public sealed class AsteroidGenerator
         }
     }
 
-    /// <summary>A satellite there would be MinGap clear of the planet's other satellites so far, of the cell's moons, and of the home area.</summary>
-    static bool Clear(GalacticPosition at, double bound, GeneratedAsteroid planet, GeneratedAsteroid[] neighbours, List<GeneratedAsteroid> made, int first)
+    /// <summary>A satellite there would be MinGap clear of the planet's other satellites so far, of the cell's moons, of the home area, and of every star's clear zone.</summary>
+    static bool Clear(long seed, GalacticPosition at, double bound, GeneratedAsteroid planet, GeneratedAsteroid[] neighbours, List<GeneratedAsteroid> made, int first)
     {
         for (int k = first; k < made.Count; k++)
             if (GalacticPosition.Distance(at, made[k].Position) < bound + made[k].BoundingRadius + GalaxyRules.MinGap) return false;
         foreach (GeneratedAsteroid body in neighbours)
             if (body.Id != planet.Id && GalacticPosition.Distance(at, body.Position) < bound + body.BoundingRadius + GalaxyRules.MinGap) return false;
+        if (!StarKeepOut.IsClear(seed, at, bound)) return false; // never inside a star's clear zone (a planet's own keep-out makes this rare)
         Double3 metres = at - GalacticPosition.Zero;
         if (metres.Length - bound < GalaxyRules.HomeAreaReach && !GalaxyRules.ClearOfHome(metres.X, metres.Y, metres.Z, bound)) return false;
         return true;

@@ -6,6 +6,7 @@ public static partial class StardustSceneBuilder
     static void AddHeatGenerators(GameObject ship)
     {
         if (ship.GetComponent<HeatGenerators>() == null) ship.AddComponent<HeatGenerators>();
+        if (ship.GetComponent<ShipScoops>() == null) ship.AddComponent<ShipScoops>();
     }
 
     /// <summary>

@@ -8,7 +8,7 @@ using UnityEngine.UI;
 /// The heat panel (bottom right, above the fuel panel; flight and build mode): whether the radiators are on (N), the part closest to its
 /// shutdown temperature with that temperature against its limit as a bar, what the radiators are shedding, and the parts that have shut
 /// down for being too hot. The ship's heat notices (radiators switched, parts shutting down) show as the HUD's notice line.
-/// While the heat overlay is on (M) a legend (a gradient from ambient to shutdown) shows at the bottom, and hovering a part with the mouse
+/// While the heat overlay is on (O) a legend (a gradient from ambient to shutdown) shows at the bottom, and hovering a part with the mouse
 /// shows a tooltip beside the cursor with its temperature, shutdown and restart temperatures, the heat it makes and sheds and what it holds.
 /// </summary>
 public partial class GameHud
@@ -64,7 +64,7 @@ public partial class GameHud
         heatSb.Clear();
         heatSb.Append("<size=70%><color=#7B8794>HEAT</color></size>  <b><color=#").Append(Hex(heat.RadiatorsOn ? good : alert)).Append(">Radiators ")
               .Append(heat.RadiatorsOn ? "ON" : "OFF").Append("</color></b>  <size=70%><color=#7B8794>N</color></size>")
-              .Append("   <size=70%><color=#").Append(ShipHeat.View != HeatView.Off ? Hex(accent) : "7B8794").Append(">M view ").Append(HeatViews.Name(ShipHeat.View)).Append("</color></size>");
+              .Append("   <size=70%><color=#").Append(ShipHeat.View != HeatView.Off ? Hex(accent) : "7B8794").Append(">O view ").Append(HeatViews.Name(ShipHeat.View)).Append("</color></size>");
         Put(heatTitle, heatSb);
         if (heatFill != null) heatFill.anchorMax = new Vector2(fraction, 1f);
         if (heatFillImage != null) heatFillImage.color = tint;
@@ -75,6 +75,14 @@ public partial class GameHud
         if (thermal.RadiatorCount == 0) heatSb2.Append("\n<color=#").Append(Hex(alert)).Append(">No radiator sees space</color>");
         else if (heat.RadiatorsOn) heatSb2.Append("\n<size=80%>Shedding ").Append(thermal.RadiatedKW.ToString("0", Culture)).Append(" kW</size>");
         else heatSb2.Append("\n<size=80%><color=#").Append(Hex(alert)).Append(">Nothing is shedding heat</color></size>");
+        if (heat.EnvironmentC > PartHeat.AmbientC + 5f && heat.HeatSource != null)
+        {
+            // Near a star: how hot the space is and how much of it the ship is taking in (BodyEnvelope).
+            Color sunTint = heat.EnvironmentC >= BodyEnvelope.HardC ? alert : Color.Lerp(accent, alert, 0.4f);
+            heatSb2.Append("\n<size=80%>").Append(heat.HeatSource).Append(" <color=#").Append(Hex(sunTint)).Append("><b>")
+                   .Append(Mathf.RoundToInt(heat.EnvironmentC)).Append(" °C</b></color>  taking in ")
+                   .Append(thermal.SunTotalKW.ToString("0", Culture)).Append(" kW</size>");
+        }
         if (thermal.ShutdownCount > 0)
         {
             System.Array.Clear(shutdownByKind, 0, shutdownByKind.Length);

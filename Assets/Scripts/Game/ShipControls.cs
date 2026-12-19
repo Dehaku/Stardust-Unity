@@ -12,7 +12,7 @@ public sealed class ShipControls : System.IDisposable
 
     static readonly System.Collections.Generic.List<ShipControls> live = new System.Collections.Generic.List<ShipControls>();
     static readonly System.Collections.Generic.Dictionary<(InputActionAsset, string, bool), ShipControls> shared = new System.Collections.Generic.Dictionary<(InputActionAsset, string, bool), ShipControls>();
-    static bool blocked, panelsBlock, craftingBlock, catalogBlock, overlayBlock;
+    static bool blocked, panelsBlock, craftingBlock, catalogBlock, overlayBlock, mapBlock;
 
     /// <summary>
     /// True while the Fleet menu has a text field focused (or the pointer is over it): every game action is switched off, in every
@@ -80,10 +80,23 @@ public sealed class ShipControls : System.IDisposable
         }
     }
 
+    /// <summary>True while the region map is open (MapScreen): the ship gets no key input (flight assist holds it); the map reads its own exempt copy of the Map action map.</summary>
+    public static bool MapBlock
+    {
+        get => mapBlock;
+        set
+        {
+            if (mapBlock == value) return;
+            mapBlock = value;
+            foreach (ShipControls c in live) c.Apply();
+        }
+    }
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() { live.Clear(); shared.Clear(); blocked = false; panelsBlock = false; craftingBlock = false; catalogBlock = false; overlayBlock = false; }
+    static void ResetStatics() { live.Clear(); shared.Clear(); blocked = false; panelsBlock = false; craftingBlock = false; catalogBlock = false; overlayBlock = false; mapBlock = false; }
 
     readonly InputActionAsset copy;
+    readonly InputActionAsset source;
     readonly InputActionMap map;
     readonly bool exempt;
     bool wantsEnabled;
@@ -94,6 +107,7 @@ public sealed class ShipControls : System.IDisposable
     /// <summary>A private copy for one script. Exempt: this copy keeps working while Blocked (the Fleet menu's own key).</summary>
     public ShipControls(InputActionAsset source, string mapName = DefaultMap, bool exempt = false)
     {
+        this.source = source;
         copy = Object.Instantiate(source);
         map = copy.FindActionMap(string.IsNullOrEmpty(mapName) ? DefaultMap : mapName, true);
         this.exempt = exempt;
@@ -121,8 +135,11 @@ public sealed class ShipControls : System.IDisposable
 
     void Apply()
     {
-        if (wantsEnabled && (exempt || !(blocked || panelsBlock || craftingBlock || catalogBlock || overlayBlock))) map.Enable(); else map.Disable();
+        if (wantsEnabled && (exempt || !(blocked || panelsBlock || craftingBlock || catalogBlock || overlayBlock || mapBlock))) map.Enable(); else map.Disable();
     }
+
+    /// <summary>The Input Actions asset this was made from (for a script that finds its own maps, such as the region map).</summary>
+    public InputActionAsset Source => source;
 
     /// <summary>The named action; throws if the asset doesn't have it.</summary>
     public InputAction this[string name] => map.FindAction(name, true);

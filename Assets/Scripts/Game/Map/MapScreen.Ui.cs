@@ -1,0 +1,482 @@
+using System.Collections.Generic;
+using System.Globalization;
+using TMPro;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.UI;
+
+/// <summary>
+/// The region map's screen furniture, built in code in the Crafting window's style (Ui, the Shift kit): the bar along the top (map centre, Back to ship), the hint
+/// box, the panel on the right (selected card, Align, toggles, star range), the gizmo, the hover card, and pooled labels and edge pins. Everything is placed from
+/// the map's projection each frame, so it follows the map and never holds a Unity world position.
+/// </summary>
+public sealed partial class MapScreen
+{
+    const float PanelWidth = 360f, PanelRight = 24f, PanelTop = 170f, PanelHeight = 722f;
+    static readonly CultureInfo Culture = CultureInfo.InvariantCulture;
+
+    sealed class PinItem { public GameObject Go; public RectTransform Rt, Arrow, Tick; public TMP_Text Text; }
+
+    GameObject uiRoot;
+    Canvas canvas;
+    RectTransform overlay, panel, hoverCard, gizmo;
+    TMP_Text centreText, selName, selKind, selInfo, alignStatus, bodyStatus, hoverTitle, hoverInfo;
+    Button alignButton;
+    readonly Button[] rangeButtons = new Button[3];
+    static readonly float[] RangeChoices = { 100f, 330f, 600f };
+    readonly List<TMP_Text> labelPool = new List<TMP_Text>();
+    readonly List<PinItem> pinPool = new List<PinItem>();
+    int labelsUsed, pinsUsed;
+    readonly RectTransform[] gizmoLines = new RectTransform[3];
+    readonly TMP_Text[] gizmoLabels = new TMP_Text[3];
+    float uiScale = 1f;
+    float nextTextUpdate;
+    string lastCentreText;
+
+    void SetUiVisible(bool on) { if (uiRoot != null) uiRoot.SetActive(on); }
+
+    static void BottomLeft(RectTransform rt, float x, float y, float w, float h)
+    {
+        rt.anchorMin = rt.anchorMax = Vector2.zero;
+        rt.pivot = Vector2.zero;
+        rt.anchoredPosition = new Vector2(x, y);
+        rt.sizeDelta = new Vector2(w, h);
+    }
+
+    void BuildUi()
+    {
+        if (uiRoot != null) return;
+        if (EventSystem.current == null)
+        {
+            var es = new GameObject("EventSystem", typeof(EventSystem));
+            es.AddComponent<InputSystemUIInputModule>().AssignDefaultActions();
+        }
+        uiRoot = new GameObject("Region Map", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+        uiRoot.transform.SetParent(transform, false);
+        canvas = uiRoot.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 12;
+        var scaler = uiRoot.GetComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.matchWidthOrHeight = 0.5f;
+
+        overlay = Ui.Node("Overlay", uiRoot.transform);
+
+        BuildTopBar();
+        BuildHint();
+        BuildPanel();
+        BuildGizmo();
+        BuildHoverCard();
+    }
+
+    void BuildTopBar()
+    {
+        RectTransform bar = Ui.Node("Top bar", uiRoot.transform).TopLeft(24f, 24f, 800f, 60f);
+        Ui.Frame(bar, new Color(0.03f, 0.055f, 0.08f, 0.94f), Ui.CardEdge, true, 0.8f);
+        centreText = Ui.Label(bar, "", 20f, Ui.Text, UiWeight.Medium);
+        centreText.rectTransform.Stretch(20f, 0f, 236f, 0f);
+        Button back = Ui.Button(bar, "Back to ship · H", UiButton.Normal, BackToShip, 19f);
+        ((RectTransform)back.transform).TopRight(10f, 10f, 214f, 40f);
+    }
+
+    void BuildHint()
+    {
+        RectTransform box = Ui.Node("Hint", uiRoot.transform);
+        BottomLeft(box, 24f, 24f, 900f, 96f);
+        Ui.Frame(box, new Color(0.03f, 0.055f, 0.08f, 0.9f), Ui.CardEdge, false, 0.8f);
+        TMP_Text text = Ui.Para(box,
+            "<color=#80dbff>W A S D</color> fly across the view    <color=#80dbff>Q E</color> along it (with Ctrl: roll)    <color=#80dbff>Shift</color> faster\n" +
+            "<color=#80dbff>Right or middle drag</color> orbit    <color=#80dbff>Wheel</color> zoom    <color=#80dbff>Double-click</color> glide to it    <color=#80dbff>F</color> centre on hovered\n" +
+            "<color=#80dbff>H</color> back to your ship    <color=#80dbff>T</color> align to the selection    <color=#80dbff>M</color> or <color=#80dbff>Esc</color> close the map",
+            17f, Ui.Dim, UiWeight.Medium);
+        text.rectTransform.Stretch(18f, 10f, 18f, 8f);
+    }
+
+    void BuildPanel()
+    {
+        panel = Ui.Node("Panel", uiRoot.transform).TopRight(PanelRight, PanelTop, PanelWidth, PanelHeight);
+        Ui.WindowBack(panel);
+        TMP_Text title = Ui.Label(panel, "REGION MAP", 20f, Ui.Accent, UiWeight.Bold);
+        title.characterSpacing = 8f;
+        title.rectTransform.TopLeft(24f, 14f, 300f, 32f);
+
+        RectTransform card = Ui.Node("Selected", panel).TopLeft(16f, 56f, 328f, 232f);
+        Ui.Frame(card, Ui.Card, Ui.CardEdge, false, 0.8f);
+        selName = Ui.Label(card, "Nothing selected", 26f, Ui.Text, UiWeight.SemiBold);
+        selName.rectTransform.TopLeft(16f, 10f, 296f, 36f);
+        selKind = Ui.Label(card, "Click a star, body or station", 17f, Ui.Dim, UiWeight.Medium);
+        selKind.rectTransform.TopLeft(16f, 46f, 296f, 26f);
+        selInfo = Ui.Para(card, "", 18f, Ui.Text, UiWeight.Medium);
+        selInfo.rectTransform.TopLeft(16f, 80f, 296f, 144f);
+
+        alignButton = Ui.Button(panel, "Align · T", UiButton.Primary, ToggleAlign, 21f);
+        ((RectTransform)alignButton.transform).TopLeft(16f, 300f, 328f, 46f);
+        alignStatus = Ui.Label(panel, "", 17f, Ui.Dim, UiWeight.Medium);
+        alignStatus.rectTransform.TopLeft(20f, 350f, 320f, 26f);
+
+        Ui.Divider(panel, 388f);
+        AddToggle("Star links", 402f, showLinks, v => showLinks = v);
+        AddToggle("Grid  x–z", 442f, showGrid[0], v => showGrid[0] = v);
+        AddToggle("Grid  x–y", 482f, showGrid[1], v => showGrid[1] = v);
+        AddToggle("Grid  z–y", 522f, showGrid[2], v => showGrid[2] = v);
+        Ui.Divider(panel, 570f);
+
+        TMP_Text range = Ui.Label(panel, "Star range", 19f, Ui.Text, UiWeight.Medium);
+        range.rectTransform.TopLeft(20f, 582f, 200f, 28f);
+        for (int i = 0; i < RangeChoices.Length; i++)
+        {
+            int index = i;
+            rangeButtons[i] = Ui.Button(panel, RangeChoices[i].ToString("0", Culture) + " km", UiButton.Chip, () => SetRange(RangeChoices[index]), 17f);
+            ((RectTransform)rangeButtons[i].transform).TopLeft(16f + i * 112f, 616f, 104f, 40f);
+        }
+        SetRange(starRangeKm);
+        bodyStatus = Ui.Label(panel, "", 16f, Ui.Faint, UiWeight.Medium);
+        bodyStatus.rectTransform.TopLeft(20f, 672f, 320f, 26f);
+    }
+
+    void AddToggle(string label, float y, bool on, System.Action<bool> changed)
+    {
+        TMP_Text text = Ui.Label(panel, label, 19f, Ui.Text, UiWeight.Medium);
+        text.rectTransform.TopLeft(20f, y, 220f, 30f);
+        Toggle t = Ui.Switch(panel, on, changed);
+        ((RectTransform)t.transform).TopLeft(296f, y + 4f, 44f, 22f);
+    }
+
+    void SetRange(float km)
+    {
+        starRangeKm = km;
+        starsStale = true;
+        for (int i = 0; i < rangeButtons.Length; i++)
+            if (rangeButtons[i] != null) Ui.Style(rangeButtons[i], Mathf.Approximately(RangeChoices[i], km) ? UiButton.ChipOn : UiButton.Chip);
+    }
+
+    void BuildGizmo()
+    {
+        gizmo = Ui.Node("Gizmo", uiRoot.transform).TopRight(PanelRight, 24f, 130f, 130f);
+        Ui.Frame(gizmo, new Color(0.03f, 0.055f, 0.08f, 0.6f), Ui.CardEdge, false, 0.8f);
+        string[] names = { "x", "y", "z" };
+        for (int i = 0; i < 3; i++)
+        {
+            RectTransform line = Ui.Node("Axis " + names[i], gizmo);
+            Ui.Flat(line, AxisColours[i]);
+            line.anchorMin = line.anchorMax = new Vector2(0.5f, 0.5f);
+            line.pivot = new Vector2(0f, 0.5f);
+            line.anchoredPosition = Vector2.zero;
+            line.sizeDelta = new Vector2(10f, 3f);
+            gizmoLines[i] = line;
+            TMP_Text label = Ui.Label(gizmo, names[i], 19f, AxisColours[i], UiWeight.Bold, TextAlignmentOptions.Midline);
+            RectTransform lr = label.rectTransform;
+            lr.anchorMin = lr.anchorMax = new Vector2(0.5f, 0.5f);
+            lr.pivot = new Vector2(0.5f, 0.5f);
+            lr.sizeDelta = new Vector2(26f, 26f);
+            gizmoLabels[i] = label;
+        }
+    }
+
+    void BuildHoverCard()
+    {
+        hoverCard = Ui.Node("Hover card", uiRoot.transform);
+        hoverCard.anchorMin = hoverCard.anchorMax = Vector2.zero;
+        hoverCard.pivot = new Vector2(0f, 1f);
+        hoverCard.sizeDelta = new Vector2(300f, 124f);
+        Ui.Frame(hoverCard, new Color(0.03f, 0.06f, 0.09f, 0.96f), new Color(Ui.Accent.r, Ui.Accent.g, Ui.Accent.b, 0.5f), false, 0.8f);
+        hoverTitle = Ui.Label(hoverCard, "", 22f, Ui.Text, UiWeight.SemiBold);
+        hoverTitle.rectTransform.TopLeft(14f, 8f, 272f, 30f);
+        hoverInfo = Ui.Para(hoverCard, "", 17f, Ui.Dim, UiWeight.Medium);
+        hoverInfo.rectTransform.TopLeft(14f, 40f, 272f, 80f);
+        hoverCard.gameObject.SetActive(false);
+    }
+
+    // ------------------------------------------------------------------ naming and numbers
+
+    static string Distance(double metres)
+    {
+        if (metres < 1000.0) return metres.ToString("0", Culture) + " m";
+        double km = metres * 0.001;
+        return km < 100.0 ? km.ToString("0.0", Culture) + " km" : km.ToString("#,0", Culture) + " km";
+    }
+
+    static string BodyWord(MapBodyKind kind) => kind == MapBodyKind.GasGiant ? "Gas giant" : kind == MapBodyKind.Moon ? "Moon" : "Planet";
+
+    string NameOf(MapPick pick)
+    {
+        switch (pick.Kind)
+        {
+            case MapPickKind.Star: return pick.Star.Name;
+            case MapPickKind.Body: return BodyWord(pick.BodyKind);
+            case MapPickKind.Station: return pick.Station != null ? pick.Station.StationName : "Station";
+            case MapPickKind.Ship: return "You";
+            case MapPickKind.Vessel: return pick.VesselName;
+        }
+        return "";
+    }
+
+    string KindOf(MapPick pick)
+    {
+        switch (pick.Kind)
+        {
+            case MapPickKind.Star: return "Star";
+            case MapPickKind.Body: return "Mass " + CompactMass(pick.Body.Mass); // the name already says planet or moon
+            case MapPickKind.Station: return pick.Station != null ? pick.Station.Kind + " station" : "Station";
+            case MapPickKind.Ship: return "The ship you fly";
+            case MapPickKind.Vessel: return "Fleet vessel";
+        }
+        return "";
+    }
+
+    static string CompactMass(double mass) =>
+        mass >= 1e9 ? (mass / 1e9).ToString("0.#", Culture) + " billion" : mass >= 1e6 ? (mass / 1e6).ToString("0.#", Culture) + " million" : mass.ToString("#,0", Culture);
+
+    /// <summary>The card's lines: radius, distance from you, sector.</summary>
+    string InfoOf(MapPick pick, GalacticPosition at, bool angle)
+    {
+        var sb = new System.Text.StringBuilder(160);
+        double radius = pick.Kind == MapPickKind.Star ? pick.Star.Radius : pick.Kind == MapPickKind.Body ? pick.Body.BoundingRadius : -1.0;
+        if (radius >= 0.0) sb.Append("Radius   ").Append(Distance(radius)).Append('\n');
+        if (haveShip) sb.Append("Distance   ").Append(Distance(GalacticPosition.Distance(shipAt, at))).Append(" from you\n");
+        Long3 s = at.Sector;
+        sb.Append("Sector   ").Append(s.X.ToString(Culture)).Append(", ").Append(s.Y.ToString(Culture)).Append(", ").Append(s.Z.ToString(Culture));
+        if (angle && haveShip && pick.Kind != MapPickKind.Ship)
+        {
+            float degrees = AngleFromNose(at);
+            if (degrees >= 0f) sb.Append('\n').Append(degrees.ToString("0", Culture)).Append("° from your nose");
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>Degrees between the ship's nose and a place (negative when there is no ship).</summary>
+    float AngleFromNose(GalacticPosition at)
+    {
+        Ship ship = Pilot.Ship;
+        if (ship == null || ship.Body == null) return -1f;
+        Vector3 world = WorldOrigin.ToVector3((at - shipAt).Normalized);
+        Vector3 local = Quaternion.Inverse(ship.Body.rotation) * world;
+        return AlignMath.AngleDegrees(new Vec3(local.x, local.y, local.z));
+    }
+
+    // ------------------------------------------------------------------ pooled labels and pins
+
+    TMP_Text NextLabel()
+    {
+        if (labelsUsed == labelPool.Count)
+        {
+            TMP_Text t = Ui.Label(overlay, "", 18f, Ui.Text, UiWeight.Medium);
+            RectTransform r = t.rectTransform;
+            r.anchorMin = r.anchorMax = Vector2.zero;
+            r.sizeDelta = new Vector2(360f, 26f);
+            labelPool.Add(t);
+        }
+        TMP_Text label = labelPool[labelsUsed++];
+        if (!label.gameObject.activeSelf) label.gameObject.SetActive(true);
+        return label;
+    }
+
+    /// <summary>A label at a screen point (pixels, y up), offset in canvas units; anchor 0 puts its left at the point, 1 its middle, 2 its right.</summary>
+    void PlaceLabel(string text, float sx, float sy, Vector2 offset, Color colour, int anchor = 0)
+    {
+        TMP_Text t = NextLabel();
+        if (t.text != text) t.text = text;
+        t.color = colour;
+        t.alignment = anchor == 0 ? TextAlignmentOptions.MidlineLeft : anchor == 1 ? TextAlignmentOptions.Midline : TextAlignmentOptions.MidlineRight;
+        RectTransform r = t.rectTransform;
+        r.pivot = new Vector2(anchor * 0.5f, 0.5f);
+        r.anchoredPosition = new Vector2(sx / uiScale + offset.x, sy / uiScale + offset.y);
+        placedAt.Add(new Vector2(sx, sy));
+    }
+
+    /// <summary>Screen points of the labels placed this frame, so a lesser label that would sit on one is left out.</summary>
+    readonly List<Vector2> placedAt = new List<Vector2>();
+    const float CrowdPixels = 22f;
+
+    bool Crowded(float sx, float sy)
+    {
+        float limit = CrowdPixels * uiScale;
+        for (int i = 0; i < placedAt.Count; i++) if ((placedAt[i] - new Vector2(sx, sy)).sqrMagnitude < limit * limit) return true;
+        return false;
+    }
+
+    PinItem NextPin()
+    {
+        if (pinsUsed == pinPool.Count)
+        {
+            var go = new GameObject("Pin", typeof(RectTransform));
+            go.transform.SetParent(overlay, false);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = rt.anchorMax = Vector2.zero;
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = new Vector2(16f, 16f);
+            var item = new PinItem { Go = go, Rt = rt };
+            RectTransform tick = Ui.Node("Tick", rt);
+            tick.anchorMin = tick.anchorMax = new Vector2(0.5f, 0.5f);
+            tick.pivot = new Vector2(0f, 0.5f);
+            tick.sizeDelta = new Vector2(24f, 3f);
+            Ui.Flat(tick, Color.white);
+            item.Tick = tick;
+            RectTransform arrow = Ui.Node("Diamond", rt);
+            arrow.anchorMin = arrow.anchorMax = new Vector2(0.5f, 0.5f);
+            arrow.pivot = new Vector2(0.5f, 0.5f);
+            arrow.sizeDelta = new Vector2(13f, 13f);
+            arrow.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            Ui.Flat(arrow, Color.white);
+            item.Arrow = arrow;
+            TMP_Text text = Ui.Label(rt, "", 17f, Ui.Text, UiWeight.Medium);
+            text.rectTransform.anchorMin = text.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            text.rectTransform.sizeDelta = new Vector2(300f, 24f);
+            item.Text = text;
+            pinPool.Add(item);
+        }
+        PinItem pin = pinPool[pinsUsed++];
+        if (!pin.Go.activeSelf) pin.Go.SetActive(true);
+        return pin;
+    }
+
+    /// <summary>An edge pin for a marker when it is off the screen's inset rectangle (or behind the camera).</summary>
+    void AddPin(GalacticPosition at, Color colour, string label)
+    {
+        Project(Rel(at), out float sx, out float sy, out bool behind);
+        float left = 24f * uiScale + 12f, right = screenW - (PanelWidth + PanelRight + 28f) * uiScale, top = 96f * uiScale, bottom = screenH - 136f * uiScale; // above the hint box
+        if (!MapPins.EdgePin(sx, screenH - sy, behind, (left + right) * 0.5f, (top + bottom) * 0.5f, left, top, right, bottom, out float px, out float py, out float angle)) return;
+        PinItem pin = NextPin();
+        pin.Rt.anchoredPosition = new Vector2(px / uiScale, (screenH - py) / uiScale);
+        float degrees = -angle * Mathf.Rad2Deg; // the UI turns anticlockwise, the angle is measured with y down
+        pin.Tick.localRotation = Quaternion.Euler(0f, 0f, degrees);
+        pin.Tick.GetComponent<Image>().color = colour;
+        pin.Arrow.GetComponent<Image>().color = colour;
+        bool onLeftHalf = px < (left + right) * 0.5f;
+        TMP_Text t = pin.Text;
+        if (t.text != label) t.text = label;
+        t.color = colour;
+        t.alignment = onLeftHalf ? TextAlignmentOptions.MidlineLeft : TextAlignmentOptions.MidlineRight;
+        t.rectTransform.pivot = new Vector2(onLeftHalf ? 0f : 1f, 0.5f);
+        t.rectTransform.anchoredPosition = new Vector2(onLeftHalf ? 38f : -38f, 0f);
+    }
+
+    // ------------------------------------------------------------------ the per-frame refresh
+
+    void RefreshUi()
+    {
+        if (canvas == null) return;
+        uiScale = Mathf.Max(0.01f, canvas.scaleFactor);
+        labelsUsed = 0; pinsUsed = 0;
+        placedAt.Clear();
+
+        // Ship, stations: labels on screen, pins off it.
+        if (haveShip)
+        {
+            if (Project(Rel(shipAt), out float sx, out float sy, out bool _) && OnScreen(sx, sy))
+            {
+                // Stations right beside the ship fold into its label instead of piling on it.
+                int beside = 0;
+                float limit = CrowdPixels * uiScale;
+                for (int i = 0; i < stations.Count; i++)
+                    if (Project(Rel(stationAt[i]), out float tx, out float ty, out bool _) && (new Vector2(tx - sx, ty - sy)).sqrMagnitude < limit * limit) beside++;
+                PlaceLabel(beside == 0 ? "You" : "You  <color=#8fa3b5>+ " + beside + (beside == 1 ? " station" : " stations") + "</color>", sx, sy, new Vector2(16f, 0f), ShipColour);
+            }
+            else AddPin(shipAt, ShipColour, "You");
+        }
+        for (int i = 0; i < stations.Count; i++)
+        {
+            Color colour = stations[i].MarkerColor;
+            string name = stations[i].StationName;
+            if (Project(Rel(stationAt[i]), out float sx, out float sy, out bool _) && OnScreen(sx, sy)) { if (!Crowded(sx, sy)) PlaceLabel(name, sx, sy, new Vector2(14f, 0f), colour); }
+            else AddPin(stationAt[i], colour, name + " · " + Distance(haveShip ? GalacticPosition.Distance(shipAt, stationAt[i]) : 0.0));
+        }
+        if (selected.Valid && PickAt(selected, out GalacticPosition selectedAt) && selected.Kind != MapPickKind.Ship && selected.Kind != MapPickKind.Station)
+        {
+            string name = NameOf(selected);
+            if (Project(Rel(selectedAt), out float sx, out float sy, out bool _) && OnScreen(sx, sy)) PlaceLabel(name, sx, sy, new Vector2(18f, 16f), SelectColour);
+            else AddPin(selectedAt, SelectColour, name + (haveShip ? " · " + Distance(GalacticPosition.Distance(shipAt, selectedAt)) : ""));
+        }
+        if (hovered.Valid && (!selected.Valid || !hovered.Same(selected)) && hovered.Kind == MapPickKind.Star && PickAt(hovered, out GalacticPosition hoveredAt))
+        {
+            if (Project(Rel(hoveredAt), out float sx, out float sy, out bool _)) PlaceLabel(hovered.Star.Name, sx, sy, new Vector2(18f, 14f), Ui.Text);
+        }
+        for (int i = 0; i < ticks.Count; i++)
+        {
+            TickLabel tick = ticks[i];
+            if (Project(tick.Rel, out float sx, out float sy, out bool _) && OnScreen(sx, sy) && !Crowded(sx, sy)) PlaceLabel(tick.Text, sx, sy, new Vector2(4f, -8f), tick.Colour);
+        }
+        for (int i = labelsUsed; i < labelPool.Count; i++) if (labelPool[i].gameObject.activeSelf) labelPool[i].gameObject.SetActive(false);
+        for (int i = pinsUsed; i < pinPool.Count; i++) if (pinPool[i].Go.activeSelf) pinPool[i].Go.SetActive(false);
+
+        RefreshGizmo();
+        RefreshHoverCard();
+        if (Time.unscaledTime >= nextTextUpdate)
+        {
+            nextTextUpdate = Time.unscaledTime + 0.1f;
+            RefreshTexts();
+        }
+    }
+
+    bool OnScreen(float sx, float sy) => sx > 0f && sx < screenW && sy > 0f && sy < screenH;
+
+    void RefreshTexts()
+    {
+        GalacticPosition c = cam.Centre;
+        string centre = "Map centre  <color=#80dbff>sector " + c.Sector.X.ToString(Culture) + ", " + c.Sector.Y.ToString(Culture) + ", " + c.Sector.Z.ToString(Culture) + "</color>"
+            + (haveShip ? "  ·  " + Distance(GalacticPosition.Distance(shipAt, c)) + " from your ship" : "");
+        if (centre != lastCentreText) { lastCentreText = centre; centreText.text = centre; }
+
+        if (selected.Valid && PickAt(selected, out GalacticPosition at))
+        {
+            selName.text = NameOf(selected);
+            selKind.text = KindOf(selected);
+            selInfo.text = InfoOf(selected, at, true);
+        }
+        else
+        {
+            selName.text = "Nothing selected";
+            selKind.text = "Click a star, body or station";
+            selInfo.text = "";
+        }
+
+        ShipAlign align = Pilot.Ship != null ? Pilot.Ship.GetComponent<ShipAlign>() : null;
+        bool aligning = align != null && align.IsActive;
+        bool canAlign = aligning || (selected.Valid && selected.Kind != MapPickKind.Ship && haveShip);
+        alignButton.interactable = canAlign;
+        TMP_Text alignLabel = Ui.LabelOf(alignButton);
+        string wantLabel = aligning ? "Stop aligning · T" : "Align · T";
+        if (alignLabel.text != wantLabel) alignLabel.text = wantLabel;
+        if (aligning) alignStatus.text = align.AngleLeftDegrees <= AlignMath.DoneDegrees ? "Aligned · holding the facing" : "Aligning · " + align.AngleLeftDegrees.ToString("0", Culture) + "° to turn";
+        else alignStatus.text = selected.Valid && selected.Kind != MapPickKind.Ship && haveShip && PickAt(selected, out GalacticPosition target) ? AngleFromNose(target).ToString("0", Culture) + "° from your nose" : "";
+
+        BodySet set = DrawnBodies;
+        int count = set != null ? set.List.Count : 0;
+        bodyStatus.text = building != null && sweep != null && sweep.CellsTotal > 0
+            ? "Planets and moons  " + count.ToString("#,0", Culture) + "  ·  sweeping " + Mathf.RoundToInt(BodyProgress * 100f) + "%"
+            : "Planets and moons  " + count.ToString("#,0", Culture);
+    }
+
+    void RefreshHoverCard()
+    {
+        if (!hovered.Valid || !PickAt(hovered, out GalacticPosition at) || PointerOverUi()) { if (hoverCard.gameObject.activeSelf) hoverCard.gameObject.SetActive(false); return; }
+        if (!hoverCard.gameObject.activeSelf) hoverCard.gameObject.SetActive(true);
+        hoverTitle.text = NameOf(hovered) + "  <size=75%><color=#8fa3b3>" + KindOf(hovered) + "</color></size>";
+        hoverInfo.text = InfoOf(hovered, at, false);
+        float x = mouse.x / uiScale + 20f, y = mouse.y / uiScale - 16f;
+        float w = hoverCard.sizeDelta.x, h = hoverCard.sizeDelta.y, maxX = screenW / uiScale - w - 8f;
+        if (x > maxX) x = mouse.x / uiScale - w - 20f;
+        if (y - h < 8f) y = h + 8f;
+        hoverCard.anchoredPosition = new Vector2(Mathf.Max(8f, x), y);
+    }
+
+    void RefreshGizmo()
+    {
+        Vector3[] axes = { Vector3.right, Vector3.up, Vector3.forward };
+        for (int i = 0; i < 3; i++)
+        {
+            Vector2 v = new Vector2(Vector3.Dot(axes[i], mapRight), Vector3.Dot(axes[i], mapUp)) * 46f;
+            float depth = Vector3.Dot(axes[i], mapForward); // positive: pointing away from you
+            float length = Mathf.Max(0.5f, v.magnitude);
+            gizmoLines[i].sizeDelta = new Vector2(length, 3f);
+            gizmoLines[i].localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(v.y, v.x) * Mathf.Rad2Deg);
+            Color c = AxisColours[i];
+            c.a = depth > 0.2f ? 0.55f : 1f;
+            gizmoLines[i].GetComponent<Image>().color = c;
+            gizmoLabels[i].color = c;
+            gizmoLabels[i].rectTransform.anchoredPosition = v * (1f + 14f / Mathf.Max(8f, v.magnitude));
+        }
+    }
+}

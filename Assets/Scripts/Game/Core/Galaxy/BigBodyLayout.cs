@@ -15,7 +15,7 @@ public enum BigBodyKind { Moon, Planet }
 /// one natural material, as lumpy as asteroids are); a planet is a much wider mix and much smoother.
 ///
 /// Keep-outs, all in the cell's own metres: a body's reach (its bounding radius) and EdgeKeepOut stay inside the cell, so bodies in
-/// neighbouring cells are always far apart; at least FieldClearance clear of the cell's field lobes; at least BodyGap surface to surface
+/// neighbouring cells are always far apart; at least FieldClearance clear of the cell's field lobes; clear of every star's clear zone (StarLayout: radius plus hard altitude; the home cell is exempt, its star is 20 km or more from zero); at least BodyGap surface to surface
 /// from the other bodies in the cell; and in the home cell at least HomeKeepOut from galactic zero. Each body is placed by rejection sampling
 /// with a fixed number of attempts from a stream of its own, so nothing depends on what else was generated. If a spot can't be found the
 /// body is made lighter (so smaller) and tried again; if that fails too it is dropped.
@@ -23,7 +23,8 @@ public enum BigBodyKind { Moon, Planet }
 /// The guarantee: every aligned block of 3x3x3 field cells (a region) holds at least one planet and one moon. If its cells rolled none, one is
 /// forced into a cell of the region (the cells are tried in a hashed order until one has room). The home cell, at galactic zero, always has a
 /// planet and a moon, 3 to 7 km from zero and clear of the home field, so the nearest ones can be reached without a hyperdrive. (The home
-/// planet is a lighter one, so it fits.)
+/// planet is a lighter one, so it fits.) Stars can fill a region (a clear zone is up to 62 km across, a region 42 km): when no spot outside the
+/// zones can be found for the forced planet or moon, the region goes without it. The home cell's bodies never depend on stars.
 ///
 /// An instance caches what it works out, so keep one per galaxy seed. Not thread safe.
 /// </summary>
@@ -320,12 +321,14 @@ public sealed class BigBodyLayout
     }
 
     /// <summary>Whether a body of this reach fits at this place in the cell (metres from the cell's centre).</summary>
-    bool Fits(Long3 cell, Double3 local, double reach, List<Placed> others, Double3[] lobeCentres, double[] lobeRadii)
+    bool Fits(Long3 cell, Double3 local, double reach, List<Placed> others, Double3[] lobeCentres, double[] lobeRadii, Double3[] starCentres, double[] starClear)
     {
         double half = CellHalf - EdgeKeepOut - reach;
         if (Math.Abs(local.X) > half || Math.Abs(local.Y) > half || Math.Abs(local.Z) > half) return false;
         for (int i = 0; i < lobeCentres.Length; i++)
             if ((local - lobeCentres[i]).Length - lobeRadii[i] - reach < FieldClearance) return false;
+        for (int i = 0; i < starCentres.Length; i++)
+            if ((local - starCentres[i]).Length < starClear[i] + reach) return false;
         foreach (Placed other in others)
             if ((local - other.Local).Length - other.Reach - reach < BodyGap) return false;
         if (cell == Long3.Zero)
@@ -356,6 +359,21 @@ public sealed class BigBodyLayout
             }
         }
 
+        // Stars whose clear zone may touch the cell (none in the home cell: its star is far from zero), as centres in the cell's own metres.
+        Double3[] starCentres = Array.Empty<Double3>();
+        double[] starClear = Array.Empty<double>();
+        if (cell != Long3.Zero)
+        {
+            var near = new List<Star>(2);
+            StarKeepOut.StarsNear(seed, cellCentre, CellHalf * 1.8, near);
+            if (near.Count > 0)
+            {
+                starCentres = new Double3[near.Count];
+                starClear = new double[near.Count];
+                for (int i = 0; i < near.Count; i++) { starCentres[i] = near[i].Centre - cellCentre; starClear[i] = near[i].ClearRadius; }
+            }
+        }
+
         for (int round = 0; round < Rounds; round++)
         {
             Traits t = MakeTraits(cell, slot, kind, Math.Pow(ShrinkPerRound, round));
@@ -371,7 +389,7 @@ public sealed class BigBodyLayout
                     local = planet.Local + rng.Direction() * distance;
                 }
                 else local = new Double3(rng.Range(-half, half), rng.Range(-half, half), rng.Range(-half, half));
-                if (!Fits(cell, local, t.Reach, others, lobeCentres, lobeRadii)) continue;
+                if (!Fits(cell, local, t.Reach, others, lobeCentres, lobeRadii, starCentres, starClear)) continue;
                 return new Placed { Body = Build(slot, t, cellCentre + local), Local = local, Reach = t.Reach, Kind = kind };
             }
         }

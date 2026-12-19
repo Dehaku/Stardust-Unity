@@ -3,6 +3,14 @@
 // Lines starting with // are notes for us and are not shown. Keep the top version the same as Player Settings' version.
 
 # 0.13.0 | 2026-12-18
+- Region map (M): fly the galaxy map, with stars at their real size, every planet and moon as a dot, stations, your ship, your fleet and the trail you left, plus hover cards and a pin at the edge for far things
+- On the map: Align (T) turns your ship to face the selected star, body or station, then holds that facing until you steer; the game keeps running while it is open
+- The heat view moved from M to O
+- Suns: rare red dwarfs, yellow stars and blue giants, far apart; a yellow star always 20 to 40 km from the start, marked on the HUD
+- Near a star its heat comes in through the faces that look at it: hard going about 10 km above a yellow star, touching it nearly impossible
+- Solar generators follow the nearest star and make more the nearer it is (up to 10x at a yellow star's surface)
+- New part: Scoop (Mining page, 3 x 3 x 1, no power): a trickle of Hydrogen and Helium anywhere, a lot near a star, with Helium-3
+- Asteroid fields, moons and planets keep clear of stars; the hyperdrive drops out before a star's heat gets hard
 - New part: Fission generator (3 x 3 x 3), up to 2 MW of heat from Uranium in the hold; it holds itself near 350 °C, so it makes only the heat taken away
 - New part: Fusion generator (3 x 3 x 3), up to 8 MW of heat from a little Helium-3; it takes 10,000 kJ of battery power to ignite
 - Reactors have a Max power setting (25% to 100%) and an On switch, and shut down past 1000 °C; their cores glow as they work

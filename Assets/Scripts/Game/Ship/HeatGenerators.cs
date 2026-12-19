@@ -39,7 +39,11 @@ public class HeatGenerators : MonoBehaviour, IPartPanelSource
     public float BurnPerSecond { get; private set; }
     /// <summary>The heat every reactor on the ship is making now, in kW.</summary>
     public float ReactorKW { get; private set; }
-    void Awake() { assembly = GetComponent<ShipAssembly>(); flight = GetComponent<ShipFlight>(); vessel = GetComponent<Ship>(); power = GetComponent<ShipPower>(); }
+    void Awake()
+    {
+        assembly = GetComponent<ShipAssembly>(); flight = GetComponent<ShipFlight>(); vessel = GetComponent<Ship>(); power = GetComponent<ShipPower>();
+        if (GetComponent<ShipScoops>() == null) gameObject.AddComponent<ShipScoops>(); // every ship that runs heat parts runs its Scoops too
+    }
     void OnEnable() { if (assembly != null) { assembly.Changed += Rescan; Rescan(); } }
     void OnDisable() { if (assembly != null) assembly.Changed -= Rescan; }
 

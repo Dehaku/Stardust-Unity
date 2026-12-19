@@ -11,7 +11,7 @@ using UnityEngine.InputSystem;
 /// cockpit (by how much their drones draw). Heat spreads to neighbouring parts, leaks into space through exposed faces, and leaves
 /// through radiators while they are on (N). A part that reaches its shutdown temperature (PartHeat) stops working until it has cooled
 /// to near ambient. The thermal graph is rebuilt whenever the design changes, keeping each surviving part's heat by its Id. Every part
-/// shows its heat on its look (PartView.SetHeat) a few times a second. The heat view (M, the Ship map's HeatOverlay action, in flight and in build
+/// shows its heat on its look (PartView.SetHeat) a few times a second. The heat view (O, the Ship map's HeatOverlay action, in flight and in build
 /// mode) steps through Off (no glow), Hot glow (the shells) and Detailed: the overlay draws every built part in a flat glowing colour by how far it is toward its shutdown temperature (HeatPalette): the
 /// grinder's rig is hidden meanwhile, and its part's own box coloured in its place. Put it on the ship root.
 /// </summary>
@@ -19,7 +19,7 @@ using UnityEngine.InputSystem;
 public class ShipHeat : MonoBehaviour, IShipHeat, IPartPanelSource
 {
     [Header("Input")]
-    [Tooltip("Input Actions asset (StardustControls): the Ship map's Radiators action (N) switches the radiators on and off, and its HeatOverlay action (M) the heat overlay. Empty: those keys by raw polling.")]
+    [Tooltip("Input Actions asset (StardustControls): the Ship map's Radiators action (N) switches the radiators on and off, and its HeatOverlay action (O) the heat overlay. Empty: those keys by raw polling.")]
     [SerializeField] InputActionAsset controls;
     [SerializeField] string actionMap = ShipControls.DefaultMap;
     [Tooltip("Off for a fleet vessel: N and M belong to the player's ship, so a vessel never reads them. Its radiators are on.")]
@@ -45,8 +45,18 @@ public class ShipHeat : MonoBehaviour, IShipHeat, IPartPanelSource
     InputAction aRadiators, aOverlay;
     readonly List<Renderer> hiddenRig = new List<Renderer>();
     Transform rig;
-    float dockPowerUse, stepPending, lookTimer;
-    bool dirty = true, overlayOn;
+    float dockPowerUse, stepPending, lookTimer, sunTimer;
+    bool dirty = true, overlayOn, sunCoupled;
+    readonly List<EnvelopeBody> nearBodies = new List<EnvelopeBody>();
+    string heatSource;
+
+    /// <summary>How often (seconds) the way to a star and every part's exposure to it are measured again.</summary>
+    const float SunCheckSeconds = 0.5f;
+
+    /// <summary>The temperature of the space around the ship now, in °C: ambient far from any star (BodyEnvelope).</summary>
+    public float EnvironmentC => thermal.EnvironmentC;
+    /// <summary>The star (or other envelope body) whose heat the ship is in, or null.</summary>
+    public string HeatSource => heatSource;
 
     /// <summary>The simulation, for the HUD (hottest part, shut-down count, what the radiators shed).</summary>
     public ShipThermal Thermal => thermal;
@@ -202,7 +212,7 @@ public class ShipHeat : MonoBehaviour, IShipHeat, IPartPanelSource
         if (pressed) ToggleRadiators();
 
         if (aOverlay != null) pressed = aOverlay.WasPressedThisFrame();
-        else { Keyboard k = Keyboard.current; pressed = k != null && k.mKey.wasPressedThisFrame; }
+        else { Keyboard k = Keyboard.current; pressed = k != null && k.oKey.wasPressedThisFrame; }
         if (pressed)
         {
             SetView(HeatViews.Next(View));
@@ -223,6 +233,7 @@ public class ShipHeat : MonoBehaviour, IShipHeat, IPartPanelSource
         if (dirty) Rebuild();
 
         ProduceOwned();
+        UpdateSunHeat();
         stepPending += Time.fixedDeltaTime;
         if (stepPending >= tickSeconds)
         {
@@ -239,10 +250,37 @@ public class ShipHeat : MonoBehaviour, IShipHeat, IPartPanelSource
         }
     }
 
+    /// <summary>
+    /// A star's heat (BodyEnvelope, EnvelopeRules): every half second, the hottest envelope around the ship sets the environment's
+    /// temperature, and each part's faces that look toward it (in the ship's present turn, clear of the ship's own parts) set how strongly
+    /// it is pulled toward that temperature. Far from any star nothing comes in. Galactic doubles throughout, so a forced shift changes nothing.
+    /// </summary>
+    void UpdateSunHeat()
+    {
+        sunTimer -= Time.fixedDeltaTime;
+        if (sunTimer > 0f) return;
+        sunTimer = SunCheckSeconds;
+        GalacticPosition at = WorldOrigin.ToGalactic(transform.position);
+        Envelopes.Near(at, nearBodies);
+        double env = EnvelopeRules.EnvironmentC(at, nearBodies, out Double3 toward, out int source);
+        thermal.EnvironmentC = (float)env;
+        heatSource = source >= 0 ? nearBodies[source].Name : null;
+        if (env < PartHeat.AmbientC + BodyEnvelope.NegligibleC)
+        {
+            if (sunCoupled) foreach (ShipPart p in thermal.Parts) thermal.SetSunCoupling(p, 0f);
+            sunCoupled = false;
+            return;
+        }
+        Vec3 local = (Quaternion.Inverse(transform.rotation) * new Vector3((float)toward.X, (float)toward.Y, (float)toward.Z)).ToVec3();
+        foreach (ShipPart p in thermal.Parts) thermal.SetSunCoupling(p, EnvelopeRules.SunCoupling(assembly.Design, p, local));
+        sunCoupled = true;
+    }
+
     /// <summary>Builds the thermal graph for the design and lists the parts whose heat is made here.</summary>
     void Rebuild()
     {
         dirty = false;
+        sunTimer = 0f; // the new graph has no star couplings yet: measure them at once
         thermal.Rebuild(assembly.Design);
         owned.Clear();
         radiators.Clear();
@@ -307,6 +345,7 @@ public class ShipHeat : MonoBehaviour, IShipHeat, IPartPanelSource
         panel.Section("Heat");
         panel.Readout("Temperature", () => TemperatureText(part));
         panel.Readout("State", () => StateText(part));
+        panel.Readout("From the star", () => thermal.Tracks(part) && thermal.SunKW(part) > 0.05f ? "<color=#FFB45A>" + Kw(thermal.SunKW(part)) + "</color>" : "none");
         switch (part.Kind)
         {
             case PartKind.Radiator:

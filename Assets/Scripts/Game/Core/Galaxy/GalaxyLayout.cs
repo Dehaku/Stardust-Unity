@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 /// <summary>
 /// The coarse layout of the galaxy: where the asteroid fields are and, by what is left over, the voids between them. Everything is worked
@@ -13,6 +14,9 @@ using System;
 ///
 /// The cell at galactic zero always has a field, centred within HomeCentreOffset of zero and smaller than most (HomeReach), so the ship starts
 /// among generated asteroids (kept clear of the start and the stations, GalaxyRules.ClearOfHome).
+///
+/// Stars (StarLayout) keep fields out: a field whose lobes (Reach from its centre) would reach into a star's clear zone (radius plus hard
+/// altitude) is dropped whole, so its cell is a void. The home field is never touched: the home star sits 20 to 40 km from zero.
 /// </summary>
 public static class GalaxyLayout
 {
@@ -69,7 +73,9 @@ public static class GalaxyLayout
         }
 
         AsteroidFamily family = AsteroidFamily.Make(SeedHash.Combine(hash, 0x464D));
-        return new GalaxyField(cell, GalacticPosition.CentreOf(centreSector) + offset, lobes, family, home);
+        var made = new GalaxyField(cell, GalacticPosition.CentreOf(centreSector) + offset, lobes, family, home);
+        if (!home && !StarKeepOut.IsClear(seed, made.Centre, made.Reach)) return null; // reaches into a star's clear zone: no field here
+        return made;
     }
 
     /// <summary>The field a sector belongs to, or null in a void.</summary>
@@ -132,5 +138,55 @@ public sealed class GalaxyField
             foreach (FieldLobe lobe in Lobes) reach = Math.Max(reach, lobe.Offset.Length + lobe.Radius);
             return reach;
         }
+    }
+}
+
+/// <summary>
+/// Asks where stars are for the generators (fields, moons and planets, satellites), which run on any thread: a small per-thread cache of
+/// the stars of the cells looked at (StarLayout.StarOfCell is pure but builds a mix each time), so a query is a couple of dictionary reads.
+/// A star's clear zone always lies inside its own star cell (StarLayout.EdgeMargin), so only the star cell of a place, plus the neighbours
+/// it is within reach of, can hold a star that matters.
+/// </summary>
+public static class StarKeepOut
+{
+    [ThreadStatic] static Dictionary<Long3, Star> cache;
+    [ThreadStatic] static long cacheSeed;
+    const int MaxCached = 2048;
+
+    static Star StarIn(long seed, Long3 cell)
+    {
+        if (cache == null || cacheSeed != seed || cache.Count > MaxCached) { cache = new Dictionary<Long3, Star>(); cacheSeed = seed; }
+        if (cache.TryGetValue(cell, out Star s)) return s;
+        s = StarLayout.StarOfCell(seed, cell);
+        cache[cell] = s;
+        return s;
+    }
+
+    /// <summary>Adds the stars whose clear zone may be within reach of a sphere at this place (into is not cleared).</summary>
+    public static void StarsNear(long seed, GalacticPosition centre, double reach, List<Star> into)
+    {
+        Long3 c = StarLayout.CellOf(centre);
+        Double3 o = centre - StarLayout.CellCentre(c);
+        double half = StarLayout.CellSize * 0.5;
+        int x0 = o.X < -half + reach ? -1 : 0, x1 = o.X > half - reach ? 1 : 0;
+        int y0 = o.Y < -half + reach ? -1 : 0, y1 = o.Y > half - reach ? 1 : 0;
+        int z0 = o.Z < -half + reach ? -1 : 0, z1 = o.Z > half - reach ? 1 : 0;
+        for (int x = x0; x <= x1; x++)
+            for (int y = y0; y <= y1; y++)
+                for (int z = z0; z <= z1; z++)
+                {
+                    Star s = StarIn(seed, new Long3(c.X + x, c.Y + y, c.Z + z));
+                    if (s != null) into.Add(s);
+                }
+    }
+
+    /// <summary>Whether a sphere of this reach at this place stays out of every star's clear zone (same answer as StarLayout.IsClear, cheaper).</summary>
+    public static bool IsClear(long seed, GalacticPosition centre, double reach)
+    {
+        var near = new List<Star>(2);
+        StarsNear(seed, centre, reach, near);
+        foreach (Star s in near)
+            if (GalacticPosition.Distance(centre, s.Centre) < s.ClearRadius + reach) return false;
+        return true;
     }
 }

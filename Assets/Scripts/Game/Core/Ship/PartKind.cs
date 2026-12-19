@@ -51,6 +51,8 @@ public enum PartKind
     CoolantPump,
     /// <summary>A Coolant pump filled with Cryonite: ten times the heat.</summary>
     CryoniteCoolantPump,
+    /// <summary>Gathers gas from open space, and lots of it near a star (ScoopRules, BodyEnvelope).</summary>
+    Scoop,
 }
 
 /// <summary>
@@ -273,6 +275,7 @@ public sealed class PartDef
         new PartDef(PartKind.FusionGenerator, "Fusion generator", "Fuses a little Helium-3 from the hold for very intense heat. Needs a jolt of battery power to ignite, then holds itself at a steady temperature: put Thermal generators or Coolant pumps against it, and Insulation between it and the rest of the ship.", new Int3(3, 3, 3), 710.2f, buildSeconds: 30f, massPerBlock: 30f),
         new PartDef(PartKind.CoolantPump, "Coolant pump", "Moves heat from the part behind it to the part in front, even into a hotter part, on electricity. Pumps in a line pass the heat along. It stops before it overheats the part in front.", new Int3(1, 1, 1), 29.9f, powerUse: PumpPowerUse),
         new PartDef(PartKind.CryoniteCoolantPump, "Cryonite coolant pump", "A Coolant pump filled with Cryonite: moves ten times as much heat.", new Int3(1, 1, 1), 120f, powerUse: PumpPowerUse),
+        new PartDef(PartKind.Scoop, "Scoop", "Gathers Hydrogen and Helium from space into the hold: a trickle anywhere, a lot near a star, with some Helium-3. The nearer the star, the more it gathers, and the hotter it gets. Its face needs a clear view of space. Needs no power.", new Int3(3, 3, 1), 252.9f, buildSeconds: 15f, flat: true),
     };
 
     /// <summary>Every part, in palette order.</summary>
