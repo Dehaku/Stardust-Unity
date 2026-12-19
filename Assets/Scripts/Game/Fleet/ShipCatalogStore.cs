@@ -15,7 +15,7 @@ public static class ShipCatalogStore
     /// <summary>Goes up on every change, so the menu knows to list again.</summary>
     public static int Revision { get; private set; }
 
-    public static string SavePath => Path.Combine(Application.persistentDataPath, FileName);
+    public static string SavePath => Path.Combine(SaveRoot.Path, FileName);
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics() { data = null; Revision = 0; }

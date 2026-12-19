@@ -100,7 +100,7 @@ public class HudArranger : MonoBehaviour
     [Tooltip("Thickness of the outline, in canvas units.")]
     [SerializeField, Range(1f, 8f)] float outlineWidth = 3f;
 
-    public string SavePath => Path.Combine(Application.persistentDataPath, saveFile);
+    public string SavePath => Path.Combine(SaveRoot.Path, saveFile);
 
     sealed class PanelView
     {

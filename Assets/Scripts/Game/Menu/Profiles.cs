@@ -39,7 +39,7 @@ public static class Profiles
         summaryDirty = false; summaryStamp = float.NegativeInfinity;
     }
 
-    public static SaveProfiles Store => store ?? (store = new SaveProfiles(Application.persistentDataPath, new UnityJson()));
+    public static SaveProfiles Store => store ?? (store = new SaveProfiles(SaveRoot.Path, new UnityJson()));
 
     /// <summary>The id of the profile the game plays (made, migrated or chosen on first use).</summary>
     public static string CurrentId { get { Ensure(); return current; } }
@@ -69,13 +69,13 @@ public static class Profiles
             }
             else
             {
-                string wanted = PlayerPrefs.GetString(PrefKey, "");
+                string wanted = PlayerPrefs.GetString(SaveRoot.Key(PrefKey), "");
                 List<ProfileEntry> list = Store.List();
                 if (wanted.Length > 0 && Directory.Exists(Store.FolderOf(wanted))) current = wanted;
                 else if (list.Count > 0) current = list[0].Id;
                 else current = Store.Create("Profile 1", DateTime.UtcNow);
             }
-            PlayerPrefs.SetString(PrefKey, current);
+            PlayerPrefs.SetString(SaveRoot.Key(PrefKey), current);
         }
         catch (Exception e)
         {
@@ -89,7 +89,7 @@ public static class Profiles
     public static void Select(string id)
     {
         current = id;
-        PlayerPrefs.SetString(PrefKey, id);
+        PlayerPrefs.SetString(SaveRoot.Key(PrefKey), id);
         PlayerPrefs.Save();
         try { Store.Touch(id, DateTime.UtcNow); } catch (Exception e) { Debug.LogWarning($"[Stardust] Couldn't update the profile: {e.Message}"); }
     }

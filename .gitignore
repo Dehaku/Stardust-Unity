@@ -161,3 +161,6 @@ InitTestScene*.unity*
 # Unity's crash-recovery scenes.
 /[Aa]ssets/_Recovery/
 /[Aa]ssets/_Recovery.meta
+
+# Dev Saves (editor test saves, Stardust/Dev Saves): never committed
+/DevSaves/
