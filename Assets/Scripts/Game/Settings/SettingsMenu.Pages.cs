@@ -33,8 +33,12 @@ public sealed partial class SettingsMenu
             SwitchRow(list, r, "VSync", "Matches the screen's refresh; stops tearing.", GameSettings.VSync);
             OptionRow(list, r, "Frame-rate cap", "Without VSync, the most frames a second.", GameSettings.FrameCap);
         }
+    }
+
+    void BuildGeneral(RectTransform list, List<Action> r)
+    {
         Header(list, "INTERFACE");
-        SwitchRow(list, r, "HUD bar at the bottom", "Credits, hold, power, fuel, heat and speed in one bar: off puts it along the top of the screen, on along the bottom.", GameSettings.HudBottom);
+        SwitchRow(list, r, "HUD bar at the bottom", "Credits, hold, power, fuel, heat and speed in one bar: on puts it along the bottom of the screen, off along the top.", GameSettings.HudBottom);
     }
 
     void BuildAudio(RectTransform list, List<Action> r)

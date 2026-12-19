@@ -23,11 +23,11 @@ public sealed class HudStrip : MonoBehaviour
     public const int HoldSegments = 6;
 
     /// <summary>The Settings > Interface choice: the bar at the bottom of the screen instead of the top.</summary>
-    public static bool AtBottom;
+    public static bool AtBottom = true; // the settings' default: the bar along the bottom
     public static HudStrip Instance { get; private set; }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() { AtBottom = false; Instance = null; holdToggle = null; holdLooked = false; }
+    static void ResetStatics() { AtBottom = true; Instance = null; holdToggle = null; holdLooked = false; }
 
     // ------------------------------------------------------------------ what GameHud fills in
 

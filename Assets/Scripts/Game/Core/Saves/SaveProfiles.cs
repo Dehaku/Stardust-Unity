@@ -38,6 +38,8 @@ public sealed class ProfileEntry
     public ProfileStatus Status;
     /// <summary>Plain English: what is wrong (Outdated, Corrupt), or empty.</summary>
     public string Reason = "";
+    /// <summary>The bytes of its game files (what an export packs): player, ships, world and dug bodies.</summary>
+    public long Bytes;
     public bool Playable => Status == ProfileStatus.Ok || Status == ProfileStatus.Empty;
     public string Name => string.IsNullOrWhiteSpace(Data.name) ? Id : Data.name;
     public DateTime LastPlayed => SaveProfiles.ReadTime(Data.lastPlayedUtc, SaveProfiles.ReadTime(Data.createdUtc, DateTime.MinValue));
@@ -188,7 +190,7 @@ public sealed class SaveProfiles
         foreach (string dir in Directory.GetDirectories(ProfilesDir))
         {
             string id = Path.GetFileName(dir);
-            if (id != DeletedFolder) ids.Add(id);
+            if (!id.StartsWith("_", StringComparison.Ordinal)) ids.Add(id); // _deleted and other working folders aren't profiles
         }
         return ids;
     }
@@ -217,6 +219,7 @@ public sealed class SaveProfiles
             try { entry.Data.createdUtc = WriteTime(Directory.GetCreationTimeUtc(folder)); } catch (Exception) { /* no time */ }
         }
         Judge(entry);
+        entry.Bytes = SaveArchive.GameBytes(folder);
         return entry;
     }
 
@@ -244,6 +247,8 @@ public sealed class SaveProfiles
         string problem = TryRead(player, out p);
         if (problem != null) { Fail(e, ProfileStatus.Corrupt, problem); return; }
         if (p.version != PlayerData.CurrentVersion) { Fail(e, ProfileStatus.Outdated, VersionText(PlayerFile, p.version, PlayerData.CurrentVersion)); return; }
+        // The list shows the save's own numbers (a copied or never-summarised profile has none of its own yet).
+        if (e.Data != null) { e.Data.credits = p.credits; e.Data.creative = p.creative; }
         if (!File.Exists(ships)) { Fail(e, ProfileStatus.Corrupt, "ships.json is missing"); return; }
         ShipsSaveData s;
         problem = TryRead(ships, out s);
@@ -340,6 +345,49 @@ public sealed class SaveProfiles
         if (rank != null) d.rank = rank;
         if (creative.HasValue) d.creative = creative.Value;
         WriteData(id, d);
+    }
+
+    /// <summary>The profile packed into a .stardust file's bytes (see SaveArchive). Throws when it has no saved game yet.</summary>
+    public byte[] Export(string id, string gameVersion, DateTime nowUtc) =>
+        SaveArchive.Pack(FolderOf(id), Inspect(id).Name, gameVersion, nowUtc, json);
+
+    /// <summary>
+    /// Makes a new profile from a .stardust file's bytes. Returns null and the new profile's id, or what is wrong in plain English (and no
+    /// profile is made). The new profile is named as the save was, with " (imported)" when that name is taken. An import from another
+    /// version may come in Outdated: the list then shows it greyed out with the reason, like any other.
+    /// </summary>
+    public string Import(byte[] data, DateTime nowUtc, out string id)
+    {
+        id = null;
+        string problem = SaveArchive.Read(data, json, out SaveArchiveManifest manifest, out Dictionary<string, byte[]> files);
+        if (problem != null) return problem;
+        string name = SaveProfiles.CleanName(manifest.name);
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (ProfileEntry e in List()) names.Add(e.Name);
+        if (names.Contains(name))
+        {
+            string baseName = CleanName(name.Length > 21 ? name.Substring(0, 21) : name) + " (imported)";
+            name = baseName;
+            for (int n = 2; names.Contains(name); n++) name = baseName.Substring(0, baseName.Length - 1) + " " + n + ")";
+        }
+        string made = Create(name, nowUtc);
+        try
+        {
+            string folder = FolderOf(made);
+            foreach (KeyValuePair<string, byte[]> f in files)
+            {
+                string path = Path.Combine(folder, f.Key.Replace('/', Path.DirectorySeparatorChar));
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                File.WriteAllBytes(path, f.Value);
+            }
+        }
+        catch (Exception e)
+        {
+            Delete(made, nowUtc); // half-written: out of the list (moved to _deleted, as every delete is)
+            return "The save couldn't be written: " + e.Message;
+        }
+        id = made;
+        return null;
     }
 
     /// <summary>Takes a profile out of the list by moving its folder to Profiles/_deleted/&lt;id&gt;-&lt;stamp&gt;. Nothing is deleted. Returns where it went, or null.</summary>

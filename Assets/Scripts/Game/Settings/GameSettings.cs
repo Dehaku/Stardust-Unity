@@ -18,7 +18,7 @@ public static class GameSettings
     /// <summary>The SettingsProvider asset (made in the editor; without it a default one is made, with no key rebinding).</summary>
     public const string ProviderResource = "Settings/StardustSettings";
     /// <summary>The groups the menu resets a page by.</summary>
-    public const string GraphicsGroup = "Graphics", AudioGroup = "Audio", MouseGroup = "Mouse", KeysGroup = "Keys";
+    public const string GeneralGroup = "General", GraphicsGroup = "Graphics", AudioGroup = "Audio", MouseGroup = "Mouse", KeysGroup = "Keys";
 
     /// <summary>A web build (the browser's canvas): VSync, the frame cap and the window mode are the browser's, and the render scale tops out at 100 %.</summary>
     public static bool Web => Application.platform == RuntimePlatform.WebGLPlayer;
@@ -128,7 +128,7 @@ public static class GameSettings
             FullScreen = s.GetOrCreateBool("graphics.fullscreen", false, G(GraphicsGroup), new FullScreenConnection(), Provider);
         }
         // Interface (on the Graphics page, so its reset covers it): the HUD strip's side of the screen, read by HudStrip.
-        HudBottom = s.GetOrCreateBool("interface.hudBottom", false, G(GraphicsGroup), new GetSetConnection<bool>(() => HudStrip.AtBottom, v => HudStrip.AtBottom = v), Provider);
+        HudBottom = s.GetOrCreateBool("interface.hudBottom", true, G(GeneralGroup), new GetSetConnection<bool>(() => HudStrip.AtBottom, v => HudStrip.AtBottom = v), Provider);
         // Audio: every sound plays through the listener (no mixer groups, no separate music), so the master volume is the one control.
         MasterVolume = s.GetOrCreateFloat("audio.master", 100f, G(AudioGroup), new AudioVolumeConnection(new Vector2(SettingsMath.VolumeMin, SettingsMath.VolumeMax)), Provider);
         // Controls: the mouse feel lives in ControlPrefs, which ShipFlight, OrbitCamera and MapScreen read.

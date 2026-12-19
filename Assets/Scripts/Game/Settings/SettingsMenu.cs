@@ -17,9 +17,9 @@ using UnityEngine.UI;
 /// </summary>
 public sealed partial class SettingsMenu : MonoBehaviour
 {
-    enum Page { Keys, Graphics, Audio, Controls }
-    static readonly string[] PageNames = { "Keys", "Graphics", "Audio", "Controls" };
-    const int PageCount = 4;
+    enum Page { General, Keys, Graphics, Audio, Controls }
+    static readonly string[] PageNames = { "General", "Keys", "Graphics", "Audio", "Controls" };
+    const int PageCount = 5;
     const float Width = 1100f, Height = 820f, Bar = 60f, Foot = 64f;
 
     public static SettingsMenu Active { get; private set; }
@@ -31,8 +31,8 @@ public sealed partial class SettingsMenu : MonoBehaviour
     readonly RectTransform[] pages = new RectTransform[PageCount];
     readonly RectTransform[] contents = new RectTransform[PageCount];
     readonly Button[] tabs = new Button[PageCount];
-    readonly List<Action>[] refreshers = { new List<Action>(), new List<Action>(), new List<Action>(), new List<Action>() };
-    Page page = Page.Keys;
+    readonly List<Action>[] refreshers = { new List<Action>(), new List<Action>(), new List<Action>(), new List<Action>(), new List<Action>() };
+    Page page = Page.General;
     Button resetButton, menuButton;
     bool open, dirty, othersPrev;
     float nextRefresh;
@@ -223,6 +223,7 @@ public sealed partial class SettingsMenu : MonoBehaviour
             contents[i] = Ui.Scroll(pages[i], 6f, 0f);
             pages[i].gameObject.SetActive(false);
         }
+        BuildGeneral(contents[(int)Page.General], refreshers[(int)Page.General]);
         BuildKeys(contents[(int)Page.Keys], refreshers[(int)Page.Keys]);
         BuildGraphics(contents[(int)Page.Graphics], refreshers[(int)Page.Graphics]);
         BuildAudio(contents[(int)Page.Audio], refreshers[(int)Page.Audio]);
@@ -260,6 +261,7 @@ public sealed partial class SettingsMenu : MonoBehaviour
         KeyBindings.Cancel();
         switch (page)
         {
+            case Page.General: GameSettings.ResetGroup(GameSettings.GeneralGroup); break;
             case Page.Graphics: GameSettings.ResetGroup(GameSettings.GraphicsGroup); break;
             case Page.Audio: GameSettings.ResetGroup(GameSettings.AudioGroup); break;
             case Page.Controls:

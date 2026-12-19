@@ -4,6 +4,10 @@
 
 # 0.14.0 | 2026-12-19
 - Main menu: Continue, New Game, Settings and About, with short scenes of the game playing behind it
+- Settings has a General tab first, holding the HUD bar switch; the HUD bar now starts at the bottom
+- The Continue page has "Open in Explorer" to show the save folders (not in the web version)
+- Send a save to someone: Export packs a profile into one .stardust file (a download on the web), and Import save makes a new profile from one
+- The profile list shows each save's size
 - Save profiles: each game has its own profile; your old save becomes "Profile 1" (the old files are kept)
 - A profile that is damaged or from an old version is greyed out with the reason; an unreadable save is kept aside, never overwritten
 - Saves are written safely (the old file is kept as .bak), and "Main menu" in the settings saves and returns to the menu

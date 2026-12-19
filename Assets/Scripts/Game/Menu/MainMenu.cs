@@ -21,7 +21,7 @@ public sealed class MainMenu : MonoBehaviour
     enum Page { None, Continue, New, About }
 
     const float ColumnX = 70f, ColumnY = 300f, ButtonW = 320f, ButtonH = 66f, ButtonGap = 14f;
-    const float PageX = 450f, PageY = 300f, PageW = 780f, PageH = 600f;
+    const float PageX = 450f, PageY = 300f, PageW = 920f, PageH = 600f;
     static readonly Color Yellow = new Color(1f, 0.9f, 0.25f);
 
     RectTransform root, pageHost;
@@ -179,9 +179,42 @@ public sealed class MainMenu : MonoBehaviour
 
     void BuildContinue(RectTransform p)
     {
-        RectTransform view = Ui.Node("List", p).Stretch(20f, 76f, 14f, 18f);
+        RectTransform view = Ui.Node("List", p).Stretch(20f, 76f, 14f, 56f);
         continueList = Ui.Scroll(view, 10f);
+        // What an export or import did (or why it failed), under the list.
+        continueStatus = Ui.Label(p, "", 18f, Ui.Dim, UiWeight.Medium);
+        continueStatus.rectTransform.BottomBand(24f, 24f, 14f, 34f);
+        continueStatus.overflowMode = TextOverflowModes.Ellipsis;
+        Button import = Ui.Button(p, "Import save", UiButton.Ghost, ImportSave, 18f);
+        ((RectTransform)import.transform).TopRight(18f, 14f, 150f, 40f);
+#if !UNITY_WEBGL || UNITY_EDITOR
+        // The saves on disk, in a new Explorer (Finder) window. The web build keeps its saves in the browser, so it has no folder to show.
+        Button folder = Ui.Button(p, "Open in Explorer", UiButton.Ghost, () => SaveTransfer.OpenFolder(Profiles.Store.ProfilesDir), 18f);
+        ((RectTransform)folder.transform).TopRight(176f, 14f, 190f, 40f);
+#endif
     }
+
+    TMP_Text continueStatus;
+
+    void Status(string text, bool ok)
+    {
+        if (continueStatus == null) return;
+        continueStatus.text = text;
+        continueStatus.color = ok ? Ui.Dim : Yellow;
+    }
+
+    void ImportSave()
+    {
+        SaveTransfer.Import((text, ok) =>
+        {
+            if (this == null) return;
+            RefreshProfiles(false);
+            if (!pageOpen || page != Page.Continue) ShowPage(Page.Continue);
+            Status(text, ok);
+        });
+    }
+
+    void ExportSave(string id) => SaveTransfer.Export(id, (text, ok) => { if (this != null) Status(text, ok); });
 
     /// <summary>Reads the profiles again and redraws the list. Opens a page first on the first call: Continue when something can be played, else New Game.</summary>
     void RefreshProfiles(bool first)
@@ -192,16 +225,16 @@ public sealed class MainMenu : MonoBehaviour
         catch (Exception e) { Debug.LogWarning($"[Stardust] Couldn't list the profiles: {e.Message}"); list = new List<ProfileEntry>(); }
         bool anyPlayable = false;
         foreach (ProfileEntry e in list) if (e.Playable) anyPlayable = true;
-        continueButton.gameObject.SetActive(anyPlayable);
+        continueButton.gameObject.SetActive(list.Count > 0); // greyed-out profiles are listed there too (with their reason, and Export)
         if (continueList != null) FillList(list);
         // The menu opens with no page, so the scenes behind show in full.
-        if (!first && pageOpen && !anyPlayable && page == Page.Continue) ShowPage(Page.New);
+        if (!first && pageOpen && list.Count == 0 && page == Page.Continue) ShowPage(Page.New);
     }
 
     void FillList(List<ProfileEntry> list)
     {
         for (int i = continueList.childCount - 1; i >= 0; i--) Destroy(continueList.GetChild(i).gameObject);
-        if (list.Count == 0) { Ui.Note(continueList, "No games yet. Start one with New Game.", 50f); return; }
+        if (list.Count == 0) { Ui.Note(continueList, "No games yet. Start one with New Game, or import a save someone sent you.", 50f); return; }
         foreach (ProfileEntry entry in list) AddCard(entry);
     }
 
@@ -213,23 +246,28 @@ public sealed class MainMenu : MonoBehaviour
         RectTransform info = Ui.Node("Info", row).Stretch(); // the labels below are placed inside the whole row
         info.gameObject.AddComponent<CanvasGroup>().alpha = ok ? 1f : 0.42f;
         TMP_Text name = Ui.Label(info, entry.Name, 27f, Ui.Text, UiWeight.Bold);
-        name.rectTransform.TopBand(22f, 380f, 6f, 42f); // taller than the font's line, or TextMeshPro drops the text
+        name.rectTransform.TopBand(22f, 440f, 6f, 42f); // taller than the font's line, or TextMeshPro drops the text
         TMP_Text stats = Ui.Label(info, Describe(entry), 18f, Ui.Dim, UiWeight.Medium);
-        stats.rectTransform.TopBand(22f, 380f, 46f, 26f);
+        stats.rectTransform.TopBand(22f, 440f, 46f, 26f);
         if (!ok)
         {
             TMP_Text why = Ui.Para(row, entry.Reason + ".", 17f, Yellow, UiWeight.SemiBold);
-            why.rectTransform.TopBand(22f, 250f, 76f, 50f); // no Play button here: the reason gets the room, on two lines
+            why.rectTransform.TopBand(22f, 330f, 76f, 50f); // no Play button here: the reason gets the room, on two lines
         }
         string id = entry.Id, nm = entry.Name;
         Button del = Ui.Button(row, "Delete", UiButton.Ghost, () => AskDelete(id, nm), 18f);
-        ((RectTransform)del.transform).TopRight(16f, 36f, 100f, 46f);
+        ((RectTransform)del.transform).TopRight(16f, 36f, 90f, 46f);
         Button ren = Ui.Button(row, "Rename", UiButton.Ghost, () => AskRename(id, nm), 18f);
-        ((RectTransform)ren.transform).TopRight(124f, 36f, 110f, 46f);
+        ((RectTransform)ren.transform).TopRight(112f, 36f, 96f, 46f);
+        if (entry.Status != ProfileStatus.Empty) // a greyed-out one too: sending it on is how someone else can look at what went wrong
+        {
+            Button export = Ui.Button(row, "Export", UiButton.Ghost, () => ExportSave(id), 18f);
+            ((RectTransform)export.transform).TopRight(214f, 36f, 92f, 46f);
+        }
         if (ok)
         {
             Button play = Ui.Button(row, entry.Status == ProfileStatus.Empty ? "Start" : "Play", UiButton.Primary, () => Play(id), 20f);
-            ((RectTransform)play.transform).TopRight(242f, 30f, 120f, 58f);
+            ((RectTransform)play.transform).TopRight(314f, 30f, 116f, 58f);
         }
     }
 
@@ -238,10 +276,11 @@ public sealed class MainMenu : MonoBehaviour
         if (e.Status == ProfileStatus.Empty) return "A new game: nothing played yet";
         var sb = new StringBuilder();
         DateTime at = e.LastPlayed;
-        sb.Append("Last played ").Append(at <= DateTime.MinValue.AddDays(2) ? "never" : at.ToLocalTime().ToString("yyyy-MM-dd HH:mm"));
-        sb.Append("   |   ").Append(e.Data.credits.ToString("#,0", Ui.Culture)).Append(" credits");
-        if (!string.IsNullOrEmpty(e.Data.rank)) sb.Append("   |   ").Append(e.Data.rank);
-        if (e.Data.creative) sb.Append("   |   Creative");
+        sb.Append(at <= DateTime.MinValue.AddDays(2) ? "Never played" : at.ToLocalTime().ToString("yyyy-MM-dd HH:mm"));
+        sb.Append("  |  ").Append(e.Data.credits.ToString("#,0", Ui.Culture)).Append(" cr");
+        if (!string.IsNullOrEmpty(e.Data.rank)) sb.Append("  |  ").Append(e.Data.rank);
+        if (e.Data.creative) sb.Append("  |  Creative");
+        sb.Append("  |  ").Append(SaveArchive.SizeText(e.Bytes)); // the game files' size: about what an export weighs (bodies don't pack smaller)
         return sb.ToString();
     }
 
@@ -282,6 +321,12 @@ public sealed class MainMenu : MonoBehaviour
 
         Button start = Ui.Button(p, "Start", UiButton.Primary, StartNew, 26f);
         ((RectTransform)start.transform).TopLeft(30f, 380f, 260f, 70f);
+
+        // A save someone sent: it becomes a profile of its own (listed under Continue).
+        TMP_Text iNote = Ui.Label(p, "Or play a save someone sent you (a .stardust file):", 18f, Ui.Dim, UiWeight.Medium);
+        iNote.rectTransform.TopBand(30f, 30f, 486f, 30f);
+        Button import = Ui.Button(p, "Import save", UiButton.Normal, ImportSave, 20f);
+        ((RectTransform)import.transform).TopLeft(30f, 522f, 200f, 50f);
     }
 
     void StartNew()
