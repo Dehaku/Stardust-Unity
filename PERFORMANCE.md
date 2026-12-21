@@ -53,6 +53,9 @@ Settings (Player Settings > Web), as of 2026-12-21:
 - **Enable Native C/C++ Multithreading: on.** Burst jobs, physics and Voxelica's meshing jobs use worker threads. C# threads and `Task.Run`
   still don't exist on the web; use `Background.Run`, which does the work at once there (so hand it over a little at a time).
 - **WebAssembly 2023: on** (SIMD, native exceptions; needs a 2023 or newer browser).
+- **Native web plugins (.a, .bc) must be built with atomics and bulk memory**, or the threaded link fails ("wasm-ld: --shared-memory is
+  disallowed by X.o"). App UI's (a dependency of com.unity.ai.inference, editor-only here) is left out of builds by
+  `Editor/AppUIPluginFilter.cs`. Check any new package with a web `.a` before a long build.
 - **Memory:** starts at 1024 MB, grows to at most 4096 MB. It never shrinks, and growing can fail late in a session (`abortOnCannotGrowMemory`).
 - **Compression:** Gzip, no decompression fallback, so the server must send `Content-Encoding`.
 - **Server:** `SS.py` in the build folder (double-click `Start Server.bat`) sends `Content-Encoding` plus `Cross-Origin-Opener-Policy:
