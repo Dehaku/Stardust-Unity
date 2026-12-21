@@ -14,14 +14,30 @@ public sealed partial class AsteroidStreamer
 {
     /// <summary>The stand-in mesh's average radius is a bit under 1; this scales a bounding radius to about the real body's size.</summary>
     const float StandInScale = 0.95f;
-    /// <summary>Instances in one instanced draw call.</summary>
-    const int InstancesPerCall = 1000;
+    /// <summary>Instances in one instanced draw call (kept under what a web build's uniform buffers hold, with the colour array too).</summary>
+    const int InstancesPerCall = 500;
+    /// <summary>How long a stand-in takes to dither out once its real body shows.</summary>
+    const float StandInFadeSeconds = 0.5f;
+    /// <summary>Most rocks whose colour is worked out in one batch build (the rest use their field's colour until the next frame's rebuild).</summary>
+    const int ColoursPerBuild = 300;
 
     StandInSet standIns;
     static readonly Plane[] planes = new Plane[6];
-    static readonly Dictionary<(int variant, ulong family), List<Matrix4x4>> groups = new Dictionary<(int, ulong), List<Matrix4x4>>();
+    static readonly List<Matrix4x4>[] groupMatrices = NewLists<Matrix4x4>();
+    static readonly List<Vector4>[] groupColours = NewLists<Vector4>();
+    static readonly List<Rock>[] groupRocks = NewLists<Rock>();
+    readonly Stack<MaterialPropertyBlock> blockPool = new Stack<MaterialPropertyBlock>();
+    readonly List<Rock> fading = new List<Rock>();
+    readonly Dictionary<ulong, Vector4> familyColours = new Dictionary<ulong, Vector4>();
     int standInsDrawn;
     int sectorsDrawn;
+
+    static List<T>[] NewLists<T>()
+    {
+        var lists = new List<T>[StandInSet.Variants];
+        for (int i = 0; i < lists.Length; i++) lists[i] = new List<T>();
+        return lists;
+    }
 
     // Frame times of the last frames (unscaled seconds), for the readout.
     readonly float[] frames = new float[240];
@@ -83,6 +99,8 @@ public sealed partial class AsteroidStreamer
         var clock = Stopwatch.StartNew();
         standIns ??= new StandInSet(standInMaterial);
         GeometryUtility.CalculateFrustumPlanes(cam, planes);
+        StepFades();
+        Material material = standIns.Rock;
 
         foreach (Sector sector in sectors.Values)
         {
@@ -94,13 +112,13 @@ public sealed partial class AsteroidStreamer
             sectorsDrawn++;
             foreach (Batch batch in sector.Batches)
             {
-                var parameters = new RenderParams(batch.Material)
+                if (batch.BlockDirty) { batch.Block.SetVectorArray(StandInSet.ColourId, batch.Colours); batch.BlockDirty = false; }
+                var parameters = new RenderParams(material)
                 {
-                    shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, worldBounds = bounds, layer = 0,
+                    shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, worldBounds = bounds, layer = 0, matProps = batch.Block,
                 };
-                for (int start = 0; start < batch.Matrices.Length; start += InstancesPerCall)
-                    Graphics.RenderMeshInstanced(parameters, batch.Mesh, 0, batch.Matrices, Mathf.Min(InstancesPerCall, batch.Matrices.Length - start), start);
-                standInsDrawn += batch.Matrices.Length;
+                Graphics.RenderMeshInstanced(parameters, batch.Mesh, 0, batch.Matrices, batch.Count);
+                standInsDrawn += batch.Count;
             }
         }
         DrawBigStandIns(cam);
@@ -109,35 +127,133 @@ public sealed partial class AsteroidStreamer
         drawMsMax = Mathf.Max(drawMsMax, drawMs);
     }
 
-    /// <summary>Works out the sector's stand-in matrices from its rocks' galactic positions, grouped by rock shape and field.</summary>
+    /// <summary>
+    /// Works out the sector's stand-in matrices (from its rocks' galactic positions) and colours, grouped by rock shape and split into calls.
+    /// A rock whose real body is showing is left out, unless it is still fading out (see StepFades).
+    /// </summary>
     void BuildBatches(Sector sector)
     {
         sector.Dirty = false;
         sector.BuiltVersion = originVersion;
-        foreach (List<Matrix4x4> list in groups.Values) list.Clear();
-        var families = new Dictionary<(int, ulong), AsteroidFamily>();
+        foreach (Batch old in sector.Batches) if (old.Block != null) blockPool.Push(old.Block);
+        foreach (Rock rock in sector.Rocks) rock.Chunk = null;
+        for (int v = 0; v < StandInSet.Variants; v++) { groupMatrices[v].Clear(); groupColours[v].Clear(); groupRocks[v].Clear(); }
+
+        int budget = ColoursPerBuild;
+        bool deferred = false;
         foreach (Rock rock in sector.Rocks)
         {
-            if (rock.IsLive && rock.Ready) continue; // the real body is showing
-            var key = (rock.Variant, rock.Family != null ? rock.Family.Id : 0UL);
-            if (!groups.TryGetValue(key, out List<Matrix4x4> list)) groups[key] = list = new List<Matrix4x4>();
-            families[key] = rock.Family;
+            if (rock.IsLive && rock.Ready) // the real body is showing: its stand-in only stays while it dithers out
+            {
+                if (!rock.StandSeen || rock.StandAlpha <= 0f) continue;
+                if (!rock.Fading) { rock.Fading = true; fading.Add(rock); }
+            }
+            else { rock.StandAlpha = 1f; rock.StandSeen = true; }
+
+            Vector4 colour = StandColourOf(rock, ref budget);
+            if (!rock.HasStandColour) deferred = true;
+            colour.w = rock.StandAlpha;
             var rotation = new Quaternion(rock.Rotation.X, rock.Rotation.Y, rock.Rotation.Z, rock.Rotation.W);
-            list.Add(Matrix4x4.TRS(WorldOrigin.ToUnity(rock.Position), rotation, Vector3.one * (rock.Radius * StandInScale)));
+            int variant = rock.Variant;
+            groupMatrices[variant].Add(Matrix4x4.TRS(WorldOrigin.ToUnity(rock.Position), rotation, Vector3.one * (rock.Radius * StandInScale)));
+            groupColours[variant].Add(colour);
+            groupRocks[variant].Add(rock);
         }
+        if (deferred) sector.Dirty = true; // some colours are a field's average for now: build again next frame with the rest of the budget
 
         var batches = new List<Batch>();
-        foreach (KeyValuePair<(int variant, ulong family), List<Matrix4x4>> group in groups)
+        for (int v = 0; v < StandInSet.Variants; v++)
         {
-            if (group.Value.Count == 0) continue;
-            batches.Add(new Batch
+            int total = groupMatrices[v].Count;
+            for (int start = 0; start < total; start += InstancesPerCall)
             {
-                Mesh = standIns.MeshOf(group.Key.variant),
-                Material = standIns.MaterialFor(families[group.Key]),
-                Matrices = group.Value.ToArray(),
-            });
+                int count = Mathf.Min(InstancesPerCall, total - start);
+                var batch = new Batch
+                {
+                    Mesh = standIns.MeshOf(v),
+                    Matrices = new Matrix4x4[count],
+                    Count = count,
+                    Colours = new Vector4[InstancesPerCall],
+                    Block = blockPool.Count > 0 ? blockPool.Pop() : new MaterialPropertyBlock(),
+                };
+                groupMatrices[v].CopyTo(start, batch.Matrices, 0, count);
+                groupColours[v].CopyTo(start, batch.Colours, 0, count);
+                batch.Block.SetVectorArray(StandInSet.ColourId, batch.Colours);
+                for (int i = 0; i < count; i++)
+                {
+                    Rock rock = groupRocks[v][start + i];
+                    rock.Chunk = batch;
+                    rock.ChunkIndex = i;
+                }
+                batches.Add(batch);
+            }
         }
         sector.Batches = batches.ToArray();
+    }
+
+    /// <summary>
+    /// Fades the stand-ins of rocks whose real body is showing out over StandInFadeSeconds (dithered by the shader), by writing the instance's
+    /// visibility into its batch's colour array: no rebuild, no allocation. The body is fully solid underneath, so the two overlap briefly.
+    /// A rock whose body went away again snaps back to a solid stand-in.
+    /// </summary>
+    void StepFades()
+    {
+        if (fading.Count == 0) return;
+        float step = Time.unscaledDeltaTime / StandInFadeSeconds;
+        for (int i = fading.Count - 1; i >= 0; i--)
+        {
+            Rock rock = fading[i];
+            bool done = false;
+            if (rock.Sector == null) done = true; // removed
+            else if (!(rock.IsLive && rock.Ready)) { rock.StandAlpha = 1f; rock.Sector.Dirty = true; done = true; }
+            else
+            {
+                rock.StandAlpha = Mathf.Max(0f, rock.StandAlpha - step);
+                if (rock.StandAlpha <= 0f) { rock.Sector.Dirty = true; done = true; } // the rebuild leaves it out
+            }
+            Batch chunk = rock.Chunk;
+            if (chunk != null && rock.ChunkIndex < chunk.Count)
+            {
+                chunk.Colours[rock.ChunkIndex].w = rock.StandAlpha;
+                chunk.BlockDirty = true;
+            }
+            if (done) { rock.Fading = false; fading.RemoveAt(i); }
+        }
+    }
+
+    /// <summary>How visible a big (moon or planet) stand-in is this frame: solid unless its body shows, then dithered out over StandInFadeSeconds.</summary>
+    static float BigStandAlpha(Rock rock, float step)
+    {
+        if (!(rock.IsLive && rock.Ready)) { rock.StandSeen = true; return rock.StandAlpha = 1f; }
+        if (!rock.StandSeen) return 0f;
+        return rock.StandAlpha = Mathf.Max(0f, rock.StandAlpha - step);
+    }
+
+    /// <summary>
+    /// The colour a rock's stand-in is drawn in (linear rgb), from what its body will be made of (its saved spec, or the generator's makeup).
+    /// Worked out once and kept. With no budget left it answers with the field's average instead and leaves HasStandColour false, so the caller builds again.
+    /// </summary>
+    Vector4 StandColourOf(Rock rock, ref int budget)
+    {
+        if (rock.HasStandColour) return rock.StandColour;
+        if (budget <= 0) return FamilyStandColour(rock.Family);
+        budget--;
+        float r, g, b;
+        BodySpec spec = rock.Record?.Spec;
+        if (spec != null && spec.palette != null && spec.palette.Length > 0) StandInLook.Colour(spec.palette, spec.richness, out r, out g, out b);
+        else if (rock.HasSource && rock.Source.Family != null) StandInLook.Colour(rock.Source.Makeup(), out r, out g, out b);
+        else { rock.StandColour = rock.Family != null ? FamilyStandColour(rock.Family) : StandInSet.NeutralColour; rock.HasStandColour = true; return rock.StandColour; }
+        rock.StandColour = new Vector4(r, g, b, 1f);
+        rock.HasStandColour = true;
+        return rock.StandColour;
+    }
+
+    Vector4 FamilyStandColour(AsteroidFamily family)
+    {
+        if (family == null) return StandInSet.NeutralColour;
+        if (familyColours.TryGetValue(family.Id, out Vector4 known)) return known;
+        StandInLook.Colour(family, out float r, out float g, out float b);
+        return familyColours[family.Id] = new Vector4(r, g, b, 1f);
     }
 
     // ------------------------------------------------------------------ readout

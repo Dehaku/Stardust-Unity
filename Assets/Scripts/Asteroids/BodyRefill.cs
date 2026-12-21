@@ -88,7 +88,7 @@ public static partial class BodyRefill
         int width = first.GetBlockWidth(depth);
         float root = first.RootSize;
         int perAxis = body.ChunksPerAxis;
-        grid = new BodyGrid(depth, width, perAxis, Mathf.Clamp(first.Data.Length - 1, 0, AsteroidOres.MaxSlots), root / width, root, root * perAxis * 0.5f);
+        grid = new BodyGrid(depth, width, perAxis, BodyFresh.SlotCount(first), root / width, root, root * perAxis * 0.5f);
         return width > 0;
     }
 
@@ -200,6 +200,8 @@ public static partial class BodyRefill
     {
         VoxelBlock block = read.Block;
         var touched = new Dictionary<VoxelGenerator, (Vector3 min, Vector3 max)>();
+        var removed = new bool[block.Nx * block.Ny * block.Nz];
+        foreach (int i in indices) if ((uint)i < (uint)removed.Length) removed[i] = true;
         foreach (int i in indices)
         {
             int x = i % block.Nx, y = i / block.Nx % block.Ny, z = i / (block.Nx * block.Ny);
@@ -209,14 +211,51 @@ public static partial class BodyRefill
             if (chunk == null) continue;
             var local = new Vector3(gx - hx * grid.Width, gy - hy * grid.Width, gz - hz * grid.Width) * grid.Voxel;
             var centre = local + Vector3.one * (grid.Voxel * 0.5f);
-            for (int layer = 0; layer < chunk.DimensionCount; layer++) chunk._SetVoxel(centre, (byte)grid.Depth, 0, layer);
+            int freshDimension = BodyFresh.Dimension(chunk);
+            for (int layer = 0; layer < chunk.DimensionCount; layer++) if (layer != freshDimension) chunk._SetVoxel(centre, (byte)grid.Depth, 0, layer);
             if (touched.TryGetValue(chunk, out var box)) touched[chunk] = (Vector3.Min(box.min, local), Vector3.Max(box.max, local));
             else touched[chunk] = (local, local);
         }
+        MarkFreshShell(body, grid, read, indices, removed);
         foreach (var pair in touched)
             pair.Key.SetRegionsDirty(pair.Value.min - Vector3.one * grid.Voxel, pair.Value.max + Vector3.one * (2f * grid.Voxel), 0);
         body.NoteEdited();
         body.MarkForRecount();
+    }
+
+    /// <summary>
+    /// The surface a carve leaves is freshly cut (BodyFresh): every removed voxel that touches a voxel that stays is marked fresh, and so is
+    /// that neighbour, in the same edit (freshness is set, never added). Voxels deep inside the crater are not touched. All in grid indices.
+    /// </summary>
+    static void MarkFreshShell(AsteroidBody body, in BodyGrid grid, BodyRead read, List<int> indices, bool[] removed)
+    {
+        VoxelBlock block = read.Block;
+        int nx = block.Nx, ny = block.Ny, nz = block.Nz, total = grid.Total;
+        foreach (int i in indices)
+        {
+            if ((uint)i >= (uint)removed.Length) continue;
+            int x = i % nx, y = i / nx % ny, z = i / (nx * ny);
+            bool edge = false;
+            for (int axis = 0; axis < 3 && !edge; axis++)
+            for (int sign = -1; sign <= 1 && !edge; sign += 2)
+            {
+                int ax = x + (axis == 0 ? sign : 0), ay = y + (axis == 1 ? sign : 0), az = z + (axis == 2 ? sign : 0);
+                bool inside = ax >= 0 && ay >= 0 && az >= 0 && ax < nx && ay < ny && az < nz;
+                if (inside && removed[(az * ny + ay) * nx + ax]) continue; // another removed voxel
+                edge = true;
+                MarkGridVoxel(body, grid, read.X0 + ax, read.Y0 + ay, read.Z0 + az, total);
+            }
+            if (edge) MarkGridVoxel(body, grid, read.X0 + x, read.Y0 + y, read.Z0 + z, total);
+        }
+    }
+
+    static void MarkGridVoxel(AsteroidBody body, in BodyGrid grid, int gx, int gy, int gz, int total)
+    {
+        if (gx < 0 || gy < 0 || gz < 0 || gx >= total || gy >= total || gz >= total) return;
+        int hx = gx / grid.Width, hy = gy / grid.Width, hz = gz / grid.Width;
+        VoxelGenerator chunk = body.ChunkAt(new Vector3Int(hx, hy, hz));
+        if (chunk == null) return;
+        BodyFresh.MarkIndex(chunk, gx - hx * grid.Width, gy - hy * grid.Width, gz - hz * grid.Width, grid.Width, grid.Depth, grid.Voxel);
     }
 
     /// <summary>

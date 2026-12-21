@@ -176,9 +176,19 @@ public static class PartFacts
                     Num(ProducerRules.MassPerBlockPerSecond) + " Mass a second × blocks (the material's recipe inputs from the hold)");
                 Add("Found", "derelict ships and Quest jobs", "it can't be built or bought");
                 break;
+            case PartKind.WarpDrive:
+                Add("Range", WarpRules.Describe(WarpRules.RangeMetres(tier)) + " (tier " + tier + "); each tier reaches " + Num(WarpRules.RangeFactor) + "x further",
+                    Num(WarpRules.BaseRangeMetres / 1000.0) + " km × " + Num(WarpRules.RangeFactor) + " to the power of (tier - 1)");
+                Add("Charge energy", Num(WarpRules.EnergyPerStepKJ) + " kJ per 5x step on a " + Num(WarpRules.ReferenceMass) + " Mass ship",
+                    Num(WarpRules.EnergyPerStepKJ) + " kJ × steps × square root of (warped Mass ÷ " + Num(WarpRules.ReferenceMass) + "), at least " + Num(WarpRules.MinMassFactor) + "; 25 km is 1 step, 125 km 2, 625 km 3");
+                Add("Charge rate", Num(WarpRules.ChargeRateKW(tier) / 1000f) + " MW", Num(PartDef.WarpDrivePowerUse / 1000f) + " MW × tier, summed over the working drives");
+                Add("Warp Brake", Num(WarpRules.BrakeEnergyKJ) + " kJ, " + Num(WarpRules.BrakeChargeSeconds) + " s: stops the ship dead", "always");
+                Add("Organic Goo", Num(WarpRules.GooShare * 100f) + "% of every matter in every storage bay, each warp", "always; the Goo can't be sold, and the Ooze beam runs on it");
+                break;
             case PartKind.OozeBeam:
                 Add("Melts", Num(OozeRules.RateFor(blocks)) + " Mass a second", Num(OozeRules.RatePerBlock) + " Mass a second × blocks");
                 Add("Range", Num(OozeRules.Range) + " m", "always " + Num(OozeRules.Range) + " m");
+                Add("Organic Goo", Num(OozeRules.GooPerBlockPerSecond * blocks) + " a second while melting", Num(OozeRules.GooPerBlockPerSecond) + " a second × blocks; only warping makes Goo");
                 break;
         }
 
@@ -186,9 +196,9 @@ public static class PartFacts
         float power = d.HoldsDrones ? PartDef.PowerPerDrone * d.DronesAt(tier) : d.PowerUse * u;
         if (power > 0f)
             Add("Power", Num(power) + " kW " + PowerWhen(kind),
-                d.HoldsDrones ? Num(PartDef.PowerPerDrone) + " kW × drones" : kind == PartKind.Hyperdrive ? Num(d.PowerUse) + " kW × tier" : Num(d.PowerUse) + " kW" + Use);
+                d.HoldsDrones ? Num(PartDef.PowerPerDrone) + " kW × drones" : kind == PartKind.Hyperdrive || kind == PartKind.WarpDrive ? Num(d.PowerUse) + " kW × tier" : Num(d.PowerUse) + " kW" + Use);
         float heat = PartHeat.WorkKW(kind) * u;
-        if (heat > 0f) Add("Heat made", Num(heat) + " kW while working", Num(PartHeat.WorkKW(kind)) + " kW" + (kind == PartKind.Hyperdrive ? " × tier" : Use));
+        if (heat > 0f) Add("Heat made", Num(heat) + " kW while working", Num(PartHeat.WorkKW(kind)) + " kW" + (kind == PartKind.Hyperdrive || kind == PartKind.WarpDrive ? " × tier" : Use));
         Add("Heat held", Num(PartHeat.Capacity(d, tier)) + " kJ per °C, shuts down at " + Num(PartHeat.ShutdownC(kind)) + " °C",
             kind == PartKind.HeatSink ? "Mass × " + Num(PartHeat.SpecificHeat) + " × " + Num(PartHeat.HeatSinkFactor) + " × size bonus" : "Mass × " + Num(PartHeat.SpecificHeat));
 
@@ -227,6 +237,7 @@ public static class PartFacts
             case PartKind.CargoBay: return "";
             case PartKind.LaserCutter: return "while cutting";
             case PartKind.Hyperdrive: return "while on";
+            case PartKind.WarpDrive: return "while charging";
             case PartKind.Drill: return "while drilling";
             case PartKind.SensorArray: return "while reading";
             case PartKind.DockingArm: return "while engaged or linked";

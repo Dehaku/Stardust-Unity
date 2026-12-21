@@ -11,6 +11,7 @@ using UnityEngine;
 public class ShipAudio : MonoBehaviour
 {
     [Header("Loops")]
+    [Tooltip("Not used any more: the grinder is a crunching loop layered over a cutting loop (SoundBank GrinderCrunch and GrinderCut, with synthesized stand-ins).")]
     [SerializeField] AudioClip grinderLoop;
     [SerializeField] AudioClip thrusterLoop;
     [Tooltip("Plays while a body is latched; louder and higher as the tether takes more strain.")]
@@ -54,7 +55,7 @@ public class ShipAudio : MonoBehaviour
     Ship ship;
     Player player;
     TowingTether tractor;
-    AudioSource grinderSource, thrusterSource, tractorSource, reelSource, effectSource, uiSource;
+    AudioSource crunchSource, cutSource, thrusterSource, tractorSource, reelSource, effectSource, uiSource;
     float grinderLevel, thrusterLevel, tractorLevel, reelLevel, lastBite = -100f;
     bool grinding;
 
@@ -66,7 +67,8 @@ public class ShipAudio : MonoBehaviour
             if (clip != null && clip.loadState == AudioDataLoadState.Unloaded) clip.LoadAudioData();
         ship = GetComponent<Ship>();
         tractor = GetComponent<TowingTether>();
-        grinderSource = MakeSource("Grinder loop", true);
+        crunchSource = MakeSource("Grinder crunch", true);
+        cutSource = MakeSource("Grinder cut", true);
         thrusterSource = MakeSource("Thruster loop", true);
         tractorSource = MakeSource("Tractor hum", true);
         reelSource = MakeSource("Tractor reel", true);
@@ -144,16 +146,26 @@ public class ShipAudio : MonoBehaviour
 
         bool piloted = ship.IsPiloted;
         float rate = ship.Grinder != null && ship.Grinder.Working ? ship.Grinder.Rate : 0f; // every ship's grinder is heard where it is
-        float grindTarget = Mathf.Clamp01(rate / grinderFullRate);
+        // A working grinder is always heard (a tier 1 grinder on a slow pass eats well under a tenth of the full rate, which was near silent).
+        float grindTarget = ship.Grinder != null && ship.Grinder.Working ? Mathf.Max(0.35f, Mathf.Clamp01(rate / grinderFullRate)) : 0f;
         grinderLevel = Mathf.Lerp(grinderLevel, grindTarget, t);
-        Drive(grinderSource, grinderLoop, grinderLevel, grinderVolume, grinderPitch);
+        // Crumbling rock under a metal cut: both follow how hard it grinds, the cut more steeply (a light pass is mostly crumble).
+        Drive(crunchSource, SoundBank.GrinderCrunch, grinderLevel, grinderVolume * 1.5f, grinderPitch);
+        Drive(cutSource, SoundBank.GrinderCut, grinderLevel * grinderLevel, grinderVolume * 0.8f, grinderPitch);
         // A bite when grinding starts after being idle (the rate is averaged over a couple of seconds, so "idle" lasts at least that).
         bool biting = rate > biteRate;
         if (biting && !grinding && Time.time - lastBite >= biteCooldown) { PlayWorld(grinderBite); lastBite = Time.time; }
         grinding = biting;
 
         float thrustTarget = 0f;
-        if (!piloted && ship.Flight != null && ship.Assembly != null && !ship.Docked)
+        if (TryGetComponent<ShowShip>(out _))
+        {
+            // A menu vignette's ship: nothing flies it, the script sets the thruster throttles; the sound follows them (heard where the ship is).
+            float[] throttles = ship.Assembly.Throttles;
+            for (int i = 0; i < throttles.Length; i++) thrustTarget = Mathf.Max(thrustTarget, throttles[i]);
+            thrustTarget *= 0.7f;
+        }
+        else if (!piloted && ship.Flight != null && ship.Assembly != null && !ship.Docked)
         {
             // Flown by its order: the thrusters it really fires.
             float[] throttles = ship.Assembly.Throttles;

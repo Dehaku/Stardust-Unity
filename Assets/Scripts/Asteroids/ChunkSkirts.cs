@@ -46,6 +46,7 @@ public static class ChunkSkirts
 
     static void Before(ModularUniformVisualHull hull, int cellIndex, NativeMeshData data)
     {
+        ChunkCavity.Apply(data); // cavity first, so skirt vertices copy their edge's value (UV5)
         if (!Enabled) return;
         using (Marker.Auto()) Build(hull, data);
     }

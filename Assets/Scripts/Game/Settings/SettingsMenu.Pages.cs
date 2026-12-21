@@ -21,6 +21,14 @@ public sealed partial class SettingsMenu
         Header(list, "SHADOWS");
         SwitchRow(list, r, "Shadows", "Off is faster.", GameSettings.Shadows);
         OptionRow(list, r, "Shadow distance", "How far from the camera things cast shadows.", GameSettings.ShadowDistance, () => GameSettings.Shadows == null || GameSettings.Shadows.GetValue());
+        Header(list, "ROCK AND ICE");
+        SwitchRow(list, r, "Rock surface detail", "Grain, cracks and pits on asteroids and moons.", GameSettings.BodyBumps);
+        SwitchRow(list, r, "Rock colour variation", "Weathered patches that break up repeating textures.", GameSettings.BodyMacro);
+        SwitchRow(list, r, "Crevice shading", "Darkens dents, cracks and mining holes.", GameSettings.BodyCavity);
+        SwitchRow(list, r, "Space lighting", "A soft rim from the sky and fill light from nearby gas giants.", GameSettings.BodySpaceLight);
+        SwitchRow(list, r, "Ore glints", "Metal veins glint and rare matter glows faintly.", GameSettings.BodyGlints);
+        SwitchRow(list, r, "Ice sheen", "A cool sheen on ice at grazing angles.", GameSettings.BodyIceSheen);
+        SwitchRow(list, r, "Fresh cuts", "Cut rock shows clean, bright matter; untouched rock is weathered.", GameSettings.BodyFreshCuts);
         Header(list, web ? "WINDOW" : "DISPLAY");
         if (web)
         {

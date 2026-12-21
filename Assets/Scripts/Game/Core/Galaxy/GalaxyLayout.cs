@@ -187,6 +187,6 @@ public static class StarKeepOut
         StarsNear(seed, centre, reach, near);
         foreach (Star s in near)
             if (GalacticPosition.Distance(centre, s.Centre) < s.ClearRadius + reach) return false;
-        return true;
+        return GiantKeepOut.IsClear(seed, centre, reach); // gas giants' clear zones are kept out of exactly like stars'
     }
 }

@@ -502,6 +502,7 @@ public static partial class StardustSceneBuilder
     static partial void PartLookHyper(PartDef def, Transform root, PartView view, PartMaterials m, ref bool drawn);
     static partial void PartLookDrill(PartDef def, Transform root, PartView view, PartMaterials m, ref bool drawn);
     static partial void PartLookOoze(PartDef def, Transform root, PartView view, PartMaterials m, ref bool drawn);
+    static partial void PartLookWarp(PartDef def, Transform root, PartView view, PartMaterials m, ref bool drawn);
     /// <summary>Hook for the HUD layout (Tab to arrange): Panels is every panel the player may move and scale.</summary>
     static partial void HudLayout(Transform canvas, SerializedObject hud, List<Object> panels);
 
@@ -719,6 +720,7 @@ public static partial class StardustSceneBuilder
         m.ByKind[(int)PartKind.LaserCutter] = LitMaterial("PartLaserCutter", new Color(0.95f, 0.35f, 0.5f), "floortile09.png", "floortile09_n.png", 0.6f, 0.6f);
         m.ByKind[(int)PartKind.ChargeLauncher] = LitMaterial("PartChargeLauncher", new Color(0.95f, 0.55f, 0.15f), "crate2.png", "crate2_n.png", 0.4f, 0.4f);
         m.ByKind[(int)PartKind.Hyperdrive] = LitMaterial("PartHyperdrive", new Color(0.22f, 0.3f, 0.46f), "floortile4.png", "floortile4_n.png", 0.85f, 0.7f);
+        m.ByKind[(int)PartKind.WarpDrive] = LitMaterial("PartWarpDrive", new Color(0.17f, 0.3f, 0.21f), "floortile09.png", "floortile09_n.png", 0.85f, 0.7f);
         // Milestone 15: the Drill and the Transport bay.
         m.ByKind[(int)PartKind.OozeBeam] = LitMaterial("PartOozeBeam", new Color(0.35f, 0.75f, 0.45f), "floortile09.png", "floortile09_n.png", 0.6f, 0.6f);
         m.ByKind[(int)PartKind.Drill] = LitMaterial("PartDrill", new Color(0.85f, 0.62f, 0.2f), "pipe01.png", "pipe01_n.png", 0.8f, 0.5f);
@@ -789,6 +791,7 @@ public static partial class StardustSceneBuilder
             PartLookHyper(def, t, view, m, ref drawn);
             PartLookDrill(def, t, view, m, ref drawn);
             PartLookOoze(def, t, view, m, ref drawn);
+            PartLookWarp(def, t, view, m, ref drawn);
             PartLookOmni(def, t, view, m, ref drawn);
             PartLookReactor(def, t, view, m, ref drawn);
             PartLookScoop(def, t, view, m, ref drawn);

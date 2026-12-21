@@ -133,8 +133,9 @@ public class Charge : MonoBehaviour
         beeper = gameObject.AddComponent<AudioSource>();
         beeper.playOnAwake = false;
         beeper.spatialBlend = 1f;
-        beeper.rolloffMode = AudioRolloffMode.Linear;
-        beeper.minDistance = 4f;
+        beeper.rolloffMode = AudioRolloffMode.Logarithmic;
+        beeper.minDistance = 6f;
+        beeper.maxDistance = 200f;
         beeper.dopplerLevel = 0f;
         SetLamp(false);
     }

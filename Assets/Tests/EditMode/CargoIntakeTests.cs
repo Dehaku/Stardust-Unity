@@ -77,13 +77,13 @@ public class CargoIntakeTests
     }
 
     [Test]
-    public void InsideTestsEachAxis()
+    public void InsideSphereTestsDistanceFromCentre()
     {
-        Assert.IsTrue(CargoIntake.Inside(0, 0, 0, 45, 30, 45));
-        Assert.IsTrue(CargoIntake.Inside(-45, 30, 45, 45, 30, 45));
-        Assert.IsFalse(CargoIntake.Inside(46, 0, 0, 45, 30, 45));
-        Assert.IsFalse(CargoIntake.Inside(0, -31, 0, 45, 30, 45));
-        Assert.IsFalse(CargoIntake.Inside(0, 0, 50, 45, 30, 45));
+        Assert.IsTrue(CargoIntake.InsideSphere(0, 0, 0, 50));
+        Assert.IsTrue(CargoIntake.InsideSphere(50, 0, 0, 50));
+        Assert.IsTrue(CargoIntake.InsideSphere(0, -30, 40, 50));
+        Assert.IsFalse(CargoIntake.InsideSphere(51, 0, 0, 50));
+        Assert.IsFalse(CargoIntake.InsideSphere(40, 40, 0, 50), "a corner of the old box is outside the sphere");
     }
 
     [Test]
@@ -91,7 +91,7 @@ public class CargoIntakeTests
     {
         Assert.AreEqual(0f, CargoIntake.DissolveProgress(0f), 1e-5f);
         Assert.AreEqual(1f, CargoIntake.DissolveProgress(100f), 1e-5f);
-        Assert.Less(CargoIntake.DissolveProgress(1f), 0.1f);
+        Assert.Less(CargoIntake.DissolveProgress(0.1f), 0.1f);
         float v = 0f;
         v = CargoIntake.SoundLevel(v, true, 1f);
         Assert.That(v, Is.GreaterThan(0f).And.LessThan(1f));
@@ -101,9 +101,12 @@ public class CargoIntakeTests
     }
 
     [Test]
-    public void BoxFitsTheLargestAsteroid()
+    public void ABodyWiderThanTheSphereCountsByItsCentre()
     {
-        Assert.GreaterOrEqual(CargoIntake.BoxInside, 2f * (float)GalaxyRules.MaxBoundingRadius);
+        // The largest asteroid is far wider than the sphere; it is taken once its centre is inside.
+        Assert.Less(CargoIntake.SphereDiameter, 2f * (float)GalaxyRules.MaxBoundingRadius);
+        Assert.IsTrue(CargoIntake.InsideSphere(CargoIntake.SphereRadius * 0.9f, 0f, 0f, CargoIntake.SphereRadius));
+        Assert.IsFalse(CargoIntake.InsideSphere(CargoIntake.SphereRadius * 1.1f, 0f, 0f, CargoIntake.SphereRadius));
     }
 
     static StationBookData JsonRoundTrip(StationBookData data) => UnityEngine.JsonUtility.FromJson<StationBookData>(UnityEngine.JsonUtility.ToJson(data));

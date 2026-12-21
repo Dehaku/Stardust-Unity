@@ -19,6 +19,8 @@ More than one agent works in this project, sometimes at the same time.
   don't revert, reformat or commit them unless asked.
 - Only one agent drives the Unity editor at a time (compiles, Play, tests, scene changes). Code can be written in parallel; editor work
   can't.
+- The user sometimes makes player builds in the open editor. Before any editor work (compile, tests, Play), check no build is running
+  (Editor.log shows build progress); while one is, write code only.
 - Two agents must not edit the same files at once. Separate tasks go on separate branches or worktrees where possible.
 - When you learn a lasting rule or the user makes a design decision, add it to this file (briefly), so the other agents know it.
 
@@ -33,6 +35,7 @@ More than one agent works in this project, sometimes at the same time.
   Only the Voxelica files with "Stardust edit" changes are tracked (force-added). After editing anything under `Assets/Fraktalia`, check
   `git ls-files --error-unmatch <file>`; an edit to an untracked Voxelica file never reaches the repo, and a tracked file that depends on an
   untracked one breaks a fresh clone. Put new types in an already-tracked file, or `git add -f` with the user's OK.
+- Every store pack the game uses is credited on the main menu's About page (`MainMenu.Credits`): add a line when you bring in a new one.
 - Files mix CRLF and LF line endings: keep each file's own.
 - The F1 changelog is `Assets/Resources/Changelog.txt` (one version per day of work, newest first). With each commit, add its player-facing
   changes to the top version in a few words. The first commit of a new day starts a new minor version and bumps Player Settings' version
@@ -65,13 +68,22 @@ More than one agent works in this project, sometimes at the same time.
 - Imports: say how a download or import will be done before doing it. Never click or bypass Unity's asset-import signature dialog; that
   trust decision is the user's.
 
+- Hand-written lit shaders need `#pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS` and `#pragma multi_compile _ _CLUSTER_LIGHT_LOOP`
+  (URP runs Forward+); without them the star doesn't light the object.
+
 ## Design decisions (from the user)
 - **All ships simulate** (since 2026-12-10): there is one ship type, and every part runs on every ship (power, heat, grinders, drills,
   clamps, crafting). Piloting moves controls and camera; it copies nothing. Each battery has its own charge and each storage bay its own
   materials; docking arms connect power and storage. Design new ship features for every ship, never player-only.
 - **Part crafting:** parts are made by the Factory part and are cargo in a ship's storage. Blueprints cost 10x the part's price at that tier,
-  and a tier's blueprint unlocks the lower tiers. Recipes follow PARTS.md in the design repo. The Hyperdrive is buy-only. New games start
+  and a tier's blueprint unlocks the lower tiers. Recipes follow PARTS.md in the design repo. Moovium is in the game (a Fabricator makes it; moons and planets hold it). New games start
   with the Hull blueprint up to T3. Buying finished parts never needs a blueprint.
+- **Comets** (2026-12-20): passing visitors, not tracked: data (galactic position and velocity) until near, never saved unless a ship touches
+  one (mines, clamps, tows or hits it); then it becomes a normal saved body. They start 5-8 km out, pass within 1-2 km at 3-10 m/s, and are
+  commonest near stars and at system edges, rarer in empty space. Ice, Ammonia, Carbon, rare Cryonite. Tails point away from the star.
+- **Gas giants** (2026-12-20): scooped, never mined; no surface, no crush damage. Their atmosphere drags ships and its banded winds push
+  them; a soft floor stops a dive. Hydrogen giants give natural Helium-3; Ice giants give Ammonia, Water ice and Cryonite.
+- **Organic Goo stays warp-only**: never in comets, gas giants or any generated body.
 
 ## Floating origin: read before writing anything that has a position
 

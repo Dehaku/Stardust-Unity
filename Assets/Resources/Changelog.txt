@@ -2,6 +2,36 @@
 // A version starts with "# <version> | <yyyy-mm-dd>"; each "- " line under it is one change, in a few words.
 // Lines starting with // are notes for us and are not shown. Keep the top version the same as Player Settings' version.
 
+# 0.15.0 | 2026-12-20
+- New part: the Warp Drive folds space to move your ship in an instant. Pick a target on the map and press Warp, or right-click the drive to warp 25, 125 or 625 km ahead
+- Warp 0 km is the Warp Brake: it stops the ship dead
+- Warp range is 25 km at tier 1 and five times further each tier; bigger ships and longer jumps take more charge, and more power charges faster
+- Docked ships and followers within 1 km warp with you, each in its own bubble
+- Every warp turns 1% of the cargo in the warping ships' storage bays into Organic Goo, a new material no one will buy
+- The Ooze beam now burns Organic Goo as it melts, and needs some to be built
+- About one trade station in four sells Warp Drives
+- Cargo stations take bodies through a green holographic sphere at their opening instead of the delivery box (a body counts once its middle is inside); a delivered body shrinks and sinks into the station
+- Web version: mining derelicts and barges are visible again
+- The build-mode arrow also shows which way is up on the ship
+- The power readout shows how much the batteries hold in all
+- Comets: icy visitors that drift past within a kilometre or two, with glowing tails pointing away from the star. Catch one before it's gone: mine, clamp or tow it and it's yours (most common near stars and at a system's edge)
+- Gas giants: huge banded worlds to scoop, never mine. Hydrogen giants give Helium-3; Ice giants give Ammonia, Water ice and Cryonite. Their winds push and drag your ship, and the haze thickens as you dive
+- Rocks look better: surface grain and cracks, weathered colour patches, darker crevices and mining holes, a soft rim of sky light and fill from nearby gas giants, glinting metal veins with a faint glow on rare matter, and a cool sheen on ice. Each has its own switch in Settings > Graphics
+- Fresh cuts: rock you cut into shows clean, bright matter against the weathered crust around it, and stays that way (switch in Settings > Graphics)
+- Far asteroids are coloured by what they're really made of and lit like the near ones, and fade smoothly into the real rock as you approach
+- New sounds: a crunch when the ship crashes, a sonar ping when you scan with softer echoes from each rock it reaches, a crack when a laser slices a body through, a deep thunk when ships dock, a heavier clamp latch, and a crushing grind for the grinder
+- Builder drones beep more softly, and every sound in space now comes from where it happens
+- Fixed big flickering shapes in the sky inside a gas giant's atmosphere (web)
+- Map: switches to show or hide stars, gas giants, planets and moons, and a two-ended slider to show only planets and moons in a mass range
+- Map: the scan range is a slider up to 600 km, with a Scan button that lights up when you change it
+- The Scoop's panel shows its recent intake: each matter it gathered in the last minute, per second and per minute
+- Web: a slow frame no longer snowballs into a longer freeze from physics catching up
+- Mooring clamps clunk when they grab and let go, and builder drones whir as they work
+- Main menu: a new scene of a charge blasting a gold vein loose; the grinder scene grinds properly, the scan scene has a rock flying by, the moon scene loads faster, and ship sounds play in the scenes
+- The next menu scene no longer pops in while the current one plays
+- The main menu title glows like a star
+- The Ooze beam glides smoothly along the vein instead of jumping
+
 # 0.14.0 | 2026-12-19
 - Main menu: Continue, New Game, Settings and About, with short scenes of the game playing behind it
 - Settings has a General tab first, holding the HUD bar switch; the HUD bar now starts at the bottom

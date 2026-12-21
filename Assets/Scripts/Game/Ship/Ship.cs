@@ -49,6 +49,8 @@ public class Ship : MonoBehaviour, IFlightCommander, IPartPanelSource
     public CargoBays Bays { get; private set; }
     public ShipTools Tools { get; private set; }
     public Hyperdrive Hyper { get; private set; }
+    /// <summary>The warp drive's controller (added at runtime when the ship has none).</summary>
+    public WarpDrive Warp { get; private set; }
     public OrbitCamera Orbit { get; private set; }
 
     public int Id => Record != null ? Record.Id : 0;
@@ -94,6 +96,8 @@ public class Ship : MonoBehaviour, IFlightCommander, IPartPanelSource
         Bays = GetComponent<CargoBays>();
         Tools = GetComponent<ShipTools>();
         Hyper = GetComponent<Hyperdrive>();
+        Warp = GetComponent<WarpDrive>();
+        if (Warp == null) Warp = gameObject.AddComponent<WarpDrive>();
         Orbit = GetComponent<OrbitCamera>();
     }
 
@@ -266,7 +270,7 @@ public class Ship : MonoBehaviour, IFlightCommander, IPartPanelSource
     }
 
     /// <summary>Puts the ship at a pose and speed (Unity coordinates) and starts its autopilot afresh.</summary>
-    public void Place(Vector3 position, Quaternion rotation, Vector3 velocity)
+    public void Place(Vector3 position, Quaternion rotation, Vector3 velocity, bool clearEffects = true)
     {
         transform.SetPositionAndRotation(position, rotation);
         Body.position = position;
@@ -274,8 +278,11 @@ public class Ship : MonoBehaviour, IFlightCommander, IPartPanelSource
         Body.linearVelocity = velocity;
         Body.angularVelocity = Vector3.zero;
         Physics.SyncTransforms();
-        foreach (TrailRenderer t in GetComponentsInChildren<TrailRenderer>(true)) t.Clear();
-        foreach (ParticleSystem ps in GetComponentsInChildren<ParticleSystem>(true)) ps.Clear(true);
+        if (clearEffects)
+        {
+            foreach (TrailRenderer t in GetComponentsInChildren<TrailRenderer>(true)) t.Clear();
+            foreach (ParticleSystem ps in GetComponentsInChildren<ParticleSystem>(true)) ps.Clear(true);
+        }
         Autopilot.Reset();
         appliedRevision = -1;
     }

@@ -5,13 +5,15 @@ using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 
 /// <summary>What the pointer is on, or what is selected, on the region map.</summary>
-public enum MapPickKind { None, Star, Body, Station, Ship, Vessel, Derelict }
+public enum MapPickKind { None, Star, Body, Station, Ship, Vessel, Derelict, Giant }
 
 /// <summary>One thing on the map: a star, a planet or moon, a station, the player's ship or a fleet vessel. Stars and bodies are data (their position never changes), the rest are looked up again each frame.</summary>
 public struct MapPick
 {
     public MapPickKind Kind;
     public Star Star;
+    /// <summary>A gas giant (Kind Giant).</summary>
+    public GasGiant Giant;
     public GeneratedAsteroid Body;
     /// <summary>A generated station that is not loaded (Kind Station with no Station).</summary>
     public GeneratedStation Gen;
@@ -32,6 +34,7 @@ public struct MapPick
         switch (Kind)
         {
             case MapPickKind.Star: return Star == o.Star;
+            case MapPickKind.Giant: return Giant == o.Giant;
             case MapPickKind.Body: return Body.Id == o.Body.Id;
             case MapPickKind.Station: return Station == o.Station && (Gen == null ? o.Gen == null : o.Gen != null && Gen.Id == o.Gen.Id);
             case MapPickKind.Vessel: return VesselId == o.VesselId;
@@ -92,8 +95,15 @@ public sealed partial class MapScreen : MonoBehaviour
     readonly bool[] showGrid = { true, false, false }; // x-z, x-y, z-y
     /// <summary>The scan range in km (stars, bodies, generated stations); one of RangeChoices. Zoom, range and toggles are remembered (MapPrefs).</summary>
     float scanRangeKm = DefaultScanKm;
-    const float DefaultScanKm = 100f;
+    const float DefaultScanKm = 100f, MinScanKm = 100f, MaxScanKm = 600f, ScanStepKm = 10f;
     MapPick hovered, selected;
+    // Filters: which kinds show, and the Mass range (log10 of Mass, MassLogMin..MassLogMax; an end at its limit is no limit). The mass filter applies to planets and
+    // moons only: stars and gas giants have no Mass of their own in the game's data, so it never hides them.
+    bool showStars = true, showGiants = true, showPlanets = true, showMoons = true;
+    public const float MassLogMin = 5f, MassLogMax = 11f; // moons start at 100,000 Mass, planets end at 100 billion
+    float massLo = MassLogMin, massHi = MassLogMax;
+    /// <summary>Raised whenever a filter changes, so the planet and moon batch is rebuilt from the sweep's list.</summary>
+    int filterStamp;
 
     void OnEnable()
     {
@@ -108,9 +118,15 @@ public sealed partial class MapScreen : MonoBehaviour
         showGrid[1] = MapPrefs.LoadGrid(1, false);
         showGrid[2] = MapPrefs.LoadGrid(2, false);
         showCube = MapPrefs.LoadCube(false);
-        float saved = MapPrefs.LoadRange(DefaultScanKm);
-        scanRangeKm = DefaultScanKm;
-        foreach (float choice in RangeChoices) if (Mathf.Approximately(choice, saved)) scanRangeKm = choice;
+        scanRangeKm = Mathf.Clamp(Mathf.Round(MapPrefs.LoadRange(DefaultScanKm) / ScanStepKm) * ScanStepKm, MinScanKm, MaxScanKm);
+        showStars = MapPrefs.LoadShow("Stars", true);
+        showGiants = MapPrefs.LoadShow("Giants", true);
+        showPlanets = MapPrefs.LoadShow("Planets", true);
+        showMoons = MapPrefs.LoadShow("Moons", true);
+        MapPrefs.LoadMassRange(MassLogMin, MassLogMax, out massLo, out massHi);
+        massLo = Mathf.Clamp(massLo, MassLogMin, MassLogMax);
+        massHi = Mathf.Clamp(Mathf.Max(massHi, massLo), MassLogMin, MassLogMax);
+        filterStamp++;
     }
 
     void OnDisable()
@@ -286,6 +302,30 @@ public sealed partial class MapScreen : MonoBehaviour
         if (TryShipAt(out GalacticPosition at)) cam.GlideTo(at);
     }
 
+    /// <summary>Warp: the ship aligns to the selection, then charges and warps to a stand-off short of it (or cancels a warp that is aligning or charging).</summary>
+    public void WarpToSelection()
+    {
+        Ship ship = Pilot.Ship;
+        WarpDrive warp = ship != null ? ship.Warp : null;
+        if (warp == null) return;
+        if (warp.State == WarpState.Aligning || warp.State == WarpState.Charging) { warp.Cancel(); return; }
+        if (!selected.Valid || selected.Kind == MapPickKind.Ship || !PickAt(selected, out GalacticPosition target)) return;
+        System.Func<GalacticPosition?> track = null;
+        if (selected.Kind == MapPickKind.Vessel)
+        {
+            int id = selected.VesselId;
+            track = () =>
+            {
+                FleetManager fleet = FleetManager.Active;
+                Ship live = fleet != null ? fleet.LiveShip(id) : null;
+                if (live != null) return WorldOrigin.ToGalactic(live.Body.worldCenterOfMass);
+                VesselRecord record = fleet != null ? fleet.Roster.Find(id) : null;
+                return record != null ? record.Position : (GalacticPosition?)null;
+            };
+        }
+        warp.RequestWarpTo(target, WarpStandOff(selected), track, NameOf(selected), out _);
+    }
+
     /// <summary>Align (T): turn the ship toward the selection (or stop turning when it is already doing that).</summary>
     public void ToggleAlign()
     {
@@ -299,8 +339,11 @@ public sealed partial class MapScreen : MonoBehaviour
 
     void Frame()
     {
+        ApplyMassFilter();
+        DropFilteredSelection();
         GatherLive();
         RefreshStars();
+        RefreshGiants();
         RefreshGenStations();
         RefreshDerelicts();
         SweepBodies();

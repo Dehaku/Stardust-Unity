@@ -107,6 +107,11 @@ public sealed class WebShell : MonoBehaviour
     {
         StardustWeb_Init();
         StardustWeb_OnHide(OnPageHidden);
+        // After a slow frame Unity runs physics steps to catch up, up to this much game time (it was a third of a second: 17 steps). On the web
+        // those steps made the next frame slow too, and the hitch fed itself. A tenth of a second (5 steps) lets the game slow down a touch instead.
+#if UNITY_WEBGL && !UNITY_EDITOR
+        Time.maximumDeltaTime = 0.1f;
+#endif
     }
 
     void Update()

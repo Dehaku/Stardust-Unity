@@ -361,6 +361,9 @@ public class PartView : MonoBehaviour
     }
 
     /// <summary>How hard the thruster fires, 0 to 1 (its flame grows).</summary>
+    /// <summary>The flame's current level, 0 to 1 (what SetFlame last set).</summary>
+    public float FlameLevel => flameLevel;
+
     public void SetFlame(float level)
     {
         if (flame == null) return;

@@ -251,14 +251,14 @@ public sealed class HudStrip : MonoBehaviour
         hold.onClick.AddListener(OpenHold);
 
         Separator();
-        RectTransform power = Section("Power", 232f);
+        RectTransform power = Section("Power", 280f);
         PowerSection = power.gameObject;
-        PowerText = Value(power, 232f, 17f);
+        PowerText = Value(power, 280f, 17f);
         // The text sits in the upper part of the bar, the battery under it (both placed by hand: the section's layout leaves them).
         RectTransform powerLine = PowerText.transform.parent as RectTransform;
         powerLine.GetComponent<LayoutElement>().ignoreLayout = true;
         powerLine.anchorMin = powerLine.anchorMax = Vector2.zero; powerLine.pivot = Vector2.zero;
-        powerLine.sizeDelta = new Vector2(232f, 24f); powerLine.anchoredPosition = new Vector2(SectionPadLeft, 15f);
+        powerLine.sizeDelta = new Vector2(280f, 24f); powerLine.anchoredPosition = new Vector2(SectionPadLeft, 15f);
         BuildBattery(power);
 
         Separator();

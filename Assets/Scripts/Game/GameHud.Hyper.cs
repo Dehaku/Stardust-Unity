@@ -30,6 +30,8 @@ public partial class GameHud
         bool building = build != null && build.Active;
         bool show = hyper != null && hyper.Installed && !building;
         string text = show ? HyperLines() : null;
+        string warp = WarpLines();
+        if (!string.IsNullOrEmpty(warp)) text = string.IsNullOrEmpty(text) ? warp : warp + "\n" + text;
         hyperText.gameObject.SetActive(!string.IsNullOrEmpty(text));
         if (!string.IsNullOrEmpty(text) && hyperText.text != text) hyperText.text = text;
     }
@@ -69,7 +71,7 @@ public partial class GameHud
     static string LockText(LockVerdict v)
     {
         if (v.Kind == LockKind.Scanning) return "scanning ahead";
-        string name = v.Kind.ToString().ToLowerInvariant();
+        string name = v.Kind == LockKind.GasGiant ? "gas giant" : v.Kind.ToString().ToLowerInvariant();
         double m = System.Math.Max(0.0, v.Surface);
         return name + " " + (m < 1000.0 ? System.Math.Round(m).ToString("0") + " m" : (m / 1000.0).ToString("0.0") + " km");
     }

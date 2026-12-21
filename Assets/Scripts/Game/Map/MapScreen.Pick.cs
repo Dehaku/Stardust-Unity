@@ -73,11 +73,18 @@ public sealed partial class MapScreen
         for (int i = 0; i < vessels.Count; i++)
             Offer(Rel(vessels[i].At), -1f, 5f, new MapPick { Kind = MapPickKind.Vessel, VesselId = vessels[i].Id, VesselName = vessels[i].Name, At = vessels[i].At });
         double rangeMetres = scanRangeKm * 1000.0;
-        for (int i = 0; i < stars.Count; i++)
+        for (int i = 0; showStars && i < stars.Count; i++)
         {
             Star s = stars[i];
             if (GalacticPosition.Distance(s.Centre, cam.Centre) > rangeMetres) continue;
             Offer(Rel(s.Centre), 0f, MapStyle.StarCorePixels(s.Radius), new MapPick { Kind = MapPickKind.Star, Star = s, At = s.Centre });
+        }
+
+        for (int i = 0; showGiants && i < giants.Count; i++)
+        {
+            GasGiant g = giants[i];
+            if (GalacticPosition.Distance(g.Centre, cam.Centre) > rangeMetres) continue;
+            Offer(Rel(g.Centre), -0.5f, 4f, new MapPick { Kind = MapPickKind.Giant, Giant = g, At = g.Centre });
         }
 
         BodySet set = DrawnBodies;
@@ -99,7 +106,7 @@ public sealed partial class MapScreen
                 if (sx > PickPixels || sx < -PickPixels) continue;
                 float sy = (( m.m10 * p.x + m.m11 * p.y + m.m12 * p.z + m.m13) * inv + 0.5f) * screenH - mouse.y;
                 float d2 = sx * sx + sy * sy;
-                if (d2 < bestBody) { bestBody = d2; best = i; }
+                if (d2 < bestBody && BodyVisible(set.Kinds[i], set.List[i].Mass)) { bestBody = d2; best = i; }
             }
             if (best >= 0)
             {

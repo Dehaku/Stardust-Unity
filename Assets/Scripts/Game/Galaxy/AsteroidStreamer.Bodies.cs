@@ -155,20 +155,25 @@ public sealed partial class AsteroidStreamer
         Transform eye = cam.transform;
         GalacticPosition eyeAt = WorldOrigin.ToGalactic(eye.position);
         double near = cam.farClipPlane * TrueDrawFraction, most = cam.farClipPlane * MostDrawFraction;
+        float fadeStep = Time.unscaledDeltaTime / StandInFadeSeconds;
         foreach (Rock rock in bigRocks)
         {
-            if (rock.IsLive && rock.Ready) continue; // the real body is showing
             if (records.IsConsumed(rock.Id)) continue;
+            float alpha = BigStandAlpha(rock, fadeStep); // 0 once the real body is showing (after its stand-in dithers out)
+            if (alpha <= 0f) continue;
+            int budget = 1;
+            Vector4 colour = StandColourOf(rock, ref budget);
+            colour.w = alpha;
             var rotation = new Quaternion(rock.Rotation.X, rock.Rotation.Y, rock.Rotation.Z, rock.Rotation.W);
-            DrawBigStandIn(eye, eyeAt, near, most, rock.Position, rotation, rock.MeanRadius, rock.Source.Mass >= BigBodyLayout.PlanetMinMass, rock.Variant, rock.Family);
+            DrawBigStandIn(eye, eyeAt, near, most, rock.Position, rotation, rock.MeanRadius, rock.Source.Mass >= BigBodyLayout.PlanetMinMass, rock.Variant, colour);
         }
         // The hand-placed moon and planet while they are parked far away (see HomeParking): the same stand-ins, from their galactic positions.
         if (anyParked)
             foreach (HomeParking.ParkedBody parked in parking.StandIns)
-                DrawBigStandIn(eye, eyeAt, near, most, parked.At, parked.Rotation, parked.Radius, parked.Planet, 0, null);
+                DrawBigStandIn(eye, eyeAt, near, most, parked.At, parked.Rotation, parked.Radius, parked.Planet, 0, StandInSet.NeutralColour);
     }
 
-    void DrawBigStandIn(Transform eye, GalacticPosition eyeAt, double near, double most, GalacticPosition position, Quaternion rotation, float meanRadius, bool planet, int variant, AsteroidFamily family)
+    void DrawBigStandIn(Transform eye, GalacticPosition eyeAt, double near, double most, GalacticPosition position, Quaternion rotation, float meanRadius, bool planet, int variant, Vector4 colour)
     {
         Double3 toRock = position - eyeAt; // exact: both are galactic, never a difference of big Unity floats
         double distance = toRock.Length;
@@ -178,8 +183,9 @@ public sealed partial class AsteroidStreamer
         float size = (float)(meanRadius * ratio);
         Mesh mesh = planet ? standIns.Sphere : standIns.MeshOf(variant);
         float scale = planet ? size : size / 0.92f; // the rock meshes' average radius is a little under 1
-        Material material = standIns.MaterialFor(family);
-        var parameters = new RenderParams(material) { shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, layer = 0 };
+        MaterialPropertyBlock block = standIns.BigBlock;
+        block.SetVector(StandInSet.ColourId, colour);
+        var parameters = new RenderParams(standIns.Rock) { shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, layer = 0, matProps = block };
         Graphics.RenderMesh(parameters, mesh, 0, Matrix4x4.TRS(at, rotation, Vector3.one * scale));
         bigDrawn++;
     }

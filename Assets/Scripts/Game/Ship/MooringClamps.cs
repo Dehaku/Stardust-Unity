@@ -346,6 +346,7 @@ public class MooringClamps : MonoBehaviour, IPartPanelSource
             welds[found] = weld;
             weld.Clamped = true;
             assembly.SetCarried(weld, weld.Mass, weld.LocalCentre, weld.Radius);
+            Clunk(false, 1f); // the first clamp to take hold
         }
         grips[clamp] = found;
         CountGrips(found);
@@ -412,8 +413,30 @@ public class MooringClamps : MonoBehaviour, IPartPanelSource
         foreach (BodyWeld weld in welds.Values) if (weld.Alive) into.Add(weld);
     }
 
+    AudioSource clunkSource;
+
+    /// <summary>The chunk of a clamp taking hold, or a lighter clack and hiss of air when it lets go. 3D, on the ship.</summary>
+    void Clunk(bool release, float volume)
+    {
+        if (!isActiveAndEnabled) return;
+        if (clunkSource == null)
+        {
+            var go = new GameObject("Clamp clunk");
+            go.transform.SetParent(transform, false);
+            clunkSource = ShipSound.Make3D(go.AddComponent<AudioSource>());
+            clunkSource.playOnAwake = false;
+            clunkSource.loop = false;
+        }
+        clunkSource.pitch = 1f;
+        // A heavy steel latch with a little hydraulic air (grabbing), or mostly the air and a softer latch (letting go). Imported clips if the pack is there.
+        AudioClip latch = SoundBank.ClampLatch, hiss = SoundBank.ClampHiss;
+        if (release) { clunkSource.PlayOneShot(hiss, volume * 0.9f); clunkSource.PlayOneShot(latch, volume * 0.45f); }
+        else { clunkSource.PlayOneShot(latch, volume); clunkSource.PlayOneShot(hiss, volume * 0.5f); }
+    }
+
     void Release(BodyWeld weld, AsteroidBody held)
     {
+        Clunk(true, 0.8f);
         welds.Remove(held);
         assembly.ClearCarried(weld);
         weld.Release();

@@ -118,6 +118,46 @@ public sealed class VignetteKit
         return made;
     }
 
+    // ---- hiding the scene until it plays
+    // The next vignette is made while the current one is on screen, on a stage a few hundred metres away: with a wide field of view the camera can
+    // see it. So until it is launched every renderer of it is kept from drawing (Hide Until Launch, every frame, because bodies keep making
+    // new chunk renderers as they generate) and its lights are switched off; Reveal undoes exactly that. Renderers get forceRenderingOff, not
+    // enabled = false: Voxelica and the collider baker switch hull pieces on and off themselves (detail levels, empty pieces), and turning a piece
+    // back on that one of them had turned off in the meantime drew two detail levels at once (a cap sticking out of the moon). Nothing is moved,
+    // so floating origin and physics are unaffected.
+    readonly List<Renderer> hiddenRenderers = new List<Renderer>();
+    readonly List<Light> hiddenLights = new List<Light>();
+    static readonly List<Renderer> scratchRenderers = new List<Renderer>();
+    static readonly List<Light> scratchLights = new List<Light>();
+
+    /// <summary>Keeps every renderer the kit has made so far from drawing and switches its lights off (call every frame until Reveal).</summary>
+    public void HideUntilLaunch()
+    {
+        if (root != null) HideUnder(root.gameObject);
+        foreach (GameObject g in extras) if (g != null) HideUnder(g);
+    }
+
+    void HideUnder(GameObject go)
+    {
+        go.GetComponentsInChildren(false, scratchRenderers);
+        foreach (Renderer r in scratchRenderers)
+            if (r != null && !r.forceRenderingOff) { r.forceRenderingOff = true; hiddenRenderers.Add(r); }
+        go.GetComponentsInChildren(false, scratchLights);
+        foreach (Light l in scratchLights)
+            if (l != null && l.enabled) { l.enabled = false; hiddenLights.Add(l); }
+        scratchRenderers.Clear();
+        scratchLights.Clear();
+    }
+
+    /// <summary>Switches back on what Hide Until Launch switched off: the scene is now what the camera sees.</summary>
+    public void Reveal()
+    {
+        foreach (Renderer r in hiddenRenderers) if (r != null) r.forceRenderingOff = false;
+        foreach (Light l in hiddenLights) if (l != null) l.enabled = true;
+        hiddenRenderers.Clear();
+        hiddenLights.Clear();
+    }
+
     /// <summary>Removes everything the kit made: clamps let go first, then the ships, bodies and effects.</summary>
     public void DestroyAll()
     {

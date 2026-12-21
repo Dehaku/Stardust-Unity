@@ -47,6 +47,7 @@ public class ShipDamage : MonoBehaviour
         AsteroidBody hitBody = collision.collider.GetComponentInParent<AsteroidBody>();
         if (ignoreTowedBody && tractor != null && tractor.Latched && hitBody == tractor.LatchedBody) return;
         if (BodyWeld.ReleasedWithin(hitBody, looseGraceSeconds)) return;
+        PlayCrash(collision, hitBody != null);
 
         hit.Clear();
         for (int i = 0; i < collision.contactCount; i++)
@@ -76,6 +77,32 @@ public class ShipDamage : MonoBehaviour
             made.Clear();
         }
     }
+
+    float nextCrash;
+    static float lastCrashAnywhere = -10f;
+
+    /// <summary>
+    /// A crunch where the ship hit something, by how hard (the closing speed): rock on rock, or metal for another ship or a station. Slow contact and scraping
+    /// stay quiet, and a cooldown (per ship, and across ships so a collision of two isn't doubled) stops it machine-gunning. Heard in 3D at the contact.
+    /// </summary>
+    void PlayCrash(Collision collision, bool rock)
+    {
+        float speed = collision.relativeVelocity.magnitude;
+        if (speed < CrashMinSpeed || collision.contactCount == 0) return;
+        float now = Time.time;
+        if (lastCrashAnywhere > now) lastCrashAnywhere = -10f;
+        if (now < nextCrash || now - lastCrashAnywhere < 0.1f) return;
+        nextCrash = now + 0.35f;
+        lastCrashAnywhere = now;
+        float strength = Mathf.Clamp01((speed - CrashMinSpeed) / 18f);
+        float volume = 0.35f + 0.65f * strength;
+        Vector3 point = collision.GetContact(0).point;
+        float pitch = Mathf.Lerp(1.12f, 0.88f, strength) * Random.Range(0.95f, 1.05f);
+        WorldSound.Play(rock ? SoundBank.CrashRock : SoundBank.CrashMetal, point, volume, pitch, 40f, 600f);
+        if (rock && strength > 0.35f) WorldSound.Play(SoundBank.CrashMetal, point, volume * 0.5f, pitch * 1.1f, 40f, 600f); // the hull takes it too
+    }
+
+    const float CrashMinSpeed = 2.5f;
 
     /// <summary>The part a contact is on: the one whose collider it is, or else the one in the grid cell just inside the contact point.</summary>
     ShipPart PartAt(ContactPoint contact)

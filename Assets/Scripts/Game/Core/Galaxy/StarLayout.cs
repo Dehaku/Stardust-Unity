@@ -115,7 +115,7 @@ public sealed class StarLayout : IEnvelopeSource
         GalacticPosition.CentreOf(new Long3(cell.X * CellSectors, cell.Y * CellSectors, cell.Z * CellSectors));
 
     /// <summary>Whether an id is a star's.</summary>
-    public static bool IsStarId(long id) => id >= FirstId;
+    public static bool IsStarId(long id) => id >= FirstId && id < StationLayout.FirstId;
 
     /// <summary>The star in a cell, or null.</summary>
     public Star InCell(Long3 cell)

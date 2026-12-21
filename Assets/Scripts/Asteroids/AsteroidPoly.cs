@@ -342,6 +342,10 @@ public class AsteroidPoly : MonoBehaviour
     void ConfigureHull(VoxelGenerator generator, int chunkDepth, int bodyDepth)
     {
         int resolution = 1 << chunkDepth;
+        AsteroidPalette hullPalette = generator.GetComponentInParent<AsteroidPalette>(true);
+        int paletteSlots = hullPalette != null ? hullPalette.Count : 3;
+        int freshDimension = BodyFresh.DimensionFor(paletteSlots);
+        int Layer(int k) => k <= paletteSlots ? k : -1; // dimensions past the palette's are not shares (the next one is freshness)
         BodyShape shape = generator.GetComponentInParent<BodyShape>(true);
         // A Body Shape can set its own cell size; otherwise big bodies use bigger cells instead of more of them.
         int cellWidth = shape != null && shape.CellVoxels > 0
@@ -366,9 +370,10 @@ public class AsteroidPoly : MonoBehaviour
                 // Every body reads palette slots 0-11 from dimensions 1-12 (missing dimensions are skipped).
                 if (module != null && module.Modifier is SurfaceModifier_MultiTexture_V2 layers)
                 {
-                    layers.Layer1Dimension = 1; layers.Layer2Dimension = 2; layers.Layer3Dimension = 3; layers.Layer4Dimension = 4;
-                    layers.Layer5Dimension = 5; layers.Layer6Dimension = 6; layers.Layer7Dimension = 7; layers.Layer8Dimension = 8;
-                    layers.Layer9Dimension = 9; layers.Layer10Dimension = 10; layers.Layer11Dimension = 11; layers.Layer12Dimension = 12;
+                    layers.Layer1Dimension = Layer(1); layers.Layer2Dimension = Layer(2); layers.Layer3Dimension = Layer(3); layers.Layer4Dimension = Layer(4);
+                    layers.Layer5Dimension = Layer(5); layers.Layer6Dimension = Layer(6); layers.Layer7Dimension = Layer(7); layers.Layer8Dimension = Layer(8);
+                    layers.Layer9Dimension = Layer(9); layers.Layer10Dimension = Layer(10); layers.Layer11Dimension = Layer(11); layers.Layer12Dimension = Layer(12);
+                    layers.FreshnessDimension = freshDimension; // after the palette's dimensions; written to UV5 .y (see BodyFresh)
                 }
             }
 
@@ -390,14 +395,15 @@ public class AsteroidPoly : MonoBehaviour
 
     }
 
-    /// <summary>Shape on dimension 0, one material layer per palette slot on dimensions 1..N.</summary>
+    /// <summary>Shape on dimension 0, one material layer per palette slot on dimensions 1..N, freshness on N + 1.</summary>
     void ConfigureLayers(VoxelGenerator generator, int depth, int bodyDepth, int perAxis)
     {
         WorldGenerator world = generator.GetComponent<WorldGenerator>();
         if (world == null) return;
         AsteroidPalette palette = generator.GetComponentInParent<AsteroidPalette>(true);
         int slots = palette != null ? palette.Count : 3;
-        if (generator.DimensionCount != slots + 1) { generator.DimensionCount = slots + 1; MarkDirty(generator); }
+        // One more dimension after the palette's: freshness (BodyFresh), 0 = crust, 255 = freshly cut. No cluster ever writes it.
+        if (generator.DimensionCount != slots + 2) { generator.DimensionCount = slots + 2; MarkDirty(generator); }
         world.ClearUnusedDimensions = false;
         // The composition cap is for the whole body (depth 7 on a 128 m body = 1 m cells); a chunk is bodyDepth - depth levels smaller.
         int compositionDepth = Mathf.Clamp(Mathf.Min(bodyDepth, compositionDepthCap) - (bodyDepth - depth), 1, depth);

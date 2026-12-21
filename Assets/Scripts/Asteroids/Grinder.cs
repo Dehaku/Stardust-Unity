@@ -639,6 +639,7 @@ public class Grinder : MonoBehaviour, IPartPanelSource
 
             Vector3 centre = new Vector3((ax + 0.5f) * voxelSize, (ay + 0.5f) * voxelSize, (az + 0.5f) * voxelSize);
             generator._SetVoxelAdditive(centre, (byte)depth, -remove, 0);
+            BodyFresh.MarkVoxel(generator, centre, depth, voxelSize); // the face it leaves is freshly cut (same edit, set mode)
             meltChanged = true;
             meltMin = Vector3.Min(meltMin, centre);
             meltMax = Vector3.Max(meltMax, centre);
@@ -713,6 +714,7 @@ public class Grinder : MonoBehaviour, IPartPanelSource
             if (remove > 0)
             {
                 generator._SetVoxelAdditive(centre, (byte)depth, -remove, 0);
+                BodyFresh.MarkVoxel(generator, centre, depth, generator.GetVoxelSize(depth));
                 meltChanged = true;
                 meltMin = Vector3.Min(meltMin, centre);
                 meltMax = Vector3.Max(meltMax, centre);

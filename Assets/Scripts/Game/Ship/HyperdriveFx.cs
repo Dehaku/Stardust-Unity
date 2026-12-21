@@ -109,6 +109,7 @@ public class HyperdriveFx : MonoBehaviour
 
     void Update()
     {
+        if (TryGetComponent<ShowShip>(out _)) { UpdateShow(); return; }
         float spool = drive.Spool;
         float speed = Mathf.Clamp01(drive.SpeedFraction);
         // The field's strength: building while it spools (to half), then following the speed.
@@ -128,8 +129,34 @@ public class HyperdriveFx : MonoBehaviour
         }
     }
 
+    bool showWasLit, showWasFull;
+
+    /// <summary>A menu vignette's ship: the drive isn't running, the script only lights the parts' glow (ShowShip.Glow), and the sounds follow that glow.</summary>
+    void UpdateShow()
+    {
+        float glow = 0f;
+        if (assembly != null && assembly.Design != null)
+        {
+            IReadOnlyList<ShipPart> parts = assembly.Design.Parts;
+            for (int i = 0; i < parts.Count; i++)
+            {
+                if (parts[i].Kind != PartKind.Hyperdrive) continue;
+                PartView view = assembly.ViewOf(parts[i]);
+                if (view != null) glow = Mathf.Max(glow, view.FlameLevel);
+            }
+        }
+        level = Mathf.MoveTowards(level, glow, Time.deltaTime * 2.5f);
+        bool lit = glow > 0.05f, full = glow > 0.95f;
+        if (lit && !showWasLit) Shot(spoolClip, 1f);
+        if (full && !showWasFull) Shot(engageClip, 1f);
+        showWasLit = lit; showWasFull = full;
+        Drive(loopSource, fieldLoop, level, Mathf.Lerp(0.6f, 1.7f, level), volume * 0.8f);
+        Drive(humSource, humLoop, level > 0.01f ? 0.5f + 0.5f * (1f - level) : 0f, Mathf.Lerp(0.8f, 1.4f, level), volume * 0.5f);
+    }
+
     void LateUpdate()
     {
+        if (TryGetComponent<ShowShip>(out _)) return;
         SetFov(fovKick * Mathf.Min(drive.SpeedFraction, 1.4f));
         EmitStreaks();
     }

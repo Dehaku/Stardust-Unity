@@ -537,6 +537,7 @@ public class LaserCutter : MonoBehaviour, IPartPanelSource
     void OnCutThrough(AsteroidBody body, AsteroidBody half, Vector3 point, Vector3 normal, float area)
     {
         CameraShake.KickFrom(point, splitShake, splitShakeSeconds, 15f, 120f);
+        WorldSound.Play(SoundBank.SliceCrack, point, 1f, Random.Range(0.92f, 1.08f), 40f, 700f); // the body parting, heard where it happens
         bool mine = Selected; // the laser in hand hears any cut; a panel burst only its own
         foreach (LaserBeam beam in beams) if (Active(beam) && (beam.Body == body || beam.Body == half)) mine = true;
         if (!mine) return;

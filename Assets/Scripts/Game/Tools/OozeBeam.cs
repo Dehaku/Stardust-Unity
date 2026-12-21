@@ -21,7 +21,7 @@ public class OozeBeam : MonoBehaviour, IPartPanelSource
     [Tooltip("The beam's width at its start, in metres (a bigger beam is wider by the cube root of its blocks).")]
     [SerializeField, Range(0.02f, 1f)] float width = 0.26f;
 
-    enum Stage { Idle, Melting, Scanning, NoPower, Hot, Full, Done }
+    enum Stage { Idle, Melting, Scanning, NoPower, NoGoo, Hot, Full, Done }
 
     struct Cell
     {
@@ -46,6 +46,9 @@ public class OozeBeam : MonoBehaviour, IPartPanelSource
         // The beam as drawn.
         public LineRenderer Line;
         public Light Light;
+        /// <summary>Where the beam's far end is drawn, in the body's own space: it eases toward LockLocal (drawing only; the melting never reads it).</summary>
+        public Vector3 DrawLocal;
+        public AsteroidBody DrawBody;
         public float PuffAt;
         /// <summary>When it last melted (a body being rebuilt between melts is a moment's wait, not worth showing).</summary>
         public float MeltedAt;
@@ -153,6 +156,7 @@ public class OozeBeam : MonoBehaviour, IPartPanelSource
         foreach (Unit u in list)
         {
             if (u.View == null || body == null) continue;
+            if (!HasGoo(u)) { Say("<color=#FF6B5B>Needs Organic Goo</color>"); continue; }
             Origin(u, out Vector3 origin, out Vector3 direction);
             if (!BodyRaycast.Raycast(new Ray(origin, direction), OozeRules.Range, body, out BodyHit hit) || hit.body == null)
             {
@@ -247,15 +251,36 @@ public class OozeBeam : MonoBehaviour, IPartPanelSource
 
             bool hot = assembly != null && assembly.Heat != null && assembly.Heat.IsShutdown(u.Part);
             if (hot) { u.State = Stage.Hot; u.Budget = 0f; continue; }
+            if (!HasGoo(u)) { u.State = Stage.NoGoo; u.Budget = 0f; continue; }
             if (assembly != null && !assembly.DrawPower(PowerUser.OozeBeam, u.Part.Id, u.Part.PowerUse)) { u.State = Stage.NoPower; u.Budget = 0f; continue; }
             assembly?.Heat?.Produce(u.Part, PartHeat.WorkKW(PartKind.OozeBeam) * u.Blocks);
             if (!BodyRefill.Ready(u.Body) || !BodyRefill.GridOf(u.Body, out BodyGrid grid)) { u.State = Stage.Scanning; continue; }
+            if (!TakeGoo(u, dt)) { u.State = Stage.NoGoo; u.Budget = 0f; continue; }
 
             u.State = Stage.Melting;
             u.MeltedAt = Time.time;
             u.Budget = Mathf.Min(u.Budget + OozeRules.RateFor(u.Blocks) * dt, OozeRules.RateFor(u.Blocks)); // at most a second banked
             Melt(u, grid, point);
         }
+    }
+
+    /// <summary>The ship holds Organic Goo for at least this beam's use for a moment (creative mode: always).</summary>
+    bool HasGoo(Unit u)
+    {
+        if (ship != null && ship.Creative) return true;
+        IMatterStore storage = ship != null ? ship.Storage : null;
+        return storage != null && storage.Amount(Matter.OrganicGoo) >= OozeRules.GooUse(u.Blocks, Time.fixedDeltaTime) - 1e-6f;
+    }
+
+    /// <summary>Burns this step's Organic Goo (0.1 a second per block) from the bays nearest the beam; false (nothing taken) when there isn't enough.</summary>
+    bool TakeGoo(Unit u, float dt)
+    {
+        if (ship != null && ship.Creative) return true;
+        IMatterStore storage = ship != null ? ship.Storage : null;
+        float need = OozeRules.GooUse(u.Blocks, dt);
+        if (storage == null || storage.Amount(Matter.OrganicGoo) < need - 1e-6f) return false;
+        storage.Take(Matter.OrganicGoo, need, u.Part.Center);
+        return true;
     }
 
     /// <summary>Melts the next voxels the budget covers: each one's element goes to the cargo, then the voxels are cut out together.</summary>
@@ -327,12 +352,17 @@ public class OozeBeam : MonoBehaviour, IPartPanelSource
             if (!on)
             {
                 if (u.Line != null && u.Line.enabled) { u.Line.enabled = false; u.Light.enabled = false; }
+                u.DrawBody = null;
                 continue;
             }
             if (u.Line == null) MakeBeam(u);
             Transform emitter = u.View.Emitter;
             Vector3 from = emitter != null ? emitter.position : u.View.transform.TransformPoint(0f, 0f, 0.5f);
-            Vector3 to = u.Body.transform.TransformPoint(u.LockLocal);
+            // The drawn end glides along the vein (frame-rate independent easing, kept in the body's own space so a floating-origin shift needs
+            // nothing); it only snaps on a new lock far from the last drawn spot.
+            if (u.DrawBody != u.Body || (u.DrawLocal - u.LockLocal).sqrMagnitude > 100f) { u.DrawBody = u.Body; u.DrawLocal = u.LockLocal; }
+            else u.DrawLocal = Vector3.Lerp(u.DrawLocal, u.LockLocal, 1f - Mathf.Exp(-9f * Time.deltaTime));
+            Vector3 to = u.Body.transform.TransformPoint(u.DrawLocal);
             bool working = u.State == Stage.Melting || (u.State == Stage.Scanning && Time.time - u.MeltedAt < 0.6f);
             Color element = AsteroidOres.UiColor(u.Element);
             Color colour = Color.Lerp(glow, new Color(element.r, element.g, element.b, 1f), 0.45f);
@@ -412,6 +442,7 @@ public class OozeBeam : MonoBehaviour, IPartPanelSource
             {
                 case Stage.Hot: text.Append("<color=#FF6B5B>Too hot: the beam has shut down</color>"); break;
                 case Stage.NoPower: text.Append("<color=#FF6B5B>No power (500 kW a block)</color>"); break;
+                case Stage.NoGoo: text.Append("<color=#FF6B5B>Needs Organic Goo</color>"); break;
                 case Stage.Scanning when Time.time - locked.MeltedAt > 0.6f: text.Append("<size=80%><color=#7B8794>Waiting for the body</color></size>"); break;
                 default: text.Append("<size=80%><color=#7B8794>Locked: turn freely. Click at nothing to let go</color></size>"); break;
             }
@@ -429,6 +460,12 @@ public class OozeBeam : MonoBehaviour, IPartPanelSource
             if (dirty) Refresh();
             if (!units.TryGetValue(part.Id, out Unit u) || u.Body == null) return "Nothing (select tool 4 and click a body)";
             return MatterInfo.DisplayName(u.Element) + ", " + Mathf.Max(0f, u.Left).ToString("0") + " Mass left";
+        });
+        panel.Readout("Organic Goo", () =>
+        {
+            IMatterStore storage = ship != null ? ship.Storage : null;
+            float have = storage != null ? storage.Amount(Matter.OrganicGoo) : 0f;
+            return have <= 0f && !(ship != null && ship.Creative) ? "Needs Organic Goo" : have.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " held, " + OozeRules.GooUse(Mathf.Max(1, part.Footprint.Volume), 1f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " a second";
         });
         panel.Readout("Reach", () => OozeRules.ReachFor(Mathf.Max(1, part.Footprint.Volume)).ToString("0") + " m along the vein, " + OozeRules.RateFor(Mathf.Max(1, part.Footprint.Volume)).ToString("0") + " Mass/s");
     }

@@ -4,88 +4,97 @@ using TMPro;
 using UnityEngine;
 
 /// <summary>
-/// The Cargo station's intake box, built in code as a child of the station: an open-topped dark steel container (solid floor and walls the
-/// body can rest against) with lit edge strips, a sign above it, and a quiet machine loop while it works. A body counts as delivered-able
-/// only when its centre of mass is inside it (Contains). Everything is local to the station, so a floating-origin shift moves it for free.
-/// The box sits beside the station's model on the model's local +X side, clear of the approach, and the station's dock radius is widened to
-/// reach it. A delivered body is paid for, then sinks out of the box over a few seconds (a shrinking copy of its mesh, plus dust).
+/// The Cargo station's intake, built in code as a child of the station: a translucent holographic green sphere floating in front of the
+/// station's opening (the end face of the model), a sign above it, and a quiet machine loop while it works. A body counts as
+/// delivered-able only when its centre of mass is inside the sphere (Contains). Everything is local to the station, so a floating-origin
+/// shift moves it for free. The station's dock radius is widened to reach it. A delivered body is paid for as before; the body itself is
+/// removed at once (no half state to save or grab), and a shrinking visual copy of it flies into the opening and sinks into the station.
+/// (The class keeps its old name, CargoIntakeBox.)
 /// </summary>
 public sealed class CargoIntakeBox : MonoBehaviour
 {
-    const float Wall = 3f;
-    const float ModelGap = 22f;
-    const float SignHeight = 20f;
+    /// <summary>Which end of the model's long (local Z) axis is the opening: +1 or -1. Flip it if the sphere shows at the wrong end.</summary>
+    const float OpeningSign = 1f;
+    /// <summary>How far the sphere's near edge reaches back over the opening, as a fraction of its radius (it hugs the face).</summary>
+    const float Overlap = 0.1f;
+    /// <summary>How deep into the station a delivered body sinks, in metres.</summary>
+    const float SinkDepth = 16f;
+    const string ShaderResource = "Shaders/StardustHologram";
     const string ClipResource = "Audio/CargoProcessing";
     const string ClipEditorPath = "Assets/ThirdParty/ithappy/Industrial_Sound_FX/Mechanisms&Machinery/Winch_Hoist_Loop_v1.wav";
-    static readonly Color Free = new Color(0.35f, 0.85f, 1f);
+    static readonly Color Free = new Color(0.25f, 1f, 0.5f);
     static readonly Color Busy = new Color(1f, 0.62f, 0.2f);
 
-    float half;
-    float halfHeight;
+    float radius;
     TextMeshPro sign;
     AudioSource hum;
     float humLevel;
     float humVolume = 0.22f;
-    readonly List<Material> strips = new List<Material>();
+    Material hologram;
     readonly List<Ghost> ghosts = new List<Ghost>();
     ParticleSystem dust;
     bool busy;
     TimeSpan remaining;
     string signShown;
-    static Material steel;
 
-    sealed class Ghost { public Transform Root; public Vector3 Start; public Vector3 Scale; public float Age; }
+    sealed class Ghost { public Transform Root; public Vector3 Start; public Vector3 Scale; public Quaternion Rotation; public float Age; }
 
-    /// <summary>The box's centre, in the station's local space.</summary>
+    /// <summary>The sphere's centre, in the station's local space.</summary>
     public Vector3 LocalCentre { get; private set; }
 
-    /// <summary>How far the box's far side is from the station's origin along its local X, in metres.</summary>
-    public float ReachFromStation => LocalCentre.x + half + Wall;
+    /// <summary>How far the sphere's far side is from the station's origin, in metres.</summary>
+    public float ReachFromStation => LocalCentre.magnitude + radius;
 
-    /// <summary>Builds the box beside a station's model and returns it. The model is whatever renderers the station has when this is called.</summary>
+    /// <summary>Builds the sphere in front of the station's opening and returns it. The model is whatever renderers the station has when this is called.</summary>
     public static CargoIntakeBox Build(Transform station)
     {
-        var go = new GameObject("IntakeBox");
+        var go = new GameObject("IntakeSphere");
         go.transform.SetParent(station, false);
         var box = go.AddComponent<CargoIntakeBox>();
-        box.half = CargoIntake.BoxInside * 0.5f;
-        box.halfHeight = CargoIntake.BoxHeight * 0.5f;
+        box.radius = CargoIntake.SphereRadius;
 
-        float modelReach = 40f; // a model's usual half width (the station model is about 80 m across)
-        var bounds = new Bounds();
+        // The model's extent in the station's local space, from each mesh's own bounds (exact under any yaw).
         bool any = false;
-        foreach (Renderer r in station.GetComponentsInChildren<Renderer>())
+        var bounds = new Bounds();
+        foreach (MeshFilter f in station.GetComponentsInChildren<MeshFilter>())
         {
-            if (r is ParticleSystemRenderer || r is TrailRenderer) continue;
-            Bounds b = r.bounds;
+            if (f.sharedMesh == null || f.GetComponent<MeshRenderer>() == null) continue;
+            Bounds b = f.sharedMesh.bounds;
             for (int i = 0; i < 8; i++)
             {
                 Vector3 corner = b.center + Vector3.Scale(b.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
-                Vector3 local = station.InverseTransformPoint(corner);
+                Vector3 local = station.InverseTransformPoint(f.transform.TransformPoint(corner));
                 if (!any) { bounds = new Bounds(local, Vector3.zero); any = true; }
                 else bounds.Encapsulate(local);
             }
         }
-        if (any) modelReach = Mathf.Max(modelReach * 0.5f, bounds.max.x);
+        float faceZ = 40f; // the station model is about 80 m long
+        float centreX = 0f, centreY = 0f;
+        if (any)
+        {
+            faceZ = OpeningSign > 0f ? bounds.max.z : -bounds.min.z;
+            centreX = bounds.center.x;
+            centreY = bounds.center.y;
+        }
 
-        box.LocalCentre = new Vector3(modelReach + ModelGap + box.half + Wall, 0f, 0f);
+        box.LocalCentre = new Vector3(centreX, centreY, OpeningSign * (faceZ + box.radius * (1f - Overlap)));
         go.transform.localPosition = box.LocalCentre;
         go.transform.localRotation = Quaternion.identity;
-        box.BuildShell();
+        box.BuildSphere();
         box.BuildSign();
         box.BuildHum();
         box.BuildDust();
         return box;
     }
 
-    /// <summary>Whether a world point (a body's centre of mass) is inside the box.</summary>
+    /// <summary>Whether a world point (a body's centre of mass) is inside the sphere.</summary>
     public bool Contains(Vector3 world)
     {
         Vector3 p = transform.InverseTransformPoint(world);
-        return CargoIntake.Inside(p.x, p.y, p.z, half, halfHeight, half);
+        return CargoIntake.InsideSphere(p.x, p.y, p.z, radius);
     }
 
-    /// <summary>Tells the box whether the station is processing and how long is left (called every frame by the station).</summary>
+    /// <summary>Tells the sphere whether the station is processing and how long is left (called every frame by the station).</summary>
     public void SetState(bool processing, TimeSpan timeLeft)
     {
         busy = processing;
@@ -94,87 +103,38 @@ public sealed class CargoIntakeBox : MonoBehaviour
 
     // ------------------------------------------------------------------ build
 
-    void BuildShell()
+    void BuildSphere()
     {
-        float t = Wall;
-        float outer = half * 2f + t * 2f;
-        Part("Floor", new Vector3(0f, -halfHeight - t * 0.5f, 0f), new Vector3(outer, t, outer));
-        Part("WallE", new Vector3(half + t * 0.5f, 0f, 0f), new Vector3(t, halfHeight * 2f, outer));
-        Part("WallW", new Vector3(-half - t * 0.5f, 0f, 0f), new Vector3(t, halfHeight * 2f, outer));
-        Part("WallN", new Vector3(0f, 0f, half + t * 0.5f), new Vector3(half * 2f, halfHeight * 2f, t));
-        Part("WallS", new Vector3(0f, 0f, -half - t * 0.5f), new Vector3(half * 2f, halfHeight * 2f, t));
-
-        // Lit strips: a rim round the open top, a ring just above the floor, and the four corners.
-        float s = 0.8f;
-        float rimY = halfHeight - s * 0.5f;
-        float inner = half - 0.05f;
-        Strip("RimE", new Vector3(inner, rimY, 0f), new Vector3(s, s, half * 2f));
-        Strip("RimW", new Vector3(-inner, rimY, 0f), new Vector3(s, s, half * 2f));
-        Strip("RimN", new Vector3(0f, rimY, inner), new Vector3(half * 2f, s, s));
-        Strip("RimS", new Vector3(0f, rimY, -inner), new Vector3(half * 2f, s, s));
-        float lowY = -halfHeight + s * 0.5f;
-        Strip("FootE", new Vector3(inner, lowY, 0f), new Vector3(s, s, half * 2f));
-        Strip("FootW", new Vector3(-inner, lowY, 0f), new Vector3(s, s, half * 2f));
-        Strip("FootN", new Vector3(0f, lowY, inner), new Vector3(half * 2f, s, s));
-        Strip("FootS", new Vector3(0f, lowY, -inner), new Vector3(half * 2f, s, s));
-        for (int i = 0; i < 4; i++)
-        {
-            float sx = (i & 1) == 0 ? -1f : 1f, sz = (i & 2) == 0 ? -1f : 1f;
-            Strip("Post" + i, new Vector3(sx * inner, 0f, sz * inner), new Vector3(s, halfHeight * 2f, s));
-        }
-    }
-
-    /// <summary>A solid dark steel slab (it keeps its box collider, so a body rests against it).</summary>
-    void Part(string name, Vector3 at, Vector3 size)
-    {
-        GameObject cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        cube.name = name;
-        cube.transform.SetParent(transform, false);
-        cube.transform.localPosition = at;
-        cube.transform.localScale = size;
-        cube.GetComponent<Renderer>().sharedMaterial = SteelMaterial();
-    }
-
-    /// <summary>A lit strip with no collider.</summary>
-    void Strip(string name, Vector3 at, Vector3 size)
-    {
-        GameObject cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        cube.name = name;
-        Destroy(cube.GetComponent<Collider>());
-        cube.transform.SetParent(transform, false);
-        cube.transform.localPosition = at;
-        cube.transform.localScale = size;
-        Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
+        GameObject ball = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        ball.name = "Hologram";
+        Destroy(ball.GetComponent<Collider>()); // nothing is solid: bodies and ships pass through
+        ball.transform.SetParent(transform, false);
+        ball.transform.localPosition = Vector3.zero;
+        ball.transform.localScale = Vector3.one * (radius * 2f);
+        Shader shader = Resources.Load<Shader>(ShaderResource);
         if (shader == null) shader = Shader.Find("Sprites/Default");
-        var material = new Material(shader) { color = Free };
-        cube.GetComponent<Renderer>().sharedMaterial = material;
-        strips.Add(material);
-    }
-
-    static Material SteelMaterial()
-    {
-        if (steel != null) return steel;
-        Shader shader = Shader.Find("Universal Render Pipeline/Lit");
-        if (shader == null) shader = Shader.Find("Standard");
-        steel = new Material(shader) { color = new Color(0.16f, 0.18f, 0.2f) };
-        if (steel.HasProperty("_Metallic")) steel.SetFloat("_Metallic", 0.75f);
-        if (steel.HasProperty("_Smoothness")) steel.SetFloat("_Smoothness", 0.35f);
-        return steel;
+        hologram = new Material(shader) { color = Free };
+        var renderer = ball.GetComponent<Renderer>();
+        renderer.sharedMaterial = hologram;
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
     }
 
     void BuildSign()
     {
         var go = new GameObject("IntakeSign");
         go.transform.SetParent(transform, false);
-        go.transform.localPosition = new Vector3(0f, halfHeight + SignHeight, 0f);
+        // Sized to the sphere (it was made for a 50 m radius), but never so small it can't be read from a distance.
+        float k = Mathf.Max(0.35f, radius / 50f);
+        go.transform.localPosition = new Vector3(0f, radius + 22f * k, 0f);
         sign = go.AddComponent<TextMeshPro>();
         TMP_FontAsset font = UiSkin.Font(UiWeight.Bold);
         if (font != null) sign.font = font;
-        sign.fontSize = 70f;
+        sign.fontSize = 70f * k;
         sign.alignment = TextAlignmentOptions.Center;
         sign.textWrappingMode = TextWrappingModes.NoWrap;
         sign.color = Free;
-        sign.rectTransform.sizeDelta = new Vector2(120f, 30f);
+        sign.rectTransform.sizeDelta = new Vector2(120f, 30f) * k;
         sign.text = CargoIntake.SignText(TimeSpan.Zero);
         signShown = sign.text;
     }
@@ -203,20 +163,21 @@ public sealed class CargoIntakeBox : MonoBehaviour
     {
         var go = new GameObject("IntakeDust");
         go.transform.SetParent(transform, false);
+        go.transform.localPosition = new Vector3(0f, 0f, -OpeningSign * radius * 0.85f); // at the opening
         dust = go.AddComponent<ParticleSystem>();
         var main = dust.main;
         main.simulationSpace = ParticleSystemSimulationSpace.Local;
         main.loop = false;
         main.playOnAwake = false;
-        main.startLifetime = 4f;
-        main.startSpeed = 4f;
-        main.startSize = 1.2f;
-        main.startColor = new Color(1f, 0.7f, 0.35f, 0.5f);
+        main.startLifetime = 2f;
+        main.startSpeed = 3f;
+        main.startSize = 1f;
+        main.startColor = new Color(0.4f, 1f, 0.6f, 0.45f);
         var emission = dust.emission;
         emission.enabled = false;
         var shape = dust.shape;
-        shape.shapeType = ParticleSystemShapeType.Box;
-        shape.scale = new Vector3(half, 2f, half);
+        shape.shapeType = ParticleSystemShapeType.Sphere;
+        shape.radius = 6f;
         var renderer = go.GetComponent<ParticleSystemRenderer>();
         Shader shader = Shader.Find("Sprites/Default");
         if (shader != null) renderer.sharedMaterial = new Material(shader);
@@ -224,11 +185,14 @@ public sealed class CargoIntakeBox : MonoBehaviour
 
     // ------------------------------------------------------------------ delivery
 
-    /// <summary>A body was delivered: a shrinking copy of it sinks through the floor over CargoIntake.DissolveSeconds, in a puff of dust.</summary>
+    /// <summary>
+    /// A body was delivered (paid for; the body is removed right after this returns): a copy of its mesh flies into the station's opening,
+    /// shrinking, and sinks into the hull over CargoIntake.DissolveSeconds. The copy is only a visual: no collider, no body, never saved.
+    /// </summary>
     public void Dissolve(AsteroidBody body)
     {
         if (body == null) return;
-        if (dust != null) dust.Emit(60);
+        if (dust != null) dust.Emit(40);
         try
         {
             MeshFilter[] filters = body.GetComponentsInChildren<MeshFilter>();
@@ -256,11 +220,11 @@ public sealed class CargoIntakeBox : MonoBehaviour
                 part.AddComponent<MeshRenderer>().sharedMaterials = r.sharedMaterials;
             }
             if (root.childCount == 0) { Destroy(root.gameObject); return; }
-            ghosts.Add(new Ghost { Root = root, Start = root.localPosition, Scale = root.localScale });
+            ghosts.Add(new Ghost { Root = root, Start = root.localPosition, Scale = root.localScale, Rotation = root.localRotation });
         }
         catch (Exception e)
         {
-            Debug.LogWarning("[Stardust] The intake box could not copy the body to dissolve it: " + e.Message);
+            Debug.LogWarning("[Stardust] The intake could not copy the body to take it in: " + e.Message);
         }
     }
 
@@ -272,6 +236,9 @@ public sealed class CargoIntakeBox : MonoBehaviour
     {
         float dt = Time.deltaTime;
 
+        // Everything below is in this object's local space (the sphere's centre is the origin), which is the station's frame: a shift is free.
+        Vector3 opening = new Vector3(0f, 0f, -OpeningSign * radius * (1f - Overlap) * 0.95f);
+        Vector3 inside = opening + new Vector3(0f, 0f, -OpeningSign * SinkDepth);
         for (int i = ghosts.Count - 1; i >= 0; i--)
         {
             Ghost g = ghosts[i];
@@ -283,19 +250,26 @@ public sealed class CargoIntakeBox : MonoBehaviour
                 continue;
             }
             float p = CargoIntake.DissolveProgress(g.Age);
-            g.Root.localPosition = g.Start + Vector3.down * (p * (halfHeight + half));
-            g.Root.localScale = g.Scale * (1f - p * 0.85f);
+            // first it is drawn to the opening, then it sinks in; it shrinks all the way
+            float toFace = Mathf.Clamp01(p / 0.6f);
+            float sink = Mathf.Clamp01((p - 0.5f) / 0.5f);
+            Vector3 at = Vector3.Lerp(g.Start, opening, toFace * toFace * (3f - 2f * toFace));
+            at = Vector3.Lerp(at, inside, sink * sink);
+            g.Root.localPosition = at;
+            g.Root.localRotation = Quaternion.AngleAxis(p * 50f, Vector3.forward) * g.Rotation;
+            g.Root.localScale = g.Scale * Mathf.Max(0.02f, 1f - p * p * 0.98f);
         }
 
-        // Strips glow cyan when free and pulse amber while working.
+        // The hologram glows green when free and pulses amber while working.
         Color colour = busy ? Color.Lerp(Busy * 0.55f, Busy, 0.5f + 0.5f * Mathf.Sin(Time.time * 2.4f)) : Free;
-        colour.a = 1f;
-        foreach (Material m in strips) m.color = colour;
+        colour.a = busy ? 0.7f : 1f;
+        if (hologram != null) hologram.color = colour;
 
         if (sign != null)
         {
             string text = CargoIntake.SignText(busy ? remaining : TimeSpan.Zero);
             if (text != signShown) { signShown = text; sign.text = text; }
+            colour.a = 1f;
             sign.color = colour;
             Camera cam = Camera.main;
             if (cam != null) sign.transform.rotation = Quaternion.LookRotation(sign.transform.position - cam.transform.position, cam.transform.up);

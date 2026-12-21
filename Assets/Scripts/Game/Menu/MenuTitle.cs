@@ -64,14 +64,16 @@ public sealed class MenuTitle : MonoBehaviour
 
         texture = SunTexture.Make(256, 7);
         material = text.fontMaterial; // an instance: the other texts keep the plain one
-        // The UI font's material uses TextMeshPro's mobile shader, which has no face texture or glow: switch this instance to the full one.
-        // Resources/Menu/TitleFace.mat references that shader, so builds keep it.
-        var full = Resources.Load<Material>("Menu/TitleFace");
-        if (full != null && full.shader != null && material.shader != full.shader)
+        // The UI font's material uses TextMeshPro's mobile shader. Switch this instance to the star shader (Resources/Shaders/TitleStar: plasma
+        // fill, white-hot rim, corona; it keeps the atlas and gradient settings), or to the plain full TMP shader if that is missing.
+        Shader star = Resources.Load<Shader>("Shaders/TitleStar");
+        if (star != null && star.isSupported) material.shader = star;
+        else
         {
-            material.shader = full.shader;
-            material.SetFloat("_FaceDilate", 0.05f);
+            var full = Resources.Load<Material>("Menu/TitleFace");
+            if (full != null && full.shader != null && material.shader != full.shader) material.shader = full.shader;
         }
+        material.SetFloat("_FaceDilate", 0.05f);
         if (material.HasProperty(FaceTex))
         {
             material.SetTexture(FaceTex, texture);
@@ -83,15 +85,15 @@ public sealed class MenuTitle : MonoBehaviour
         if (material.HasProperty(OutlineWidth))
         {
             material.EnableKeyword("OUTLINE_ON");
-            material.SetColor(OutlineColor, new Color(1f, 0.42f, 0.08f, 1f));
-            material.SetFloat(OutlineWidth, 0.1f);
+            material.SetColor(OutlineColor, new Color(1f, 0.66f, 0.2f, 1f));
+            material.SetFloat(OutlineWidth, 0.07f);
         }
         if (material.HasProperty(GlowPower))
         {
             material.EnableKeyword("GLOW_ON");
-            material.SetColor(GlowColor, new Color(1f, 0.55f, 0.15f, 0.9f));
-            material.SetFloat(GlowOuter, 0.45f);
-            material.SetFloat(GlowPower, 0.5f);
+            material.SetColor(GlowColor, new Color(1f, 0.55f, 0.15f, 1f));
+            material.SetFloat(GlowOuter, 0.6f);
+            material.SetFloat(GlowPower, 0.6f);
         }
         text.UpdateMeshPadding();
     }
@@ -103,7 +105,7 @@ public sealed class MenuTitle : MonoBehaviour
         rect.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(t * 0.23f) * 0.6f);
         float pulse = 0.5f + 0.5f * Mathf.Sin(t * 1.3f) * Mathf.Sin(t * 0.47f + 1f);
         if (haloImage != null) haloImage.color = new Color(1f, 0.5f, 0.12f, 0.2f + 0.2f * pulse);
-        if (material != null && material.HasProperty(GlowPower)) material.SetFloat(GlowPower, 0.35f + 0.35f * pulse);
+        if (material != null && material.HasProperty(GlowPower)) material.SetFloat(GlowPower, 0.4f + 0.4f * pulse);
     }
 
     void OnDestroy()

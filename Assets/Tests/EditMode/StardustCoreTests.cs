@@ -35,7 +35,10 @@ public class EconomyTests
     public void EveryMatterHasAPrice()
     {
         foreach (Matter m in System.Enum.GetValues(typeof(Matter)))
+        {
+            if (!MatterInfo.Tradeable(m)) { Assert.AreEqual(0f, Economy.BasePrice(m), m.ToString()); continue; }
             Assert.Greater(Economy.BasePrice(m), 0f, m.ToString());
+        }
     }
 
     [Test]

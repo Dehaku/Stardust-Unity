@@ -51,6 +51,18 @@ public class ChunkFiller : MonoBehaviour
         Destroy(this);
     }
 
+    static byte[] freshValues;
+    static byte[] Fresh(int width)
+    {
+        int count = width * width * width;
+        if (freshValues == null || freshValues.Length != count)
+        {
+            freshValues = new byte[count];
+            for (int i = 0; i < count; i++) freshValues[i] = BodyFresh.Fresh;
+        }
+        return freshValues;
+    }
+
     bool TryFill(VoxelGenerator g)
     {
         int perAxis = body.ChunksPerAxis;
@@ -71,10 +83,12 @@ public class ChunkFiller : MonoBehaviour
         bool octree = g.SubdivisionPower == 2;
         int half = NativeVoxelTree.INNERWIDTH / 2;
         var empty = new byte[width * width * width];
+        int freshDimension = BodyFresh.Dimension(g);
         for (int layer = 0; layer < g.DimensionCount; layer++)
         {
             byte[] values;
             if (layer == 0) values = fill.Slice(fill.Density, hash.x, hash.y, hash.z, width);
+            else if (layer == freshDimension) values = Fresh(width); // the thrown rock came from inside the body: its surface is freshly cut (one baseline entry, no voxels)
             else values = layer - 1 < fill.Shares.Length ? fill.Slice(fill.Shares[layer - 1], hash.x, hash.y, hash.z, width) : empty;
 
             byte baseline = VoxelOctree.Baseline(values);

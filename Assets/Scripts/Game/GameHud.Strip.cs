@@ -114,7 +114,7 @@ public partial class GameHud
         foreach (PowerUser user in PowerUsers) if (power.StateOf(user) == PowerState.Short) short_++;
         stripSb.Clear();
         stripSb.Append("<size=70%><color=#").Append(Hex(DimText)).Append(">").Append(power.NetworkShips > 1 ? "NET" : "PWR").Append("</color></size> <b><color=#")
-               .Append(Hex(LevelColor(level, Color.white))).Append('>').Append(Mathf.RoundToInt(power.Fraction * 100f)).Append("%</color></b>  <size=75%><color=#")
+               .Append(Hex(LevelColor(level, Color.white))).Append('>').Append(Mathf.RoundToInt(power.Fraction * 100f)).Append("%</color></b> <size=75%><color=#").Append(Hex(DimText)).Append(">").Append(CapacityText(power.Capacity)).Append("</color></size>  <size=75%><color=#")
                .Append(Hex(net < -0.5f ? LevelColor(level, DimText) : DimText)).Append(">+").Append(power.Generation.ToString("0", Culture)).Append(" -")
                .Append(power.Consumption.ToString("0", Culture)).Append(" kW</color></size>");
         if (short_ > 0) stripSb.Append(" <size=75%><b><color=#").Append(Hex(BadRed)).Append(">").Append(short_).Append(" off</color></b></size>");
@@ -122,6 +122,20 @@ public partial class GameHud
         int batteries = 0;
         foreach (ShipPart part in assembly.Design.Parts) if (part.Kind == PartKind.Battery && part.Built) batteries++;
         strip.SetBattery(HudStripRules.BatterySegments(batteries), power.Fraction, LevelColor(level, good));
+    }
+
+    float capShown = -1f;
+    string capText = "";
+    /// <summary>The network's total battery capacity (kJ) as "4.8 MJ", rebuilt only when it changes at the shown precision.</summary>
+    string CapacityText(float kJ)
+    {
+        float rounded = Mathf.Round(kJ);
+        if (rounded == capShown) return capText;
+        capShown = rounded;
+        if (kJ >= 1000000f) capText = (kJ / 1000000f).ToString(kJ >= 10000000f ? "0" : "0.0", Culture) + " GJ";
+        else if (kJ >= 1000f) capText = (kJ / 1000f).ToString(kJ >= 10000f ? "0" : "0.0", Culture) + " MJ";
+        else capText = kJ.ToString("0", Culture) + " kJ";
+        return capText;
     }
 
     void StripFuel()

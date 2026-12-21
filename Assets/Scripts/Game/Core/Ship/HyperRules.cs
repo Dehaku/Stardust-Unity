@@ -114,6 +114,8 @@ public enum LockKind
     Object,
     /// <summary>Not solid: the sectors ahead are still being scanned for asteroids, so the way isn't known to be clear.</summary>
     Scanning,
+    /// <summary>A gas giant: not solid, but the drive stops short of its clear zone (GasGiant.ClearRadius: cloud tops, atmosphere and 1 km) plus a margin.</summary>
+    GasGiant,
 }
 
 /// <summary>
@@ -199,6 +201,8 @@ public static class MassLock
     public const double PlanetSafe = 100.0;
     /// <summary>Clear distance kept past a star's clear zone (its radius plus hard altitude), in metres: the drive stops outside the zone, never in it.</summary>
     public const double StarSafe = 300.0;
+    /// <summary>Clear distance kept past a gas giant's clear zone, in metres.</summary>
+    public const double GiantSafe = 300.0;
 
     public static double SafeFor(LockKind kind)
     {
@@ -208,6 +212,7 @@ public static class MassLock
             case LockKind.Planet: return PlanetSafe;
             case LockKind.Station: return StationSafe;
             case LockKind.Star: return StarSafe;
+            case LockKind.GasGiant: return GiantSafe;
             default: return AsteroidSafe;
         }
     }
@@ -236,6 +241,13 @@ public static class MassLock
     /// </summary>
     public static LockZone OfStar(Star star) =>
         new LockZone(star.Centre, star.Radius, star.Def.HardAltitude + StarSafe, LockKind.Star);
+
+    /// <summary>
+    /// A gas giant as a zone: its cloud tops are the solid (so the distance told to the player is to the giant), and the atmosphere, the 1 km
+    /// of clear margin and GiantSafe are kept clear past them, so the drive stops outside the giant's clear zone (GasGiant.ClearRadius).
+    /// </summary>
+    public static LockZone OfGiant(GasGiant giant) =>
+        new LockZone(giant.Centre, giant.Radius, GasGiant.AtmosphereHeight + GasGiant.ClearMargin + GiantSafe, LockKind.GasGiant);
 
     /// <summary>
     /// A moon or planet as a zone: the sphere its far stand-in is drawn as (the body's mean surface, the radius of its Mass: BodyResolution.RadiusOfMass),

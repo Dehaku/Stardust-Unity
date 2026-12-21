@@ -27,7 +27,7 @@ public static class CargoSale
         for (int i = 0; i < amounts.Length && i < ShipStorage.MatterCount; i++)
         {
             float mass = amounts[i];
-            if (!(mass > 0f)) continue;
+            if (!(mass > 0f) || !MatterInfo.Tradeable((Matter)i)) continue; // Organic Goo stays in the hold
             asked.Add(new SaleReceipt.Line { Matter = (Matter)i, Mass = mass, Credits = Economy.SaleValue((Matter)i, mass, buyRate) });
             receipt.CreditsAsked += asked[asked.Count - 1].Credits;
         }

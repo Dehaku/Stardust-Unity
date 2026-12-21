@@ -567,7 +567,8 @@ public partial class CraftingWindow
 
         Caption(box, "SELL / BUY").rectTransform.TopBand(0f, 0f, y, 22f);
         y += 26f;
-        bool trade = player != null && player.CanBuyMatter && player.Station is TradeStation;
+        bool tradeable = MatterInfo.Tradeable(m); // Organic Goo: no one will buy it
+        bool trade = player != null && player.CanBuyMatter && player.Station is TradeStation && tradeable;
         var buys = new List<Button>();
         TMP_Text buyNote = null;
         string priceLine = null;
@@ -664,7 +665,7 @@ public partial class CraftingWindow
             int allWorth = CargoSale.Quote(one, trade ? ((TradeStation)player.Station).BuyRate : Economy.StationBuyRate, pool);
             sellAll.SureText = "Sure? (sells " + Num(have) + " for " + allWorth.ToString("N0", Ui.Culture) + " cr)";
             sellAll.Tick();
-            worth.text = "all: " + allWorth.ToString("N0", Ui.Culture) + " cr" + (pool != null && allWorth < Economy.SaleValue(m, have, ((TradeStation)player.Station).BuyRate) ? " (pool)" : "");
+            worth.text = !tradeable ? "No one will buy it" : "all: " + allWorth.ToString("N0", Ui.Culture) + " cr" + (pool != null && allWorth < Economy.SaleValue(m, have, ((TradeStation)player.Station).BuyRate) ? " (pool)" : "");
             foreach ((Button b, float amount) in sells) b.interactable = trade && have > 0.005f && (amount < 0f || have >= amount * 0.999f);
             if (buyNote != null)
             {

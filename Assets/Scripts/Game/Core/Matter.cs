@@ -21,4 +21,6 @@ public enum Matter
     Moovium, Gravitite,
     // Rare materials made from gases: Helium-3 (Fusion generator fuel) and Cryonite (Cryonite coolant pumps). Never in a body.
     Helium3, Cryonite,
+    // Made only by warping (WarpRules.ConvertToGoo): untradeable, and the Ooze beam runs on it.
+    OrganicGoo,
 }

@@ -313,7 +313,7 @@ public class ShipBuildMode : MonoBehaviour
         if (shipActions == null) return;
         if (!active)
         {
-            if ((ship == null || ship.IsPiloted) && aToggle.WasPressedThisFrame()) Enter();
+            if ((ship == null || ship.IsPiloted) && aToggle.WasPressedThisFrame() && !(ship != null && ship.Warp != null && ship.Warp.Busy)) Enter();
             return;
         }
         if (Time.frameCount != enteredFrame && aExit.WasPressedThisFrame())
@@ -416,7 +416,43 @@ public class ShipBuildMode : MonoBehaviour
             copy.SetActive(true);
             foreach (Collider c in copy.GetComponentsInChildren<Collider>()) Destroy(c);
         }
+        AddUpArrow(root, template);
         return root;
+    }
+
+    /// <summary>
+    /// A green arrow along the ship's up (+Y) rising from the forward arrow's tail, so the ship's roll reads too. Built from cubes with a copy of
+    /// the forward arrow's own material (already in builds) tinted green; no colliders or shadows. A child of the root, so it turns with the ship.
+    /// </summary>
+    static void AddUpArrow(Transform root, GameObject template)
+    {
+        Renderer src = template.GetComponentInChildren<Renderer>(true);
+        if (src == null) return;
+        var mat = new Material(src.sharedMaterial) { name = "Up arrow" };
+        var green = new Color(0.25f, 1f, 0.35f, 1f);
+        if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", green);
+        if (mat.HasProperty("_Color")) mat.SetColor("_Color", green);
+        if (mat.HasProperty("_EmissionColor")) { mat.EnableKeyword("_EMISSION"); mat.SetColor("_EmissionColor", green * 1.5f); }
+        var up = new GameObject("Up arrow").transform;
+        up.SetParent(root, false);
+        up.localPosition = new Vector3(0f, 0f, -1.1f);
+        void Piece(string name, Vector3 pos, Quaternion rot, Vector3 scale)
+        {
+            GameObject g = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            g.name = name;
+            Destroy(g.GetComponent<Collider>());
+            g.transform.SetParent(up, false);
+            g.transform.localPosition = pos;
+            g.transform.localRotation = rot;
+            g.transform.localScale = scale;
+            var r = g.GetComponent<MeshRenderer>();
+            r.sharedMaterial = mat;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows = false;
+        }
+        Piece("Shaft", new Vector3(0f, 0.6f, 0f), Quaternion.identity, new Vector3(0.14f, 1.4f, 0.14f));
+        Piece("Head back", new Vector3(0f, 1.25f, -0.17f), Quaternion.Euler(-45f, 0f, 0f), new Vector3(0.14f, 0.14f, 0.55f));
+        Piece("Head front", new Vector3(0f, 1.25f, 0.17f), Quaternion.Euler(45f, 0f, 0f), new Vector3(0.14f, 0.14f, 0.55f));
     }
 
     /// <summary>Places the selected part at the ghost (the same validation, stock and build queue as a click always used); says why when it can't. The lock ends.</summary>

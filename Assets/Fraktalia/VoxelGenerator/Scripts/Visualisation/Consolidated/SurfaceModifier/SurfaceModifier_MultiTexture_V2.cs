@@ -52,6 +52,11 @@ namespace Fraktalia.VoxelGen.Visualisation
         [Range(-1, 32)]
         public int Layer12Dimension = 12;
 
+        // Stardust edit: the body's freshness dimension (BodyFresh): 0 = weathered crust, 255 = freshly cut. Written to UV channel 5 (the cell's
+        // uv6Array) .y as 0..1. -1 = off (the array is left alone). The crevice pass (ChunkCavity) fills .x afterwards and keeps .y.
+        [Range(-1, 32)]
+        public int FreshnessDimension = -1;
+
         [Tooltip("When enabled, preserve existing UV channel entries and overwrite them by vertex index instead of clearing the arrays.")]
         public bool DontClear = false;
 
@@ -83,11 +88,20 @@ namespace Fraktalia.VoxelGen.Visualisation
                 // (a skipped cell could keep stale or cleared material shares).
                 handles[coreindex].Complete();
 
+                // Stardust edit: a clean job, so a layer switched off (-1, e.g. a smaller palette) can't keep an old tree.
+                jobs[coreindex] = default;
+
                 jobs[coreindex].verticeArray = data.verticeArray;
                 jobs[coreindex].uv3Array = data.uv3Array;
                 jobs[coreindex].uv4Array = data.uv4Array;
                 jobs[coreindex].uv5Array = data.uv5Array;
                 jobs[coreindex].DontClear = DontClear;
+
+                // Stardust edit: freshness.
+                jobs[coreindex].texturedata_fresh = default;
+                jobs[coreindex].uv6Array = data.uv6Array;
+                bool hasFresh = FreshnessDimension > 0 && FreshnessDimension < HullGenerator.engine.Data.Length;
+                if (hasFresh) jobs[coreindex].texturedata_fresh = HullGenerator.engine.Data[FreshnessDimension];
 
                 if (Layer1Dimension != -1 && Layer1Dimension < HullGenerator.engine.Data.Length)
                     jobs[coreindex].texturedata_layer1 = HullGenerator.engine.Data[Layer1Dimension];
@@ -134,7 +148,9 @@ namespace Fraktalia.VoxelGen.Visualisation
                     data.uv3Array.Clear();
                     data.uv4Array.Clear();
                     data.uv5Array.Clear();
+                    if (hasFresh) data.uv6Array.Clear();
                 }
+                if (hasFresh && data.uv6Array.Length < count) data.uv6Array.Resize(count, NativeArrayOptions.ClearMemory);
                 if (data.uv3Array.Length < count) data.uv3Array.Resize(count, NativeArrayOptions.ClearMemory);
                 if (data.uv4Array.Length < count) data.uv4Array.Resize(count, NativeArrayOptions.ClearMemory);
                 if (data.uv5Array.Length < count) data.uv5Array.Resize(count, NativeArrayOptions.ClearMemory);
@@ -209,6 +225,13 @@ namespace Fraktalia.VoxelGen.Visualisation
             [NativeDisableParallelForRestriction]
             public FNativeList<Vector4> uv5Array;
 
+            // Stardust edit: freshness tree (not created = off) and the cell's UV channel 5 list.
+            [NativeDisableParallelForRestriction]
+            public NativeVoxelTree texturedata_fresh;
+
+            [NativeDisableParallelForRestriction]
+            public FNativeList<Vector4> uv6Array;
+
             public bool DontClear;
 
             public void Execute(int i)
@@ -262,6 +285,13 @@ namespace Fraktalia.VoxelGen.Visualisation
                     
                     
 
+                    if (texturedata_fresh.IsCreated)
+                    {
+                        Vector4 uvDataFresh = uv6Array[i];
+                        uvDataFresh.y = texturedata_fresh._PeekVoxelId(vertex.x, vertex.y, vertex.z, 10, 0) * (1f / 255f);
+                        uv6Array[i] = uvDataFresh;
+                    }
+
                     uv3Array[i] = uvDataLayer3;
                     uv4Array[i] = uvDataLayer4;
                     uv5Array[i] = uvDataLayer5;
@@ -273,7 +303,8 @@ namespace Fraktalia.VoxelGen.Visualisation
         {
             if (dimension == Layer1Dimension || dimension == Layer2Dimension || dimension == Layer3Dimension || dimension == Layer4Dimension ||
                 dimension == Layer5Dimension || dimension == Layer6Dimension || dimension == Layer7Dimension || dimension == Layer8Dimension ||
-                dimension == Layer9Dimension || dimension == Layer10Dimension || dimension == Layer11Dimension || dimension == Layer12Dimension)
+                dimension == Layer9Dimension || dimension == Layer10Dimension || dimension == Layer11Dimension || dimension == Layer12Dimension ||
+                (FreshnessDimension > 0 && dimension == FreshnessDimension))
                 return ModularUniformVisualHull.WorkType.RequiresNonGeometryData;
 
             return ModularUniformVisualHull.WorkType.Nothing;
@@ -285,7 +316,7 @@ namespace Fraktalia.VoxelGen.Visualisation
                         Layer5Dimension + Layer6Dimension + Layer7Dimension + Layer8Dimension +
                         Layer9Dimension + Layer10Dimension + Layer11Dimension + Layer12Dimension;
 
-            fractional.nongeometryChecksum += sum + (container.Disabled ? 0 : 1) + (DontClear ? 1 : 0);
+            fractional.nongeometryChecksum += sum + FreshnessDimension * 31 + (container.Disabled ? 0 : 1) + (DontClear ? 1 : 0);
         }
     }
 }

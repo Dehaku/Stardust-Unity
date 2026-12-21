@@ -3,8 +3,8 @@ using UnityEngine;
 
 /// <summary>
 /// The Cargo station: buys any whole body at 0.8x its value (every kind of matter in it at its base price, natural materials included).
-/// Bodies go in the intake box beside the station (CargoIntakeBox, built in code at start): tow, clamp or float one in and deliver it with
-/// Interact. Only a body whose centre is inside the box counts. After taking a body the station spends CargoIntake.ProcessSeconds (10 minutes)
+/// Bodies go in the intake sphere in front of the station (CargoIntakeBox, built in code at start): tow, clamp or float one in and deliver it with
+/// Interact. Only a body whose centre is inside the sphere counts. After taking a body the station spends CargoIntake.ProcessSeconds (10 minutes)
 /// processing it and refuses the next until then; the time is saved per station (StationBook), a countdown shows on the sign and in the
 /// quote, and a quiet machine loop plays while it works.
 /// </summary>
@@ -32,7 +32,7 @@ public class CargoStation : Station
     /// <summary>True while the station is processing a body and won't take another.</summary>
     public bool IsBusy => Remaining > TimeSpan.Zero;
 
-    /// <summary>How far past the box's far wall a ship still counts as docked (a towing ship sits behind its body).</summary>
+    /// <summary>How far past the sphere's far side a ship still counts as docked (a towing ship sits behind its body).</summary>
     const float BoxDockMargin = 80f;
 
     void Start()
@@ -48,7 +48,7 @@ public class CargoStation : Station
         box.SetState(left > TimeSpan.Zero, left);
     }
 
-    /// <summary>Only the intake box counts, not the whole dock radius.</summary>
+    /// <summary>Only the intake sphere counts, not the whole dock radius.</summary>
     public override bool Contains(Vector3 point) => box != null && box.Contains(point);
 
     public override DeliveryQuote QuoteBody(AsteroidBody body, BodyContents contents)

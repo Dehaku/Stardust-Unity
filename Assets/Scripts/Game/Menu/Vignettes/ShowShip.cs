@@ -26,7 +26,6 @@ public class ShowShip : MonoBehaviour
         Off<OrbitCamera>(ship);
         Off<BuildShortcuts>(ship);
         Off<ShipBuildMode>(ship);
-        Off<ShipAudio>(ship);
         Off<HarvestRunner>(ship);
         return show;
     }

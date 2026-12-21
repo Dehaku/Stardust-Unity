@@ -523,7 +523,7 @@ public class AsteroidBody : MonoBehaviour
             voxelSize = g.GetVoxelSize(depth);
             float metres = voxelSize * g.transform.lossyScale.x;
             fullVoxelMass = AsteroidOres.MassPerCubicMetre * metres * metres * metres;
-            slots = Mathf.Clamp(g.Data.Length - 1, 0, AsteroidOres.MaxSlots);
+            slots = BodyFresh.SlotCount(g); // the palette's dimensions; the freshness one after them is not a slot
             // Moments are taken in the body's space; chunks sit unrotated under it, so that's an offset.
             offset = root != null ? root.InverseTransformPoint(g.transform.position) : Vector3.zero;
             if (slicesPerStep < 0) slicesPerStep = Mathf.Clamp(FirstStepVoxels / Mathf.Max(1, width * width), 1, width);

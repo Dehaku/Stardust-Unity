@@ -369,6 +369,7 @@ public class FleetManager : MonoBehaviour
     public string PilotRefusal(int id)
     {
         if (pilotTarget >= 0 || relocate || Pilot.PendingId >= 0) return "Switching ships";
+        if (Pilot.Ship != null && Pilot.Ship.Warp != null && Pilot.Ship.Warp.Active) return "Warping";
         return PilotRules.Refusal(Roster, id, hyper != null && hyper.Running);
     }
 
@@ -467,33 +468,102 @@ public class FleetManager : MonoBehaviour
     {
         Ship player = Pilot.Ship;
         if (player == null) return;
+        if (to == HyperState.Engaged) CarryFollowers(player);
+        else if (to == HyperState.Off) ReleaseFollowers(player, player.Body.linearVelocity);
+    }
+
+    /// <summary>
+    /// The ships that follow the player's ship (directly or through a chain) within FarRules.CarryDistance: they come along on a jump (hyperdrive or
+    /// warp). Ships docked to the player's ride on its body and aren't listed. A follower docked in some other group stands for its whole group: the
+    /// group's root is listed once (its body carries the rest), so a docked group comes along as one ship.
+    /// </summary>
+    public void FollowersOf(Ship player, List<Ship> into)
+    {
+        into.Clear();
+        if (player == null) return;
+        GalacticPosition shipAt = WorldOrigin.ToGalactic(player.Body.position);
+        followGroupScratch.Clear();
+        if (docks != null) docks.GroupOf(player.Id, followGroupScratch);
+        foreach (int id in FarRules.CarriedByJump(Roster, i => LiveShip(i) != null ? (WorldOrigin.ToGalactic(LiveShip(i).Body.position) - shipAt).Length : double.PositiveInfinity))
+        {
+            Ship v = LiveShip(id);
+            if (v == null || v == player) continue;
+            if (docks != null && docks.IsDocked(id))
+            {
+                int root = docks.GroupRoot(id);
+                if (followGroupScratch.Contains(root) || followGroupScratch.Contains(Roster.Resolve(id))) continue; // docked to the player's: rides on its body
+                v = LiveShip(root);
+                if (v == null || v == player) continue;
+            }
+            if (!into.Contains(v)) into.Add(v);
+        }
+        followGroupScratch.Clear();
+    }
+
+    readonly List<int> followGroupScratch = new List<int>();
+
+    readonly List<Ship> followerScratch = new List<Ship>();
+
+    /// <summary>The followers are switched off and remembered in the player ship's own frame (a hyperdrive jump engages, or a warp's bubble is full).</summary>
+    public void CarryFollowers(Ship player)
+    {
+        if (player == null || carried.Count != 0) return;
         Transform ship = player.transform;
-        if (to == HyperState.Engaged && carried.Count == 0)
+        FollowersOf(player, followerScratch);
+        foreach (Ship v in followerScratch)
         {
-            GalacticPosition shipAt = WorldOrigin.ToGalactic(player.Body.position);
-            foreach (int id in FarRules.CarriedByJump(Roster, i => LiveShip(i) != null ? (WorldOrigin.ToGalactic(LiveShip(i).Body.position) - shipAt).Length : double.PositiveInfinity))
-            {
-                Ship v = LiveShip(id);
-                if (v == null) continue;
-                if (docks != null && docks.IsDocked(id)) continue; // a ship docked to the player's rides on its body: it comes along as part of it
-                carried[id] = (ship.InverseTransformPoint(v.Body.position), Quaternion.Inverse(ship.rotation) * v.Body.rotation);
-                v.Carried = true;
-                v.gameObject.SetActive(false);
-            }
+            carried[v.Id] = (ship.InverseTransformPoint(v.Body.position), Quaternion.Inverse(ship.rotation) * v.Body.rotation);
+            v.Carried = true;
+            v.gameObject.SetActive(false);
         }
-        else if (to == HyperState.Off && carried.Count > 0)
+        followerScratch.Clear();
+    }
+
+    /// <summary>The carried followers are put back at the same relative places around the player's ship, with this velocity.</summary>
+    public void ReleaseFollowers(Ship player, Vector3 velocity)
+    {
+        if (player == null || carried.Count == 0) return;
+        foreach (KeyValuePair<int, (Vector3 position, Quaternion rotation)> c in carried)
         {
-            Vector3 velocity = player.Body.linearVelocity;
-            foreach (KeyValuePair<int, (Vector3 position, Quaternion rotation)> c in carried)
-            {
-                if (!live.TryGetValue(c.Key, out Ship v) || v == null) continue;
-                v.Carried = false;
-                v.gameObject.SetActive(true);
-                v.Place(player.Body.position + player.Body.rotation * c.Value.position, player.Body.rotation * c.Value.rotation, velocity);
-            }
-            carried.Clear();
-            dirty = true;
+            if (!live.TryGetValue(c.Key, out Ship v) || v == null) continue;
+            v.Carried = false;
+            v.gameObject.SetActive(true);
+            v.Place(player.Body.position + player.Body.rotation * c.Value.position, player.Body.rotation * c.Value.rotation, velocity);
         }
+        carried.Clear();
+        dirty = true;
+    }
+
+    /// <summary>
+    /// Just before a warp moves the origin across a great distance: every live ship that stays behind (not the player's, not its docked group, not a
+    /// follower that comes along) is stored as data at its exact position and switched off, so nothing is read from a far float position afterwards.
+    /// Ships in some other docked group are left alone.
+    /// </summary>
+    public void FreezeLeftBehind(Ship player)
+    {
+        if (player == null) return;
+        GroupScratch(player.Id);
+        FollowersOf(player, followerScratch);
+        var stay = new List<(VesselRecord r, Ship v)>();
+        foreach (VesselRecord r in Roster.Vessels)
+        {
+            Ship v = live.TryGetValue(r.Id, out Ship lv) ? lv : null;
+            if (v == null || !v.gameObject.activeSelf || v == player || carried.ContainsKey(r.Id) || followerScratch.Contains(v)) continue;
+            if (dockGroupScratch.Contains(r.Id) || (docks != null && docks.IsDocked(r.Id))) continue;
+            stay.Add((r, v));
+        }
+        followerScratch.Clear();
+        foreach ((VesselRecord r, Ship v) in stay)
+        {
+            Freeze(r, v);
+            r.Frozen = true;
+        }
+    }
+
+    void GroupScratch(int id)
+    {
+        dockGroupScratch.Clear();
+        if (docks != null) docks.GroupOf(id, dockGroupScratch);
     }
 
     // ------------------------------------------------------------------ saving and loading

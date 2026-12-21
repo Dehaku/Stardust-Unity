@@ -64,6 +64,7 @@ public class ScanPulses : MonoBehaviour
     {
         float duration = (float)ScanRules.SweepSeconds, to = (float)ScanRules.Range;
         size = Mathf.Max(4f, size);
+        ScanSounds.Ping(at);
         Instance.Add(new Pulse { At = at, Rotation = rotation, Start = Time.time, Duration = 1.2f, From = size, To = size * 2.5f + 15f, Strength = 0.7f });
         Instance.Add(new Pulse { At = at, Rotation = rotation, Linear = true, Start = Time.time, Duration = duration, From = 1f, To = to, Strength = 0.22f });
         Instance.Add(new Pulse { At = at, Rotation = rotation, Linear = true, Ring = true, Start = Time.time, Duration = duration, From = 1f, To = to, Strength = 0.8f });
@@ -76,6 +77,7 @@ public class ScanPulses : MonoBehaviour
     public static void BodyPulse(GalacticPosition at, Transform follow, Vector3 local, float radius, float delay)
     {
         radius = Mathf.Max(1f, radius);
+        ScanSounds.Echoed(at, follow, local, radius, delay);
         for (int i = 0; i < 3; i++)
             Instance.Add(new Pulse
             {

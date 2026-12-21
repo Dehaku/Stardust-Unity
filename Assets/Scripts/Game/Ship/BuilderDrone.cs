@@ -24,6 +24,28 @@ public class BuilderDrone : MonoBehaviour
     public Transform Spark => spark;
     public Transform Cargo => cargo;
 
+    AudioSource workSound;
+    float pitchJitter;
+
+    /// <summary>A soft techy whir and chirp loop, 3D on the drone, while it works on a part. Quiet, so many drones don't drown the rest.</summary>
+    public void SetWorking(bool working)
+    {
+        if (workSound == null)
+        {
+            if (!working) return;
+            workSound = ShipSound.Make3D(gameObject.AddComponent<AudioSource>());
+            workSound.playOnAwake = false;
+            workSound.loop = true;
+            workSound.clip = ProceduralSounds.DroneLoop;
+            workSound.volume = 0.1f;
+            pitchJitter = Random.Range(0.9f, 1.15f); // so drones working together don't beat in phase
+            workSound.pitch = pitchJitter;
+            workSound.time = Random.value * Mathf.Max(0.1f, workSound.clip.length - 0.1f);
+        }
+        if (working) { if (!workSound.isPlaying) workSound.Play(); }
+        else if (workSound.isPlaying) workSound.Stop();
+    }
+
     void Awake() { if (glow != null) glowIntensity = glow.intensity; }
 
     /// <summary>Dims the glow when the drone is out of power.</summary>

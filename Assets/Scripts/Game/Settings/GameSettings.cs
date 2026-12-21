@@ -35,7 +35,7 @@ public static class GameSettings
 
     public static SettingOption Quality, Msaa, ShadowDistance, FrameCap;
     public static SettingFloat RenderScale, MasterVolume, Steer, Orbit, MapOrbit;
-    public static SettingBool Shadows, VSync, FullScreen, InvertY, HudBottom;
+    public static SettingBool Shadows, VSync, FullScreen, InvertY, HudBottom, BodyBumps, BodyMacro, BodyCavity, BodySpaceLight, BodyGlints, BodyIceSheen, BodyFreshCuts;
 
     static float saveAt = -1f;
     static bool syncKeys;
@@ -48,6 +48,7 @@ public static class GameSettings
         Quality = null; Msaa = null; ShadowDistance = null; FrameCap = null;
         RenderScale = null; MasterVolume = null; Steer = null; Orbit = null; MapOrbit = null;
         Shadows = null; VSync = null; FullScreen = null; InvertY = null; HudBottom = null;
+        BodyBumps = null; BodyMacro = null; BodyCavity = null; BodySpaceLight = null; BodyGlints = null; BodyIceSheen = null; BodyFreshCuts = null;
         saveAt = -1f; syncKeys = false; runner = null;
         KeyBindings.ResetStatics();
     }
@@ -127,6 +128,13 @@ public static class GameSettings
             VSync = s.GetOrCreateBool("graphics.vsync", false, G(GraphicsGroup), new VSyncConnection(), Provider);
             FullScreen = s.GetOrCreateBool("graphics.fullscreen", false, G(GraphicsGroup), new FullScreenConnection(), Provider);
         }
+        BodyBumps = s.GetOrCreateBool("graphics.bodyBumps", true, G(GraphicsGroup), new GetSetConnection<bool>(() => BodyLook.Bumps, v => BodyLook.Bumps = v), Provider);
+        BodyMacro = s.GetOrCreateBool("graphics.bodyMacro", true, G(GraphicsGroup), new GetSetConnection<bool>(() => BodyLook.Macro, v => BodyLook.Macro = v), Provider);
+        BodyCavity = s.GetOrCreateBool("graphics.bodyCavity", true, G(GraphicsGroup), new GetSetConnection<bool>(() => BodyLook.Cavity, v => BodyLook.Cavity = v), Provider);
+        BodySpaceLight = s.GetOrCreateBool("graphics.bodySpaceLight", true, G(GraphicsGroup), new GetSetConnection<bool>(() => BodyLook.SpaceLight, v => BodyLook.SpaceLight = v), Provider);
+        BodyGlints = s.GetOrCreateBool("graphics.bodyGlints", true, G(GraphicsGroup), new GetSetConnection<bool>(() => BodyLook.Glints, v => BodyLook.Glints = v), Provider);
+        BodyIceSheen = s.GetOrCreateBool("graphics.bodyIceSheen", true, G(GraphicsGroup), new GetSetConnection<bool>(() => BodyLook.IceSheen, v => BodyLook.IceSheen = v), Provider);
+        BodyFreshCuts = s.GetOrCreateBool("graphics.bodyFreshCuts", true, G(GraphicsGroup), new GetSetConnection<bool>(() => BodyLook.FreshCuts, v => BodyLook.FreshCuts = v), Provider);
         // Interface (on the Graphics page, so its reset covers it): the HUD strip's side of the screen, read by HudStrip.
         HudBottom = s.GetOrCreateBool("interface.hudBottom", true, G(GeneralGroup), new GetSetConnection<bool>(() => HudStrip.AtBottom, v => HudStrip.AtBottom = v), Provider);
         // Audio: every sound plays through the listener (no mixer groups, no separate music), so the master volume is the one control.

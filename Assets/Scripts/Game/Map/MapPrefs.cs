@@ -20,6 +20,20 @@ public static class MapPrefs
     public static bool LoadGrid(int plane, bool fallback) => PlayerPrefs.GetInt(GridKey(plane), fallback ? 1 : 0) != 0;
     public static void SaveGrid(int plane, bool on) { PlayerPrefs.SetInt(GridKey(plane), on ? 1 : 0); PlayerPrefs.Save(); }
 
+    const string MassLoKey = "Stardust.Map.MassLo", MassHiKey = "Stardust.Map.MassHi";
+
+    /// <summary>Which kinds of body the map shows (stars, gas giants, planets, moons); all on until the player turns one off.</summary>
+    public static bool LoadShow(string kind, bool fallback) => PlayerPrefs.GetInt("Stardust.Map.Show" + kind, fallback ? 1 : 0) != 0;
+    public static void SaveShow(string kind, bool on) { PlayerPrefs.SetInt("Stardust.Map.Show" + kind, on ? 1 : 0); PlayerPrefs.Save(); }
+
+    /// <summary>The mass filter's ends, as log10 of the Mass (the slider's scale).</summary>
+    public static void LoadMassRange(float fallbackLo, float fallbackHi, out float lo, out float hi)
+    {
+        lo = PlayerPrefs.GetFloat(MassLoKey, fallbackLo);
+        hi = PlayerPrefs.GetFloat(MassHiKey, fallbackHi);
+    }
+    public static void SaveMassRange(float lo, float hi) { PlayerPrefs.SetFloat(MassLoKey, lo); PlayerPrefs.SetFloat(MassHiKey, hi); PlayerPrefs.Save(); }
+
     public static bool LoadCube(bool fallback) => PlayerPrefs.GetInt(Cube, fallback ? 1 : 0) != 0;
     public static void SaveCube(bool on) { PlayerPrefs.SetInt(Cube, on ? 1 : 0); PlayerPrefs.Save(); }
 }

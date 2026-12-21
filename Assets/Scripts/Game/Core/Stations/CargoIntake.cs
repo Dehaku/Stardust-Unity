@@ -9,14 +9,17 @@ public static class CargoIntake
     /// <summary>How long the station works on a body before it takes another, in seconds (10 minutes).</summary>
     public const double ProcessSeconds = 600.0;
 
-    /// <summary>The intake box's inside width and depth, in metres: wide enough for the largest asteroid (GalaxyRules.MaxBoundingRadius across) with room to spare.</summary>
-    public const float BoxInside = 90f;
+    /// <summary>
+    /// The intake sphere's diameter, in metres (the user chose a quarter of the first 100 m). A body counts once its centre of mass is inside,
+    /// so a body wider than the sphere is still taken: only its middle has to get in.
+    /// </summary>
+    public const float SphereDiameter = 25f;
 
-    /// <summary>The intake box's inside height, in metres (it is open on top).</summary>
-    public const float BoxHeight = 60f;
+    /// <summary>The intake sphere's radius, in metres.</summary>
+    public const float SphereRadius = SphereDiameter * 0.5f;
 
-    /// <summary>How long the delivered body takes to sink out of the box, in seconds.</summary>
-    public const float DissolveSeconds = 8f;
+    /// <summary>How long a delivered body takes to shrink and sink into the station, in seconds.</summary>
+    public const float DissolveSeconds = 1.8f;
 
     /// <summary>How long the processing sound takes to fade in or out, in seconds.</summary>
     public const float SoundFadeSeconds = 2.5f;
@@ -48,11 +51,11 @@ public static class CargoIntake
         return "PROCESSING " + Countdown(remaining) + "\nIntake closed";
     }
 
-    /// <summary>Whether a point, in the box's own space (x, y, z from the box's centre), is inside a box of these half extents.</summary>
-    public static bool Inside(float x, float y, float z, float halfX, float halfY, float halfZ)
-        => Math.Abs(x) <= halfX && Math.Abs(y) <= halfY && Math.Abs(z) <= halfZ;
+    /// <summary>Whether a point, in the sphere's own space (x, y, z from its centre), is inside a sphere of this radius.</summary>
+    public static bool InsideSphere(float x, float y, float z, float radius)
+        => x * x + y * y + z * z <= radius * radius;
 
-    /// <summary>How far through its dissolve a delivered body is, 0 to 1, after this many seconds (eased: slow at the start, as it settles, then it drops away).</summary>
+    /// <summary>How far through its dissolve a delivered body is, 0 to 1, after this many seconds (eased: it starts gently, speeds up and settles).</summary>
     public static float DissolveProgress(float seconds)
     {
         float t = Math.Min(1f, Math.Max(0f, seconds / DissolveSeconds));

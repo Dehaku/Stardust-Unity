@@ -27,6 +27,7 @@ public partial class GameHud
         Vector2 centre = new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
         bool hasMouse = Mouse.current != null;
         Vector2 mouse = hasMouse ? Mouse.current.position.ReadValue() : Vector2.zero;
+        UpdateGiantMarkers(cam, show, from);
 
         for (int i = 0; i < starViews.Length; i++)
         {

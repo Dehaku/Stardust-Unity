@@ -41,6 +41,8 @@ public static class MatterInfo
     public static bool IsOre(Matter m) => (int)m >= 0 && (int)m < OreCount && !IsGas(m);
     /// <summary>A rare material (MATERIALS.md, Rare Materials): made from elements, but worth Economy.RarePremium times its recipe.</summary>
     public static bool IsRare(Matter m) => m == Matter.Moovium || m == Matter.Gravitite || m == Matter.Helium3 || m == Matter.Cryonite;
+    /// <summary>Whether stations deal in it at all (buy, sell, stock or exchange it). Organic Goo, made only by warping, never is: no one will buy it.</summary>
+    public static bool Tradeable(Matter m) => m != Matter.OrganicGoo;
     public static bool IsNatural(Matter m) => m == Matter.Regolith || m == Matter.Basalt || m == Matter.WaterIce || m == Matter.Ammonia;
     public static MatterGroup Group(Matter m) => IsNatural(m) ? MatterGroup.Natural : m >= Matter.TitaniumAlloy ? MatterGroup.Material : MatterGroup.Element;
 

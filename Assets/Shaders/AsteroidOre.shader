@@ -5,6 +5,16 @@
 // Textures are mapped triplanar in object space so they stay put on moving, spinning asteroids.
 // The texture alpha is a metal mask: where it's high, the matter's Metallic and Smoothness apply in full.
 // Metallic and Smoothness per matter come from the Asteroid Ores object as global arrays.
+//
+// Look upgrades (each is a global 0/1 set by the Graphics settings; all 0 = the plain look, so nothing here costs anything then):
+//   _BodyBumps      grain, pits and cracks in the normal (3D noise in object space, so it doesn't swim)
+//   _BodyMacro      big darker/lighter patches and a second, much larger texture scale
+//   _BodyCavity     darkens by the mesh's cavity value (UV channel 5, x: 0 open .. 1 deep crevice)
+//   _BodySpaceLight faint rim from the sky and a soft fill from a gas giant (_BodyRimColour, _BodyFillDir, _BodyFillColour: BodyLighting)
+//   _BodyGlints     sparse sparkle on metal-rich matter, faint glow on rare matter (_MatterSurfaces z = glint, w > 0 = glow)
+//   _BodyIceSheen   cool fresnel sheen on ice (_MatterSurfaces w < 0 = ice)
+//   _BodyFreshCuts  untouched rock is weathered crust (duller, dustier, rougher, little metal glint); rock a tool cut into is fresh (clean, bright, full
+//                   metal shine and glints). The mesh's UV channel 5 y holds it, 0 crust .. 1 fresh (BodyFresh). Off = the plain look, neither crust nor fresh.
 Shader "Stardust/AsteroidOre"
 {
     Properties
@@ -67,7 +77,13 @@ Shader "Stardust/AsteroidOre"
             CBUFFER_END
 
             // Per-matter look, indexed by the Matter enum (set globally by AsteroidOres).
-            float4 _MatterSurfaces[38]; // x = metallic, y = smoothness (one per body slice: AsteroidOres.MatterSlices, MatterInfo.BodySlice)
+            float4 _MatterSurfaces[38]; // x = metallic, y = smoothness, z = glint strength, w = glow (> 0, rare matter) or ice sheen (< 0); one per body slice: AsteroidOres.MatterSlices, MatterInfo.BodySlice
+
+            // Look toggles and space lighting (set globally by the Graphics settings and BodyLighting; missing = 0 = off).
+            float _BodyBumps, _BodyMacro, _BodyCavity, _BodySpaceLight, _BodyGlints, _BodyIceSheen, _BodyFreshCuts;
+            float4 _BodyRimColour;  // rgb colour, a strength
+            float4 _BodyFillDir;    // xyz world direction toward the fill source, w strength
+            float4 _BodyFillColour; // rgb
 
             struct Attributes
             {
@@ -76,6 +92,7 @@ Shader "Stardust/AsteroidOre"
                 float4 slotsA     : TEXCOORD2; // slot 0-3 shares (0-255)
                 float4 slotsB     : TEXCOORD3; // slot 4-7 shares
                 float4 slotsC     : TEXCOORD4; // slot 8-11 shares
+                float2 cavity     : TEXCOORD5; // x = cavity 0 (open) .. 1 (deep crevice); y = freshness 0 (crust) .. 1 (freshly cut). Meshes without it read 0.
             };
 
             struct Varyings
@@ -89,6 +106,7 @@ Shader "Stardust/AsteroidOre"
                 float4 slotsB     : TEXCOORD5;
                 float4 slotsC     : TEXCOORD6;
                 float  fogFactor  : TEXCOORD7;
+                float2 cavity     : TEXCOORD8; // x cavity, y freshness
             };
 
             Varyings Vert(Attributes input)
@@ -104,6 +122,7 @@ Shader "Stardust/AsteroidOre"
                 output.slotsB = input.slotsB;
                 output.slotsC = input.slotsC;
                 output.fogFactor = ComputeFogFactor(positions.positionCS.z);
+                output.cavity = input.cavity;
                 return output;
             }
 
@@ -113,6 +132,75 @@ Shader "Stardust/AsteroidOre"
                 half4 y = SAMPLE_TEXTURE2D_ARRAY(_MatterArray, sampler_MatterArray, position.xz, slice);
                 half4 z = SAMPLE_TEXTURE2D_ARRAY(_MatterArray, sampler_MatterArray, position.xy, slice);
                 return x * weights.x + y * weights.y + z * weights.z;
+            }
+
+            float Hash13(float3 p)
+            {
+                p = frac(p * 0.1031);
+                p += dot(p, p.zyx + 31.32);
+                return frac((p.x + p.y) * p.z);
+            }
+
+            float3 Hash33(float3 p)
+            {
+                p = frac(p * float3(0.1031, 0.1030, 0.0973));
+                p += dot(p, p.yxz + 33.33);
+                return frac((p.xxy + p.yxx) * p.zyx);
+            }
+
+            // Value noise (0-1) and its derivative with respect to x: (value, d/dx, d/dy, d/dz). Quintic fade.
+            float4 Noised(float3 x)
+            {
+                float3 i = floor(x);
+                float3 f = frac(x);
+                float3 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+                float3 du = 30.0 * f * f * (f * (f - 2.0) + 1.0);
+                float a = Hash13(i);
+                float b = Hash13(i + float3(1, 0, 0));
+                float c = Hash13(i + float3(0, 1, 0));
+                float d = Hash13(i + float3(1, 1, 0));
+                float e = Hash13(i + float3(0, 0, 1));
+                float g = Hash13(i + float3(1, 0, 1));
+                float h = Hash13(i + float3(0, 1, 1));
+                float k = Hash13(i + float3(1, 1, 1));
+                float k1 = b - a, k2 = c - a, k3 = e - a;
+                float k4 = a - b - c + d, k5 = a - c - e + h, k6 = a - b - e + g;
+                float k7 = -a + b + c - d + e - g - h + k;
+                float v = a + k1 * u.x + k2 * u.y + k3 * u.z + k4 * u.x * u.y + k5 * u.y * u.z + k6 * u.z * u.x + k7 * u.x * u.y * u.z;
+                float3 dv = du * float3(k1 + k4 * u.y + k6 * u.z + k7 * u.y * u.z,
+                                        k2 + k5 * u.z + k4 * u.x + k7 * u.z * u.x,
+                                        k3 + k6 * u.x + k5 * u.y + k7 * u.x * u.y);
+                return float4(v, dv);
+            }
+
+            // Slope (object space gradient of a height field) of grain, pits and cracks at a point; crack = 0..1 how deep in a crack.
+            float3 BumpGradient(float3 p, float dist, out float crack)
+            {
+                float fadeA = 1.0 - saturate((dist - 40.0) / 140.0);
+                float fadeB = 1.0 - saturate((dist - 10.0) / 40.0);
+                float fadeC = 1.0 - saturate((dist - 60.0) / 150.0);
+                float3 g = 0;
+                crack = 0;
+                float4 nA = Noised(p * 4.0 + 7.3);
+                g += nA.yzw * (0.06 * 4.0 * fadeA);
+                if (fadeB > 0.001)
+                {
+                    float4 nB = Noised(p * 11.0 + 19.1);
+                    g += nB.yzw * (0.026 * 11.0 * fadeB);
+                }
+                // Cracks: where a smooth noise crosses its middle value, a groove with steep walls. The grain noise jitters the
+                // line so it's jagged, and a slow noise keeps only some stretches of it, so cracks read as broken fractures
+                // rather than the closed, even loops of a contour map.
+                float4 nC = Noised(p * 1.3 + 3.7 + (nA.x - 0.5) * 0.45);
+                float keep = smoothstep(0.42, 0.62, Noised(p * 0.35 + 29.1).x);
+                float s = nC.x * 2.0 - 1.0;
+                float t = saturate(abs(s) / 0.035);
+                float slope = 0.03 * 6.0 * t * (1.0 - t) / 0.035;
+                g += (slope * sign(s) * 2.0 * 1.3 * fadeC * keep) * nC.yzw;
+                crack = (1.0 - t * t * (3.0 - 2.0 * t)) * fadeC * keep;
+                float len = length(g);
+                if (len > 1.4) g *= 1.4 / len;
+                return g;
             }
 
             half4 Frag(Varyings input, FRONT_FACE_TYPE facing : FRONT_FACE_SEMANTIC) : SV_Target
@@ -134,6 +222,8 @@ Shader "Stardust/AsteroidOre"
 
                 half3 albedo = 0;
                 half metallic = 0, smoothness = 0;
+                float glint = 0, ice = 0, domW = 0, domSlice = 0;
+                float3 glow = 0;
                 [unroll] for (int k = 0; k < SLOTS; k++)
                 {
                     float w = share[k] / max(sharp, 1e-4);
@@ -145,6 +235,10 @@ Shader "Stardust/AsteroidOre"
                         albedo += tex.rgb * w;
                         metallic += tex.a * surface.x * w;
                         smoothness += lerp(0.08, surface.y, tex.a) * w;
+                        glint += surface.z * lerp(0.4, 1.0, tex.a) * w;
+                        glow += (tex.rgb / max(max(tex.r, max(tex.g, tex.b)), 0.05)) * (max(surface.w, 0.0) * w);
+                        ice += max(-surface.w, 0.0) * w;
+                        if (w > domW) { domW = w; domSlice = slice; }
                     }
                 }
 
@@ -155,17 +249,66 @@ Shader "Stardust/AsteroidOre"
                 if (!IS_FRONT_VFACE(facing, true, false) && !normalFacesViewer)
                     return half4(MixFog(albedo * _BackFaceTint.rgb, input.fogFactor), 1);
 
+                // Fresh cuts: crust is a little duller, dustier and rougher than the plain look, fresh a little cleaner and brighter with the full metal
+                // shine. The mesh's freshness ramps across a voxel or two at a cut's edge; a slow noise roughens that edge so it isn't a clean line.
+                float freshAmt = 1.0;
+                if (_BodyFreshCuts > 0.5)
+                {
+                    float f = saturate(input.cavity.y);
+                    if (f > 0.001 && f < 0.999) f = saturate(f + (Noised(input.positionOS * 3.1 + 5.3).x - 0.5) * 0.35);
+                    freshAmt = smoothstep(0.1, 0.9, f);
+                    half lum = Luminance(albedo);
+                    half3 crustCol = lerp(half3(lum, lum, lum), albedo, 0.62) * half3(0.8, 0.76, 0.71);
+                    half3 freshCol = lerp(half3(lum, lum, lum), albedo, 1.18) * 1.32;
+                    albedo = lerp(crustCol, freshCol, freshAmt);
+                    metallic *= lerp(0.3, 1.0, freshAmt);
+                    smoothness = saturate(smoothness * lerp(0.6, 1.08, freshAmt));
+                    glint *= lerp(0.12, 1.0, freshAmt);
+                }
+
+                float3 positionOS = input.positionOS;
+                float viewDist = distance(_WorldSpaceCameraPos, input.positionWS);
+                float3 normalWS = normalize(input.normalWS);
+
+                // Surface bumps: tilt the normal by the slope of grain, pits and cracks (object-space noise).
+                float crack = 0;
+                if (_BodyBumps > 0.5 && viewDist < 220.0)
+                {
+                    float3 slope = BumpGradient(positionOS, viewDist, crack);
+                    slope -= dot(slope, normalOS) * normalOS;
+                    normalWS = normalize(TransformObjectToWorldNormal(normalize(normalOS - slope)));
+                    albedo *= 1.0 - 0.5 * crack;
+                }
+
+                // Large-scale variation: patches of dark and light, a slight warm/cool drift, and the main matter again at a much larger scale.
+                if (_BodyMacro > 0.5)
+                {
+                    float m1 = Noised(positionOS * 0.045 + 11.7).x;
+                    float m2 = Noised(positionOS * 0.17 + 41.3).x;
+                    float m3 = Noised(positionOS * 0.8 + 77.1).x;
+                    float patch = (m1 - 0.5) * 0.9 + (m2 - 0.5) * 0.6 + (m3 - 0.5) * 0.4;
+                    albedo *= max(1.0 + patch * 0.6, 0.3);
+                    albedo *= lerp(float3(1.05, 1.0, 0.93), float3(0.93, 0.99, 1.06), saturate(m1 * 1.6 - 0.3));
+                    half3 big = Triplanar(uvw * 0.17 + 0.31, axis, domSlice).rgb;
+                    half3 mean = SAMPLE_TEXTURE2D_ARRAY_LOD(_MatterArray, sampler_MatterArray, float2(0.5, 0.5), domSlice, 9).rgb;
+                    float ratio = Luminance(big) / max(Luminance(mean), 0.03);
+                    albedo *= lerp(1.0, clamp(ratio, 0.55, 1.6), 0.7 * saturate(domW));
+                }
+
+                float cavity = _BodyCavity > 0.5 ? saturate(input.cavity.x) : 0.0;
+                if (cavity > 0) albedo *= 1.0 - 0.4 * cavity;
+
                 SurfaceData surfaceData = (SurfaceData)0;
                 surfaceData.albedo = albedo;
                 surfaceData.metallic = metallic;
                 surfaceData.smoothness = smoothness;
-                surfaceData.occlusion = 1;
+                surfaceData.occlusion = 1.0 - 0.95 * cavity;
                 surfaceData.alpha = 1;
 
                 InputData lighting = (InputData)0;
                 lighting.positionWS = input.positionWS;
                 lighting.positionCS = input.positionCS;
-                lighting.normalWS = normalize(input.normalWS);
+                lighting.normalWS = normalWS;
                 lighting.viewDirectionWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
                 lighting.shadowCoord = TransformWorldToShadowCoord(input.positionWS);
                 lighting.fogCoord = input.fogFactor;
@@ -174,6 +317,58 @@ Shader "Stardust/AsteroidOre"
                 lighting.shadowMask = half4(1, 1, 1, 1);
 
                 half4 color = UniversalFragmentPBR(lighting, surfaceData);
+
+                if (cavity > 0) color.rgb *= 1.0 - 0.4 * cavity; // crevices also hide from the direct light
+
+                float nv = saturate(dot(normalWS, lighting.viewDirectionWS));
+                float fres = pow(1.0 - nv, 3.0);
+                float sunFacing = saturate(dot(normalWS, _MainLightPosition.xyz) * 2.0 + 0.3);
+
+                // Space lighting: the sky's colour rims the dark side, a nearby gas giant fills it softly.
+                if (_BodySpaceLight > 0.5)
+                {
+                    color.rgb += _BodyRimColour.rgb * (_BodyRimColour.a * fres * (1.0 - sunFacing)) * (0.25 + albedo);
+                    float fill = saturate(dot(normalWS, _BodyFillDir.xyz) * 0.5 + 0.5);
+                    color.rgb += albedo * (1.0 - 0.6 * metallic) * _BodyFillColour.rgb * (_BodyFillDir.w * fill * fill);
+                }
+
+                if (_BodyGlints > 0.5)
+                {
+                    // Sparse pinpoints: each cell of a small 3D grid holds a tiny facet at a random spot and angle; it flashes only when
+                    // the half vector between sun and eye lines up with it, so the sparkles come and go as the view moves.
+                    if (glint > 0.03 && viewDist < 110.0)
+                    {
+                        float3 cp = positionOS * 12.0;
+                        float3 cell = floor(cp);
+                        float3 spotAt = Hash33(cell);
+                        float present = step(0.55, Hash13(cell + 17.0));
+                        float spot = smoothstep(0.35, 0.0, length(frac(cp) - spotAt)) * present;
+                        if (spot > 0.0)
+                        {
+                            float3 facet = normalize(normalWS + (Hash33(cell + 3.1) * 2.0 - 1.0) * 0.55);
+                            Light sun = GetMainLight(lighting.shadowCoord, lighting.positionWS, lighting.shadowMask);
+                            float3 halfV = normalize(sun.direction + lighting.viewDirectionWS);
+                            float flash = pow(saturate(dot(facet, halfV)), 48.0);
+                            float distanceFade = 1.0 - saturate((viewDist - 50.0) / 60.0);
+                            color.rgb += sun.color * (sun.distanceAttenuation * sun.shadowAttenuation) * (flash * spot * 6.0 * saturate(glint) * distanceFade);
+                        }
+                    }
+                    // Rare matter: a faint, slowly breathing glow in its own colour (stays well under 1: it must not read as a light).
+                    float glowAmount = max(glow.x, max(glow.y, glow.z));
+                    if (glowAmount > 0.01)
+                    {
+                        float breath = 0.85 + 0.15 * sin(_Time.y * 0.8 + Noised(positionOS * 0.6).x * 6.0);
+                        color.rgb += glow * (0.14 * breath);
+                    }
+                }
+
+                // Ice: a cool sheen toward the edges of the shape.
+                if (_BodyIceSheen > 0.5 && ice > 0.02)
+                {
+                    float lit = 0.35 + 0.65 * saturate(dot(normalWS, _MainLightPosition.xyz) * 0.7 + 0.4);
+                    color.rgb += float3(0.45, 0.72, 1.0) * (saturate(ice) * (0.04 + 0.5 * fres) * lit);
+                }
+
                 color.rgb = MixFog(color.rgb, input.fogFactor);
                 return color;
             }

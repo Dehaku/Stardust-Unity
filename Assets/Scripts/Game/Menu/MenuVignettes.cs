@@ -63,7 +63,7 @@ public class MenuVignettes : MonoBehaviour
     /// <summary>The vignettes in play order (fresh ones each time, since a vignette keeps its scene's state).</summary>
     static Vignette[] MakeAll() => new Vignette[]
     {
-        new DockVignette(), new ClampVignette(), new LaserVignette(), new MoonVignette(), new GrinderVignette(), new BuilderVignette(), new ScanVignette(),
+        new DockVignette(), new ClampVignette(), new LaserVignette(), new MoonVignette(), new GrinderVignette(), new BuilderVignette(), new ScanVignette(), new ChargeVignette(),
     };
 
     /// <summary>How many vignettes there are.</summary>
@@ -74,6 +74,42 @@ public class MenuVignettes : MonoBehaviour
 
     /// <summary>The seconds into the vignette now playing.</summary>
     public float PlayTime => time;
+
+    static MenuVignettes instance;
+    static int pendingForce = -1;
+
+    /// <summary>
+    /// Debug: shows only one vignette, over and over, by name ("Grinder", "GrinderVignette", "scan", ...) or 0-based number ("3"); null or "" goes
+    /// back to all of them. Works while the menu scene is playing (restarts at that vignette), or before it (applied at Start).
+    /// From the editor: Stardust/Script eval, or a one-line MonoBehaviour calling MenuVignettes.Force("Scan"). Returns false if the name matches none.
+    /// </summary>
+    public static bool Force(string name)
+    {
+        Vignette[] all = MakeAll();
+        int found = -1;
+        if (!string.IsNullOrEmpty(name))
+        {
+            if (!int.TryParse(name, out found) || found < 0 || found >= all.Length)
+            {
+                found = -1;
+                for (int i = 0; i < all.Length; i++)
+                {
+                    string n = all[i].GetType().Name;
+                    if (string.Equals(n, name, StringComparison.OrdinalIgnoreCase) || string.Equals(n, name + "Vignette", StringComparison.OrdinalIgnoreCase)) { found = i; break; }
+                }
+                if (found < 0) return false;
+            }
+        }
+        if (instance != null && instance.vignettes != null)
+        {
+            instance.onlyThis = found;
+            instance.Play(found >= 0 ? found : 0);
+        }
+        else pendingForce = found;
+        return true;
+    }
+
+    void OnEnable() { instance = this; }
 
     void Reset() => AssignReferences();
 
@@ -106,6 +142,7 @@ public class MenuVignettes : MonoBehaviour
             return;
         }
         vignettes = MakeAll();
+        if (pendingForce >= 0) { onlyThis = pendingForce; pendingForce = -1; }
         rig = GetComponent<MenuCameraRig>();
         if (rig == null) rig = gameObject.AddComponent<MenuCameraRig>();
         rig.RightBias = actionRightBias;
@@ -118,6 +155,7 @@ public class MenuVignettes : MonoBehaviour
 
     void OnDisable()
     {
+        if (instance == this) instance = null;
         if (vignettes == null) return;
         StopAll();
         WorldOrigin.AutoShift = restoreAutoShift;
@@ -201,6 +239,7 @@ public class MenuVignettes : MonoBehaviour
         upcomingIndex = -1;
         time = 0f;
         playing = true;
+        currentVignette.Reveal();
         currentVignette.Begin();
         rig.SetShot(ShotFor(currentVignette), StageOf(index));
         caption.text = currentVignette.Caption;
@@ -216,6 +255,8 @@ public class MenuVignettes : MonoBehaviour
 
     void LateUpdate()
     {
+        // The waiting scene stays unseen: its renderers are off until it launches (a wide shot could see its stage otherwise).
+        if (upcomingVignette != null) upcomingVignette.HideUntilLaunch();
         if (!playing || currentVignette == null) return;
         rig.Apply(time, currentVignette.FovKick);
     }

@@ -152,9 +152,38 @@ public class AsteroidOres : MonoBehaviour
         for (int i = 0; i < MatterCount; i++)
         {
             MatterSettings m = matter[i];
-            surfaces[i] = new Vector4(m.metallic, m.smoothness, 0f, 0f);
+            surfaces[i] = new Vector4(m.metallic, m.smoothness, GlintOf(MatterInfo.OfBodySlice(i)), GlowOrIceOf(MatterInfo.OfBodySlice(i)));
         }
         Shader.SetGlobalVectorArray(SurfaceId, surfaces);
+    }
+
+    /// <summary>How strongly a matter glints (the shader's _MatterSurfaces z): the bright metals. Derived here, so no scene needs changing.</summary>
+    static float GlintOf(Matter m)
+    {
+        switch (m)
+        {
+            case Matter.Gold: return 1f;
+            case Matter.Platinum: return 0.9f;
+            case Matter.Copper: return 0.8f;
+            case Matter.Titanium: return 0.6f;
+            case Matter.Iron: return 0.55f;
+            case Matter.Nickel: return 0.5f;
+            case Matter.Aluminum: return 0.5f;
+            default: return 0f;
+        }
+    }
+
+    /// <summary>The shader's _MatterSurfaces w: above 0 = glow (rare matter), below 0 = ice sheen.</summary>
+    static float GlowOrIceOf(Matter m)
+    {
+        switch (m)
+        {
+            case Matter.Moovium: return 0.8f;
+            case Matter.Gravitite: return 0.6f;
+            case Matter.WaterIce: return -1f;
+            case Matter.Ammonia: return -0.6f;
+            default: return 0f;
+        }
     }
 
     static MatterSettings[] Settings

@@ -60,6 +60,7 @@ public class BuilderDrones : MonoBehaviour
     void Release(BuilderDrone drone)
     {
         if (drone == null) return;
+        drone.SetWorking(false);
         drone.gameObject.SetActive(false);
         spare.Push(drone);
     }
@@ -106,6 +107,7 @@ public class BuilderDrones : MonoBehaviour
             }
         }
         if (drone.Spark != null) drone.Spark.gameObject.SetActive(beaming);
+        drone.SetWorking(beaming);
 
         // A removed part rides home in a small crate under the drone.
         if (drone.Cargo != null)

@@ -40,7 +40,7 @@ public static class PartHeat
             case PartKind.PhotonThruster: case PartKind.Fabricator: case PartKind.Assembler: case PartKind.Electrolysis: case PartKind.Factory:
             case PartKind.MooviumOmniThruster:
             case PartKind.MooviumProducer: case PartKind.GravititeProducer: case PartKind.Helium3Producer: case PartKind.CryoniteProducer:
-            case PartKind.LaserCutter: case PartKind.Hyperdrive: case PartKind.TransportBay: case PartKind.SensorArray: case PartKind.OozeBeam:
+            case PartKind.LaserCutter: case PartKind.Hyperdrive: case PartKind.WarpDrive: case PartKind.TransportBay: case PartKind.SensorArray: case PartKind.OozeBeam:
                 return HeatGroup.Electronics;
             case PartKind.SolarGenerator: case PartKind.Grinder: case PartKind.Refinery: case PartKind.CargoBay: case PartKind.MooringClamp:
             case PartKind.MassCannon: case PartKind.ChargeLauncher: case PartKind.Drill:
@@ -101,6 +101,7 @@ public static class PartHeat
             case PartKind.LaserCutter: return LaserKW;
             case PartKind.OozeBeam: return HighKW;
             case PartKind.Hyperdrive: return HyperKW;
+            case PartKind.WarpDrive: return HighKW;
             case PartKind.MassCannon: case PartKind.ChargeLauncher: return LowKW;
             case PartKind.PhotonThruster: case PartKind.Fabricator: case PartKind.Assembler: case PartKind.Refinery: case PartKind.Drill: case PartKind.Factory: return MediumKW;
             case PartKind.MooviumOmniThruster: case PartKind.PropellantOmniThruster: return MediumKW; // each way it pushes

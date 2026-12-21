@@ -366,11 +366,19 @@ public sealed class BigBodyLayout
         {
             var near = new List<Star>(2);
             StarKeepOut.StarsNear(seed, cellCentre, CellHalf * 1.8, near);
-            if (near.Count > 0)
+            var giants = new List<GasGiant>(2);
+            GiantKeepOut.GiantsNear(seed, cellCentre, CellHalf * 1.8, giants); // gas giants keep bodies out like stars
+            int total = near.Count + giants.Count;
+            if (total > 0)
             {
-                starCentres = new Double3[near.Count];
-                starClear = new double[near.Count];
+                starCentres = new Double3[total];
+                starClear = new double[total];
                 for (int i = 0; i < near.Count; i++) { starCentres[i] = near[i].Centre - cellCentre; starClear[i] = near[i].ClearRadius; }
+                for (int i = 0; i < giants.Count; i++)
+                {
+                    starCentres[near.Count + i] = giants[i].Centre - cellCentre;
+                    starClear[near.Count + i] = giants[i].ClearRadius;
+                }
             }
         }
 

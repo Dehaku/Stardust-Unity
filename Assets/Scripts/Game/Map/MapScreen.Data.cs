@@ -43,6 +43,13 @@ public sealed partial class MapScreen
     bool starsStale = true;
     StarLayout starLayout;
 
+    // Gas giants.
+    readonly List<GasGiant> giants = new List<GasGiant>();
+    GalacticPosition giantsAt;
+    double giantsRange;
+    bool giantsStale = true;
+    GasGiantLayout giantLayout;
+
     // Planets and moons.
     sealed class BodySet
     {
@@ -53,8 +60,10 @@ public sealed partial class MapScreen
         public Vector3[] Rel = new Vector3[1024];
         public readonly MapBatch Batch = new MapBatch("Map bodies", true);
         public bool Dirty;
+        /// <summary>The filterStamp the batch was built for, and how many of the bodies pass the filters (the batch holds only those).</summary>
+        public int Stamp, Visible;
 
-        public void Add(GeneratedAsteroid body)
+        public void Add(GeneratedAsteroid body, MapScreen owner)
         {
             MapBodyKind kind = BodySweep.KindOf(body);
             Vector3 rel = MapScreen.ToKm(body.Position - Centre);
@@ -62,8 +71,26 @@ public sealed partial class MapScreen
             Rel[List.Count] = rel;
             List.Add(body);
             Kinds.Add(kind);
+            Dirty = true;
+            if (!owner.BodyVisible(kind, body.Mass)) return;
+            AddSprite(kind, rel);
+        }
+
+        void AddSprite(MapBodyKind kind, Vector3 rel)
+        {
             MapScreen.DotStyle(kind, out float radius, out Color colour, out float alpha);
             Batch.Sprite(rel, radius + 1f, MapBatch.SpriteDot, radius / (radius + 1f), 0f, MapBatch.Pack(colour, alpha));
+            Visible++;
+        }
+
+        /// <summary>Builds the batch again from the bodies swept so far, for the current filters.</summary>
+        public void Rebuild(MapScreen owner)
+        {
+            Batch.Clear();
+            Visible = 0;
+            Stamp = owner.filterStamp;
+            for (int i = 0; i < List.Count; i++)
+                if (owner.BodyVisible(Kinds[i], List[i].Mass)) AddSprite(Kinds[i], Rel[i]);
             Dirty = true;
         }
 
@@ -135,6 +162,7 @@ public sealed partial class MapScreen
         switch (pick.Kind)
         {
             case MapPickKind.Star: at = pick.Star.Centre; return true;
+            case MapPickKind.Giant: at = pick.Giant.Centre; return true;
             case MapPickKind.Body: at = pick.Body.Position; return true;
             case MapPickKind.Station:
                 if (pick.Gen != null) { at = pick.Gen.Position; return true; }
@@ -215,7 +243,56 @@ public sealed partial class MapScreen
         }
     }
 
+    // ------------------------------------------------------------------ gas giants
+
+    void RefreshGiants()
+    {
+        GasGiantLayout layout = Envelopes.GasGiants;
+        if (layout == null) { giants.Clear(); giantLayout = null; giantsStale = true; return; }
+        double range = scanRangeKm * 1000.0 + StarMarginMetres;
+        if (giantsStale || layout != giantLayout || range != giantsRange || GalacticPosition.Distance(giantsAt, cam.Centre) > StarRelookMetres)
+        {
+            giantLayout = layout;
+            giantsRange = range;
+            giantsAt = cam.Centre;
+            giantsStale = false;
+            giants.Clear();
+            layout.GiantsNear(cam.Centre, range, giants);
+        }
+    }
+
+    /// <summary>The map colour of a gas giant's dot: its haze colour, a little brighter.</summary>
+    static Color GiantColour(GasGiant g) => Color.Lerp(GasGiantView.MarkerColour(g), Color.white, 0.1f);
+
     // ------------------------------------------------------------------ planets and moons
+
+    /// <summary>Whether a planet or moon passes the filters: its kind is on and its Mass is inside the range (an end of the slider at its limit is no limit).</summary>
+    internal bool BodyVisible(MapBodyKind kind, double mass)
+    {
+        if (kind == MapBodyKind.Planet ? !showPlanets : !showMoons) return false;
+        if (massLo <= MassLogMin && massHi >= MassLogMax) return true;
+        float log = (float)System.Math.Log10(System.Math.Max(1.0, mass));
+        return (massLo <= MassLogMin || log >= massLo - 0.001f) && (massHi >= MassLogMax || log <= massHi + 0.001f);
+    }
+
+    /// <summary>Applies the mass slider once the knob is let go (rebuilding tens of thousands of dots on every step of a drag would stutter).</summary>
+    void ApplyMassFilter()
+    {
+        if (massSlider == null || massSlider.Dragging) return;
+        if (Mathf.Approximately(massSlider.Low, massLo) && Mathf.Approximately(massSlider.High, massHi)) return;
+        massLo = massSlider.Low; massHi = massSlider.High;
+        MapPrefs.SaveMassRange(massLo, massHi);
+        filterStamp++;
+    }
+
+    /// <summary>Drops the selection when its kind has just been filtered out, so no ring, label or pin is left on something hidden.</summary>
+    void DropFilteredSelection()
+    {
+        if (!selected.Valid) return;
+        bool hidden = (selected.Kind == MapPickKind.Star && !showStars) || (selected.Kind == MapPickKind.Giant && !showGiants)
+            || (selected.Kind == MapPickKind.Body && !BodyVisible(selected.BodyKind, selected.Body.Mass));
+        if (hidden) { selected = default; lastClick = default; }
+    }
 
     void SweepBodies()
     {
@@ -236,21 +313,25 @@ public sealed partial class MapScreen
             building.Destroy();
             building = null;
         }
+        // A filter change rebuilds the shown dots from the swept list (before the early return below: a finished sweep has nothing stale).
+        if (shown != null && shown.Stamp != filterStamp) { shown.Rebuild(this); shown.Batch.Upload(); shown.Dirty = false; }
         if (building == null)
         {
             bool stale = shown == null || shown.RangeMetres != wantRange || GalacticPosition.Distance(shown.Centre, centre) > BodyRecentreMetres;
             if (!stale) return;
-            building = new BodySet { Centre = centre, RangeMetres = wantRange };
+            building = new BodySet { Centre = centre, RangeMetres = wantRange, Stamp = filterStamp };
             sweep.Restart(centre, wantRange);
             sweepDone = false;
         }
+
+        if (building != null && building.Stamp != filterStamp) building.Rebuild(this);
 
         var watch = Stopwatch.StartNew();
         while (!sweepDone && watch.Elapsed.TotalMilliseconds < BodyBudgetMs)
         {
             sweepTemp.Clear();
             sweepDone = sweep.Step(CellsPerStep, sweepTemp);
-            for (int i = 0; i < sweepTemp.Count; i++) building.Add(sweepTemp[i]);
+            for (int i = 0; i < sweepTemp.Count; i++) building.Add(sweepTemp[i], this);
         }
         if (sweepDone)
         {

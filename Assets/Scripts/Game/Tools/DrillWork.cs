@@ -408,6 +408,7 @@ public class DrillWork : MonoBehaviour, IPartPanelSource
 
         g._SetVoxelAdditive(centre, (byte)depth, -removeDensity, 0);
         float voxelSize = g.GetVoxelSize(depth);
+        BodyFresh.MarkVoxel(g, centre, depth, voxelSize); // the hole's wall is freshly cut (same edit, set mode)
         g.SetRegionsDirty(centre, Vector3.one * voxelSize, Vector3.one * voxelSize, 0);
 
         System.Array.Clear(takenPerSlot, 0, takenPerSlot.Length);

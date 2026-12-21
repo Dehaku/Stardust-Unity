@@ -13,7 +13,7 @@ using UnityEngine.UI;
 /// </summary>
 public sealed partial class MapScreen
 {
-    const float PanelWidth = 360f, PanelRight = 24f, PanelTop = 170f, PanelHeight = 762f, ScoopCardWidth = 440f;
+    const float PanelWidth = 360f, PanelRight = 24f, PanelTop = 170f, PanelHeight = 884f, ScoopCardWidth = 440f;
     static readonly CultureInfo Culture = CultureInfo.InvariantCulture;
 
     sealed class PinItem { public GameObject Go; public RectTransform Rt, Arrow, Tick; public TMP_Text Text; }
@@ -22,11 +22,16 @@ public sealed partial class MapScreen
     Canvas canvas;
     RectTransform overlay, panel, hoverCard, gizmo, scoopCard;
     TMP_Text scoopText;
-    Star scoopStar;
+    BodyEnvelope scoopEnvelope;
     TMP_Text centreText, selName, selKind, selInfo, alignStatus, bodyStatus, hoverTitle, hoverInfo;
-    Button alignButton;
-    readonly Button[] rangeButtons = new Button[3];
-    static readonly float[] RangeChoices = { 100f, 330f, 600f };
+    Button alignButton, warpButton;
+    // Scan range: the slider moves a pending value; the Scan button applies it (and lights up while they differ).
+    Ui.SliderControl scanSlider;
+    Button scanButton;
+    TMP_Text scanValueText, massLoText, massHiText;
+    float pendingRangeKm;
+    string lastScanText, lastLoText, lastHiText;
+    MapRangeSlider massSlider;
     readonly List<TMP_Text> labelPool = new List<TMP_Text>();
     readonly List<PinItem> pinPool = new List<PinItem>();
     int labelsUsed, pinsUsed;
@@ -114,29 +119,53 @@ public sealed partial class MapScreen
         selInfo.rectTransform.TopLeft(16f, 80f, 296f, 144f);
 
         alignButton = Ui.Button(panel, "Align · T", UiButton.Primary, ToggleAlign, 21f);
-        ((RectTransform)alignButton.transform).TopLeft(16f, 300f, 328f, 46f);
+        ((RectTransform)alignButton.transform).TopLeft(16f, 300f, 160f, 46f);
+        warpButton = Ui.Button(panel, "Warp", UiButton.Primary, WarpToSelection, 18f);
+        ((RectTransform)warpButton.transform).TopLeft(184f, 300f, 160f, 46f);
+        TMP_Text warpLabelInit = Ui.LabelOf(warpButton);
+        warpLabelInit.enableAutoSizing = true;
+        warpLabelInit.fontSizeMin = 11f;
+        warpLabelInit.fontSizeMax = 18f;
         alignStatus = Ui.Label(panel, "", 17f, Ui.Dim, UiWeight.Medium);
         alignStatus.rectTransform.TopLeft(20f, 350f, 320f, 26f);
 
         Ui.Divider(panel, 388f);
-        AddToggle("Star links", 402f, showLinks, v => { showLinks = v; MapPrefs.SaveLinks(v); });
-        AddToggle("Grid  x–z", 442f, showGrid[0], v => { showGrid[0] = v; MapPrefs.SaveGrid(0, v); });
-        AddToggle("Grid  x–y", 482f, showGrid[1], v => { showGrid[1] = v; MapPrefs.SaveGrid(1, v); });
-        AddToggle("Grid  z–y", 522f, showGrid[2], v => { showGrid[2] = v; MapPrefs.SaveGrid(2, v); });
-        AddToggle("Cell cube on hover", 562f, showCube, v => { showCube = v; MapPrefs.SaveCube(v); });
-        Ui.Divider(panel, 610f);
+        AddToggle("Star links", 400f, showLinks, v => { showLinks = v; MapPrefs.SaveLinks(v); });
+        AddToggle("Grid  x–z", 436f, showGrid[0], v => { showGrid[0] = v; MapPrefs.SaveGrid(0, v); });
+        AddToggle("Grid  x–y", 472f, showGrid[1], v => { showGrid[1] = v; MapPrefs.SaveGrid(1, v); });
+        AddToggle("Grid  z–y", 508f, showGrid[2], v => { showGrid[2] = v; MapPrefs.SaveGrid(2, v); });
+        AddToggle("Cell cube on hover", 544f, showCube, v => { showCube = v; MapPrefs.SaveCube(v); });
+        Ui.Divider(panel, 582f);
+
+        // What the map shows: two kinds a row, then the mass range.
+        AddToggleAt("Stars", 20f, 132f, 592f, showStars, v => { showStars = v; MapPrefs.SaveShow("Stars", v); });
+        AddToggleAt("Gas giants", 190f, 296f, 592f, showGiants, v => { showGiants = v; MapPrefs.SaveShow("Giants", v); });
+        AddToggleAt("Planets", 20f, 132f, 628f, showPlanets, v => { showPlanets = v; MapPrefs.SaveShow("Planets", v); filterStamp++; });
+        AddToggleAt("Moons", 190f, 296f, 628f, showMoons, v => { showMoons = v; MapPrefs.SaveShow("Moons", v); filterStamp++; });
+        Ui.Divider(panel, 668f);
+
+        TMP_Text massTitle = Ui.Label(panel, "Mass of planets and moons", 19f, Ui.Text, UiWeight.Medium);
+        massTitle.rectTransform.TopLeft(20f, 676f, 320f, 26f);
+        massSlider = MapRangeSlider.Create(panel, MassLogMin, MassLogMax, 0.1f, massLo, massHi, null);
+        ((RectTransform)massSlider.transform).TopLeft(16f, 704f, 328f, 28f);
+        massLoText = Ui.Label(panel, "", 16f, Ui.Accent, UiWeight.SemiBold);
+        massLoText.rectTransform.TopLeft(20f, 734f, 150f, 24f);
+        massHiText = Ui.Label(panel, "", 16f, Ui.Accent, UiWeight.SemiBold, TextAlignmentOptions.MidlineRight);
+        massHiText.rectTransform.TopLeft(190f, 734f, 150f, 24f);
+        Ui.Divider(panel, 766f);
 
         TMP_Text range = Ui.Label(panel, "Scan range", 19f, Ui.Text, UiWeight.Medium);
-        range.rectTransform.TopLeft(20f, 622f, 200f, 28f);
-        for (int i = 0; i < RangeChoices.Length; i++)
-        {
-            int index = i;
-            rangeButtons[i] = Ui.Button(panel, RangeChoices[i].ToString("0", Culture) + " km", UiButton.Chip, () => { SetRange(RangeChoices[index]); MapPrefs.SaveRange(RangeChoices[index]); }, 17f);
-            ((RectTransform)rangeButtons[i].transform).TopLeft(16f + i * 112f, 656f, 104f, 40f);
-        }
+        range.rectTransform.TopLeft(20f, 774f, 160f, 28f);
+        scanValueText = Ui.Label(panel, "", 19f, Ui.Accent, UiWeight.SemiBold, TextAlignmentOptions.MidlineRight);
+        scanValueText.rectTransform.TopLeft(190f, 774f, 150f, 28f);
+        scanSlider = Ui.Slider(panel, MinScanKm, MaxScanKm, ScanStepKm, scanRangeKm, v => pendingRangeKm = v);
+        scanSlider.GetComponent<RectTransform>().TopLeft(16f, 806f, 236f, 28f);
+        scanButton = Ui.Button(panel, "Scan", UiButton.Normal, ApplyScanRange, 18f);
+        ((RectTransform)scanButton.transform).TopLeft(260f, 802f, 84f, 36f);
+        pendingRangeKm = scanRangeKm;
         SetRange(scanRangeKm);
         bodyStatus = Ui.Label(panel, "", 16f, Ui.Faint, UiWeight.Medium);
-        bodyStatus.rectTransform.TopLeft(20f, 712f, 320f, 26f);
+        bodyStatus.rectTransform.TopLeft(20f, 846f, 320f, 26f);
 
         // What a Scoop gathers at the selected star: a card beside the panel, shown only then.
         scoopCard = Ui.Node("Scoop card", uiRoot.transform).TopRight(PanelRight + PanelWidth + 10f, PanelTop, ScoopCardWidth, 320f);
@@ -157,12 +186,58 @@ public sealed partial class MapScreen
         ((RectTransform)t.transform).TopLeft(296f, y + 4f, 44f, 22f);
     }
 
+    void AddToggleAt(string label, float labelX, float switchX, float y, bool on, System.Action<bool> changed)
+    {
+        TMP_Text text = Ui.Label(panel, label, 19f, Ui.Text, UiWeight.Medium);
+        text.rectTransform.TopLeft(labelX, y, 106f, 30f);
+        Toggle t = Ui.Switch(panel, on, changed);
+        ((RectTransform)t.transform).TopLeft(switchX, y + 4f, 44f, 22f);
+    }
+
     void SetRange(float km)
     {
         scanRangeKm = km;
+        pendingRangeKm = km;
         starsStale = true;
-        for (int i = 0; i < rangeButtons.Length; i++)
-            if (rangeButtons[i] != null) Ui.Style(rangeButtons[i], Mathf.Approximately(RangeChoices[i], km) ? UiButton.ChipOn : UiButton.Chip);
+        if (scanSlider != null) scanSlider.SetWithoutNotify(km);
+    }
+
+    /// <summary>The Scan button: applies the slider's value as the scan range (the map rescans), and remembers it.</summary>
+    void ApplyScanRange()
+    {
+        if (Mathf.Approximately(pendingRangeKm, scanRangeKm)) return;
+        SetRange(pendingRangeKm);
+        MapPrefs.SaveRange(scanRangeKm);
+    }
+
+    /// <summary>A Mass shown to two figures, from its log10 (the mass slider's scale).</summary>
+    static string MassAtLog(float log)
+    {
+        double m = System.Math.Pow(10.0, log);
+        double unit = System.Math.Pow(10.0, System.Math.Floor(System.Math.Log10(m)) - 1.0);
+        return CompactMass(System.Math.Round(m / unit) * unit);
+    }
+
+    /// <summary>Every frame: the mass ends and the scan value follow their knobs, and Scan lights up while the slider is not at the range scanned.</summary>
+    void RefreshFilterUi()
+    {
+        if (massSlider != null)
+        {
+            string lo = MassAtLog(massSlider.Low), hi = MassAtLog(massSlider.High);
+            if (lo != lastLoText) { lastLoText = lo; massLoText.text = lo; }
+            if (hi != lastHiText) { lastHiText = hi; massHiText.text = hi; }
+        }
+        if (scanSlider != null)
+        {
+            string text = pendingRangeKm.ToString("0", Culture) + " km";
+            if (text != lastScanText) { lastScanText = text; scanValueText.text = text; }
+            bool differs = !Mathf.Approximately(pendingRangeKm, scanRangeKm);
+            if (scanButton.interactable != differs)
+            {
+                scanButton.interactable = differs;
+                Ui.Style(scanButton, differs ? UiButton.Primary : UiButton.Normal);
+            }
+        }
     }
 
     void BuildGizmo()
@@ -218,6 +293,7 @@ public sealed partial class MapScreen
         switch (pick.Kind)
         {
             case MapPickKind.Star: return pick.Star.Name;
+            case MapPickKind.Giant: return pick.Giant.Name;
             case MapPickKind.Body: return BodyWord(pick.BodyKind);
             case MapPickKind.Station: return pick.Gen != null ? pick.Gen.Name : pick.Station != null ? pick.Station.StationName : "Station";
             case MapPickKind.Ship: return "You";
@@ -232,6 +308,7 @@ public sealed partial class MapScreen
         switch (pick.Kind)
         {
             case MapPickKind.Star: return "Star";
+            case MapPickKind.Giant: return "Gas giant";
             case MapPickKind.Body: return "Mass " + CompactMass(pick.Body.Mass); // the name already says planet or moon
             case MapPickKind.Station: return pick.Gen != null ? pick.Gen.Role + " station" : pick.Station != null ? pick.Station.Kind + " station" : "Station";
             case MapPickKind.Ship: return "The ship you fly";
@@ -248,7 +325,7 @@ public sealed partial class MapScreen
     string InfoOf(MapPick pick, GalacticPosition at, bool angle)
     {
         var sb = new System.Text.StringBuilder(160);
-        double radius = pick.Kind == MapPickKind.Star ? pick.Star.Radius : pick.Kind == MapPickKind.Body ? pick.Body.BoundingRadius : -1.0;
+        double radius = pick.Kind == MapPickKind.Star ? pick.Star.Radius : pick.Kind == MapPickKind.Giant ? pick.Giant.Radius : pick.Kind == MapPickKind.Body ? pick.Body.BoundingRadius : -1.0;
         if (radius >= 0.0) sb.Append("Radius   ").Append(Distance(radius)).Append('\n');
         if (haveShip) sb.Append("Distance   ").Append(Distance(GalacticPosition.Distance(shipAt, at))).Append(" from you\n");
         Long3 s = at.Sector;
@@ -375,6 +452,7 @@ public sealed partial class MapScreen
         if (canvas == null) return;
         uiScale = Mathf.Max(0.01f, canvas.scaleFactor);
         labelsUsed = 0; pinsUsed = 0;
+        RefreshFilterUi();
         placedAt.Clear();
 
         // Ship, stations: labels on screen, pins off it.
@@ -404,7 +482,7 @@ public sealed partial class MapScreen
             if (Project(Rel(selectedAt), out float sx, out float sy, out bool _) && OnScreen(sx, sy)) PlaceLabel(name, sx, sy, new Vector2(18f, 16f), SelectColour);
             else AddPin(selectedAt, SelectColour, name + (haveShip ? " · " + Distance(GalacticPosition.Distance(shipAt, selectedAt)) : ""));
         }
-        if (hovered.Valid && (!selected.Valid || !hovered.Same(selected)) && (hovered.Kind == MapPickKind.Star || hovered.Kind == MapPickKind.Derelict || (hovered.Kind == MapPickKind.Station && hovered.Gen != null))
+        if (hovered.Valid && (!selected.Valid || !hovered.Same(selected)) && (hovered.Kind == MapPickKind.Star || hovered.Kind == MapPickKind.Giant || hovered.Kind == MapPickKind.Derelict || (hovered.Kind == MapPickKind.Station && hovered.Gen != null))
             && PickAt(hovered, out GalacticPosition hoveredAt))
         {
             if (Project(Rel(hoveredAt), out float sx, out float sy, out bool _)) PlaceLabel(NameOf(hovered), sx, sy, new Vector2(18f, 14f), Ui.Text);
@@ -467,26 +545,69 @@ public sealed partial class MapScreen
         TMP_Text alignLabel = Ui.LabelOf(alignButton);
         string wantLabel = aligning ? "Stop aligning · T" : "Align · T";
         if (alignLabel.text != wantLabel) alignLabel.text = wantLabel;
-        if (aligning) alignStatus.text = align.AngleLeftDegrees <= AlignMath.DoneDegrees ? "Aligned · holding the facing" : "Aligning · " + align.AngleLeftDegrees.ToString("0", Culture) + "° to turn";
+        RefreshWarpButton();
+        WarpDrive warpDrive = Pilot.Ship != null ? Pilot.Ship.Warp : null;
+        string warpStatus = warpDrive != null ? warpDrive.StatusLine() : null;
+        if (warpStatus != null) alignStatus.text = warpStatus;
+        else if (aligning) alignStatus.text = align.AngleLeftDegrees <= AlignMath.DoneDegrees ? "Aligned · holding the facing" : "Aligning · " + align.AngleLeftDegrees.ToString("0", Culture) + "° to turn";
         else alignStatus.text = selected.Valid && selected.Kind != MapPickKind.Ship && haveShip && PickAt(selected, out GalacticPosition target) ? AngleFromNose(target).ToString("0", Culture) + "° from your nose" : "";
 
         BodySet set = DrawnBodies;
-        int count = set != null ? set.List.Count : 0;
+        int count = set != null ? set.Visible : 0;
         bodyStatus.text = building != null && sweep != null && sweep.CellsTotal > 0
             ? "Planets and moons  " + count.ToString("#,0", Culture) + "  ·  sweeping " + Mathf.RoundToInt(BodyProgress * 100f) + "%"
             : "Planets and moons  " + count.ToString("#,0", Culture);
     }
 
+    /// <summary>The Warp button: the distance to the selection, or why it can't be pressed ("Needs tier 3", "No warp drive"); Cancel warp while a warp aligns or charges.</summary>
+    void RefreshWarpButton()
+    {
+        WarpDrive warp = Pilot.Ship != null ? Pilot.Ship.Warp : null;
+        TMP_Text label = Ui.LabelOf(warpButton);
+        string text;
+        bool enabled;
+        if (warp != null && (warp.State == WarpState.Aligning || warp.State == WarpState.Charging)) { text = "Cancel warp"; enabled = true; }
+        else if (warp == null || !haveShip) { text = "No warp drive"; enabled = false; }
+        else if (!selected.Valid || selected.Kind == MapPickKind.Ship || !PickAt(selected, out GalacticPosition at)) { text = warp.Installed ? "Warp" : "No warp drive"; enabled = false; }
+        else
+        {
+            double standoff = WarpStandOff(selected);
+            string why = warp.RefusalTo(at, standoff);
+            double metres = System.Math.Max(0.0, (at - shipAt).Length - standoff);
+            text = why ?? "Warp · " + WarpRules.Describe(metres);
+            enabled = why == null;
+        }
+        warpButton.interactable = enabled;
+        if (label.text != text) label.text = text;
+    }
+
+    /// <summary>How far short of the selection the warp arrives: outside its mass lock zone and a margin (stars and bodies), or a few hundred metres off a station, wreck or ship.</summary>
+    static double WarpStandOff(MapPick pick)
+    {
+        switch (pick.Kind)
+        {
+            case MapPickKind.Star: { LockZone z = MassLock.OfStar(pick.Star); return z.Reach + z.Safe + 500.0; }
+            case MapPickKind.Giant: { LockZone z = MassLock.OfGiant(pick.Giant); return z.Reach + z.Safe + 500.0; }
+            case MapPickKind.Body: { LockZone z = MassLock.OfBigBody(pick.Body); return z.Reach + z.Safe + 500.0; }
+            case MapPickKind.Station: return 400.0;
+            case MapPickKind.Derelict: return 300.0;
+            default: return 300.0; // a fleet ship
+        }
+    }
+
     /// <summary>The scoop card: what a Scoop gathers at the selected star, and at what altitudes.</summary>
     void RefreshScoopCard()
     {
-        bool on = selected.Valid && selected.Kind == MapPickKind.Star && selected.Star != null && selected.Star.Envelope != null;
+        BodyEnvelope envelope = !selected.Valid ? null
+            : selected.Kind == MapPickKind.Star && selected.Star != null ? selected.Star.Envelope
+            : selected.Kind == MapPickKind.Giant && selected.Giant != null ? selected.Giant.Envelope : null;
+        bool on = envelope != null;
         if (scoopCard.gameObject.activeSelf != on) scoopCard.gameObject.SetActive(on);
         if (!on) return;
-        if (scoopStar != selected.Star)
+        if (scoopEnvelope != envelope)
         {
-            scoopStar = selected.Star;
-            scoopText.text = ScoopTable.Describe(scoopStar.Envelope);
+            scoopEnvelope = envelope;
+            scoopText.text = ScoopTable.Describe(scoopEnvelope);
             scoopText.ForceMeshUpdate();
             float height = Mathf.Max(60f, scoopText.preferredHeight);
             scoopText.rectTransform.sizeDelta = new Vector2(ScoopCardWidth - 32f, height);

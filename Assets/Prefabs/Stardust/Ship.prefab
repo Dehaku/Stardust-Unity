@@ -876,6 +876,7 @@ MonoBehaviour:
   - {fileID: 1856552814923880415, guid: 60246476ea8c8dd41b8b850e95c8fddf, type: 3}
   - {fileID: 492444404107863833, guid: c009a2b0cc398ec47bacfa9cf6e1c6f3, type: 3}
   - {fileID: 7749368152007310989, guid: e3b81ae15b52dce4cab701f99b6b9857, type: 3}
+  - {fileID: 2638704311668190625, guid: 3f5aa3542750b9041a6d412f4587c4d5, type: 3}
   scaffoldMaterial: {fileID: 2100000, guid: 3988ff3f3d6f97848842aac1d3f143aa, type: 2}
   ghostValidMaterial: {fileID: 2100000, guid: d6e775759ec5e9e42ba0b04f7d88445c, type: 2}
   ghostInvalidMaterial: {fileID: 2100000, guid: 48807791b1eb95149b659b5db1a3eff1, type: 2}

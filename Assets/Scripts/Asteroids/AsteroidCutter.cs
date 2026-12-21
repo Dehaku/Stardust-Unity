@@ -45,6 +45,8 @@ public static class AsteroidCutter
             int depth = EditDepth(generator);
             // Voxelica converts the world point into the generator's local space, so moving and spinning bodies are fine.
             VoxelUtility.ModifyVoxelsSphere(generator, worldPoint, Quaternion.identity, radius, depth, 255, mode);
+            // The same edit marks the cut and a thin shell round it fresh (set, never additive). Added rock counts as fresh too.
+            BodyFresh.MarkSphere(generator, worldPoint, radius, depth);
             any = true;
         }
         if (any) MarkForRecount(hit);
@@ -98,7 +100,8 @@ public static class AsteroidCutter
         // The hull draws each voxel's value at the voxel's lower corner, not its centre, so the plane is tested
         // against those points: half a finest voxel below each cell's centre.
         float shift = generator.RootSize / (1 << depth) * 0.5f;
-        Split(generator, n, d + Vector3.Dot(Vector3.one * shift, n), 0, Vector3.zero, generator.RootSize, depth, layers, ref edits);
+        int fresh = BodyFresh.Dimension(generator);
+        Split(generator, n, d + Vector3.Dot(Vector3.one * shift, n), 0, Vector3.zero, generator.RootSize, depth, layers, fresh, ref edits);
 
         if (edits > 0)
         {
@@ -109,7 +112,7 @@ public static class AsteroidCutter
         return edits;
     }
 
-    static void Split(VoxelGenerator generator, Vector3 n, float d, int level, Vector3 corner, float size, int finest, int layers, ref int edits)
+    static void Split(VoxelGenerator generator, Vector3 n, float d, int level, Vector3 corner, float size, int finest, int layers, int fresh, ref int edits)
     {
         // Signed distance of the cell's centre, and how far its corners reach along the normal.
         Vector3 centre = corner + Vector3.one * (size * 0.5f);
@@ -119,7 +122,12 @@ public static class AsteroidCutter
         if (distance + reach <= 0f) return; // all kept
         if (level == finest)
         {
-            if (distance <= 0f) return; // voxel centre on the kept side
+            if (distance <= 0f)
+            {
+                // Voxel centre on the kept side, within a voxel of the plane: the cut face is fresh.
+                if (fresh >= 0) generator._SetVoxel(centre, (byte)level, BodyFresh.Fresh, fresh);
+                return;
+            }
             for (int layer = 0; layer < layers; layer++) generator._SetVoxel(centre, (byte)level, 0, layer);
             edits++;
             return;
@@ -133,7 +141,7 @@ public static class AsteroidCutter
 
         float h = size * 0.5f;
         for (int i = 0; i < 8; i++)
-            Split(generator, n, d, level + 1, corner + new Vector3((i & 1) * h, ((i >> 1) & 1) * h, ((i >> 2) & 1) * h), h, finest, layers, ref edits);
+            Split(generator, n, d, level + 1, corner + new Vector3((i & 1) * h, ((i >> 1) & 1) * h, ((i >> 2) & 1) * h), h, finest, layers, fresh, ref edits);
     }
 
     /// <summary>The voxel depth the body's hull meshes at, which is the depth edits should use.</summary>

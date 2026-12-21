@@ -47,10 +47,11 @@ public sealed partial class MapScreen
         if (showGrid[1]) AddGrid(0, 1, half, spacing, GridPlaneXY);
         if (showGrid[2]) AddGrid(2, 1, half, spacing, GridPlaneZY);
         AddRulers(half);
-        if (showLinks) AddLinks();
+        if (showLinks && showStars) AddLinks();
         AddHoverCube();
         AddTrail();
-        AddStars();
+        if (showStars) AddStars();
+        if (showGiants) AddGiants();
         AddMarkers();
 
         lines.Upload();
@@ -217,6 +218,19 @@ public sealed partial class MapScreen
         }
     }
 
+    void AddGiants()
+    {
+        double range = scanRangeKm * 1000.0;
+        for (int i = 0; i < giants.Count; i++)
+        {
+            GasGiant g = giants[i];
+            double d = GalacticPosition.Distance(g.Centre, cam.Centre);
+            if (d > range) continue;
+            DotStyle(MapBodyKind.GasGiant, out float radius, out Color _, out float alpha);
+            sprites.Sprite(Rel(g.Centre), radius + 1.5f, MapBatch.SpriteDot, radius / (radius + 1.5f), 0f, Px(GiantColour(g), alpha * MapStyle.StarDim(d, range)));
+        }
+    }
+
     void AddMarkers()
     {
         // The map centre.
@@ -254,6 +268,7 @@ public sealed partial class MapScreen
         switch (pick.Kind)
         {
             case MapPickKind.Star: return Mathf.Max(5f, MapStyle.StarCorePixels(pick.Star.Radius));
+            case MapPickKind.Giant: return 5f;
             case MapPickKind.Station: return 7f;
             case MapPickKind.Ship: return 11f;
             case MapPickKind.Vessel: return 5f;

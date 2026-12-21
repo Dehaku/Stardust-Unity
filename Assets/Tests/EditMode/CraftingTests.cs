@@ -63,7 +63,7 @@ public class CraftingTests
     {
         foreach (Matter m in System.Enum.GetValues(typeof(Matter)))
         {
-            if (MatterInfo.Group(m) != MatterGroup.Material) continue;
+            if (MatterInfo.Group(m) != MatterGroup.Material || m == Matter.OrganicGoo) continue; // Goo is made only by warping
             Recipe r = Recipes.For(m);
             Assert.IsNotNull(r, m.ToString());
             Assert.IsFalse(r.Breaks, m.ToString());

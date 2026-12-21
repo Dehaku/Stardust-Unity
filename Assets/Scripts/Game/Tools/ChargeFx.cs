@@ -79,19 +79,7 @@ public static class ChargeFx
     public static void PlayAt(AudioClip clip, Vector3 point, float volume, float pitch = 1f, float minDistance = 40f, float maxDistance = 600f)
     {
         if (clip == null || volume <= 0f) return;
-        var go = new GameObject("Charge sound");
-        go.transform.position = point;
-        AudioSource source = go.AddComponent<AudioSource>();
-        source.clip = clip;
-        source.volume = Mathf.Clamp01(volume);
-        source.pitch = pitch;
-        source.spatialBlend = 1f;
-        source.rolloffMode = AudioRolloffMode.Linear;
-        source.minDistance = minDistance;
-        source.maxDistance = maxDistance;
-        source.dopplerLevel = 0f;
-        source.Play();
-        Object.Destroy(go, SoundClips.Length(clip, SoundClips.OneShotFallback) / Mathf.Max(0.1f, pitch) + 0.2f);
+        WorldSound.Play(clip, point, volume, pitch, minDistance, maxDistance); // pooled 3D one-shot
     }
 
     /// <summary>

@@ -123,6 +123,13 @@ public static class Archive
 
         if (MatterShop.IsForSale(m)) lines.Add($"Trade stations sell it: {MatterShop.UnitPrice(m):0.0#} cr a Mass.");
 
+        if (m == Matter.OrganicGoo)
+        {
+            lines.Add("It's terrifying... A dark green ooze that seeps out of the cargo whenever a warp bubble folds space around it.");
+            lines.Add($"Every warp (the Warp Brake too) turns {Percent(WarpRules.GooShare)} of every matter in every storage bay of the warped ships into Organic Goo, Propellant included. Nothing else makes it.");
+            lines.Add("No one will buy it, and no station sells it.");
+        }
+
         if (lines.Count == 0) lines.Add("Nothing makes or sells it yet.");
         return lines;
     }
@@ -155,6 +162,12 @@ public static class Archive
             }
 
         if (m == Matter.Propellant) lines.Add("Thrusters burn it.");
+        if (m == Matter.OrganicGoo)
+        {
+            lines.Add($"The Ooze beam runs on it: {OozeRules.GooPerBlockPerSecond:0.##} a second for each block, only while it melts.");
+            lines.Add("Untradeable: no Trade station buys it, and it can't go into an exchange.");
+            return lines;
+        }
         lines.Add($"Sells for {Economy.BasePrice(m) * Economy.StationBuyRate:0.0#} cr a Mass at a Trade station.");
         return lines;
     }
@@ -171,7 +184,10 @@ public static class Archive
             lines.Add($"Trade stations buy it for {PartShop.SellValue(kind):N0} cr at tier 1.");
             return lines;
         }
-        lines.Add($"Trade stations sell it: {PartShop.BuyPrice(kind, 1):N0} cr at tier 1" + (def.MaxTier > 1 ? $", up to tier {def.MaxTier}." : "."));
+        if (kind == PartKind.WarpDrive)
+            lines.Add($"Only about 1 Trade station in 4 sells it (tiers 1 to 3, {PartShop.BuyPrice(kind, 1):N0} cr at tier 1), and its tier 1 blueprint.");
+        else
+            lines.Add($"Trade stations sell it: {PartShop.BuyPrice(kind, 1):N0} cr at tier 1" + (def.MaxTier > 1 ? $", up to tier {def.MaxTier}." : "."));
         IReadOnlyList<RecipePart> recipe = PartRecipes.For(kind);
         if (recipe != null)
         {

@@ -29,6 +29,27 @@ public class MoonVignette : Vignette
     readonly List<LooseBody> pieces = new List<LooseBody>();
     BurstEffect burst;
 
+    /// <summary>
+    /// The game's rule gives a Mass 150,000 body 0.55 m voxels in a 128-across volume (8 chunks, about 2 million voxels to fill, mesh and collide), which
+    /// is what made the moon slow to appear. The camera sits 20 m or more away and the moon is a backdrop for a crash, so the vignette's moon is made at
+    /// 1.3 m voxels: the volume is 32 across, one chunk of about 33,000 voxels (roughly 60 times less work), and the same 15 m of radius. One noise
+    /// layer fewer, since the finest layer is smaller than a voxel at this spacing.
+    /// </summary>
+    static BodySpec CoarseMoon()
+    {
+        BodySpec spec = ShowBodies.Moon(MoonMass, "moon");
+        const double spacing = 1.3;
+        BodyLayout layout = BodyResolution.LayoutFor(MoonMass, 0.07, spacing);
+        spec.spacing = (float)spacing;
+        // Twice the volume the layout asks for, the shape unchanged (its fractions halved): at this coarse spacing the layout's margin is under
+        // a metre, and the bigger lumps ran into the volume's edge and were cut flat (a cap sticking out of the moon).
+        spec.bodySize = (float)layout.BodySize * 2f;
+        spec.radiusFraction = (float)layout.RadiusFraction * 0.5f;
+        spec.lumpiness = (float)layout.AmplitudeFraction * 0.5f;
+        spec.detailLayers = Mathf.Min(spec.detailLayers, 2);
+        return spec;
+    }
+
     public override string Caption => "Crash into moons";
 
     public override ShotKey[] Shots => new[]
@@ -42,7 +63,7 @@ public class MoonVignette : Vignette
     protected override void OnPrepare()
     {
         radius = Mathf.Pow(MoonMass * 3f / (40f * Mathf.PI), 1f / 3f);
-        Kit.SpawnBody(ShowBodies.Moon(MoonMass, "moon"), "Moon", W(0f, 0f, 0f), Quaternion.Euler(10f, 80f, 0f), Vector3.zero, Vector3.zero, true);
+        Kit.SpawnBody(CoarseMoon(), "Moon", W(0f, 0f, 0f), Quaternion.Euler(10f, 80f, 0f), Vector3.zero, Vector3.zero, true);
         ship = Kit.SpawnShip(ShowShips.Hauler(), "Hauler", W(ShipStart), Quaternion.identity, false);
         partsAtStart = ship.Assembly.Design.Parts.Count;
         ShipDamage damage = ship.Ship.GetComponent<ShipDamage>();

@@ -196,6 +196,7 @@ MonoBehaviour:
   secondsPerSkybox: 5
   cameraToTurn: {fileID: 1127062097}
   cameraDegreesPerSecond: 4
+  boostMultiplier: 3
 --- !u!4 &915892915
 Transform:
   m_ObjectHideFlags: 0
@@ -381,7 +382,7 @@ MonoBehaviour:
   priority: 0
   blendDistance: 0
   weight: 1
-  sharedProfile: {fileID: 11400000, guid: e834593481b1a6942ac7fa4caab8f79f, type: 2}
+  sharedProfile: {fileID: 0}
 --- !u!4 &1315091409
 Transform:
   m_ObjectHideFlags: 0

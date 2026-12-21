@@ -59,6 +59,7 @@ public class Pilot : MonoBehaviour
         if (target == current) return "You are flying that ship already";
         if (pending != null) return "Switching ships";
         if (current != null && current.Hyper != null && current.Hyper.Running) return "Switch the hyperdrive off first";
+        if (current != null && current.Warp != null && current.Warp.Active) return "Warping";
         if (target.Carried) return "That ship is jumping with you";
         return null;
     }
@@ -90,6 +91,7 @@ public class Pilot : MonoBehaviour
         pending = null;
         if (target == null || !target.isActiveAndEnabled || target == current) return;
         if (current != null && current.Hyper != null && current.Hyper.Running) return;
+        if (current != null && current.Warp != null && current.Warp.Active) return;
         // Ships held together by docking arms are let go for the switch (each keeps the group's speed); DockGroups holds them again, with the new root, right after.
         if (DockGroups.Active != null) DockGroups.Active.UnformAll();
         Switch(target);

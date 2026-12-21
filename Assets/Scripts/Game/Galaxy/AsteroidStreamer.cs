@@ -111,6 +111,19 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
         public bool Ready;
         /// <summary>When the body was first due to be removed but couldn't be saved yet (unscaled time), or -1.</summary>
         public float WaitingSince = -1f;
+
+        /// <summary>The stand-in's colour (linear rgb, see StandInLook), worked out once from what the body is made of.</summary>
+        public Vector4 StandColour;
+        public bool HasStandColour;
+        /// <summary>It has been drawn as a stand-in (a rock that was real from the start has nothing to fade out).</summary>
+        public bool StandSeen;
+        /// <summary>How visible the stand-in is: 1 while the body is not showing, falling to 0 over StandInFadeSeconds once it does (dithered out).</summary>
+        public float StandAlpha = 1f;
+        /// <summary>Being faded out (in the streamer's fading list).</summary>
+        public bool Fading;
+        /// <summary>The batch and place in it where its stand-in was last built, or null when it is not in one.</summary>
+        public Batch Chunk;
+        public int ChunkIndex;
     }
 
     /// <summary>One 2 km cube of the galaxy: its asteroids and the stand-in batches drawn for them.</summary>
@@ -127,11 +140,16 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
         public double Distance;
     }
 
+    /// <summary>Up to Display's InstancesPerCall stand-ins of one rock shape, drawn in one instanced call with their own colours.</summary>
     sealed class Batch
     {
         public Mesh Mesh;
-        public Material Material;
         public Matrix4x4[] Matrices;
+        public int Count;
+        /// <summary>One per instance: rgb colour, a visibility. Always InstancesPerCall long (a property block's array can't grow).</summary>
+        public Vector4[] Colours;
+        public MaterialPropertyBlock Block;
+        public bool BlockDirty;
     }
 
     PlayerState state;
@@ -188,6 +206,8 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
     public int KnownAsteroids => rocks.Count;
     public WorldRecords Records => records;
     public float LoadRadius => loadRadius;
+    /// <summary>The prefab bodies are made from (CometSpawner makes its comets from it too).</summary>
+    public GameObject BodyPrefab => bodyPrefab;
     public float UnloadRadius => unloadRadius;
     public float ViewRadius => viewRadius;
 
@@ -291,8 +311,11 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
         records = store.Load(seed);
         HomeParking.Ensure(gameObject); // the hand-placed bodies parked while the ship is far from them
         SunView.Ensure(gameObject); // draws the stars and steers the sun light
+        GasGiantView.Ensure(gameObject); // draws the gas giants (and their weather)
+        BodyLighting.Ensure(gameObject); // sky rim and gas-giant fill for the voxel bodies
         MapScreen.Ensure(gameObject); // the region map (M)
         StationStreamer.Ensure(gameObject); // the generated stations
+        CometSpawner.Ensure(gameObject); // the comets passing by (transient, instanced)
         initialised = true;
         return true;
     }

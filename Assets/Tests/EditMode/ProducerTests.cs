@@ -13,7 +13,8 @@ public class ProducerTests
         Assert.AreEqual(Kinds.Length, SpecializedProducers.All.Length);
         for (int i = 0; i < Kinds.Length; i++) Assert.AreEqual(Kinds[i], SpecializedProducers.All[i]);
         Assert.AreEqual((int)PartKind.Scoop + 1, (int)PartKind.MooviumProducer, "appended: saves store kinds by number");
-        Assert.AreEqual(PartDef.All.Count - 1, (int)PartKind.CryoniteProducer);
+        Assert.AreEqual((int)PartKind.CryoniteProducer + 1, (int)PartKind.WarpDrive);
+        Assert.AreEqual(PartDef.All.Count - 1, (int)PartKind.WarpDrive);
         Assert.AreEqual(Matter.Moovium, SpecializedProducers.MaterialOf(PartKind.MooviumProducer));
         Assert.AreEqual(Matter.Gravitite, SpecializedProducers.MaterialOf(PartKind.GravititeProducer));
         Assert.AreEqual(Matter.Helium3, SpecializedProducers.MaterialOf(PartKind.Helium3Producer));

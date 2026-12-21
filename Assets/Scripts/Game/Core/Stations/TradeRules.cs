@@ -106,10 +106,19 @@ public static class TradeRules
     public static readonly Matter[] RareMatter = { Matter.Moovium, Matter.Gravitite, Matter.Helium3, Matter.Cryonite };
 
     /// <summary>Whether a station can stock the matter at all: Propellant and the elements it already sells (MatterShop.IsForSale) and the rare materials.</summary>
-    public static bool Stockable(Matter matter) => MatterShop.IsForSale(matter) || MatterInfo.IsRare(matter);
+    public static bool Stockable(Matter matter) => MatterInfo.Tradeable(matter) && (MatterShop.IsForSale(matter) || MatterInfo.IsRare(matter));
 
     /// <summary>Whether this tier of a part is something a station may offer in an open line (a Cockpit is the ship itself and isn't sold in bulk; found or won parts, PartDef.Findable, are never sold).</summary>
-    static bool Sellable(PartKind kind) => kind != PartKind.Cockpit && !PartDef.Of(kind).Findable;
+    static bool Sellable(PartKind kind) => kind != PartKind.Cockpit && kind != PartKind.WarpDrive && !PartDef.Of(kind).Findable;
+
+    /// <summary>The share of trade stations (not the home station) that sell the Warp Drive.</summary>
+    public const double WarpDriveStationChance = 0.25;
+
+    /// <summary>
+    /// The part kinds that existed before the Warp Drive. The random rolls pick among them only, so adding the Warp Drive (rolled apart, in
+    /// its own stream) leaves every existing station's stock as it was.
+    /// </summary>
+    static readonly int RolledKindCount = (int)PartKind.WarpDrive;
 
     /// <summary>The parts a home station always has for a new player, and how many of each at tier 1.</summary>
     static readonly (PartKind kind, int count)[] HomeParts =
@@ -202,7 +211,7 @@ public static class TradeRules
         }
         for (int tries = 0; tries < 40; tries++)
         {
-            PartKind kind = (PartKind)rng.Next(Enum.GetValues(typeof(PartKind)).Length);
+            PartKind kind = (PartKind)rng.Next(RolledKindCount);
             if (!Sellable(kind)) continue;
             int tier = Math.Min(PartDef.Of(kind).MaxTier, rng.Range(4, 7));
             if (tier < 2 || seen.Contains(PartKey(kind, tier))) continue;
@@ -215,6 +224,20 @@ public static class TradeRules
             if (seen.Contains(MatterKey(m))) continue;
             MatterLine(m, rng.Range(50, 200), 2);
             break;
+        }
+
+        // The Warp Drive: about 1 trade station in 4 sells tiers 1 to 3 and the tier 1 blueprint. Its own random stream (seeded from the
+        // station's), after everything else, so no other line of any station changes.
+        if (!home)
+        {
+            var warpRng = new TradeRng(Seed(generatedId, key) ^ 0x3A9F5C17D2B84E61L);
+            if (warpRng.Next01() < WarpDriveStationChance)
+            {
+                Part(PartKind.WarpDrive, 1, warpRng.Range(1, 3));
+                Part(PartKind.WarpDrive, 2, warpRng.Range(1, 2));
+                Part(PartKind.WarpDrive, 3, 1);
+                Blueprint(PartKind.WarpDrive, 1);
+            }
         }
         return offers;
     }

@@ -100,6 +100,9 @@ public class DockGroups : MonoBehaviour
     /// <summary>Every ship held with this one (itself included).</summary>
     public void GroupOf(int id, List<int> into) => Graph.Group(fleet.Roster.Resolve(id), into);
 
+    /// <summary>The root of the group this ship is in (itself when it isn't docked): the ship whose body carries the others.</summary>
+    public int GroupRoot(int id) => RootOf(fleet.Roster.Resolve(id));
+
     /// <summary>The group's root: the ship the player flies when it is in the group, else the lowest id.</summary>
     int RootOf(int id)
     {
@@ -629,6 +632,8 @@ public class DockGroups : MonoBehaviour
                 rec.Order.SetMaintain(WorldOrigin.ToGalactic(b.worldCenterOfMass), new Quat4(b.rotation.x, b.rotation.y, b.rotation.z, b.rotation.w));
         }
         fleet.MarkDirty();
+        Rigidbody dockBody = BodyOf(idE);
+        if (dockBody != null) WorldSound.Play(ProceduralSounds.DockThunk, dockBody.transform.TransformPoint(Vector(DockRules.FaceCentre(armE))), 1f, 1f, 50f, 600f);
         Ship player = Pilot.Ship;
         if (player != null) player.Assembly.Announce($"Docked: {fleet.NameOf(idE)} with {fleet.NameOf(idO)}");
     }

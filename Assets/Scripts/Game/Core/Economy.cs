@@ -47,6 +47,7 @@ public static class Economy
         var table = new float[MatterInfo.Count];
         for (int i = 0; i < table.Length; i++) table[i] = MatterInfo.Group((Matter)i) == MatterGroup.Material ? 0f : ElementPrice((Matter)i);
         for (int i = 0; i < table.Length; i++) MadePrice((Matter)i, table);
+        table[(int)Matter.OrganicGoo] = 0f; // untradeable: worth nothing to anyone (MatterInfo.Tradeable)
         return table;
     }
 
@@ -84,7 +85,7 @@ public static class Economy
     /// <summary>Whole credits paid for Mass of a kind of matter (rounded to the nearest credit).</summary>
     public static int SaleValue(Matter matter, float mass, float buyRate = StationBuyRate)
     {
-        if (!(mass > 0f)) return 0;
+        if (!(mass > 0f) || !MatterInfo.Tradeable(matter)) return 0;
         return (int)Math.Round((double)mass * BasePrice(matter) * buyRate, MidpointRounding.AwayFromZero);
     }
 }

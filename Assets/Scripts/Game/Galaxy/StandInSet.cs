@@ -2,69 +2,64 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// The cheap rocks drawn for asteroids that are too far to be real bodies: a few low-poly lumpy meshes (80 flat-shaded triangles each) and
-/// one lit material per field, tinted from the field's makeup. The streamer draws them in instanced batches, thousands at a time.
-/// The materials are copies of a template material asset with GPU instancing on (the streamer's Stand-in Material): a player build only
-/// keeps a shader's instanced variants when a material in the build uses instancing (Graphics settings: Instancing Variants, Strip Unused),
-/// so materials made only from Shader.Find draw nothing in a build (the web build showed no stand-ins).
+/// The cheap rocks drawn for asteroids that are too far to be real bodies: a few low-poly lumpy meshes (80 flat-shaded triangles each) and ONE
+/// material for all of them. Each rock's colour (what it is made of: StandInLook) and visibility travel per instance, as the _StandColour
+/// property of a MaterialPropertyBlock (arrays for the instanced batches, a single value for the big stand-ins), so there is no material per field.
+/// The material is a copy-free use of a template material asset with GPU instancing on (the streamer's Stand-in Material, shader
+/// Stardust/StandInRock): a player build only keeps a shader's instanced variants when a material in the build uses instancing (Graphics
+/// settings: Instancing Variants, Strip Unused), so a material made only from Shader.Find draws nothing in a build (the web build showed no stand-ins).
 /// </summary>
 public sealed class StandInSet
 {
     /// <summary>How many rock shapes there are. An asteroid takes one by its shape seed.</summary>
     public const int Variants = 4;
 
-    readonly Mesh[] meshes = new Mesh[Variants];
-    readonly Dictionary<ulong, Material> materials = new Dictionary<ulong, Material>();
-    Material neutral;
-    readonly Material template;
-    Shader shader;
+    /// <summary>The per-instance property the shader reads: rgb = the rock's colour (linear), a = how visible (1 solid, less = dithered out).</summary>
+    public static readonly int ColourId = Shader.PropertyToID("_StandColour");
 
-    /// <summary>Template: a material asset with GPU instancing on, copied for every field (null falls back to Shader.Find, editor only).</summary>
+    /// <summary>The colour of a rock with nothing known about it (a hand-placed body): dark grey-brown.</summary>
+    public static readonly Vector4 NeutralColour = new Vector4(0.1f, 0.09f, 0.08f, 1f);
+
+    readonly Mesh[] meshes = new Mesh[Variants];
+    readonly Material template;
+    Material rock;
+    bool madeRock;
+    MaterialPropertyBlock bigBlock;
+
+    /// <summary>Template: a material asset with GPU instancing on (null makes one from the shader, which a player build only draws when something else keeps its variants).</summary>
     public StandInSet(Material template = null)
     {
         for (int v = 0; v < Variants; v++) meshes[v] = MakeRock(v);
         this.template = template;
-        if (template != null) return;
-        shader = Shader.Find("Universal Render Pipeline/Lit");
-        if (shader == null) shader = Shader.Find("Universal Render Pipeline/Unlit");
     }
 
     public Mesh MeshOf(int variant) => meshes[variant];
 
-    /// <summary>The material for a field's rocks.</summary>
-    public Material MaterialFor(AsteroidFamily family)
+    /// <summary>The one material every far rock is drawn with.</summary>
+    public Material Rock
     {
-        if (family == null) return Neutral();
-        if (materials.TryGetValue(family.Id, out Material known) && known != null) return known;
-        // The natural material is most of the rock; the signature element tints it. Dimmed: the real bodies are dark rock.
-        Color natural = AsteroidOres.UiColor(family.Natural);
-        Color signature = AsteroidOres.UiColor(family.Signature);
-        Color colour = Color.Lerp(natural, signature, 0.3f) * 0.55f;
-        colour.a = 1f;
-        return materials[family.Id] = Make("Stand-in rock " + family.Id.ToString("x"), colour);
+        get
+        {
+            if (rock != null) return rock;
+            if (template != null && template.HasProperty(ColourId)) return rock = template;
+            Shader shader = Shader.Find("Stardust/StandInRock");
+            if (shader == null) shader = Shader.Find("Universal Render Pipeline/Lit");
+            rock = new Material(shader) { name = "Stand-in rock", hideFlags = HideFlags.DontSave, enableInstancing = true };
+            madeRock = true;
+            if (template != null) Debug.LogWarning("[Stardust] The streamer's Stand-in Material doesn't use the Stardust/StandInRock shader: far rocks lose their own colours. Run Stardust/Add Asteroid Streaming.");
+            return rock;
+        }
     }
 
-    public Material Neutral() => neutral != null ? neutral : neutral = Make("Stand-in rock", new Color(0.4f, 0.37f, 0.34f));
-
-    Material Make(string name, Color colour)
-    {
-        Material material = template != null ? new Material(template) : new Material(shader);
-        material.name = name;
-        material.hideFlags = HideFlags.DontSave;
-        material.enableInstancing = true;
-        if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", colour);
-        if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", 0.2f);
-        if (material.HasProperty("_Metallic")) material.SetFloat("_Metallic", 0.05f);
-        return material;
-    }
+    /// <summary>A property block that holds one rock's colour, for drawing a single stand-in (the big ones). Reused: set it, draw, set it again.</summary>
+    public MaterialPropertyBlock BigBlock => bigBlock ??= new MaterialPropertyBlock();
 
     public void Dispose()
     {
         foreach (Mesh mesh in meshes) if (mesh != null) Object.Destroy(mesh);
-        foreach (Material material in materials.Values) if (material != null) Object.Destroy(material);
-        if (neutral != null) Object.Destroy(neutral);
+        if (madeRock && rock != null) Object.Destroy(rock);
         if (sphere != null) Object.Destroy(sphere);
-        materials.Clear();
+        rock = null;
     }
 
 

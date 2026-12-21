@@ -54,6 +54,12 @@ public abstract class Vignette
     /// <summary>Everything the scene made is whole and ready to play.</summary>
     public virtual bool Ready => Kit != null && Kit.BodiesReady(NeedsCounted);
 
+    /// <summary>Keeps the prepared scene invisible until it is launched (the menu calls it every frame while the scene waits).</summary>
+    public void HideUntilLaunch() { if (Kit != null) Kit.HideUntilLaunch(); }
+
+    /// <summary>Shows the prepared scene (the menu calls it just before Begin).</summary>
+    public void Reveal() { if (Kit != null) Kit.Reveal(); }
+
     /// <summary>The scene starts (time 0).</summary>
     public virtual void Begin() { }
 

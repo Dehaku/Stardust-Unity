@@ -37,7 +37,7 @@ public static class ExchangeRules
     }
 
     /// <summary>Whether the station takes this matter as payment: anything with a price, but not a rare material.</summary>
-    public static bool CanPayWith(Matter matter) => !MatterInfo.IsRare(matter) && Economy.BasePrice(matter) > 0f;
+    public static bool CanPayWith(Matter matter) => MatterInfo.Tradeable(matter) && !MatterInfo.IsRare(matter) && Economy.BasePrice(matter) > 0f;
 
     /// <summary>What a whole unit (1 Mass) of a rare material costs, in credits' worth of value (its price times Cut).</summary>
     public static float ValuePerUnit(Matter rare) => Economy.BasePrice(rare) * Cut;

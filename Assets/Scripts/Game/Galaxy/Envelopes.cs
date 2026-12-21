@@ -23,11 +23,27 @@ public static class Envelopes
         }
     }
 
-    /// <summary>Every envelope body whose reach covers a galactic position, into a list (cleared first).</summary>
+    static GasGiantLayout giants;
+    static long giantsSeed;
+
+    /// <summary>The gas giants of the galaxy being played (same seed as the stars), or null before the galaxy's seed is known. Main thread only.</summary>
+    public static GasGiantLayout GasGiants
+    {
+        get
+        {
+            AsteroidStreamer streamer = AsteroidStreamer.Active;
+            if (streamer == null || streamer.Seed == 0) return null;
+            if (giants == null || giantsSeed != streamer.Seed) { giants = new GasGiantLayout(streamer.Seed); giantsSeed = streamer.Seed; }
+            return giants;
+        }
+    }
+
+    /// <summary>Every envelope body (stars and gas giants) whose reach covers a galactic position, into a list (cleared first).</summary>
     public static void Near(GalacticPosition at, List<EnvelopeBody> into)
     {
         into.Clear();
         Stars?.Near(at, into);
+        GasGiants?.Near(at, into);
     }
 
     /// <summary>Every envelope body whose reach covers a Unity world position.</summary>
@@ -35,4 +51,7 @@ public static class Envelopes
 
     /// <summary>The nearest star to a galactic position (in the star cells around it), or null.</summary>
     public static Star NearestStar(GalacticPosition at) => Stars?.Nearest(at);
+
+    /// <summary>The nearest gas giant (by cloud tops) to a galactic position, in the star cells around it, or null.</summary>
+    public static GasGiant NearestGasGiant(GalacticPosition at) => GasGiants?.Nearest(at);
 }

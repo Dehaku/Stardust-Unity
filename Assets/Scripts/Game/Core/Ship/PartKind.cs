@@ -61,6 +61,8 @@ public enum PartKind
     Helium3Producer,
     /// <summary>A Specialized producer: slowly makes Cryonite from its recipe's inputs. Can't be built or bought, only found.</summary>
     CryoniteProducer,
+    /// <summary>Folds space to move the ship in an instant (WarpRules): range five times further each tier. Every warp turns 1% of the cargo into Organic Goo.</summary>
+    WarpDrive,
 }
 
 /// <summary>
@@ -82,6 +84,8 @@ public sealed class PartDef
     public const float LaserCutterPowerUse = 1000f;
     /// <summary>A tier 1 Hyperdrive's draw while it runs, in kW (PARTS.md: 1 MW). More blocks draw more.</summary>
     public const float HyperdrivePowerUse = 1000f;
+    /// <summary>A tier 1 Warp Drive's draw while it charges, in kW (1 MW). Like the Hyperdrive it grows with the tier only.</summary>
+    public const float WarpDrivePowerUse = 1000f;
     /// <summary>The cargo capacity a storage bay adds, in Mass.</summary>
     public const float StorageBayCapacity = 500f;
     /// <summary>The Mass of the grinder (5 x 5 x 5 cells at tier 1).</summary>
@@ -209,8 +213,8 @@ public sealed class PartDef
     /// <summary>What a tier's output (thrust, torque, capacity, generation, shedding...) is multiplied by: its blocks times the size bonus.</summary>
     public float OutputScaleAt(int tier) => ScaleAt(tier) * BonusAt(ClampTier(tier));
 
-    /// <summary>What a tier's power use and heat are multiplied by: its blocks, except the Hyperdrive, which grows with the tier only (a big drive must stay possible to power).</summary>
-    public float UseScaleAt(int tier) => Kind == PartKind.Hyperdrive ? ClampTier(tier) : ScaleAt(tier);
+    /// <summary>What a tier's power use and heat are multiplied by: its blocks, except the Hyperdrive and Warp Drive, which grow with the tier only (a big drive must stay possible to power).</summary>
+    public float UseScaleAt(int tier) => Kind == PartKind.Hyperdrive || Kind == PartKind.WarpDrive ? ClampTier(tier) : ScaleAt(tier);
 
     /// <summary>Mass of the part at a tier.</summary>
     public float MassAt(int tier) => CellsAt(tier) * MassPerBlock;
@@ -294,6 +298,7 @@ public sealed class PartDef
         new PartDef(PartKind.GravititeProducer, "Gravitite producer", "Makes Gravitite slowly from its recipe's inputs in the hold, a little electricity a block. Can't be built or bought: found in derelict ships and won from Quest jobs.", new Int3(1, 1, 1), 16400f, powerUse: ProducerRules.PowerPerBlockKW, findable: true),
         new PartDef(PartKind.Helium3Producer, "Helium-3 producer", "Makes Helium-3 slowly from Helium in the hold, a little electricity a block. Can't be built or bought: found in derelict ships and won from Quest jobs.", new Int3(1, 1, 1), 1200f, powerUse: ProducerRules.PowerPerBlockKW, findable: true),
         new PartDef(PartKind.CryoniteProducer, "Cryonite producer", "Makes Cryonite slowly from its recipe's inputs in the hold, a little electricity a block. Can't be built or bought: found in derelict ships and won from Quest jobs.", new Int3(1, 1, 1), 2000f, powerUse: ProducerRules.PowerPerBlockKW, findable: true),
+        new PartDef(PartKind.WarpDrive, "Warp Drive", "Folds space to move the ship in an instant. Pick a target on the map and press Warp, or right-click the drive to warp 25, 125 or 625 km straight ahead. Warp 0 km is the Warp Brake: it stops the ship dead. Every warp turns 1% of the cargo in every storage bay into Organic Goo. Range: 25 km at tier 1, five times further each tier.", new Int3(5, 5, 5), 23400f, buildSeconds: 30f, powerUse: WarpDrivePowerUse),
     };
 
     /// <summary>Every part, in palette order.</summary>

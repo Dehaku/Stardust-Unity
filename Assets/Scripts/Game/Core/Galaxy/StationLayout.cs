@@ -49,6 +49,8 @@ public sealed class StationLayout
     public const double EdgeMargin = 3000.0;
     /// <summary>A station is this far outside every star's clear zone, at least.</summary>
     public const double StarClearance = 20000.0;
+    /// <summary>Stations stay this far outside a gas giant's clear zone (GasGiant.ClearRadius), in metres.</summary>
+    public const double GiantClearance = 5000.0;
     /// <summary>From a moon or planet's surface to a station, at least.</summary>
     public const double BodyClearance = 5000.0;
     /// <summary>From galactic zero to a station, at least.</summary>
@@ -83,7 +85,7 @@ public sealed class StationLayout
     public static Long3 CellOf(GalacticPosition p) => StarLayout.CellOf(p);
 
     /// <summary>Whether an id is a generated station's.</summary>
-    public static bool IsStationId(long id) => id >= FirstId;
+    public static bool IsStationId(long id) => id >= FirstId && id < GasGiantLayout.FirstId;
 
     /// <summary>The station in a cell, or null when the cell rolled none (or had no clear place).</summary>
     public GeneratedStation InCell(Long3 cell)
@@ -198,7 +200,7 @@ public sealed class StationLayout
                     Star s = stars.InCell(new Long3(c.X + x, c.Y + y, c.Z + z));
                     if (s != null && GalacticPosition.Distance(p, s.Centre) < s.ClearRadius + StarClearance) return false;
                 }
-        return true;
+        return GiantKeepOut.IsClear(seed, p, GiantClearance); // and clear of every gas giant's clear zone
     }
 
     bool ClearOfBodies(GalacticPosition p)

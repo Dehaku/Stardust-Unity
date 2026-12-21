@@ -145,6 +145,7 @@ public class Hyperdrive : MonoBehaviour, IPartPanelSource
     public string SpoolRefusal()
     {
         if (player != null && !player.IsPiloted) return "Pilot this ship to jump";
+        if (player != null && player.Warp != null && player.Warp.Active) return "Warping";
         if (wanted) return "Already spooling";
         if (build != null && build.Active) return "Not in build mode";
         if (builtBlocks <= 0) return "No hyperdrive on the ship";
@@ -328,6 +329,7 @@ public class Hyperdrive : MonoBehaviour, IPartPanelSource
     public bool TryEngage(out string why)
     {
         why = null;
+        if (player != null && player.Warp != null && player.Warp.Active) { why = "Warping"; return false; }
         if (builtBlocks <= 0) { why = "No hyperdrive on the ship"; return false; }
         if (workingBlocks <= 0) { why = "Hyperdrive too hot"; return false; }
         Vector3 forward = body.rotation * Vector3.forward;
@@ -444,7 +446,7 @@ public class Hyperdrive : MonoBehaviour, IPartPanelSource
     static string Describe(LockVerdict v)
     {
         if (v.Kind == LockKind.Scanning) return "Scanning ahead";
-        string name = v.Kind.ToString();
+        string name = v.Kind == LockKind.GasGiant ? "Gas giant" : v.Kind.ToString();
         double m = Math.Max(0.0, v.Surface);
         return name + " " + (m < 1000.0 ? Math.Round(m).ToString("0") + " m" : (m / 1000.0).ToString("0.0") + " km");
     }
@@ -482,6 +484,7 @@ public class Hyperdrive : MonoBehaviour, IPartPanelSource
     // every way, far more than the longest lookahead), so the per-step cost is a few ray tests.
     readonly List<LockZone> starZones = new List<LockZone>();
     readonly List<Star> starScratch = new List<Star>();
+    readonly List<GasGiant> giantScratch = new List<GasGiant>();
     StarLayout starsFor;
     Long3 starCell;
     bool starZonesBuilt;
@@ -497,6 +500,13 @@ public class Hyperdrive : MonoBehaviour, IPartPanelSource
             stars.Around(at, starScratch);
             starZones.Clear();
             foreach (Star s in starScratch) starZones.Add(MassLock.OfStar(s));
+            GasGiantLayout giants = Envelopes.GasGiants; // gas giants stop the drive like stars
+            if (giants != null)
+            {
+                giantScratch.Clear();
+                giants.GiantsNear(at, StarLayout.CellSize * 1.5, giantScratch);
+                foreach (GasGiant g in giantScratch) starZones.Add(MassLock.OfGiant(g));
+            }
         }
         return starZones;
     }

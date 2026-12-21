@@ -343,7 +343,7 @@ public partial class GameHud : MonoBehaviour
         }
     }
 
-    /// <summary>The prompt at a Cargo or Quest station, from what delivering the best body inside the dock radius (the intake box, at a Cargo station) would do.</summary>
+    /// <summary>The prompt at a Cargo or Quest station, from what delivering the best body inside the dock radius (the intake sphere, at a Cargo station) would do.</summary>
     void BodyPrompt(Station station, out string main, out string sub, out Color color)
     {
         DeliveryQuote quote = player.Delivery;
@@ -372,8 +372,8 @@ public partial class GameHud : MonoBehaviour
             case DeliveryState.BodyFar:
                 if (cargo)
                 {
-                    main = "BRING THE BODY INTO THE INTAKE BOX";
-                    sub = $"{quote.BodyName} is still outside the intake box     tether [F] or clamp [L] it in";
+                    main = "BRING THE BODY INTO THE INTAKE SPHERE";
+                    sub = $"{quote.BodyName} is still outside the intake sphere     tether [F] or clamp [L] it in";
                     break;
                 }
                 main = "BRING THE BODY INSIDE THE DOCK RADIUS";
@@ -383,8 +383,8 @@ public partial class GameHud : MonoBehaviour
                 if (cargo)
                 {
                     bool processing = station is CargoStation processingStation && processingStation.IsBusy;
-                    main = processing ? "INTAKE PROCESSING" : "BRING A BODY TO THE INTAKE BOX";
-                    sub = processing ? CargoIntake.BusyMessage(((CargoStation)station).Remaining) : "Put a whole body in the box beside the station to sell it";
+                    main = processing ? "INTAKE PROCESSING" : "BRING A BODY TO THE INTAKE SPHERE";
+                    sub = processing ? CargoIntake.BusyMessage(((CargoStation)station).Remaining) : "Put a whole body in the green sphere at the station's opening to sell it";
                     if (processing) color = alert;
                     break;
                 }

@@ -57,6 +57,9 @@ public static partial class StardustSceneBuilder
         Set(streamer, "bodyPrefab", p => p.objectReferenceValue = prefab);
         // Stand-ins are drawn instanced: a material asset with instancing on keeps the shader's instanced variant in builds.
         Material standIn = LitMaterial("StandInRock", new Color(0.4f, 0.37f, 0.34f), null, null, 0.05f, 0.2f);
+        // One material for every far rock (the colour is per instance): its own shader, with instancing on.
+        Shader standInShader = Shader.Find("Stardust/StandInRock");
+        if (standInShader != null) standIn.shader = standInShader;
         standIn.enableInstancing = true;
         EditorUtility.SetDirty(standIn);
         Set(streamer, "standInMaterial", p => p.objectReferenceValue = standIn);

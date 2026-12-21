@@ -1,0 +1,14 @@
+<!--
+  Keeps engine classes that are only made from code at run time, which the build's code stripping would otherwise remove
+  (nothing in a scene or prefab uses them, so the build thinks they're unused).
+  CapsuleCollider: GameObject.CreatePrimitive(Cylinder or Capsule) adds one; without it the web build logged
+  "Can't add component because class 'CapsuleCollider' doesn't exist!" and the derelicts built from cylinders didn't appear.
+-->
+<linker>
+  <assembly fullname="UnityEngine.PhysicsModule">
+    <type fullname="UnityEngine.CapsuleCollider" preserve="all" />
+    <type fullname="UnityEngine.SphereCollider" preserve="all" />
+    <type fullname="UnityEngine.BoxCollider" preserve="all" />
+    <type fullname="UnityEngine.MeshCollider" preserve="all" />
+  </assembly>
+</linker>

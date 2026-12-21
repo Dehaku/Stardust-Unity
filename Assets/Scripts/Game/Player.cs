@@ -689,8 +689,8 @@ public class Player : MonoBehaviour
         RefreshDelivery(true);
         switch (Delivery.State)
         {
-            case DeliveryState.NoBody: return Refuse(Station.Kind == StationKind.Cargo ? "Bring a body into the intake box" : "Bring a body inside the dock radius");
-            case DeliveryState.BodyFar: return Refuse(Station.Kind == StationKind.Cargo ? $"Bring {Delivery.BodyName} into the intake box first" : $"Bring {Delivery.BodyName} inside the dock radius first");
+            case DeliveryState.NoBody: return Refuse(Station.Kind == StationKind.Cargo ? "Bring a body into the green intake sphere" : "Bring a body inside the dock radius");
+            case DeliveryState.BodyFar: return Refuse(Station.Kind == StationKind.Cargo ? $"Bring {Delivery.BodyName} into the green intake sphere first" : $"Bring {Delivery.BodyName} inside the dock radius first");
             case DeliveryState.Scanning: return Refuse("Scanning composition: wait a moment");
             case DeliveryState.Refused: return Refuse(Delivery.Message);
             case DeliveryState.Ready: break;

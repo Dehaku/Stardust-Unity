@@ -94,18 +94,6 @@ public static class CannonImpact
     public static void PlayAt(AudioClip clip, Vector3 point, float volume, float pitch = 1f)
     {
         if (clip == null || volume <= 0f) return;
-        var go = new GameObject("Impact sound");
-        go.transform.position = point;
-        AudioSource source = go.AddComponent<AudioSource>();
-        source.clip = clip;
-        source.volume = Mathf.Clamp01(volume);
-        source.pitch = pitch;
-        source.spatialBlend = 1f;
-        source.rolloffMode = AudioRolloffMode.Linear;
-        source.minDistance = 25f;
-        source.maxDistance = 400f;
-        source.dopplerLevel = 0f;
-        source.Play();
-        Object.Destroy(go, SoundClips.Length(clip, SoundClips.OneShotFallback) / Mathf.Max(0.1f, pitch) + 0.2f);
+        WorldSound.Play(clip, point, volume, pitch, 32f, 400f); // pooled 3D one-shot
     }
 }

@@ -1,0 +1,445 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+/// <summary>
+/// Draws the gas giants of the galaxy (GasGiantLayout), modelled on SunView: every giant within ViewRange of the camera is a banded sphere (the
+/// Stardust/GasGiant shader: latitude bands flowing at their own wind speeds, ragged edges, a storm, limb darkening, rim glow, lit from the star
+/// nearest to the giant) with a glow shell around it, and some Hydrogen giants a faint flat ring. Inside the atmosphere a full-screen haze in the
+/// band colour (Stardust/GasGiantFog) thickens with depth: one layer paints only the sky, one is a light veil over everything.
+///
+/// Giants are not bodies: nothing here is physical, and everything is drawn every frame from galactic positions (never from a kept Unity position),
+/// so an origin shift moves nothing (AGENTS.md, floating origin). A giant too far for the camera's far plane is drawn pulled in along the line of
+/// sight and shrunk by the same ratio (same squeeze as SunView and the far planets, BigBodyLayout.StandInDistance), measured to its far edge so it
+/// never pokes past the far plane: the squeeze never reorders things. The sphere writes depth (opaque, drawn before the sky).
+///
+/// Created at run time by the streamer (GasGiantView.Ensure, which also adds the weather), so no scene needs changing. Shaders live in
+/// Resources/Shaders (so a player build keeps them), found with Resources.Load and a Shader.Find fallback; materials are made at run time, nothing to
+/// generate in the editor.
+/// </summary>
+[DisallowMultipleComponent]
+[DefaultExecutionOrder(900)]
+public sealed class GasGiantView : MonoBehaviour
+{
+    /// <summary>Giants further than this from the camera (their cloud tops) are not drawn or marked.</summary>
+    public const double ViewRange = EnvelopeRules.StarlightRange;
+    const double TrueDrawFraction = 0.5, MostDrawFraction = 0.8;
+    const float RefreshSeconds = 0.25f;
+    /// <summary>The ring runs from this to that many giant radii.</summary>
+    const float RingInner = 1.9f, RingOuter = 2.9f;
+    /// <summary>Share of Hydrogen giants with a ring.</summary>
+    const double RingChance = 0.4;
+    const float Ambient = 0.035f;
+
+    public static GasGiantView Active { get; private set; }
+
+    /// <summary>The giants around the camera, nearest first, refreshed a few times a second (for the HUD). Never null, may be empty.</summary>
+    public static readonly List<GasGiant> Nearby = new List<GasGiant>();
+
+    public static GasGiantView Ensure(GameObject host)
+    {
+        GasGiantWeather.Ensure(host);
+        return host.TryGetComponent(out GasGiantView own) ? own : host.AddComponent<GasGiantView>();
+    }
+
+    /// <summary>The nearest gas giant (by cloud tops) to what the origin follows (the piloted ship, or the camera), or null. For debug scripts and tools.</summary>
+    public static GasGiant NearestToFocus()
+    {
+        Transform focus = WorldOrigin.CurrentFocus;
+        return focus == null ? null : Envelopes.NearestGasGiant(WorldOrigin.ToGalactic(focus.position));
+    }
+
+    /// <summary>The colour a giant's markers (HUD and map) use: the haze colour, a pale version of its bands.</summary>
+    public static Color MarkerColour(GasGiant g) => LookOf(g).Haze;
+
+    // ------------------------------------------------------------------ what a giant looks like (from its seed)
+
+    /// <summary>The look of one giant, worked out once from its seed.</summary>
+    sealed class Look
+    {
+        public readonly Vector4[] Bands = new Vector4[12]; // rgb, flow in radians a second
+        public Vector4 Axis;
+        public Color Haze;
+        public Vector4 Storm, StormColour;
+        public float Seed;
+        public bool Ring;
+        public Color RingColour;
+    }
+
+    static readonly Dictionary<GasGiant, Look> looks = new Dictionary<GasGiant, Look>();
+
+    static Look LookOf(GasGiant g)
+    {
+        if (looks.TryGetValue(g, out Look look)) return look;
+        if (looks.Count > 64) looks.Clear();
+        look = MakeLook(g);
+        looks[g] = look;
+        return look;
+    }
+
+    static Look MakeLook(GasGiant g)
+    {
+        GasGiantKindDef def = g.Def;
+        int n = def.BandColourCount;
+        var look = new Look();
+        int prev = -1;
+        Vector3 sum = Vector3.zero;
+        int bands = Mathf.Clamp(g.BandCount, 1, 12);
+        for (int i = 0; i < 12; i++)
+        {
+            int band = Mathf.Min(i, bands - 1);
+            if (i >= bands) { look.Bands[i] = look.Bands[bands - 1]; continue; }
+            ulong h = SeedHash.Hash(g.ColourSeed, 0x42414E44, band); // "BAND"
+            int idx = (int)(h % (ulong)n);
+            if (idx == prev) idx = (idx + 1 + (int)((h >> 8) % (ulong)(n - 1))) % n;
+            prev = idx;
+            float bright = 0.88f + 0.24f * (float)SeedHash.Unit(SeedHash.Hash(g.ColourSeed, 0x42524954, band)); // "BRIT"
+            Vector3 c = new Vector3(def.BandColours[idx * 3], def.BandColours[idx * 3 + 1], def.BandColours[idx * 3 + 2]) * bright;
+            c = Vector3.Min(c, Vector3.one);
+            float omega = (float)(GasGiantAtmosphere.BandSpeed(g, band) * GasGiantAtmosphere.BandDirection(band) / g.Radius);
+            look.Bands[i] = new Vector4(c.x, c.y, c.z, omega);
+            sum += c;
+        }
+        sum /= bands;
+        look.Haze = Color.Lerp(new Color(sum.x, sum.y, sum.z, 1f), Color.white, 0.2f);
+        look.Seed = (g.ColourSeed & 0xFFFF) * 0.0137f % 1000f;
+        look.Axis = new Vector4((float)g.SpinAxis.X, (float)g.SpinAxis.Y, (float)g.SpinAxis.Z, 0f);
+
+        // The storm: somewhere between 33 degrees north and south, in a colour from the band there pushed toward red (hydrogen) or white (ice).
+        Vector3 axis = new Vector3((float)g.SpinAxis.X, (float)g.SpinAxis.Y, (float)g.SpinAxis.Z);
+        Vector3 e1 = Vector3.Cross(axis, Mathf.Abs(axis.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
+        Vector3 e2 = Vector3.Cross(axis, e1);
+        float sl = (float)(SeedHash.Unit(SeedHash.Hash(g.ColourSeed, 0x53544F52, 1)) * 1.1 - 0.55); // "STOR"
+        float cl = Mathf.Sqrt(1f - sl * sl);
+        float phi = (float)(SeedHash.Unit(SeedHash.Hash(g.ColourSeed, 0x53544F52, 2)) * 6.2831853);
+        Vector3 stormDir = axis * sl + e1 * (cl * Mathf.Cos(phi)) + e2 * (cl * Mathf.Sin(phi));
+        int stormBand = GasGiantAtmosphere.BandOf(g, new Double3(stormDir.x, stormDir.y, stormDir.z));
+        Vector4 under = look.Bands[Mathf.Clamp(stormBand, 0, 11)];
+        Color target = g.Kind == GasGiantKind.Hydrogen ? new Color(0.92f, 0.4f, 0.26f) : new Color(0.85f, 0.97f, 1f);
+        Color stormColour = Color.Lerp(new Color(under.x, under.y, under.z), target, 0.5f);
+        float size = 0.8f + 0.45f * (float)SeedHash.Unit(SeedHash.Hash(g.ColourSeed, 0x53544F52, 3));
+        look.Storm = new Vector4(stormDir.x, stormDir.y, stormDir.z, under.w);
+        look.StormColour = new Vector4(stormColour.r, stormColour.g, stormColour.b, size);
+
+        look.Ring = g.Kind == GasGiantKind.Hydrogen && SeedHash.Unit(SeedHash.Hash(g.ColourSeed, 0x52494E47)) < RingChance; // "RING"
+        look.RingColour = Color.Lerp(new Color(0.78f, 0.70f, 0.58f), look.Haze, 0.25f);
+        return look;
+    }
+
+    // ------------------------------------------------------------------ drawing
+
+    static readonly int BandColsId = Shader.PropertyToID("_BandCols");
+    static readonly int AxisId = Shader.PropertyToID("_Axis");
+    static readonly int SunDirId = Shader.PropertyToID("_SunDir");
+    static readonly int SunColourId = Shader.PropertyToID("_SunColour");
+    static readonly int ParamsId = Shader.PropertyToID("_Params");
+    static readonly int HazeId = Shader.PropertyToID("_Haze");
+    static readonly int StormId = Shader.PropertyToID("_Storm");
+    static readonly int StormColourId = Shader.PropertyToID("_StormCol");
+    static readonly int ColourId = Shader.PropertyToID("_Colour");
+    static readonly int CullId = Shader.PropertyToID("_Cull");
+    static readonly int ZTestId = Shader.PropertyToID("_ZTest");
+    static readonly int FarPlaneId = Shader.PropertyToID("_FarPlane");
+    static readonly int ColorMaskId = Shader.PropertyToID("_ColorMask");
+    static readonly int StencilCompId = Shader.PropertyToID("_StencilComp");
+    static readonly int StencilPassId = Shader.PropertyToID("_StencilPass");
+
+    Mesh sphere, ringMesh, quad;
+    Material surfaceOut, surfaceIn, haze, ring, fogSky, fogVeil, fogMark;
+    MaterialPropertyBlock block;
+    readonly List<GasGiant> around = new List<GasGiant>();
+    readonly List<double> aroundDistance = new List<double>();
+    readonly List<Vector3> sunDirections = new List<Vector3>();
+    readonly List<Color> sunColours = new List<Color>();
+    readonly List<bool> sunKnown = new List<bool>();
+    GasGiantLayout layout;
+    float refreshStamp = float.NegativeInfinity;
+
+    void OnEnable() { Active = this; }
+
+    void OnDisable()
+    {
+        if (Active == this) Active = null;
+        Nearby.Clear();
+    }
+
+    void OnDestroy()
+    {
+        if (sphere != null) Destroy(sphere);
+        if (ringMesh != null) Destroy(ringMesh);
+        if (quad != null) Destroy(quad);
+        foreach (Material m in new[] { surfaceOut, surfaceIn, haze, ring, fogSky, fogVeil, fogMark }) if (m != null) Destroy(m);
+    }
+
+    void LateUpdate()
+    {
+        Camera cam = Camera.main;
+        GasGiantLayout giants = Envelopes.GasGiants;
+        if (cam == null || giants == null)
+        {
+            if (giants == null) { layout = null; Nearby.Clear(); }
+            return;
+        }
+        Transform eye = cam.transform;
+        GalacticPosition eyeAt = WorldOrigin.ToGalactic(eye.position);
+        if (giants != layout || Time.unscaledTime - refreshStamp >= RefreshSeconds) Refresh(giants, eyeAt);
+        if (Nearby.Count == 0) return;
+        EnsureResources();
+        block ??= new MaterialPropertyBlock();
+        if (surfaceOut == null || surfaceIn == null || sphere == null) return;
+
+        double far = cam.farClipPlane;
+        double near = far * TrueDrawFraction, most = far * MostDrawFraction;
+        GasGiant inside = null;
+        for (int i = 0; i < Nearby.Count; i++)
+        {
+            GasGiant g = Nearby[i];
+            Double3 toGiant = g.Centre - eyeAt; // exact: both are galactic
+            double distance = toGiant.Length;
+            if (distance < 1e-3) continue;
+            Vector3 direction = WorldOrigin.ToVector3(toGiant / distance);
+            // Squeeze by the far edge of the glow, so the whole thing stays inside the far plane and keeps its order against the rest.
+            double extent = g.AtmosphereRadius;
+            double total = distance + extent;
+            double ratio = BigBodyLayout.StandInDistance(total, near, most) / total;
+            Vector3 at = eye.position + WorldOrigin.ToVector3(toGiant * ratio);
+            float size = (float)(g.Radius * ratio);
+            if (distance < g.AtmosphereRadius && inside == null) inside = g;
+            // Well behind the camera and small in the sky: nothing to draw.
+            if (distance > g.AtmosphereRadius * 3.0 && Vector3.Dot(direction, eye.forward) < -0.2f) continue;
+            Draw(g, at, size, distance < g.Radius, distance > g.AtmosphereRadius, sunDirections[i], sunColours[i], sunKnown[i]);
+        }
+        if (inside != null) DrawFog(cam, eye, eyeAt, inside, Nearby.IndexOf(inside));
+    }
+
+    void Refresh(GasGiantLayout giants, GalacticPosition eyeAt)
+    {
+        layout = giants;
+        refreshStamp = Time.unscaledTime;
+        around.Clear();
+        giants.GiantsNear(eyeAt, ViewRange, around);
+        Nearby.Clear(); aroundDistance.Clear(); sunDirections.Clear(); sunColours.Clear(); sunKnown.Clear();
+        foreach (GasGiant g in around)
+        {
+            double d = GalacticPosition.Distance(eyeAt, g.Centre);
+            int at = Nearby.Count;
+            while (at > 0 && aroundDistance[at - 1] > d) at--;
+            Nearby.Insert(at, g);
+            aroundDistance.Insert(at, d);
+            Star star = Envelopes.NearestStar(g.Centre);
+            if (star != null)
+            {
+                StarKindDef def = star.Def;
+                sunDirections.Insert(at, WorldOrigin.ToVector3((star.Centre - g.Centre).Normalized));
+                sunColours.Insert(at, new Color(Mathf.Lerp(def.R, 1f, 0.35f), Mathf.Lerp(def.G, 1f, 0.35f), Mathf.Lerp(def.B, 1f, 0.35f), 1f));
+                sunKnown.Insert(at, true);
+            }
+            else
+            {
+                sunDirections.Insert(at, new Vector3(0.3f, 0.6f, 0.74f).normalized);
+                sunColours.Insert(at, new Color(0.5f, 0.5f, 0.55f, 1f));
+                sunKnown.Insert(at, false);
+            }
+        }
+    }
+
+    void SetShared(Look look, Vector3 sun, Color sunColour, bool starKnown)
+    {
+        block.SetVector(SunDirId, new Vector4(sun.x, sun.y, sun.z, starKnown ? Ambient : Ambient * 2.5f));
+        block.SetColor(SunColourId, sunColour);
+    }
+
+    void Draw(GasGiant g, Vector3 at, float size, bool cameraInside, bool outsideGlow, Vector3 sun, Color sunColour, bool starKnown)
+    {
+        Look look = LookOf(g);
+
+        block.Clear();
+        block.SetVectorArray(BandColsId, look.Bands);
+        block.SetVector(AxisId, look.Axis);
+        SetShared(look, sun, sunColour, starKnown);
+        block.SetVector(ParamsId, new Vector4(g.BandCount, look.Seed, 1f, (float)g.Radius));
+        block.SetColor(HazeId, look.Haze);
+        block.SetVector(StormId, look.Storm);
+        block.SetVector(StormColourId, look.StormColour);
+        var parameters = new RenderParams(cameraInside ? surfaceIn : surfaceOut) { matProps = block, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, layer = 0 };
+        Graphics.RenderMesh(parameters, sphere, 0, Matrix4x4.TRS(at, Quaternion.identity, Vector3.one * size));
+
+        if (outsideGlow && haze != null)
+        {
+            float shell = (float)(g.AtmosphereRadius / g.Radius);
+            block.Clear();
+            block.SetColor(HazeId, new Color(look.Haze.r, look.Haze.g, look.Haze.b, 0.9f));
+            SetShared(look, sun, sunColour, starKnown);
+            block.SetVector(ParamsId, new Vector4(shell, 0f, 0f, 0f));
+            var hazeParameters = new RenderParams(haze) { matProps = block, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, layer = 0 };
+            Graphics.RenderMesh(hazeParameters, sphere, 0, Matrix4x4.TRS(at, Quaternion.identity, Vector3.one * (size * shell)));
+        }
+
+        if (look.Ring && ring != null && ringMesh != null)
+        {
+            block.Clear();
+            block.SetColor(ColourId, new Color(look.RingColour.r, look.RingColour.g, look.RingColour.b, 0.5f));
+            SetShared(look, sun, sunColour, starKnown);
+            block.SetVector(ParamsId, new Vector4(look.Seed, RingInner, RingOuter, 0f));
+            var ringParameters = new RenderParams(ring) { matProps = block, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, layer = 0 };
+            Vector3 axis = new Vector3(look.Axis.x, look.Axis.y, look.Axis.z);
+            Graphics.RenderMesh(ringParameters, ringMesh, 0, Matrix4x4.TRS(at, Quaternion.FromToRotation(Vector3.up, axis), Vector3.one * size));
+        }
+    }
+
+    /// <summary>The haze inside the atmosphere: the band colour of the place, thicker with depth, over the sky and a lighter veil over everything.</summary>
+    void DrawFog(Camera cam, Transform eye, GalacticPosition eyeAt, GasGiant g, int index)
+    {
+        if (fogSky == null || fogVeil == null || quad == null || index < 0) return;
+        Double3 off = eyeAt - g.Centre;
+        double r = off.Length;
+        if (r < 1.0) return;
+        double depth = (g.AtmosphereRadius - r) / GasGiant.AtmosphereHeight;
+        if (depth <= 0.001) return;
+        float d = (float)System.Math.Min(1.5, depth);
+        Look look = LookOf(g);
+        Double3 up = off / r;
+        int band = GasGiantAtmosphere.BandOf(g, up);
+        Vector4 b = look.Bands[Mathf.Clamp(band, 0, 11)];
+        float lit = sunKnown[index] ? Mathf.Clamp01(Vector3.Dot(WorldOrigin.ToVector3(up), sunDirections[index]) * 0.9f + 0.3f) : 0.5f;
+        float light = 0.16f + 0.84f * lit;
+        Color sun = sunColours[index];
+        var tint = new Color(b.x * light * sun.r, b.y * light * sun.g, b.z * light * sun.b, 1f);
+        float skyAlpha = Mathf.Clamp01(d * 1.5f) * 0.97f;
+        // The veil over everything (the ship too) stays light above the cloud tops (depth 1) and thickens only below them.
+        float veilAlpha = 0.38f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.6f, 1.4f, d));
+
+        block.Clear();
+        block.SetColor(ColourId, new Color(tint.r, tint.g, tint.b, skyAlpha));
+        var bounds = new Bounds(eye.position, Vector3.one * 100000f);
+        // The sky mark first (no colour, opaque queue: see GasGiantFog.shader), then the haze on the marked pixels.
+        if (fogMark != null)
+        {
+            var markParameters = new RenderParams(fogMark) { shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, layer = 0, camera = cam, worldBounds = bounds };
+            Graphics.RenderMesh(markParameters, quad, 0, Matrix4x4.TRS(eye.position, Quaternion.identity, Vector3.one));
+        }
+        var skyParameters = new RenderParams(fogSky) { matProps = block, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, layer = 0, camera = cam, worldBounds = bounds };
+        Graphics.RenderMesh(skyParameters, quad, 0, Matrix4x4.TRS(eye.position, Quaternion.identity, Vector3.one));
+        if (veilAlpha > 0.004f)
+        {
+            block.Clear();
+            block.SetColor(ColourId, new Color(tint.r, tint.g, tint.b, veilAlpha));
+            var veilParameters = new RenderParams(fogVeil) { matProps = block, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, layer = 0, camera = cam, worldBounds = bounds };
+            Graphics.RenderMesh(veilParameters, quad, 0, Matrix4x4.TRS(eye.position, Quaternion.identity, Vector3.one));
+        }
+    }
+
+    // ------------------------------------------------------------------ resources
+
+    void EnsureResources()
+    {
+        if (sphere == null) sphere = MakeSphere(128, 64);
+        if (ringMesh == null) ringMesh = MakeRing(96);
+        if (quad == null) quad = MakeQuad();
+        if (surfaceOut == null) { surfaceOut = MakeMaterial("GasGiant"); if (surfaceOut != null) surfaceOut.SetFloat(CullId, 2f); }
+        if (surfaceIn == null) { surfaceIn = MakeMaterial("GasGiant"); if (surfaceIn != null) surfaceIn.SetFloat(CullId, 0f); }
+        if (haze == null) haze = MakeMaterial("GasGiantHaze");
+        if (ring == null) ring = MakeMaterial("GasGiantRing");
+        if (fogSky == null)
+        {
+            fogSky = MakeMaterial("GasGiantFog");
+            if (fogSky != null) { fogSky.SetFloat(ZTestId, 8f); fogSky.SetFloat(FarPlaneId, 1f); fogSky.SetFloat(StencilCompId, 3f); } // Equal: the marked sky
+        }
+        if (fogMark == null)
+        {
+            fogMark = MakeMaterial("GasGiantFog");
+            if (fogMark != null)
+            {
+                fogMark.SetFloat(ZTestId, 4f); fogMark.SetFloat(FarPlaneId, 1f);
+                fogMark.SetFloat(ColorMaskId, 0f); fogMark.SetFloat(StencilCompId, 8f); fogMark.SetFloat(StencilPassId, 2f); // Always, Replace
+                fogMark.renderQueue = 2500; // the last of the opaques, before URP draws the sky
+            }
+        }
+        if (fogVeil == null)
+        {
+            fogVeil = MakeMaterial("GasGiantFog");
+            if (fogVeil != null) { fogVeil.SetFloat(ZTestId, 8f); fogVeil.SetFloat(FarPlaneId, 0f); }
+        }
+    }
+
+    /// <summary>A material for a shader in Resources/Shaders (so a player build includes it), with a Shader.Find fallback for the editor.</summary>
+    static Material MakeMaterial(string name)
+    {
+        Shader shader = Resources.Load<Shader>("Shaders/" + name);
+        if (shader == null) shader = Shader.Find("Stardust/" + name);
+        if (shader == null) return null;
+        return new Material(shader) { name = "Stardust/" + name, hideFlags = HideFlags.DontSave };
+    }
+
+    /// <summary>A unit sphere (so a vertex's position is its direction, which the shader uses), longitude by latitude.</summary>
+    static Mesh MakeSphere(int segments, int rings)
+    {
+        var vertices = new Vector3[(segments + 1) * (rings + 1)];
+        var triangles = new int[segments * rings * 6];
+        for (int r = 0; r <= rings; r++)
+        {
+            float phi = Mathf.PI * r / rings;
+            for (int s = 0; s <= segments; s++)
+            {
+                float theta = 2f * Mathf.PI * s / segments;
+                vertices[r * (segments + 1) + s] = new Vector3(Mathf.Sin(phi) * Mathf.Cos(theta), Mathf.Cos(phi), Mathf.Sin(phi) * Mathf.Sin(theta));
+            }
+        }
+        int t = 0;
+        for (int r = 0; r < rings; r++)
+            for (int s = 0; s < segments; s++)
+            {
+                int a = r * (segments + 1) + s, b = a + segments + 1;
+                // Wound so the outside faces out (Cull Back).
+                triangles[t++] = a; triangles[t++] = a + 1; triangles[t++] = b;
+                triangles[t++] = a + 1; triangles[t++] = b + 1; triangles[t++] = b;
+            }
+        var mesh = new Mesh { name = "Gas giant sphere", hideFlags = HideFlags.DontSave };
+        mesh.vertices = vertices;
+        mesh.triangles = triangles;
+        mesh.normals = vertices;
+        mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 2.2f);
+        return mesh;
+    }
+
+    /// <summary>A flat annulus in the XZ plane in giant radii, uv.x 0 at the inner edge to 1 at the outer.</summary>
+    static Mesh MakeRing(int segments)
+    {
+        var vertices = new Vector3[(segments + 1) * 2];
+        var uvs = new Vector2[vertices.Length];
+        var triangles = new int[segments * 6];
+        for (int s = 0; s <= segments; s++)
+        {
+            float theta = 2f * Mathf.PI * s / segments;
+            float c = Mathf.Cos(theta), n = Mathf.Sin(theta);
+            vertices[s * 2] = new Vector3(c * RingInner, 0f, n * RingInner);
+            vertices[s * 2 + 1] = new Vector3(c * RingOuter, 0f, n * RingOuter);
+            uvs[s * 2] = new Vector2(0f, (float)s / segments);
+            uvs[s * 2 + 1] = new Vector2(1f, (float)s / segments);
+        }
+        int t = 0;
+        for (int s = 0; s < segments; s++)
+        {
+            int a = s * 2;
+            triangles[t++] = a; triangles[t++] = a + 1; triangles[t++] = a + 2;
+            triangles[t++] = a + 1; triangles[t++] = a + 3; triangles[t++] = a + 2;
+        }
+        var mesh = new Mesh { name = "Gas giant ring", hideFlags = HideFlags.DontSave };
+        mesh.vertices = vertices;
+        mesh.uv = uvs;
+        mesh.triangles = triangles;
+        mesh.bounds = new Bounds(Vector3.zero, new Vector3(RingOuter * 2.1f, 0.2f, RingOuter * 2.1f));
+        return mesh;
+    }
+
+    /// <summary>A quad from -0.5 to 0.5 in XY, uv 0 to 1 (the fog shader stretches it over the screen).</summary>
+    static Mesh MakeQuad()
+    {
+        var mesh = new Mesh { name = "Gas giant fog quad", hideFlags = HideFlags.DontSave };
+        mesh.vertices = new[] { new Vector3(-0.5f, -0.5f, 0f), new Vector3(0.5f, -0.5f, 0f), new Vector3(-0.5f, 0.5f, 0f), new Vector3(0.5f, 0.5f, 0f) };
+        mesh.uv = new[] { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f) };
+        mesh.triangles = new[] { 0, 2, 1, 2, 3, 1 };
+        mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 100000f);
+        return mesh;
+    }
+}

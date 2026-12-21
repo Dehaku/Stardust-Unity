@@ -21,6 +21,8 @@ public class ShipScoops : MonoBehaviour, IPartPanelSource
     readonly Dictionary<int, float> rateOf = new Dictionary<int, float>();
     readonly List<EnvelopeBody> near = new List<EnvelopeBody>();
     float[] perSecond = new float[0], waiting = new float[0];
+    /// <summary>What the ship's Scoops actually put into the hold over the last minute (runtime only; shown on the Scoop's panel).</summary>
+    readonly IntakeWindow intake = new IntakeWindow(MatterInfo.Count);
     ShipAssembly assembly;
     Ship vessel;
     float timer;
@@ -89,6 +91,7 @@ public class ShipScoops : MonoBehaviour, IPartPanelSource
             waiting[m] += perSecond[m] * working * dt;
             if (waiting[m] < ScoopRules.DepositStep) continue;
             float put = hold.Deposit((Matter)m, waiting[m], from);
+            if (put > 0f) intake.Add(m, put, Time.timeAsDouble);
             if (put < waiting[m] - 1e-4f) roomLeft = false;
             waiting[m] = roomLeft ? waiting[m] - put : 0f; // a full hold: what didn't fit is lost to space, not kept waiting forever
         }
@@ -111,5 +114,25 @@ public class ShipScoops : MonoBehaviour, IPartPanelSource
         });
         panel.Readout("From", () => Source ?? "open space (a trickle)");
         panel.Readout("View of space", () => part.Built && assembly != null ? Mathf.RoundToInt(ScoopRules.Exposure(assembly.Design, part) * 100f) + "%" : "-");
+
+        // What the ship's Scoops put into the hold, all together (they share the hold), per matter.
+        panel.Section("Recent intake (last minute)");
+        panel.Readout("Matter", () => "per second  |  per minute");
+        panel.Dynamic(() => intake.Signature(Time.timeAsDouble), p =>
+        {
+            if (!intake.Any(Time.timeAsDouble)) { p.Readout("Nothing collected", () => "-"); return; }
+            for (int m = 0; m < MatterInfo.Count; m++)
+            {
+                if (intake.Total(m, Time.timeAsDouble) <= 0f) continue;
+                int matter = m;
+                p.Readout(MatterInfo.DisplayName((Matter)m), () => Amount(intake.PerSecond(matter, Time.timeAsDouble)) + "  |  " + Amount(intake.Total(matter, Time.timeAsDouble)));
+            }
+        });
+    }
+
+    static string Amount(float v)
+    {
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+        return v >= 10f ? v.ToString("0.0", culture) : v >= 0.01f ? v.ToString("0.00", culture) : v.ToString("0.000", culture);
     }
 }

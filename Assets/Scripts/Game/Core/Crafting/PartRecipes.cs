@@ -87,7 +87,8 @@ public static class PartRecipes
         Set(PartKind.ThermalGenerator, Matter.CopperWire, Matter.TitaniumAlloy, Matter.Graphite);
         Set(PartKind.CombustionHeater, Matter.CeramicTile, Matter.TitaniumAlloy);
         Set(PartKind.RadioisotopeHeater, Matter.Lead, Matter.Boron, Matter.Steel);
-        Set(PartKind.OozeBeam, Matter.Glass, Matter.CircuitBoard, Matter.CeramicTile);
+        // The Ooze beam runs on Organic Goo, made only by warping: a tenth of its Mass is Goo, the other three share the rest.
+        t[(int)PartKind.OozeBeam] = new[] { new RecipePart(Matter.OrganicGoo, 0.1f), new RecipePart(Matter.Glass, 0.3f), new RecipePart(Matter.CircuitBoard, 0.3f), new RecipePart(Matter.CeramicTile, 0.3f) };
         Set(PartKind.Factory, Matter.Steel, Matter.Actuator, Matter.CircuitBoard);
         Set(PartKind.Hyperdrive, Matter.Moovium, Matter.CircuitBoard);
         Set(PartKind.PropellantOmniThruster, Matter.TitaniumAlloy, Matter.CeramicTile, Matter.Actuator);
@@ -96,6 +97,7 @@ public static class PartRecipes
         Set(PartKind.FusionGenerator, Matter.SuperconductorCoil, Matter.CeramicTile);
         Set(PartKind.CoolantPump, Matter.Actuator, Matter.CopperWire, Matter.Ammonia);
         Set(PartKind.CryoniteCoolantPump, Matter.Actuator, Matter.CopperWire, Matter.Cryonite);
+        Set(PartKind.WarpDrive, Matter.Moovium, Matter.SuperconductorCoil);
         return t;
     }
 
