@@ -6,7 +6,7 @@ using UnityEngine.Rendering;
 /// Draws the gas giants of the galaxy (GasGiantLayout), modelled on SunView: every giant within ViewRange of the camera is a banded sphere (the
 /// Stardust/GasGiant shader: latitude bands flowing at their own wind speeds, ragged edges, a storm, limb darkening, rim glow, lit from the star
 /// nearest to the giant) with a glow shell around it, and some Hydrogen giants a faint flat ring. Inside the atmosphere a full-screen haze in the
-/// band colour (Stardust/GasGiantFog) thickens with depth: one layer paints only the sky, one is a light veil over everything.
+/// band colour (Stardust/GasGiantFog) closes in with depth: layered by view depth so the far bodies are fogged by the atmosphere in front of them, with storm clouds.
 ///
 /// Giants are not bodies: nothing here is physical, and everything is drawn every frame from galactic positions (never from a kept Unity position),
 /// so an origin shift moves nothing (AGENTS.md, floating origin). A giant too far for the camera's far plane is drawn pulled in along the line of
@@ -138,14 +138,13 @@ public sealed class GasGiantView : MonoBehaviour
     static readonly int StormColourId = Shader.PropertyToID("_StormCol");
     static readonly int ColourId = Shader.PropertyToID("_Colour");
     static readonly int CullId = Shader.PropertyToID("_Cull");
-    static readonly int ZTestId = Shader.PropertyToID("_ZTest");
-    static readonly int FarPlaneId = Shader.PropertyToID("_FarPlane");
-    static readonly int ColorMaskId = Shader.PropertyToID("_ColorMask");
-    static readonly int StencilCompId = Shader.PropertyToID("_StencilComp");
-    static readonly int StencilPassId = Shader.PropertyToID("_StencilPass");
+    static readonly int EyeId = Shader.PropertyToID("_Eye");
+    static readonly int LayerId = Shader.PropertyToID("_Layer");
+    static readonly int FlashId = Shader.PropertyToID("_Flash");
 
     Mesh sphere, ringMesh, quad;
-    Material surfaceOut, surfaceIn, haze, ring, fogSky, fogVeil, fogMark;
+    Material surfaceOut, surfaceIn, haze, ring;
+    Material[] fogLayers;
     MaterialPropertyBlock block;
     readonly List<GasGiant> around = new List<GasGiant>();
     readonly List<double> aroundDistance = new List<double>();
@@ -168,7 +167,8 @@ public sealed class GasGiantView : MonoBehaviour
         if (sphere != null) Destroy(sphere);
         if (ringMesh != null) Destroy(ringMesh);
         if (quad != null) Destroy(quad);
-        foreach (Material m in new[] { surfaceOut, surfaceIn, haze, ring, fogSky, fogVeil, fogMark }) if (m != null) Destroy(m);
+        foreach (Material m in new[] { surfaceOut, surfaceIn, haze, ring }) if (m != null) Destroy(m);
+        if (fogLayers != null) foreach (Material m in fogLayers) if (m != null) Destroy(m);
     }
 
     void LateUpdate()
@@ -201,7 +201,8 @@ public sealed class GasGiantView : MonoBehaviour
             // Squeeze by the far edge of the glow, so the whole thing stays inside the far plane and keeps its order against the rest.
             double extent = g.AtmosphereRadius;
             double total = distance + extent;
-            double ratio = BigBodyLayout.StandInDistance(total, near, most) / total;
+            // Inside the atmosphere the giant is drawn true (the fog layers work from true depths there); from outside it is squeezed like the rest.
+            double ratio = distance < g.AtmosphereRadius ? 1.0 : BigBodyLayout.StandInDistance(total, near, most) / total;
             Vector3 at = eye.position + WorldOrigin.ToVector3(toGiant * ratio);
             float size = (float)(g.Radius * ratio);
             if (distance < g.AtmosphereRadius && inside == null) inside = g;
@@ -287,46 +288,89 @@ public sealed class GasGiantView : MonoBehaviour
         }
     }
 
-    /// <summary>The haze inside the atmosphere: the band colour of the place, thicker with depth, over the sky and a lighter veil over everything.</summary>
+    /// <summary>View depths of the fog layers in front of the last one (which sits at half the far plane). Close together near the camera.</summary>
+    static readonly float[] LayerDepths = { 12f, 30f, 70f, 150f, 300f, 600f, 1200f, 2400f };
+    const int MaxFogLayers = 10;
+
+    /// <summary>
+    /// The cloud inside the atmosphere (Stardust/GasGiantFog): a stack of full-screen layers at increasing view depths, drawn far to near, each fogging
+    /// what lies beyond it by the stretch of atmosphere in front of that depth; the last one fogs everything squeezed in from far away (suns,
+    /// planets, other giants, the sky) by all the atmosphere on its line. See the shader. Only light things are skipped: deep down the layers beyond
+    /// where the cloud is already opaque are not drawn.
+    /// </summary>
     void DrawFog(Camera cam, Transform eye, GalacticPosition eyeAt, GasGiant g, int index)
     {
-        if (fogSky == null || fogVeil == null || quad == null || index < 0) return;
+        if (fogLayers == null || fogLayers[0] == null || quad == null || index < 0) return;
         Double3 off = eyeAt - g.Centre;
         double r = off.Length;
-        if (r < 1.0) return;
-        double depth = (g.AtmosphereRadius - r) / GasGiant.AtmosphereHeight;
-        if (depth <= 0.001) return;
-        float d = (float)System.Math.Min(1.5, depth);
+        if (r < 1.0 || r >= g.AtmosphereRadius - 0.5) return;
+        double altitude = r - g.Radius;
+        float densCam = (float)GasGiantAtmosphere.Density(altitude);
         Look look = LookOf(g);
-        Double3 up = off / r;
-        int band = GasGiantAtmosphere.BandOf(g, up);
-        Vector4 b = look.Bands[Mathf.Clamp(band, 0, 11)];
-        float lit = sunKnown[index] ? Mathf.Clamp01(Vector3.Dot(WorldOrigin.ToVector3(up), sunDirections[index]) * 0.9f + 0.3f) : 0.5f;
-        float light = 0.16f + 0.84f * lit;
-        Color sun = sunColours[index];
-        var tint = new Color(b.x * light * sun.r, b.y * light * sun.g, b.z * light * sun.b, 1f);
-        float skyAlpha = Mathf.Clamp01(d * 1.5f) * 0.97f;
-        // The veil over everything (the ship too) stays light above the cloud tops (depth 1) and thickens only below them.
-        float veilAlpha = 0.38f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.6f, 1.4f, d));
 
         block.Clear();
-        block.SetColor(ColourId, new Color(tint.r, tint.g, tint.b, skyAlpha));
+        block.SetVectorArray(BandColsId, look.Bands);
+        block.SetVector(AxisId, look.Axis);
+        SetShared(look, sunDirections[index], sunColours[index], sunKnown[index]);
+        block.SetVector(ParamsId, new Vector4(g.BandCount, look.Seed, 0f, (float)g.Radius));
+        block.SetVector(StormId, look.Storm);
+        block.SetVector(StormColourId, look.StormColour);
+        block.SetVector(EyeId, new Vector4((float)off.X, (float)off.Y, (float)off.Z, (float)g.AtmosphereRadius));
+        Vector4 flash = Lightning(g, altitude);
+        block.SetVector(FlashId, flash);
+
+        float far = cam.farClipPlane;
+        float finalDepth = far * 0.5f, nearClip = cam.nearClipPlane * 1.5f;
+        float maxStart = densCam > 0.5f ? 7000f / densCam : float.MaxValue; // beyond this much sight line the cloud is already opaque
         var bounds = new Bounds(eye.position, Vector3.one * 100000f);
-        // The sky mark first (no colour, opaque queue: see GasGiantFog.shader), then the haze on the marked pixels.
-        if (fogMark != null)
+        Matrix4x4 at = Matrix4x4.TRS(eye.position, Quaternion.identity, Vector3.one);
+        float prev = 0f;
+        int slot = 0;
+        for (int i = 0; i < LayerDepths.Length && slot < MaxFogLayers - 1; i++)
         {
-            var markParameters = new RenderParams(fogMark) { shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, layer = 0, camera = cam, worldBounds = bounds };
-            Graphics.RenderMesh(markParameters, quad, 0, Matrix4x4.TRS(eye.position, Quaternion.identity, Vector3.one));
+            float d = LayerDepths[i];
+            if (d >= finalDepth || prev > maxStart) break;
+            if (d <= nearClip) continue;
+            DrawFogLayer(cam, bounds, at, slot++, d, prev, d);
+            prev = d;
         }
-        var skyParameters = new RenderParams(fogSky) { matProps = block, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, layer = 0, camera = cam, worldBounds = bounds };
-        Graphics.RenderMesh(skyParameters, quad, 0, Matrix4x4.TRS(eye.position, Quaternion.identity, Vector3.one));
-        if (veilAlpha > 0.004f)
-        {
-            block.Clear();
-            block.SetColor(ColourId, new Color(tint.r, tint.g, tint.b, veilAlpha));
-            var veilParameters = new RenderParams(fogVeil) { matProps = block, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, layer = 0, camera = cam, worldBounds = bounds };
-            Graphics.RenderMesh(veilParameters, quad, 0, Matrix4x4.TRS(eye.position, Quaternion.identity, Vector3.one));
-        }
+        // The last layer: everything this far out or further (stand-ins squeezed in from much further) gets all the atmosphere left on its line.
+        DrawFogLayer(cam, bounds, at, slot, finalDepth, prev, 1e9f);
+    }
+
+    void DrawFogLayer(Camera cam, Bounds bounds, Matrix4x4 at, int slot, float depth, float start, float end)
+    {
+        Material m = fogLayers[slot];
+        if (m == null) return;
+        block.SetVector(LayerId, new Vector4(depth, start, end, 0f));
+        var parameters = new RenderParams(m) { matProps = block, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, layer = 0, camera = cam, worldBounds = bounds };
+        Graphics.RenderMesh(parameters, quad, 0, at);
+    }
+
+    /// <summary>The lightning flash now: xyz direction, w brightness. Flashes come at random in 1.7 second slots (deterministic in time and the giant), only
+    /// deep below the cloud tops, each a quick flicker lasting about half a second.</summary>
+    static Vector4 Lightning(GasGiant g, double altitude)
+    {
+        float deep = Mathf.Clamp01((float)(-altitude - 100.0) / 700f);
+        if (deep <= 0f) return Vector4.zero;
+        const double Slot = 1.7;
+        double t = Time.timeAsDouble;
+        long n = (long)System.Math.Floor(t / Slot);
+        float chance = Hash01(n, g.ColourSeed, 1);
+        if (chance > 0.4f) return Vector4.zero;
+        double start = n * Slot + Hash01(n, g.ColourSeed, 2) * 1.0;
+        float age = (float)(t - start);
+        if (age < 0f || age > 0.6f) return Vector4.zero;
+        float flicker = Mathf.Exp(-age * 6f) * (0.65f + 0.35f * Mathf.Sin(age * 70f));
+        float az = Hash01(n, g.ColourSeed, 3) * 6.2831853f, el = Hash01(n, g.ColourSeed, 4) * 1.2f - 0.3f;
+        var dir = new Vector3(Mathf.Cos(az) * Mathf.Cos(el), Mathf.Sin(el), Mathf.Sin(az) * Mathf.Cos(el));
+        return new Vector4(dir.x, dir.y, dir.z, Mathf.Max(0f, flicker) * deep);
+    }
+
+    static float Hash01(long n, int seed, int salt)
+    {
+        ulong h = SeedHash.Hash(seed, 0x4C49474E, (int)(n & 0x7FFFFFFF) + salt * 7919); // "LIGN"
+        return (float)SeedHash.Unit(h);
     }
 
     // ------------------------------------------------------------------ resources
@@ -340,25 +384,15 @@ public sealed class GasGiantView : MonoBehaviour
         if (surfaceIn == null) { surfaceIn = MakeMaterial("GasGiant"); if (surfaceIn != null) surfaceIn.SetFloat(CullId, 0f); }
         if (haze == null) haze = MakeMaterial("GasGiantHaze");
         if (ring == null) ring = MakeMaterial("GasGiantRing");
-        if (fogSky == null)
+        if (fogLayers == null)
         {
-            fogSky = MakeMaterial("GasGiantFog");
-            if (fogSky != null) { fogSky.SetFloat(ZTestId, 8f); fogSky.SetFloat(FarPlaneId, 1f); fogSky.SetFloat(StencilCompId, 3f); } // Equal: the marked sky
-        }
-        if (fogMark == null)
-        {
-            fogMark = MakeMaterial("GasGiantFog");
-            if (fogMark != null)
+            // One material per layer so each has its own render queue: far layers first, so the layers composite in the right order.
+            fogLayers = new Material[MaxFogLayers];
+            for (int i = 0; i < MaxFogLayers; i++)
             {
-                fogMark.SetFloat(ZTestId, 4f); fogMark.SetFloat(FarPlaneId, 1f);
-                fogMark.SetFloat(ColorMaskId, 0f); fogMark.SetFloat(StencilCompId, 8f); fogMark.SetFloat(StencilPassId, 2f); // Always, Replace
-                fogMark.renderQueue = 2500; // the last of the opaques, before URP draws the sky
+                fogLayers[i] = MakeMaterial("GasGiantFog");
+                if (fogLayers[i] != null) fogLayers[i].renderQueue = 3100 + (MaxFogLayers - i);
             }
-        }
-        if (fogVeil == null)
-        {
-            fogVeil = MakeMaterial("GasGiantFog");
-            if (fogVeil != null) { fogVeil.SetFloat(ZTestId, 8f); fogVeil.SetFloat(FarPlaneId, 0f); }
         }
     }
 

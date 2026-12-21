@@ -116,6 +116,8 @@ public class TowingTether : MonoBehaviour, IPartPanelSource
     public float Range => range;
     /// <summary>What the tractor part's tier multiplies the pull by (its blocks times the size bonus; 1 at tier 1): a bigger beam pulls harder and so tows more Mass. Its range stays.</summary>
     public float Strength => tractorPart != null ? tractorPart.OutputScale : 1f;
+    /// <summary>The strongest pull the beam gives, in newtons (its force cap times its tier's strength): what a tug works out the Mass it can tow from.</summary>
+    public float MaxPull => maxForce * Strength;
     /// <summary>What the beam draws while latched, in kW (100 kW a block of its part).</summary>
     public float PowerKW => tractorPart != null ? tractorPart.PowerUse : PartDef.Of(PartKind.TowingTether).PowerUse;
     /// <summary>0 when the tether anchors at the nose, 1 when fully reeled in and anchored at the ship's centre (pressing the body to the grinder).</summary>

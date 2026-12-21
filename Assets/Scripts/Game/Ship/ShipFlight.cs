@@ -200,6 +200,13 @@ public class ShipFlight : MonoBehaviour
         using var profileFixedUpdate = ProfileFixedUpdate.Auto();
         ShipStats stats = assembly != null ? assembly.Stats : null;
         if (stats == null || stats.PartCount == 0) { ThrustDelivered = 0f; return; }
+        if (ship != null && ship.Anchor != null && ship.Anchor.Anchored)
+        {
+            // anchored (the grinder's anchor holds it): no thrusters, no gyroscopes, nothing burned
+            ThrustDelivered = 0f;
+            if (assembly.Throttles != null) System.Array.Clear(assembly.Throttles, 0, assembly.Throttles.Length);
+            return;
+        }
         float dt = Time.fixedDeltaTime;
         Quaternion rotation = body.rotation;
         Quaternion inverse = Quaternion.Inverse(rotation);

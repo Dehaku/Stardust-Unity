@@ -40,7 +40,8 @@ public class BuilderDrone : MonoBehaviour
             workSound.volume = 0.1f;
             pitchJitter = Random.Range(0.9f, 1.15f); // so drones working together don't beat in phase
             workSound.pitch = pitchJitter;
-            workSound.time = Random.value * Mathf.Max(0.1f, workSound.clip.length - 0.1f);
+            float length = SoundClips.Length(workSound.clip, 0f); // 0 until the web build has decoded it (asking warns)
+            if (length > 0.2f) workSound.time = Random.value * (length - 0.1f);
         }
         if (working) { if (!workSound.isPlaying) workSound.Play(); }
         else if (workSound.isPlaying) workSound.Stop();

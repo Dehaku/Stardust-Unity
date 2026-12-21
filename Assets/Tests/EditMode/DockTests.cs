@@ -131,7 +131,8 @@ public class DockTests
         {
             ShipStats s = ShipStats.Compute(d);
             Assert.AreEqual(0, s.BlockedThrusters, "no blocked thruster");
-            for (int i = 0; i < ShipDirs.Count; i++) Assert.Greater(s.PhotonCapacity[i], 0f, "direction " + i);
+            for (int i = 0; i < ShipDirs.Count; i++) Assert.Greater(s.ThrustCapacity[i], 0f, "direction " + i); // photon or chemical (the Tug burns propellant)
+            if (s.ChemicalCount > 0) Assert.Greater(s.StorageCapacity, 0f, "somewhere to keep its propellant");
             Assert.Greater(s.StorageCapacity >= 0f ? 1f : 0f, 0f);
         }
     }
@@ -144,6 +145,7 @@ public class DockTests
         Assert.AreEqual(1, StarterFleet.ClampVessel().CountOf(PartKind.DockingArm));
         Assert.AreEqual(1, StarterFleet.TugVessel().CountOf(PartKind.DockingArm));
         Assert.AreEqual(1, StarterFleet.TugVessel().CountOf(PartKind.Hyperdrive));
+        Assert.AreEqual(1, StarterFleet.TugVessel().CountOf(PartKind.TowingTether), "the Tug fetches rocks for the grinder");
         Assert.AreEqual(2, StarterFleet.ClampVessel().CountOf(PartKind.MooringClamp));
         Assert.AreEqual(1, StarterFleet.ClampVessel().CountOf(PartKind.Radiator), "the Clamp ship sheds its own heat");
     }

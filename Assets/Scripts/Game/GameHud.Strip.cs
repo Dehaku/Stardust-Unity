@@ -186,7 +186,8 @@ public partial class GameHud
         if (thermal.RadiatorCount == 0) { strip.RadChip.Set("NO RAD", BadRed); strip.RadChip.Clickable = false; }
         else { strip.RadChip.Set(heat.RadiatorsOn ? "RAD ON" : "RAD OFF", heat.RadiatorsOn ? good : BadRed); strip.RadChip.Clickable = true; }
         HeatView view = ShipHeat.View;
-        if (view == HeatView.Detailed) strip.ViewChip.Set(HeatRainbow("HEAT DETAIL"), new Color(0.02f, 0.03f, 0.05f)); // a dark back so the coloured letters read
+        if (view == HeatView.Specific) strip.ViewChip.Set(HeatRainbow("HEAT SPECIFIC"), new Color(0.02f, 0.03f, 0.05f));
+        else if (view == HeatView.Detailed) strip.ViewChip.Set(HeatRainbow("HEAT DETAIL"), new Color(0.02f, 0.03f, 0.05f)); // a dark back so the coloured letters read
         else if (view == HeatView.HotGlow) strip.ViewChip.Set("HEAT GLOW", accent);
         else strip.ViewChip.Set("HEAT OFF", DimText);
         strip.ViewChip.Clickable = true;

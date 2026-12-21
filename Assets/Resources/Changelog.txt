@@ -2,7 +2,27 @@
 // A version starts with "# <version> | <yyyy-mm-dd>"; each "- " line under it is one change, in a few words.
 // Lines starting with // are notes for us and are not shown. Keep the top version the same as Player Settings' version.
 
+# 0.16.0 | 2026-12-21
+- New sounds: the grinder rumbles like rolling earth (no more screeching bite), a laser split lands like a blast on stone as the cutter winds down, scans ping with a deep sonar and a long tail
+- The Warp Drive has sound: an engine surge as the bubble opens, a dark hum while it holds, and the engine winding down as it closes
+- Background audio: quiet ambient beds always play, fading into each other, and a music track plays now and then; Ambience and Music volumes and a history of what played are in Settings > Audio
+- Derelicts (and a few other made-on-the-spot objects) show in the web build again; before, only their collision was there
+- The F3 readout is on when the game starts, so the start-up numbers are caught; F3 still hides it
+- New heat view, Heat Specific (O cycles to it): parts are coloured by their real temperature, from 21 °C through 150 and 400 to 1000 °C and up
+- Gas giants are thick inside: the haze closes in as you dive and becomes a stormy, wind-sheared cloud with lightning deep down, and it now covers suns, planets and other giants behind it
+- A planet in front of a far sun no longer looks like it is touching it
+- Much less garbage made each frame (about a quarter of before), so fewer GC hitches, most of all in the web build
+- The grinder bites: it takes the rock in chunks with sparks and a kick, and its drum spins up over about 15 seconds to three times the old rate
+- Hold the rock still: a body held by clamps or the tractor beam grinds at full rate, a loose or sliding one at 20% (a warning says so), and one moving too fast jams the grinder
+- What a ship carries weighs on it: matter and parts in its storage add to its mass, so a full hold flies slower
+- New fleet order for tugs: Fetch asteroids for a grinder ship. The tug tows rocks to the grinder's face for the clamps, waits to recharge between trips, and lets go of a rock the grinder can't reach so it can bring it in again
+- New games' Tug 1 has a tractor beam, and propellant thrusters fed from its own storage bay
+- Anchor a grinder ship from the grinder's right-click panel: it holds its spot and grinds twice as fast, but can't fly, turn or jump until you release it. The panel lists what each choice does
+
 # 0.15.0 | 2026-12-20
+- The warp bubble is an opaque black void with crawling, glowing green veins, inside and out
+- Trade stations list the parts they sell first, and the ones they don't after
+- Organic Goo: its value shows in red, "No one will buy it" is no longer cut off, and it says what it is for
 - New part: the Warp Drive folds space to move your ship in an instant. Pick a target on the map and press Warp, or right-click the drive to warp 25, 125 or 625 km ahead
 - Warp 0 km is the Warp Brake: it stops the ship dead
 - Warp range is 25 km at tier 1 and five times further each tier; bigger ships and longer jumps take more charge, and more power charges faster

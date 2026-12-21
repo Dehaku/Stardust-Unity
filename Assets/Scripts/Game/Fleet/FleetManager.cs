@@ -222,6 +222,7 @@ public class FleetManager : MonoBehaviour
                 case OrderKind.HarvestNearestAsteroids: OrderHarvest(r); r.Order.SetUnload(unload); break;
                 case OrderKind.Follow: OrderFollow(r, i == 0 ? targetId : members[0], out no); break;
                 case OrderKind.DockWith: OrderDock(r, targetId, out no); break;
+                case OrderKind.FetchForGrinder: OrderFetch(r, targetId, out no); break;
             }
             if (no == null) given++; else refusals.Add($"{r.Name}: {no}");
         }
@@ -245,6 +246,48 @@ public class FleetManager : MonoBehaviour
         if (why != null) return false;
         Pose here = CurrentPose(record, out Vector3 centre);
         record.Order.SetDock(targetId, WorldOrigin.ToGalactic(centre), ToQuat4(here.rotation));
+        MarkDirty();
+        return true;
+    }
+
+    readonly List<int> grinderScratch = new List<int>();
+
+    /// <summary>The ship, or a ship docked with it, has a grinder (from the records, so a frozen ship counts).</summary>
+    public bool HasGrinder(int id)
+    {
+        id = Roster.Resolve(id);
+        grinderScratch.Clear();
+        if (docks != null && docks.IsDocked(id)) docks.GroupOf(id, grinderScratch);
+        else grinderScratch.Add(id);
+        foreach (int g in grinderScratch)
+        {
+            VesselRecord r = Roster.Find(g);
+            if (r != null && r.Design != null && r.Design.Find(PartKind.Grinder) != null) return true;
+        }
+        return false;
+    }
+
+    /// <summary>The ships a Fetch order can serve for this one: every other vessel that has a grinder or is docked with one.</summary>
+    public void FetchChoices(int selfId, List<int> into)
+    {
+        into.Clear();
+        int self = Roster.Resolve(selfId);
+        foreach (VesselRecord v in Roster.Vessels)
+            if (Roster.Resolve(v.Id) != self && HasGrinder(v.Id)) into.Add(v.Id);
+    }
+
+    /// <summary>Fetch asteroids for a grinder ship: false, with the reason, when the target is this ship, is gone or has no grinder (nor one docked to it).</summary>
+    public bool OrderFetch(VesselRecord record, int targetId, out string why)
+    {
+        why = null;
+        int target = Roster.Resolve(targetId);
+        if (Roster.Find(target) == null) why = "No such ship";
+        else if (target == Roster.Resolve(record.Id)) why = "A ship can't fetch for itself";
+        else if (!HasGrinder(target)) why = $"{NameOf(target)} has no grinder";
+        if (why != null) return false;
+        if (IsDocked(record.Id)) Undock(record.Id); // a docked ship never flies its own order: the tug lets go of the grinder's group first
+        Pose here = CurrentPose(record, out Vector3 centre);
+        record.Order.SetFetch(targetId, WorldOrigin.ToGalactic(centre), ToQuat4(here.rotation));
         MarkDirty();
         return true;
     }
@@ -961,6 +1004,7 @@ public class FleetManager : MonoBehaviour
         Quat4 q4 = ToQuat4(rotation);
         VesselRecord g = Roster.Add(StarterFleet.GrinderName, grinder, origin, q4);
         VesselRecord t = AddDocked(StarterFleet.TugName, tug, origin, rotation, tugLink);
+        t.SoloBays().Deposit(Matter.Propellant, StarterFleet.TugPropellant, default); // its chemical thrusters' fuel
         VesselRecord c = AddDocked(StarterFleet.ClampName, clamp, origin, rotation, clampLink);
         docks.Graph.Add(g.Id, new Int3(tugLink.ax, tugLink.ay, tugLink.az), t.Id, new Int3(tugLink.bx, tugLink.by, tugLink.bz), PoseOf(tugLink));
         docks.Graph.Add(g.Id, new Int3(clampLink.ax, clampLink.ay, clampLink.az), c.Id, new Int3(clampLink.bx, clampLink.by, clampLink.bz), PoseOf(clampLink));

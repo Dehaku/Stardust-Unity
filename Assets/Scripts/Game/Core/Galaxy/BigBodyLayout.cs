@@ -132,8 +132,14 @@ public sealed class BigBodyLayout
     public static double StandInDistance(double distance, double near, double most)
     {
         if (distance <= near) return distance;
+        // Logarithmic, not exponential: an exponential squeeze reaches `most` within a few `room`s, so a planet at 100 km and a star at 5,000 km
+        // were drawn at the same float distance and fought over depth (the sun showed through the planet's edge). With u = ln(distance / near)
+        // the drawn distance is near + room * u / (u + c): strictly increasing with a gap that stays visible to the depth buffer out to
+        // millions of km, slope 1 where the squeeze starts (c = room / near), always below `most` and never beyond the true distance.
         double room = most - near;
-        return near + room * (1.0 - Math.Exp(-(distance - near) / room));
+        double u = Math.Log(distance / near);
+        double c = room / near;
+        return near + room * u / (u + c);
     }
 
     /// <summary>Drops what was cached (a long journey would otherwise keep every cell it passed).</summary>

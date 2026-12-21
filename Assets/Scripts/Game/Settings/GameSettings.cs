@@ -34,7 +34,7 @@ public static class GameSettings
     public static event Action Changed;
 
     public static SettingOption Quality, Msaa, ShadowDistance, FrameCap;
-    public static SettingFloat RenderScale, MasterVolume, Steer, Orbit, MapOrbit;
+    public static SettingFloat RenderScale, MasterVolume, AmbienceVolume, MusicVolume, Steer, Orbit, MapOrbit;
     public static SettingBool Shadows, VSync, FullScreen, InvertY, HudBottom, BodyBumps, BodyMacro, BodyCavity, BodySpaceLight, BodyGlints, BodyIceSheen, BodyFreshCuts;
 
     static float saveAt = -1f;
@@ -46,7 +46,7 @@ public static class GameSettings
     {
         Provider = null; Store = null; Controls = null; Changed = null;
         Quality = null; Msaa = null; ShadowDistance = null; FrameCap = null;
-        RenderScale = null; MasterVolume = null; Steer = null; Orbit = null; MapOrbit = null;
+        RenderScale = null; MasterVolume = null; AmbienceVolume = null; MusicVolume = null; Steer = null; Orbit = null; MapOrbit = null;
         Shadows = null; VSync = null; FullScreen = null; InvertY = null; HudBottom = null;
         BodyBumps = null; BodyMacro = null; BodyCavity = null; BodySpaceLight = null; BodyGlints = null; BodyIceSheen = null; BodyFreshCuts = null;
         saveAt = -1f; syncKeys = false; runner = null;
@@ -139,6 +139,8 @@ public static class GameSettings
         HudBottom = s.GetOrCreateBool("interface.hudBottom", true, G(GeneralGroup), new GetSetConnection<bool>(() => HudStrip.AtBottom, v => HudStrip.AtBottom = v), Provider);
         // Audio: every sound plays through the listener (no mixer groups, no separate music), so the master volume is the one control.
         MasterVolume = s.GetOrCreateFloat("audio.master", 100f, G(AudioGroup), new AudioVolumeConnection(new Vector2(SettingsMath.VolumeMin, SettingsMath.VolumeMax)), Provider);
+        AmbienceVolume = s.GetOrCreateFloat("audio.ambience", 0.35f, G(AudioGroup), new GetSetConnection<float>(() => BackgroundAudio.Volume, v => BackgroundAudio.Volume = v), Provider);
+        MusicVolume = s.GetOrCreateFloat("audio.music", 0.6f, G(AudioGroup), new GetSetConnection<float>(() => BackgroundAudio.MusicVolume, v => BackgroundAudio.MusicVolume = v), Provider);
         // Controls: the mouse feel lives in ControlPrefs, which ShipFlight, OrbitCamera and MapScreen read.
         Steer = s.GetOrCreateFloat("controls.steer", 1f, G(MouseGroup), new GetSetConnection<float>(() => ControlPrefs.Steer, v => ControlPrefs.Steer = v), Provider);
         Orbit = s.GetOrCreateFloat("controls.orbit", 1f, G(MouseGroup), new GetSetConnection<float>(() => ControlPrefs.Orbit, v => ControlPrefs.Orbit = v), Provider);

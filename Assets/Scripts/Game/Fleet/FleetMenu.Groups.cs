@@ -50,7 +50,7 @@ public partial class FleetMenu
     RectTransform detail, madeTools, dockedTools;
     TMP_Text detailEmpty, groupKindLine, groupTotals, groupNameLabel, groupOrderHint, groupWhy, groupGoLabel, groupTargetLabel, sharingLabel, markersLabel;
     TMP_InputField groupName;
-    readonly Button[] groupOrderButtons = new Button[4];
+    readonly Button[] groupOrderButtons = new Button[5];
     SearchDropdown groupTarget, groupAdd;
     Button groupGo;
     OrderKind groupKind = OrderKind.MaintainPosition;
@@ -179,8 +179,9 @@ public partial class FleetMenu
         for (int i = 0; i < OrderInfo.All.Length; i++)
         {
             OrderKind kind = OrderInfo.All[i];
-            var at = new Vector2((i % 2) * (GroupOrderWidth / 2f + 4f), -30f - (i / 2) * 48f);
-            groupOrderButtons[i] = Btn("Group " + kind, orders, ShortName(kind), at, new Vector2(GroupOrderWidth / 2f - 4f, 42f), out TMP_Text label, 19f);
+            float cell = (GroupOrderWidth + 4f) / 3f; // three to a row: five orders fit in two rows
+            var at = new Vector2((i % 3) * cell, -30f - (i / 3) * 48f);
+            groupOrderButtons[i] = Btn("Group " + kind, orders, ShortName(kind), at, new Vector2(cell - 4f, 42f), out TMP_Text label, 17f);
             label.alignment = TextAlignmentOptions.Center;
             groupOrderButtons[i].onClick.AddListener(() => { groupKind = kind; groupChoicesShown = ""; groupWhy.text = ""; });
         }
@@ -443,11 +444,11 @@ public partial class FleetMenu
         for (int i = 0; i < groupOrderButtons.Length; i++)
             Picked(groupOrderButtons[i], OrderInfo.All[i] == groupKind);
 
-        bool needsTarget = groupKind == OrderKind.Follow || groupKind == OrderKind.DockWith;
+        bool needsTarget = groupKind == OrderKind.Follow || groupKind == OrderKind.DockWith || groupKind == OrderKind.FetchForGrinder;
         bool needsUnload = groupKind == OrderKind.HarvestNearestAsteroids;
         groupTargetLabel.gameObject.SetActive(needsTarget || needsUnload);
         groupTarget.gameObject.SetActive(needsTarget || needsUnload);
-        Set(groupTargetLabel, groupKind == OrderKind.Follow ? "The lead follows" : groupKind == OrderKind.DockWith ? "Dock with" : "Unload at");
+        Set(groupTargetLabel, groupKind == OrderKind.Follow ? "The lead follows" : groupKind == OrderKind.DockWith ? "Dock with" : groupKind == OrderKind.FetchForGrinder ? "Fetch asteroids for" : "Unload at");
 
         // The choices: ships outside the group (and, to unload, Trade stations).
         targetIds.Clear(); unloadChoices.Clear(); choiceNames.Clear();
@@ -456,6 +457,7 @@ public partial class FleetMenu
             void Offer(int id, string name)
             {
                 if (g.Members.Contains(id)) return;
+                if (groupKind == OrderKind.FetchForGrinder && !fleet.HasGrinder(id)) return; // only ships with a grinder (or docked with one)
                 targetIds.Add(id); unloadChoices.Add(UnloadTarget.Vessel(id)); choiceNames.Add(name);
             }
             if (fleet.Roster.Piloted != null) Offer(fleet.Roster.PilotedId, fleet.NameOf(fleet.Roster.PilotedId) + " (you)");
@@ -489,6 +491,7 @@ public partial class FleetMenu
                 OrderKind.Follow => $"{lead} flies the docked ships after the ship you choose. Every other ship rides along.",
                 OrderKind.HarvestNearestAsteroids => $"{lead} flies the docked ships to the nearest rocks; every drill and grinder in the group works, and full bays unload where you choose.",
                 OrderKind.DockWith => $"{lead} brings the whole group to dock with the ship you choose (it needs a free arm).",
+                OrderKind.FetchForGrinder => $"{lead} tows loose asteroids to the grinder ship you choose (it needs a Towing Tether).",
                 _ => $"{lead} holds the docked ships where they are now.",
             };
         else
@@ -497,6 +500,7 @@ public partial class FleetMenu
                 OrderKind.Follow => $"{lead} follows the ship you choose; every other ship follows {lead}, at its own follow distance.",
                 OrderKind.HarvestNearestAsteroids => "Each ship harvests the rocks nearest to it and unloads where you choose (its drones too, if it has a Transport bay).",
                 OrderKind.DockWith => "Each ship flies to the one you choose and docks with a free arm. Ships with no arm, or with no free arm to reach, say so.",
+                OrderKind.FetchForGrinder => "Each ship tows loose asteroids to the grinder ship you choose, where its clamps weld them. Ships with no Towing Tether hold and say so.",
                 _ => "Each ship holds where it is now.",
             };
         if (fleet.Roster.Piloted != null && g.Members.Contains(fleet.Roster.PilotedId) && !fleet.Roster.Piloted.Autopilot)

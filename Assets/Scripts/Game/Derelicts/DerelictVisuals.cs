@@ -4,7 +4,7 @@ using UnityEngine;
 /// <summary>
 /// Builds a derelict's look in code from primitives: a dark, battered ship (long freighter with loose containers, a mining barge with a broken drill
 /// arm, a survey ship with a ring, a dome and a bent dish), every piece a few degrees off true and dull, with one failing lamp (a point light,
-/// flickered by Derelict). The materials copy the engine's default primitive material, so they exist in every build, and are made once per colour.
+/// flickered by Derelict). The materials copy RuntimeMaterials.Lit (the engine's default primitive material doesn't draw in a URP build), once per colour.
 /// The wreck faces +Z, about 25 to 35 m long. Colliders are the primitives' own, on a kinematic root.
 /// </summary>
 public static class DerelictVisuals
@@ -93,7 +93,7 @@ public static class DerelictVisuals
 
     static void Piece(Transform root, PrimitiveType type, Vector3 position, Vector3 scale, Vector3 euler, Color colour)
     {
-        GameObject piece = GameObject.CreatePrimitive(type);
+        GameObject piece = RuntimeMaterials.Primitive(type);
         if (baseMaterial == null) baseMaterial = piece.GetComponent<Renderer>().sharedMaterial;
         piece.name = type.ToString();
         piece.transform.SetParent(root, false);

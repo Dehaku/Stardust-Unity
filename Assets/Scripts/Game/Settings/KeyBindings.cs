@@ -93,8 +93,18 @@ public static class KeyBindings
     public static void Sync() => ShipControls.SyncBindingOverrides(GameSettings.Controls);
 
     /// <summary>A control path as the player reads it ("Left Shift", "Left Button").</summary>
-    public static string Readable(string path) =>
-        string.IsNullOrEmpty(path) ? "-" : InputControlPath.ToHumanReadableString(path, InputControlPath.HumanReadableStringOptions.OmitDevice);
+    public static string Readable(string path)
+    {
+        if (string.IsNullOrEmpty(path)) return "-";
+        // Cached: making the readable name allocates a lot, and HUD hints ask for it several times a second.
+        if (!readable.TryGetValue(path, out string name))
+        {
+            name = InputControlPath.ToHumanReadableString(path, InputControlPath.HumanReadableStringOptions.OmitDevice);
+            readable[path] = name;
+        }
+        return name;
+    }
+    static readonly Dictionary<string, string> readable = new Dictionary<string, string>();
 
     /// <summary>The other rows on the same key as Row (empty when none).</summary>
     public static List<KeyRow> ConflictsOf(KeyRow row)

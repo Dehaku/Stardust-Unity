@@ -198,10 +198,26 @@ public class ReactorTests
     {
         Assert.AreEqual(HeatView.HotGlow, HeatViews.Default);
         Assert.AreEqual(HeatView.Detailed, HeatViews.Next(HeatView.HotGlow));
-        Assert.AreEqual(HeatView.Off, HeatViews.Next(HeatView.Detailed));
+        Assert.AreEqual(HeatView.Specific, HeatViews.Next(HeatView.Detailed));
+        Assert.AreEqual(HeatView.Off, HeatViews.Next(HeatView.Specific));
         Assert.AreEqual(HeatView.HotGlow, HeatViews.Next(HeatView.Off));
+        Assert.AreEqual(HeatView.Specific, HeatViews.FromSaved(3));
         Assert.AreEqual(HeatView.Detailed, HeatViews.FromSaved(2));
         Assert.AreEqual(HeatViews.Default, HeatViews.FromSaved(7), "a bad saved number falls back");
+    }
+
+    [Test] public void HeatSpecificMapsActualTemperatureToTheRamp()
+    {
+        Assert.AreEqual(0f, HeatPalette.SpecificFraction(21f), 1e-5f);
+        Assert.AreEqual(0f, HeatPalette.SpecificFraction(-50f), 1e-5f, "below the coldest stop is the coldest colour");
+        Assert.AreEqual(1f / 3f, HeatPalette.SpecificFraction(150f), 1e-5f);
+        Assert.AreEqual(2f / 3f, HeatPalette.SpecificFraction(400f), 1e-5f);
+        Assert.AreEqual(1f, HeatPalette.SpecificFraction(1000f), 1e-5f);
+        Assert.AreEqual(1f, HeatPalette.SpecificFraction(5000f), 1e-5f, "above the hottest stop is the hottest colour");
+        Assert.AreEqual(0.5f, HeatPalette.SpecificFraction(275f), 1e-5f, "halfway between 150 and 400");
+        Vec3 cold = HeatPalette.Rgb(HeatPalette.SpecificFraction(21f)), same = HeatPalette.Rgb(0f);
+        Assert.AreEqual(same.X, cold.X, 1e-5f);
+        Assert.AreEqual(HeatPalette.Rgb(1f).X, HeatPalette.Rgb(HeatPalette.SpecificFraction(1200f)).X, 1e-5f);
     }
 
     [Test] public void HeatPartsAreOnTheHeatAndPowerPageAndTheThermalGeneratorTakes1000C()

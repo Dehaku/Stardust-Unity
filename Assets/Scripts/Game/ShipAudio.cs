@@ -1,8 +1,7 @@
 using UnityEngine;
 
 /// <summary>
-/// The ship's sounds: a grinder loop (volume and pitch follow the harvest rate) and a one-shot bite when grinding starts
-/// after a quiet spell, a thruster loop (follows thrust), the tractor's hum (follows the tether's tension) and its reel loop
+/// The ship's sounds: a grinder loop (one rolling-earth clip; volume and pitch follow the harvest rate; no start bite), a thruster loop (follows thrust), the tractor's hum (follows the tether's tension) and its reel loop
 /// (only while reeling), and one-shots for a latch, a release, a sale or a delivered body, a completed quest, a refused
 /// action, the storage filling up and coming into dock range. Every clip is optional: a slot left empty just stays silent.
 /// Put it on the ship.
@@ -11,8 +10,6 @@ using UnityEngine;
 public class ShipAudio : MonoBehaviour
 {
     [Header("Loops")]
-    [Tooltip("Not used any more: the grinder is a crunching loop layered over a cutting loop (SoundBank GrinderCrunch and GrinderCut, with synthesized stand-ins).")]
-    [SerializeField] AudioClip grinderLoop;
     [SerializeField] AudioClip thrusterLoop;
     [Tooltip("Plays while a body is latched; louder and higher as the tether takes more strain.")]
     [SerializeField] AudioClip tractorHum;
@@ -27,8 +24,6 @@ public class ShipAudio : MonoBehaviour
     [SerializeField] AudioClip storageFullBlip;
     [Tooltip("Played when the ship comes into dock range at a speed it can do business at.")]
     [SerializeField] AudioClip dockBlip;
-    [Tooltip("Played when the grinder starts biting after being idle.")]
-    [SerializeField] AudioClip grinderBite;
     [SerializeField] AudioClip latchClick;
     [SerializeField] AudioClip releaseHiss;
     [Tooltip("A delivery or sale that was refused (a quest not met, a body still scanning, too fast).")]
@@ -39,10 +34,6 @@ public class ShipAudio : MonoBehaviour
     [Tooltip("Harvest rate (Mass/s) that gives the grinder loop its full volume and top pitch.")]
     [SerializeField, Min(0.1f)] float grinderFullRate = 20f;
     [SerializeField] Vector2 grinderPitch = new Vector2(0.8f, 1.25f);
-    [Tooltip("Harvest rate (Mass/s) above which the grinder counts as biting.")]
-    [SerializeField, Min(0.01f)] float biteRate = 0.5f;
-    [Tooltip("Least time between two bites, in seconds.")]
-    [SerializeField, Min(0f)] float biteCooldown = 1.5f;
     [SerializeField, Range(0f, 1f)] float thrusterVolume = 0.4f;
     [SerializeField] Vector2 thrusterPitch = new Vector2(0.85f, 1.3f);
     [SerializeField, Range(0f, 1f)] float tractorVolume = 0.35f;
@@ -55,20 +46,18 @@ public class ShipAudio : MonoBehaviour
     Ship ship;
     Player player;
     TowingTether tractor;
-    AudioSource crunchSource, cutSource, thrusterSource, tractorSource, reelSource, effectSource, uiSource;
-    float grinderLevel, thrusterLevel, tractorLevel, reelLevel, lastBite = -100f;
-    bool grinding;
+    AudioSource grindSource, thrusterSource, tractorSource, reelSource, effectSource, uiSource;
+    float grinderLevel, thrusterLevel, tractorLevel, reelLevel;
 
     void Awake()
     {
         // The clips are imported without Preload Audio Data, so the first play of each loaded it there and then (a 30 ms frame, more on the
         // web): loaded now instead, while the ship is being made.
-        foreach (AudioClip clip in new[] { grinderLoop, thrusterLoop, tractorHum, tractorReel, sellChime, questChime, storageFullBlip, dockBlip, grinderBite, latchClick, releaseHiss, errorBlip })
+        foreach (AudioClip clip in new[] { thrusterLoop, tractorHum, tractorReel, sellChime, questChime, storageFullBlip, dockBlip, latchClick, releaseHiss, errorBlip })
             if (clip != null && clip.loadState == AudioDataLoadState.Unloaded) clip.LoadAudioData();
         ship = GetComponent<Ship>();
         tractor = GetComponent<TowingTether>();
-        crunchSource = MakeSource("Grinder crunch", true);
-        cutSource = MakeSource("Grinder cut", true);
+        grindSource = MakeSource("Grinder", true);
         thrusterSource = MakeSource("Thruster loop", true);
         tractorSource = MakeSource("Tractor hum", true);
         reelSource = MakeSource("Tractor reel", true);
@@ -129,13 +118,13 @@ public class ShipAudio : MonoBehaviour
     /// <summary>A chime for the player (only the ship they fly plays it).</summary>
     void PlayOnce(AudioClip clip)
     {
-        if (clip != null && uiSource != null && ship != null && ship.IsPiloted) uiSource.PlayOneShot(clip, oneShotVolume);
+        if (clip != null && uiSource != null && ship != null && ship.IsPiloted) uiSource.PlayOneShot(clip, oneShotVolume * SoundLevels.Of(clip));
     }
 
     /// <summary>A sound of this ship in the world: any ship plays its own, heard where it is.</summary>
     void PlayWorld(AudioClip clip)
     {
-        if (clip != null && effectSource != null) effectSource.PlayOneShot(clip, oneShotVolume);
+        if (clip != null && effectSource != null) effectSource.PlayOneShot(clip, oneShotVolume * SoundLevels.Of(clip));
     }
 
     static readonly Unity.Profiling.ProfilerMarker ProfileUpdate = new Unity.Profiling.ProfilerMarker("Stardust.ShipAudio.Update");
@@ -147,15 +136,13 @@ public class ShipAudio : MonoBehaviour
         bool piloted = ship.IsPiloted;
         float rate = ship.Grinder != null && ship.Grinder.Working ? ship.Grinder.Rate : 0f; // every ship's grinder is heard where it is
         // A working grinder is always heard (a tier 1 grinder on a slow pass eats well under a tenth of the full rate, which was near silent).
-        float grindTarget = ship.Grinder != null && ship.Grinder.Working ? Mathf.Max(0.35f, Mathf.Clamp01(rate / grinderFullRate)) : 0f;
+        float grindTarget = ship.Grinder != null && ship.Grinder.Working ? Mathf.Max(0.35f, Mathf.Clamp01(rate / grinderFullRate)) * Mathf.Lerp(0.6f, 1f, ship.Grinder.DrumSpeed) : 0f; // a spinning-up drum is quieter and lower
         grinderLevel = Mathf.Lerp(grinderLevel, grindTarget, t);
-        // Crumbling rock under a metal cut: both follow how hard it grinds, the cut more steeply (a light pass is mostly crumble).
-        Drive(crunchSource, SoundBank.GrinderCrunch, grinderLevel, grinderVolume * 1.5f, grinderPitch);
-        Drive(cutSource, SoundBank.GrinderCut, grinderLevel * grinderLevel, grinderVolume * 0.8f, grinderPitch);
-        // A bite when grinding starts after being idle (the rate is averaged over a couple of seconds, so "idle" lasts at least that).
-        bool biting = rate > biteRate;
-        if (biting && !grinding && Time.time - lastBite >= biteCooldown) { PlayWorld(grinderBite); lastBite = Time.time; }
-        grinding = biting;
+        // One rolling-earth loop: volume and pitch follow how hard it grinds.
+        Drive(grindSource, SoundBank.Grinder, grinderLevel, grinderVolume * 1.5f, grinderPitch);
+        // Each bite pulses the same loop: a short swell and a dip in pitch (no extra clip).
+        float pulse = ship.Grinder != null ? ship.Grinder.BitePulse : 0f;
+        if (pulse > 0.001f && grindSource != null && grindSource.isPlaying) { grindSource.volume *= 1f + 0.6f * pulse; grindSource.pitch *= 1f - 0.08f * pulse; }
 
         float thrustTarget = 0f;
         if (TryGetComponent<ShowShip>(out _))
@@ -203,7 +190,7 @@ public class ShipAudio : MonoBehaviour
             return;
         }
         if (source.clip != clip) { source.Stop(); source.clip = clip; }
-        source.volume = level * volume;
+        source.volume = level * volume * SoundLevels.Of(clip); // each sound's own level, read every frame
         source.pitch = Mathf.Lerp(pitch.x, pitch.y, level);
         if (level > 0.01f) { if (!source.isPlaying) source.Play(); }
         else if (source.isPlaying) source.Pause();

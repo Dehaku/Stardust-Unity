@@ -71,7 +71,7 @@ public class ShipHeat : MonoBehaviour, IShipHeat, IPartPanelSource
 
     const string ViewPref = "Stardust.HeatView";
     static HeatView? view;
-    /// <summary>The heat view M steps through (Off, Hot glow, Detailed), the same for every ship and kept between sessions.</summary>
+    /// <summary>The heat view M steps through (Off, Hot glow, Detailed, Specific), the same for every ship and kept between sessions.</summary>
     public static HeatView View
     {
         get { if (view == null) view = HeatViews.FromSaved(PlayerPrefs.GetInt(ViewPref, (int)HeatViews.Default)); return view.Value; }
@@ -222,7 +222,7 @@ public class ShipHeat : MonoBehaviour, IShipHeat, IPartPanelSource
         if (aOverlay != null) pressed = aOverlay.WasPressedThisFrame();
         else { Keyboard k = Keyboard.current; pressed = k != null && k.oKey.wasPressedThisFrame; }
         if (pressed) CycleView();
-        bool detailed = View == HeatView.Detailed;
+        bool detailed = HeatViews.IsOverlay(View);
         if (detailed != overlayOn) SetOverlay(detailed);
     }
 
@@ -397,7 +397,7 @@ public class ShipHeat : MonoBehaviour, IShipHeat, IPartPanelSource
             bool down = thermal.IsShutdown(p);
             bool glow = View != HeatView.Off; // Off: no heat on the looks at all
             view.SetHeat(glow ? thermal.Glow(p) : 0f, glow && down);
-            if (overlayOn) view.SetOverlayHeat(thermal.Fraction(p), down);
+            if (overlayOn) view.SetOverlayHeat(View == HeatView.Specific ? HeatPalette.SpecificFraction(thermal.Temperature(p)) : thermal.Fraction(p), down);
             view.SetHeatOverlay(overlayOn);
         }
     }

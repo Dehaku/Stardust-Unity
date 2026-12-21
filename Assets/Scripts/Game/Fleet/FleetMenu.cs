@@ -72,7 +72,7 @@ public partial class FleetMenu : MonoBehaviour
     bool sendShown;
     TMP_InputField nameField;
     TMP_Text sideStatus, targetLabel, minLabel, maxLabel, unloadLabel, sendLabel, sendHint, sideHint, cargoLabel;
-    readonly Button[] orderButtons = new Button[4];
+    readonly Button[] orderButtons = new Button[5];
     SearchDropdown target, unload;
     TMP_InputField min, max, send;
     Image cargoFill;
@@ -397,8 +397,9 @@ public partial class FleetMenu : MonoBehaviour
         for (int i = 0; i < OrderInfo.All.Length && i < orderButtons.Length; i++)
         {
             OrderKind kind = OrderInfo.All[i];
-            var at = new Vector2(16f + (i % 2) * (SideInner / 2f + 4f), -152f - (i / 2) * 48f);
-            orderButtons[i] = Btn("Order " + kind, side, ShortName(kind), at, new Vector2(SideInner / 2f - 4f, 42f), out TMP_Text label, 20f);
+            float cell = (SideInner + 4f) / 3f; // three to a row: five orders fit in two rows
+            var at = new Vector2(16f + (i % 3) * cell, -152f - (i / 3) * 48f);
+            orderButtons[i] = Btn("Order " + kind, side, ShortName(kind), at, new Vector2(cell - 4f, 42f), out TMP_Text label, 18f);
             label.alignment = TextAlignmentOptions.Center;
             orderButtons[i].onClick.AddListener(() => ChooseOrder(kind));
         }
@@ -485,6 +486,7 @@ public partial class FleetMenu : MonoBehaviour
             case OrderKind.Follow: return "Follow";
             case OrderKind.MaintainPosition: return "Hold position";
             case OrderKind.DockWith: return "Dock with";
+            case OrderKind.FetchForGrinder: return "Fetch rocks";
             default: return "Harvest";
         }
     }
@@ -637,6 +639,7 @@ public partial class FleetMenu : MonoBehaviour
             case OrderKind.Follow: back = new Color(0.09f, 0.24f, 0.29f); text = FleetUi.Accent; break;
             case OrderKind.HarvestNearestAsteroids: back = new Color(0.29f, 0.2f, 0.09f); text = Warm; break;
             case OrderKind.DockWith: back = new Color(0.18f, 0.15f, 0.31f); text = new Color(0.78f, 0.72f, 1f); break;
+            case OrderKind.FetchForGrinder: back = new Color(0.12f, 0.26f, 0.18f); text = new Color(0.7f, 0.95f, 0.78f); break;
             default: back = new Color(0.12f, 0.2f, 0.27f); text = new Color(0.79f, 0.84f, 0.87f); break;
         }
     }
@@ -787,25 +790,27 @@ public partial class FleetMenu : MonoBehaviour
         for (int i = 0; i < orderButtons.Length; i++)
             if (orderButtons[i] != null) Picked(orderButtons[i], OrderInfo.All[i] == shown);
 
-        bool follow = shown == OrderKind.Follow, harvest = shown == OrderKind.HarvestNearestAsteroids, dock = shown == OrderKind.DockWith;
-        targetLabel.gameObject.SetActive(follow || dock);
-        target.gameObject.SetActive(follow || dock);
+        bool follow = shown == OrderKind.Follow, harvest = shown == OrderKind.HarvestNearestAsteroids, dock = shown == OrderKind.DockWith, fetch = shown == OrderKind.FetchForGrinder;
+        targetLabel.gameObject.SetActive(follow || dock || fetch);
+        target.gameObject.SetActive(follow || dock || fetch);
         minLabel.gameObject.SetActive(follow); maxLabel.gameObject.SetActive(follow);
         min.gameObject.SetActive(follow); max.gameObject.SetActive(follow);
         unloadLabel.gameObject.SetActive(harvest); unload.gameObject.SetActive(harvest);
-        if (follow || dock)
+        if (follow || dock || fetch)
         {
-            targetLabel.text = follow ? "Follow" : "Dock with";
-            List<int> ids = fleet.Roster.FollowChoices(r.Id);
+            targetLabel.text = follow ? "Follow" : dock ? "Dock with" : "Fetch asteroids for";
+            List<int> ids;
+            if (fetch) { ids = new List<int>(); fleet.FetchChoices(r.Id, ids); } // ships with a grinder, or docked with one
+            else ids = fleet.Roster.FollowChoices(r.Id);
             var names = new List<string>();
             foreach (int i in ids) names.Add(ShipLabel(fleet.Roster, i));
             target.Set(names, waiting ? -1 : ids.IndexOf(r.Order.FollowTargetId), index =>
             {
                 string why;
-                bool given = follow ? fleet.OrderFollow(r, ids[index], out why) : fleet.OrderDock(r, ids[index], out why);
+                bool given = follow ? fleet.OrderFollow(r, ids[index], out why) : dock ? fleet.OrderDock(r, ids[index], out why) : fleet.OrderFetch(r, ids[index], out why);
                 if (given) pending = null; else Announce(why);
                 RefreshSide(fleet);
-            }, "...");
+            }, fetch && ids.Count == 0 ? "No ship with a grinder" : "...");
         }
         if (follow)
         {
@@ -842,12 +847,13 @@ public partial class FleetMenu : MonoBehaviour
         string hint;
         if (waiting) hint = harvest ? "Pick where it unloads: the harvest starts then." : "Pick a ship: the order is given then.";
         else if (shown == OrderKind.MaintainPosition) hint = "Holds this spot, and flies back if it is pushed away.";
+        else if (fetch) hint = "Needs a Towing Tether. Tows loose asteroids to the grinder's face, where its clamps weld them, then waits for the grinder to finish.";
         else if (harvest && !sendShown) hint = "No Transport bay: it flies to unload when its bays are full.";
         else hint = "";
         if (own && !r.Autopilot) hint = (hint.Length > 0 ? hint + "\n" : "") + "<color=#FFB873>You fly this ship: it follows its order only with Autopilot on.</color>";
         sideHint.text = hint;
         // Right under what the order needs (or under the order buttons when it needs nothing).
-        float hintY = follow ? -382f : harvest ? (sendShown ? -406f : -334f) : dock ? -334f : -256f;
+        float hintY = follow ? -382f : harvest ? (sendShown ? -406f : -334f) : dock || fetch ? -334f : -256f;
         sideHint.rectTransform.anchoredPosition = new Vector2(16f, hintY);
 
         pilot.gameObject.SetActive(!own);

@@ -60,7 +60,7 @@ public class ChipBody : MonoBehaviour
 
     static ChipBody Plain(Vector3 position)
     {
-        GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        GameObject go = RuntimeMaterials.Primitive(PrimitiveType.Cube);
         go.name = "Chip";
         go.transform.SetPositionAndRotation(position, Random.rotation);
         Object.Destroy(go.GetComponent<Collider>());

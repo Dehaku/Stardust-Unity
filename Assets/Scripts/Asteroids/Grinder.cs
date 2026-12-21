@@ -5,10 +5,16 @@ using TMPro;
 using UnityEngine;
 
 /// <summary>
-/// Prototype grinder (IDEAS.md / PARTS.md). Every voxel whose centre is inside the harvest zone
-/// melts over time: each cubic metre of visible rock in the zone gives up Mass per second equal
-/// to the tier, so a full voxel lasts 10 / tier seconds whatever its size. The harvested Mass is
-/// split between the kinds of matter in the body's palette by the voxel's shares and added to the totals.
+/// Prototype grinder (IDEAS.md / PARTS.md). Rock inside the harvest zone is taken in bites: each cubic metre of
+/// visible rock gives up Mass per second equal to the tier (a full voxel lasts 10 / tier seconds whatever its size)
+/// times the grinder's rate multiplier, but the hold fills in steps: a bite every ~0.5 s (up to 1 s with a slow drum)
+/// carries what that time's rate gives (GrinderRules), with sparks, a small camera kick and a pulse in the grinder's
+/// loop sound. The Mass is split between the kinds of matter in the body's palette by the voxel's shares.
+///
+/// The drum (DrumSpeed 0..1) spins up over 15 s while rock is in the zone and stops in 3 s when it isn't, the part is
+/// off or it jams. The rate scales with it: at full speed, with the body held still (welded by clamps or latched by a
+/// tractor, see BodyHolds), it is 3x the old rate; a body that isn't held gets 20% of that; a body moving faster than
+/// 1.5 m/s against the grinder jams it and nothing is taken. Contact speed comes from Rigidbody velocities.
 ///
 /// Only density above the surface level counts as Mass: that's what the mesh and the collider are built
 /// from. Density below it keeps melting at the same pace (so the hull shrinks smoothly) but gives nothing.
@@ -21,7 +27,7 @@ public class Grinder : MonoBehaviour, IPartPanelSource
     [Header("Grinder")]
     [Tooltip("Sets the size (5 wide at tier 1, +2 per tier) and the speed: each cubic metre of rock in the zone gives up this much Mass per second.")]
     [SerializeField, Range(1, 10)] int tier = 1;
-    [Tooltip("Seconds between harvest steps. Each step removes whatever the elapsed time allows, so this only changes how smooth it looks.")]
+    [Tooltip("Seconds between zone checks (is a body touching, is it held, how fast does it move). The harvest itself comes in bites (GrinderRules.BiteSeconds).")]
     [SerializeField, Range(0.05f, 1f)] float stepInterval = 0.2f;
     [Tooltip("Depth of the harvest zone in front of the grinder, in blocks (metres).")]
     [SerializeField, Range(1f, 4f)] float zoneDepth = 2f;
@@ -105,7 +111,17 @@ public class Grinder : MonoBehaviour, IPartPanelSource
     public int FallbackSteps { get; private set; }
     readonly StringBuilder text = new StringBuilder(256);
 
-    float stepTimer, glow, compositionTimer, lastGrindTime = -100f;
+    float probeTimer, biteTimer, drumSeconds, glow, compositionTimer, lastGrindTime = -100f;
+    float contactUntil = -1f;
+    bool contactNow;
+    GrindState contactState = GrindState.Held, stateNow = GrindState.Held;
+    Rigidbody moverMine;
+    ParticleSystem sparks;
+    const float ContactHold = 0.5f;            // seconds a contact counts after it was last seen
+    const float IdleBiteSeconds = 1f;          // with no contact, a check (a bite of nothing) this often notices rock the colliders miss
+    const string LooseWarning = "Body not held: grinding at 20%. Hold it with clamps or the tractor beam.";
+    const string MovingWarning = "Body sliding against the grinder: grinding at 20%. Hold it still.";
+    const string JamWarning = "Grinder jammed: the body is moving too fast";
     int voxelsInZone, appliedTier = -1;
     string currentTarget;
     AsteroidBody compositionBody;
@@ -119,6 +135,23 @@ public class Grinder : MonoBehaviour, IPartPanelSource
     public bool Powered { get; set; } = true;
     /// <summary>True while a body is within the harvest zone's reach (as of the last step): the grinder is, or would be, working.</summary>
     public bool BodyInZone { get; private set; }
+    /// <summary>The drum's speed, 0 (stopped) to 1 (full). The harvest rate scales with it; it climbs over 15 s while rock is in the zone.</summary>
+    public float DrumSpeed { get; private set; }
+    /// <summary>1 right after a bite, falling to 0 over a quarter second: the grinder's loop sound pulses with it.</summary>
+    public float BitePulse { get; private set; }
+    /// <summary>The state of the body in contact: held still, loose (not held, or still moving) or jammed (too fast). Held when nothing touches.</summary>
+    public GrindState ContactState => Time.time < contactUntil ? contactState : GrindState.Held;
+    /// <summary>
+    /// The on-screen warning while this grinder works a body that is not held (or jams), else null. The strings are constants: no garbage.
+    /// </summary>
+    public string HudWarning
+    {
+        get
+        {
+            if (!enabled || !SwitchedOn || !Powered || Time.time >= contactUntil) return null;
+            return contactState == GrindState.Jammed ? JamWarning : contactState == GrindState.Loose ? LooseWarning : contactState == GrindState.Moving ? MovingWarning : null;
+        }
+    }
     /// <summary>
     /// True while the grinder is really harvesting: it took Mass in a step in the last WorkHold seconds. The ship's power draw, heat, sound and
     /// glow follow this, not BodyInZone (rock in reach but nothing to take: out of the zone, the cargo full, nothing but air). While unpowered
@@ -164,10 +197,10 @@ public class Grinder : MonoBehaviour, IPartPanelSource
     }
 
     void OnEnable() { if (!allGrinders.Contains(this)) allGrinders.Add(this); }
-    void OnDisable() => allGrinders.Remove(this);
+    void OnDisable() { allGrinders.Remove(this); DrumSpeed = 0f; drumSeconds = 0f; }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() { allGrinders.Clear(); generators.Clear(); generatorStamp = -100f; }
+    static void ResetStatics() { allGrinders.Clear(); generators.Clear(); generatorStamp = -100f; sparkMaterial = null; }
 
     /// <summary>Lists the chunks of every body once a second, for all grinders together (the bodies' own registry; a scene with none falls back to a search).</summary>
     static void RefreshGenerators()
@@ -247,23 +280,68 @@ public class Grinder : MonoBehaviour, IPartPanelSource
 
         RefreshGenerators();
 
-        stepTimer += Time.deltaTime;
-        if (stepTimer >= stepInterval)
+        float dt = Time.deltaTime;
+        probeTimer += dt;
+        biteTimer += dt;
+
+        // The drum climbs while rock is in the zone and the part works, and stops quickly otherwise (or when jammed).
+        bool spinning = SwitchedOn && Powered && Time.time < contactUntil && contactState != GrindState.Jammed;
+        DrumSpeed = GrinderRules.DrumStep(DrumSpeed, spinning, dt);
+        if (spinning) drumSeconds = Mathf.Min(drumSeconds + dt * DrumSpeed, GrinderRules.MaxBiteSeconds);
+        else if (DrumSpeed <= 0f) drumSeconds = 0f;
+        BitePulse = Mathf.MoveTowards(BitePulse, 0f, dt * 4f);
+
+        if (biteTimer >= (spinning ? GrinderRules.BiteInterval(DrumSpeed) : IdleBiteSeconds))
         {
-            Step(stepTimer);
-            stepTimer = 0f;
+            Step(true, drumSeconds);
+            biteTimer = 0f;
+            probeTimer = 0f;
+            drumSeconds = 0f;
+        }
+        else if (probeTimer >= stepInterval)
+        {
+            Step(false, 0f);
+            probeTimer = 0f;
         }
 
         UpdateVisuals();
     }
 
-    void Step(float elapsed)
+    /// <summary>The state of a body against this grinder: held (clamped or tethered) and how fast it moves against the zone.</summary>
+    GrindState StateOf(AsteroidBody b)
+    {
+        bool held = BodyHolds.IsHeld(b);
+        Rigidbody theirs = b != null ? BodyHolds.Mover(b.transform) : null;
+        Vector3 p = harvestZone.position;
+        Vector3 va = moverMine != null ? moverMine.GetPointVelocity(p) : Vector3.zero;
+        Vector3 vb = theirs != null ? theirs.GetPointVelocity(p) : Vector3.zero;
+        return GrinderRules.StateOf(held, (va - vb).magnitude);
+    }
+
+    void NoteContact(GrindState state)
+    {
+        contactNow = true;
+        if (state > stateNow || !contactSeen) stateNow = state;
+        contactSeen = true;
+    }
+    bool contactSeen;
+
+    /// <summary>
+    /// One check of the zone. A bite (every ~0.5 s) harvests: DrumSeconds is the drum speed integrated since the last bite, so the Mass is the
+    /// rate's total over that time, only lumped. Other steps only look: is a body touching, is it held, how fast does it move.
+    /// </summary>
+    void Step(bool bite, float elapsed)
     {
         float stepMass = 0f;
         int voxels = 0;
         string target = null;
-        zoneRockVolume = 0f;
+        if (bite) zoneRockVolume = 0f;
         BodyInZone = false;
+        contactNow = false;
+        contactSeen = false;
+        stateNow = GrindState.Held;
+        moverMine = BodyHolds.Mover(transform);
+        // (a step that returns early leaves contactUntil to run out)
 
         // Switched Off it does nothing at all (and notices no body).
         if (!SwitchedOn)
@@ -317,8 +395,18 @@ public class Grinder : MonoBehaviour, IPartPanelSource
             if (!NearZone(generator)) { pendingTime.Remove(generator); continue; }
             BodyInZone = true;
 
+            AsteroidBody owningBody = generator.GetComponentInParent<AsteroidBody>();
+            GrindState state = StateOf(owningBody);
+            if (!bite || state == GrindState.Jammed)
+            {
+                // Only looking (or jammed: nothing is taken, and the time doesn't carry over).
+                if (state == GrindState.Jammed) pendingTime.Remove(generator);
+                if (Touching(generator)) NoteContact(state);
+                continue;
+            }
+
             pendingTime.TryGetValue(generator, out float time);
-            time = Mathf.Min(time + elapsed, 1f);
+            time = Mathf.Min(time + elapsed * GrinderRules.ShareOf(state) * GrinderRules.FullDrumMultiplier * AnchorFactor, GrinderRules.MaxBiteSeconds);
 
             // Wait while Voxelica still has edits queued (ours included), so we never read a value
             // we've already taken from. The time carries over to the next step.
@@ -332,7 +420,14 @@ public class Grinder : MonoBehaviour, IPartPanelSource
             float mass = HarvestFrom(generator, Allowed(time), false, out int count, out bool rockShows);
             if (rockShows) rockSeen[BodyKey(generator)] = Time.time;
             else if (nearestFallback) fallbackChunks.Add((generator, time));
+            if (rockShows || count > 0 || mass > 0f) NoteContact(state);
             Tally(generator, mass, count);
+        }
+        if (!bite)
+        {
+            fallbackChunks.Clear();
+            FinishStep();
+            return;
         }
 
         // The fallback, for chunks touching the zone of bodies with no rock showing in it. Decided per body, not per
@@ -343,6 +438,7 @@ public class Grinder : MonoBehaviour, IPartPanelSource
             if (rockSeen.TryGetValue(BodyKey(generator), out float seen) && Time.time - seen < FallbackHold) continue;
             if (room <= 0f) break;
             float mass = HarvestFrom(generator, Allowed(time), true, out int count, out _);
+            if (count > 0 || mass > 0f || Time.time - lastFallbackTime < 0.05f) NoteContact(StateOf(generator.GetComponentInParent<AsteroidBody>()));
             Tally(generator, mass, count);
         }
         fallbackChunks.Clear();
@@ -373,8 +469,97 @@ public class Grinder : MonoBehaviour, IPartPanelSource
         Vector3 zoneScale = harvestZone.lossyScale;
         rockFill = Mathf.Clamp01(zoneRockVolume / Mathf.Max(1e-3f, zoneScale.x * zoneScale.y * (zoneScale.z + BehindFace)));
         currentTarget = target;
-        if (stepMass > 0f) { recent.Enqueue((Time.time, stepMass)); workUntil = Time.time + WorkHold; }
+        if (stepMass > 0f)
+        {
+            recent.Enqueue((Time.time, stepMass));
+            workUntil = Time.time + WorkHold + GrinderRules.BiteInterval(DrumSpeed); // bites are spaced out: it works between them
+            OnBite(stepMass);
+        }
+        FinishStep();
         if (sink != null) Deliver();
+    }
+
+    /// <summary>Keeps the contact the step saw alive for a moment; the drum and the warning follow it.</summary>
+    void FinishStep()
+    {
+        if (!contactNow) return;
+        contactUntil = Time.time + ContactHold;
+        contactState = stateNow;
+    }
+
+    // ------------------------------------------------------------------ the bite's show
+
+    const float KickStrength = 0.03f;          // camera kick (metres) at full drum speed, only felt near the camera
+    const float KickSeconds = 0.1f;
+    const int SparksMin = 10, SparksMax = 32;  // particles a bite throws, by drum speed
+    static Material sparkMaterial;
+
+    /// <summary>A bite: a burst of sparks at the face, a small kick near the camera, a pulse for the loop sound.</summary>
+    void OnBite(float mass)
+    {
+        BitePulse = 1f;
+        Vector3 face = harvestZone.position - harvestZone.forward * (harvestZone.lossyScale.z * 0.5f);
+        CameraShake.KickFrom(face, KickStrength * (0.4f + 0.6f * DrumSpeed), KickSeconds, 6f, 30f);
+        if (sparks == null) sparks = MakeSparks();
+        if (sparks == null) return;
+        // The system is local to the ship (any floating origin shift moves it with the ship); the burst is placed ship-locally.
+        sparks.transform.localPosition = transform.InverseTransformPoint(face);
+        sparks.transform.localRotation = Quaternion.Inverse(transform.rotation) * harvestZone.rotation;
+        ParticleSystem.ShapeModule shape = sparks.shape;
+        shape.scale = new Vector3(harvestZone.lossyScale.x * 0.8f, harvestZone.lossyScale.y * 0.8f, 0.2f);
+        sparks.Emit(Mathf.RoundToInt(Mathf.Lerp(SparksMin, SparksMax, DrumSpeed)));
+    }
+
+    ParticleSystem MakeSparks()
+    {
+        var go = new GameObject("Bite sparks");
+        go.transform.SetParent(transform, false);
+        ParticleSystem ps = go.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        ParticleSystem.MainModule main = ps.main;
+        main.loop = false;
+        main.playOnAwake = false;
+        main.simulationSpace = ParticleSystemSimulationSpace.Local;
+        main.maxParticles = 160;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.3f, 0.8f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(3f, 9f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.25f);
+        main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.75f, 0.3f), new Color(1f, 0.4f, 0.1f));
+        main.gravityModifier = 0f;
+        ParticleSystem.EmissionModule emission = ps.emission;
+        emission.enabled = false; // bursts come from Emit
+        ParticleSystem.ShapeModule shape = ps.shape;
+        shape.enabled = true;
+        shape.shapeType = ParticleSystemShapeType.Box;
+        ParticleSystem.ColorOverLifetimeModule colour = ps.colorOverLifetime;
+        colour.enabled = true;
+        var fade = new Gradient();
+        fade.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(new Color(1f, 0.5f, 0.3f), 1f) },
+                     new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0f, 1f) });
+        colour.color = fade;
+        ParticleSystemRenderer renderer = go.GetComponent<ParticleSystemRenderer>();
+        renderer.sharedMaterial = SparkMaterial();
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+        renderer.renderMode = ParticleSystemRenderMode.Stretch;
+        renderer.lengthScale = 2f;
+        renderer.velocityScale = 0.05f;
+        ps.Play();
+        return ps;
+    }
+
+    static Material SparkMaterial()
+    {
+        if (sparkMaterial != null) return sparkMaterial;
+        foreach (string name in new[] { "Universal Render Pipeline/Particles/Unlit", "Sprites/Default", "Particles/Standard Unlit" })
+        {
+            Shader shader = Shader.Find(name);
+            if (shader == null) continue;
+            sparkMaterial = new Material(shader) { name = "Grinder sparks", hideFlags = HideFlags.DontSave };
+            if (sparkMaterial.HasProperty("_Surface")) { sparkMaterial.SetFloat("_Surface", 1f); sparkMaterial.SetFloat("_Blend", 2f); sparkMaterial.renderQueue = 3000; } // transparent, additive
+            return sparkMaterial;
+        }
+        return null;
     }
 
     /// <summary>Hands the sink what was harvested since the last step, per kind of matter.</summary>
@@ -762,7 +947,32 @@ public class Grinder : MonoBehaviour, IPartPanelSource
         panel.Section("Grinder");
         panel.Readout("Status", () => !part.Built ? "Not built yet" : !enabled || !SwitchedOn ? "Off" : Working ? "Working" : !Powered ? "<color=#FFB45A>No power</color>" : "Idle");
         panel.Readout("Rate", () => Rate.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " Mass/s");
+        panel.Readout("Drum", () => Mathf.RoundToInt(DrumSpeed * 100f) + "%" + (DrumSpeed < 0.99f && Time.time < contactUntil && contactState != GrindState.Jammed ? " (spinning up)" : ""));
+        panel.Readout("Contact", () => Time.time >= contactUntil ? "None" : contactState == GrindState.Held ? "Held still: full rate" : contactState == GrindState.Loose ? "<color=#FFB45A>Not held: 20% rate</color>" : contactState == GrindState.Moving ? "<color=#FFB45A>Held but sliding: 20% rate</color>" : "<color=#FF6B6B>Jammed: moving too fast</color>");
+
+        // The grinder's anchor: holds the whole ship in place for a faster grind (AnchorRules).
+        GrinderAnchor anchor = OwnerShip != null ? OwnerShip.Anchor : null;
+        if (anchor == null) return;
+        panel.Section("Anchor");
+        panel.Readout("Anchor", () => anchor.Anchored ? "<color=#7FE0A0>Anchored</color>" : "Free");
+        for (int k = 0; k < AnchorRules.AnchoredLines.Length; k++)
+        {
+            string line = AnchorRules.AnchoredLines[k];
+            panel.Readout(k == 0 ? "If anchored" : "", () => (anchor.Anchored ? "<color=#7FE0A0>" : "<color=#8A8F99>") + line + "</color>");
+        }
+        for (int k = 0; k < AnchorRules.FreeLines.Length; k++)
+        {
+            string line = AnchorRules.FreeLines[k];
+            panel.Readout(k == 0 ? "If free" : "", () => (anchor.Anchored ? "<color=#8A8F99>" : "<color=#7FE0A0>") + line + "</color>");
+        }
+        panel.Button(() => anchor.Anchored ? "Release the anchor" : anchor.Refusal() ?? "Anchor this ship here", () => anchor.Set(!anchor.Anchored, out _), () => anchor.Anchored || anchor.Refusal() == null);
     }
+
+    /// <summary>The ship this grinder is on.</summary>
+    Ship OwnerShip { get { if (owner == null) owner = GetComponentInParent<Ship>(); return owner; } }
+
+    /// <summary>2 while the grinder's own ship is anchored, else 1.</summary>
+    float AnchorFactor => AnchorRules.RateFactor(OwnerShip != null && OwnerShip.Anchor != null && OwnerShip.Anchor.Anchored);
 
     public Transform HarvestZone => harvestZone;
 
@@ -827,7 +1037,7 @@ public class Grinder : MonoBehaviour, IPartPanelSource
         text.Append("<b>GRINDER</b>  <size=75%>tier ").Append(tier).Append(" · ").Append(Width).Append(" wide</size>\n");
         if (currentTarget != null) text.Append("<size=80%>Grinding ").Append(currentTarget).Append("</size>\n");
         else text.Append("<size=80%><color=#8A8F99>Idle</color></size>\n");
-        text.Append(Rate.ToString("0.0")).Append(" Mass/s  <size=70%><color=#8A8F99>")
+        text.Append(Rate.ToString("0.0")).Append(" Mass/s  <size=70%><color=#8A8F99>drum ").Append(Mathf.RoundToInt(DrumSpeed * 100f)).Append("% · ")
             .Append(Mathf.RoundToInt(rockFill * 100f)).Append("% rock · ").Append(voxelsInZone).Append(" voxels").Append(Time.time - lastFallbackTime < 1f ? " · nearest" : "").Append("</color></size>\n");
         // One line per kind of matter collected so far.
         for (int i = 0; i < harvested.Length; i++)

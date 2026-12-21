@@ -273,14 +273,55 @@ public partial class GameHud : MonoBehaviour
         UpdateStrip(state);
     }
 
+    float grinderWarnTimer;
+    string grinderWarnRaw, grinderWarnShown, grinderWarnCurrent;
+
+    /// <summary>
+    /// The warning of a grinder on the flown ship or a ship docked with it that works a body no clamp or tether holds (or jams), or null. Checked
+    /// four times a second; the shown strings are cached (no garbage per frame).
+    /// </summary>
+    string GrinderWarning()
+    {
+        grinderWarnTimer -= Time.unscaledDeltaTime;
+        if (grinderWarnTimer > 0f) return grinderWarnCurrent;
+        grinderWarnTimer = 0.25f;
+        string raw = null;
+        Ship root = HeldLayers.RootOf(Pilot.Ship);
+        Ship me = Pilot.Ship;
+        if (me != null && me.Anchor != null && me.Anchor.Anchored && me.Flight != null && (me.Flight.MoveInput.sqrMagnitude > 0.01f || me.Flight.TurnInput.sqrMagnitude > 0.01f))
+            raw = "Anchored: release the anchor in the grinder's panel to fly";
+        var ships = Ship.All;
+        for (int i = 0; i < ships.Count && raw == null; i++)
+        {
+            Ship s = ships[i];
+            if (s == null || s.Grinder == null) continue;
+            string w = s.Grinder.HudWarning;
+            if (w == null) continue;
+            if (s == Pilot.Ship || (s.Docked && HeldLayers.RootOf(s) == root)) raw = w;
+        }
+        if (raw != grinderWarnRaw)
+        {
+            grinderWarnRaw = raw;
+            grinderWarnShown = raw == null ? null : "<size=55%>" + raw + "</size>";
+        }
+        grinderWarnCurrent = grinderWarnShown;
+        return grinderWarnCurrent;
+    }
+
     void UpdatePrompts(PlayerState state)
     {
         // Only a ship with a grinder has a grinder to go offline (a tug or a clamp ship with no storage isn't warned).
         bool grinds = ship.Assembly == null || ship.Assembly.Stats == null || ship.Assembly.Stats.HasGrinder;
         bool full = grinds && ship.Storage.IsFull;
+        string grindWarn = full ? null : GrinderWarning();
         if (warning != null)
         {
-            warning.gameObject.SetActive(full);
+            warning.gameObject.SetActive(full || grindWarn != null);
+            if (!full && grindWarn != null)
+            {
+                if (warning.text != grindWarn) warning.text = grindWarn;
+                warning.color = new Color(1f, 0.82f, 0.35f, 0.8f + 0.2f * Mathf.Sin(Time.unscaledTime * 4f));
+            }
             if (full)
             {
                 string line = ship.Storage.Capacity <= 0f ? "NO STORAGE BAY: GRINDER OFFLINE" : "STORAGE FULL: GRINDER OFFLINE";
@@ -699,6 +740,8 @@ public partial class GameHud : MonoBehaviour
         sb.Clear();
         sb.Append("<size=70%><color=#7B8794>SHIP</color></size>\n");
         sb.Append("Mass <b>").Append(stats.Mass.ToString("N0", Culture)).Append("</b>");
+        float cargo = ship.Assembly != null ? ship.Assembly.CargoMass : 0f;
+        if (cargo > 0.5f) sb.Append(" <color=#8FA3B8>(").Append(cargo.ToString("N0", Culture)).Append(" cargo)</color>");
         if (Previewing) sb.Append(" <color=#FFB340>+").Append((previewAfter.Mass - previewBefore.Mass).ToString("N0", Culture)).Append("</color>");
         sb.Append("<pos=48%>Parts <b>").Append(stats.PartCount).Append("</b>");
         if (ship.Assembly.ScaffoldCount > 0) sb.Append(" <size=70%><color=#").Append(Hex(accent)).Append(">+").Append(ship.Assembly.ScaffoldCount).Append(" building</color></size>");

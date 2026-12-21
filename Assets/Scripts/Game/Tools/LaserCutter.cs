@@ -438,7 +438,7 @@ public class LaserCutter : MonoBehaviour, IPartPanelSource
         }
         bool stopped = false;
         foreach (LaserBeam beam in beams) stopped |= Firing(beam) && (beam.State == LaserBeamState.NoPower || beam.State == LaserBeamState.Hot);
-        if (stopped && !wasStopped && stopClip != null) oneShot.PlayOneShot(stopClip, oneShotVolume * 0.6f);
+        if (stopped && !wasStopped && stopClip != null) oneShot.PlayOneShot(stopClip, oneShotVolume * 0.6f * SoundLevels.Of(stopClip));
         wasStopped = stopped;
         wasWorking = working;
     }
@@ -471,7 +471,7 @@ public class LaserCutter : MonoBehaviour, IPartPanelSource
                 if (lined && idle && cut.done > 0.01f && cut != lastLined)
                 {
                     lastLined = cut;
-                    if (lineUpClip != null) oneShot.PlayOneShot(lineUpClip, oneShotVolume * 0.4f);
+                    if (lineUpClip != null) oneShot.PlayOneShot(lineUpClip, oneShotVolume * 0.4f * SoundLevels.Of(lineUpClip));
                 }
                 LaserPlaneView view = StoredView(used++);
                 float scale = LaserSampler.AreaScale(memory.Body);
@@ -525,7 +525,7 @@ public class LaserCutter : MonoBehaviour, IPartPanelSource
     static void SetLoop(AudioSource source, float volume, float pitch)
     {
         if (source.clip == null) return;
-        source.volume = volume;
+        source.volume = volume * SoundLevels.Of(source.clip); // the sound's own level, read every frame
         source.pitch = pitch;
         if (volume > 0.002f && !source.isPlaying) source.Play();
         else if (volume <= 0.002f && source.isPlaying) source.Stop();
@@ -546,15 +546,21 @@ public class LaserCutter : MonoBehaviour, IPartPanelSource
             if (beam.Body != body && beam.Body != half) continue;
             beam.Burst(beam.Body.transform.TransformPoint(beam.HitLocal), beam.Body.transform.TransformDirection(beam.HitNormalLocal), splitSparks);
         }
-        if (splitClip != null) oneShot.PlayOneShot(splitClip, oneShotVolume);
-        if (splitHiss != null) oneShot.PlayOneShot(splitHiss, oneShotVolume * 0.7f);
+        // the beam's own split sound: the generator winding down (SoundBank.LaserSplitTool); the prefab's click + hiss only if that file is missing
+        AudioClip tool = SoundBank.LaserSplitTool;
+        if (tool != null) oneShot.PlayOneShot(tool, oneShotVolume * SoundLevels.Of(tool));
+        else
+        {
+            if (splitClip != null) oneShot.PlayOneShot(splitClip, oneShotVolume * SoundLevels.Of(splitClip));
+            if (splitHiss != null) oneShot.PlayOneShot(splitHiss, oneShotVolume * 0.7f * SoundLevels.Of(splitHiss));
+        }
     }
 
     void OnCutDropped(AsteroidBody body, string why)
     {
         bool mine = Selected;
         foreach (LaserBeam beam in beams) if (Time.time < beam.PanelUntil && beam.Body == body) mine = true;
-        if (mine && stopClip != null) oneShot.PlayOneShot(stopClip, oneShotVolume * 0.6f);
+        if (mine && stopClip != null) oneShot.PlayOneShot(stopClip, oneShotVolume * 0.6f * SoundLevels.Of(stopClip));
         assembly?.Announce(why);
     }
 

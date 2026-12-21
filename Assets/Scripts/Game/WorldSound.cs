@@ -44,7 +44,9 @@ public static class WorldSound
     /// </summary>
     public static void Play(AudioClip clip, Vector3 point, float volume = 1f, float pitch = 1f, float minDistance = ShipSound.MinDistance, float maxDistance = 400f)
     {
-        if (clip == null || volume <= 0f) return;
+        if (clip == null) return;
+        volume *= SoundLevels.Of(clip); // the sound's own level, set in the project
+        if (volume <= 0f) return;
         if (pool == null) Build();
         float now = Time.unscaledTime;
         int pick = -1;
@@ -74,7 +76,7 @@ public static class WorldSound
 }
 
 /// <summary>
-/// Sound clips by Resources name ("Audio/GrinderCrunch"): the imported one when the pack is there (Assets/ThirdParty is git-ignored), otherwise
+/// Sound clips by Resources name ("Audio/GrinderGrind"): the imported one when the pack is there (Assets/ThirdParty is git-ignored), otherwise
 /// the procedural stand-in. Each is found once and kept.
 /// </summary>
 public static class SoundBank
@@ -87,9 +89,9 @@ public static class SoundBank
     /// <summary>The clip Resources/Audio/<name> if it exists, else what fallback makes.</summary>
     public static AudioClip Get(string name, Func<AudioClip> fallback)
     {
-        if (cache.TryGetValue(name, out AudioClip clip) && clip != null) return clip;
+        if (cache.TryGetValue(name, out AudioClip clip) && (clip != null || fallback == null)) return clip; // a miss with no fallback is remembered too
         clip = Resources.Load<AudioClip>("Audio/" + name);
-        if (clip == null) clip = fallback();
+        if (clip == null) clip = fallback != null ? fallback() : null;
         else if (clip.loadState == AudioDataLoadState.Unloaded) clip.LoadAudioData();
         cache[name] = clip;
         return clip;
@@ -97,9 +99,13 @@ public static class SoundBank
 
     public static AudioClip CrashMetal => Get("CrashMetal", () => ProceduralSounds.CrashMetal);
     public static AudioClip CrashRock => Get("CrashRock", () => ProceduralSounds.CrashRock);
-    public static AudioClip SliceCrack => Get("SliceCrack", () => ProceduralSounds.SliceCrack);
-    public static AudioClip GrinderCrunch => Get("GrinderCrunch", () => ProceduralSounds.GrindCrunchLoop);
-    public static AudioClip GrinderCut => Get("GrinderCut", () => ProceduralSounds.GrindCutLoop);
+    public static AudioClip SliceCrack => Get("LaserSplit", () => ProceduralSounds.SliceCrack);
+    public static AudioClip Grinder => Get("GrinderGrind", () => ProceduralSounds.GrindCrunchLoop);
+    public static AudioClip WarpStart => Get("WarpStart", null);
+    public static AudioClip WarpLoop => Get("WarpLoop", null);
+    public static AudioClip WarpEnd => Get("WarpEnd", null);
+    /// <summary>The laser's own sound as it splits a body (Generator winding down); null when the file is missing.</summary>
+    public static AudioClip LaserSplitTool => Get("LaserSplitTool", null);
     public static AudioClip ClampLatch => Get("ClampLatch", () => ProceduralSounds.ClampLatch);
     public static AudioClip ClampHiss => Get("ClampHiss", () => ProceduralSounds.ClampHiss);
 }

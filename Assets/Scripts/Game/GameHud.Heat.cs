@@ -58,7 +58,53 @@ public partial class GameHud
         if (heatLegend == null) return;
         bool on = heat != null && heat.OverlayOn;
         if (heatLegend.gameObject.activeSelf != on) heatLegend.gameObject.SetActive(on);
-        if (on && heatLegendText != null && heatLegendText.text.Length == 0) heatLegendText.text = "<b>[O] heat view</b>";
+        if (!on) return;
+        bool specific = ShipHeat.View == HeatView.Specific;
+        if (heatLegendText != null)
+        {
+            string want = specific ? "" : "<b>[O] heat view</b>";
+            if (heatLegendText.text != want) heatLegendText.text = want;
+        }
+        if (specific != heatLegendSpecific || heatLegendLabels == null) ApplyLegendLabels(specific);
+    }
+
+    bool heatLegendSpecific;
+    TMP_Text heatLegendCool, heatLegendHot, heatLegendLow, heatLegendHigh;
+    TMP_Text[] heatLegendLabels;
+
+    /// <summary>Heat Specific's legend reads 21 / 150 / 400 / 1000 °C+ along the same gradient; the other views read ambient and shutdown. Set at runtime.</summary>
+    void ApplyLegendLabels(bool specific)
+    {
+        if (heatLegendLabels == null)
+        {
+            Transform cool = heatLegend.Find("Heat legend cool"), hot = heatLegend.Find("Heat legend hot");
+            heatLegendCool = cool != null ? cool.GetComponent<TMP_Text>() : null;
+            heatLegendHot = hot != null ? hot.GetComponent<TMP_Text>() : null;
+            if (heatLegendCool != null)
+            {
+                heatLegendLow = MakeStopLabel(heatLegendCool, "Heat legend 150", 1f / 3f);
+                heatLegendHigh = MakeStopLabel(heatLegendCool, "Heat legend 400", 2f / 3f);
+            }
+            heatLegendLabels = new TMP_Text[0];
+        }
+        heatLegendSpecific = specific;
+        if (heatLegendCool != null) heatLegendCool.text = specific ? "21 °C" : "ambient";
+        if (heatLegendHot != null) heatLegendHot.text = specific ? "1000 °C+" : "shutdown";
+        if (heatLegendLow != null) heatLegendLow.gameObject.SetActive(specific);
+        if (heatLegendHigh != null) heatLegendHigh.gameObject.SetActive(specific);
+    }
+
+    /// <summary>A copy of the cool label centred under the gradient at this share of its length (the track is 400 wide, starting 20 in).</summary>
+    static TMP_Text MakeStopLabel(TMP_Text template, string name, float share)
+    {
+        TMP_Text label = Object.Instantiate(template, template.transform.parent);
+        label.name = name;
+        label.alignment = TextAlignmentOptions.Top;
+        RectTransform rect = label.rectTransform;
+        rect.pivot = new Vector2(0.5f, rect.pivot.y);
+        rect.anchoredPosition = new Vector2(20f + 400f * share, rect.anchoredPosition.y);
+        label.text = share < 0.5f ? "150 °C" : "400 °C";
+        return label;
     }
 
     HeatTipLate heatTipLate;

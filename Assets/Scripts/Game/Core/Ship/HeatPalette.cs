@@ -31,6 +31,22 @@ public static class HeatPalette
         return Lerp(Ramp[i], Ramp[i + 1], at - i);
     }
 
+    /// <summary>The Heat Specific scale's stops in °C: coldest, low medium, high medium, hottest (and above).</summary>
+    public const float SpecificCold = 21f, SpecificLow = 150f, SpecificHigh = 400f, SpecificHot = 1000f;
+
+    /// <summary>
+    /// The ramp fraction (for Rgb) of an actual temperature in °C on the Heat Specific scale: 21 °C is 0 (the coldest colour), 150 is 1/3,
+    /// 400 is 2/3 and 1000 and above is 1 (the hottest), straight lines between; below 21 °C is 0.
+    /// </summary>
+    public static float SpecificFraction(float celsius)
+    {
+        if (float.IsNaN(celsius) || celsius <= SpecificCold) return 0f;
+        if (celsius >= SpecificHot) return 1f;
+        if (celsius <= SpecificLow) return (celsius - SpecificCold) / (SpecificLow - SpecificCold) / 3f;
+        if (celsius <= SpecificHigh) return (1f + (celsius - SpecificLow) / (SpecificHigh - SpecificLow)) / 3f;
+        return (2f + (celsius - SpecificHigh) / (SpecificHot - SpecificHigh)) / 3f;
+    }
+
     /// <summary>The colour of a part that has shut down: pulse 0 is a dim magenta, 1 a bright one.</summary>
     public static Vec3 ShutdownRgb(float pulse) => Lerp(DeadDim, DeadBright, pulse < 0f ? 0f : pulse > 1f ? 1f : pulse);
 

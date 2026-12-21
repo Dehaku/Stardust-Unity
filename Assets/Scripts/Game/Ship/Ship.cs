@@ -31,6 +31,10 @@ public class Ship : MonoBehaviour, IFlightCommander, IPartPanelSource
     public Func<Ship, AutopilotGoal> HarvestGoal;
     /// <summary>What the harvest order says it is doing (HarvestRunner sets it every step while the order is Harvest).</summary>
     public string HarvestStatus { get; set; }
+    /// <summary>The Fetch asteroids for a grinder order sets this: the goal to fly while the order is Fetch (FetchRunner). Null: hold position.</summary>
+    public Func<Ship, AutopilotGoal> FetchGoal;
+    /// <summary>What the fetch order says it is doing (FetchRunner sets it every step while the order is Fetch).</summary>
+    public string FetchStatus { get; set; }
 
     public VesselRecord Record { get; private set; }
     public FleetManager Fleet { get; private set; }
@@ -42,6 +46,8 @@ public class Ship : MonoBehaviour, IFlightCommander, IPartPanelSource
     public ShipPower Power { get; private set; }
     public ShipHeat Heat { get; private set; }
     public Grinder Grinder { get; private set; }
+    /// <summary>The grinder's anchor (set from the Grinder part's panel).</summary>
+    public GrinderAnchor Anchor { get; private set; }
     public TowingTether Tether { get; private set; }
     public ShipBuildMode Build { get; private set; }
     public SensorArray Sensor { get; private set; }
@@ -85,6 +91,11 @@ public class Ship : MonoBehaviour, IFlightCommander, IPartPanelSource
         Hold = new ShipHold(this);
         Body = GetComponent<Rigidbody>();
         Assembly = GetComponent<ShipAssembly>();
+        if (Assembly != null)
+        {
+            Assembly.CargoMassOf = p => Record != null && Record.Parts.TryGet(PartKey.Of(p), out PartState s) ? s.Used : 0f; // the bays' load weighs on the ship
+            if (GetComponent<CargoMassTick>() == null) gameObject.AddComponent<CargoMassTick>();
+        }
         Flight = GetComponent<ShipFlight>();
         Power = GetComponent<ShipPower>();
         Heat = GetComponent<ShipHeat>();
@@ -98,6 +109,9 @@ public class Ship : MonoBehaviour, IFlightCommander, IPartPanelSource
         Hyper = GetComponent<Hyperdrive>();
         Warp = GetComponent<WarpDrive>();
         if (Warp == null) Warp = gameObject.AddComponent<WarpDrive>();
+        if (GetComponent<FetchRunner>() == null) gameObject.AddComponent<FetchRunner>(); // the Fetch asteroids order, for every ship
+        Anchor = GetComponent<GrinderAnchor>();
+        if (Anchor == null) Anchor = gameObject.AddComponent<GrinderAnchor>(); // the grinder's anchor (does nothing without a grinder)
         Orbit = GetComponent<OrbitCamera>();
     }
 
@@ -313,6 +327,11 @@ public class Ship : MonoBehaviour, IFlightCommander, IPartPanelSource
             return;
         }
         DockStatus = null;
+        if (o.Kind == OrderKind.FetchForGrinder && FetchGoal != null)
+        {
+            AutopilotGoal fg = FetchGoal(this);
+            if (fg != null) { Autopilot.Goal = fg; appliedRevision = -1; return; }
+        }
         if (o.Kind == OrderKind.HarvestNearestAsteroids && HarvestGoal != null)
         {
             AutopilotGoal g = HarvestGoal(this);
@@ -514,6 +533,7 @@ public class Ship : MonoBehaviour, IFlightCommander, IPartPanelSource
         VesselOrder o = Record.Order;
         float d = Autopilot.Distance;
         if (o.Kind == OrderKind.HarvestNearestAsteroids && !string.IsNullOrEmpty(HarvestStatus)) return HarvestStatus;
+        if (o.Kind == OrderKind.FetchForGrinder && !string.IsNullOrEmpty(FetchStatus)) return FetchStatus;
         switch (Autopilot.Phase)
         {
             case PilotPhase.Closing: return $"Following {Fleet.Roster.Label(o.FollowTargetId)}, {d:0} m (closing in)";
@@ -526,6 +546,7 @@ public class Ship : MonoBehaviour, IFlightCommander, IPartPanelSource
         }
         if (o.Kind == OrderKind.Follow) return $"Following {Fleet.Roster.Label(o.FollowTargetId)}, {d:0} m";
         if (o.Kind == OrderKind.HarvestNearestAsteroids) return $"Harvest (not ready yet): holding, drift {d:0.0} m";
+        if (o.Kind == OrderKind.FetchForGrinder) return $"Fetch (not ready yet): holding, drift {d:0.0} m";
         return $"Holding, drift {d:0.0} m";
     }
 }

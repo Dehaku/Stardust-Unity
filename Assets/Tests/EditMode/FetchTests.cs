@@ -1,0 +1,405 @@
+using System.Collections.Generic;
+using NUnit.Framework;
+
+/// <summary>The Fetch asteroids for a grinder order: which rock a tug can tow, where it is delivered, and the brain's steps.</summary>
+public class FetchTests
+{
+    const float Dt = 0.02f;
+
+    static FetchInput Ready() => new FetchInput
+    {
+        Dt = Dt, HasTractor = true, TargetExists = true, TargetLive = true, TargetName = "Grinder 1", SelfName = "Tug 1",
+        TargetHasGrinder = true, HasClamps = true, TowLimit = 1000f, Search = 2000f,
+    };
+
+    static RockCandidate Rock(int key, float gap, float mass, RockKind kind = RockKind.Asteroid, bool held = false, bool banned = false) =>
+        new RockCandidate { Key = key, Kind = kind, Gap = gap, Mass = mass, Held = held, Banned = banned };
+
+    /// <summary>Runs a few steps with the same input and returns the last command.</summary>
+    static FetchCommand Run(FetchBrain brain, FetchInput input, int steps = 1)
+    {
+        FetchCommand c = default;
+        for (int i = 0; i < steps; i++) c = brain.Step(input);
+        return c;
+    }
+
+    // ------------------------------------------------------------------ what a tug can tow, and which rock
+
+    [Test]
+    public void TheTowLimitFollowsTheThrustAndTheTetherAndIsZeroWithNeither()
+    {
+        // 5,000 N of thrust at tier 1: 40% of it against 1.5 per Mass = 1,333 Mass.
+        Assert.AreEqual(5000f * FetchRules.ThrustShare / FetchRules.HoldAcceleration, FetchRules.TowLimit(5000f, 10000f), 1e-3f);
+        Assert.AreEqual(1333.3f, FetchRules.TowLimit(5000f, 10000f), 0.5f);
+        // A weak tether is the limit when it is weaker than the share of thrust.
+        Assert.AreEqual(300f / FetchRules.HoldAcceleration, FetchRules.TowLimit(50000f, 300f), 1e-3f);
+        Assert.AreEqual(0f, FetchRules.TowLimit(0f, 10000f));
+        Assert.AreEqual(0f, FetchRules.TowLimit(5000f, 0f));
+    }
+
+    [Test]
+    public void ThePickIsTheNearestToTheGrinderThatIsLooseAndLightEnough()
+    {
+        var rocks = new List<RockCandidate>
+        {
+            Rock(0, 50f, 900f, held: true),            // clamped by someone
+            Rock(1, 120f, 2500f),                      // too heavy
+            Rock(2, 300f, 800f, banned: true),         // given up on
+            Rock(3, 700f, 600f),                       // the one
+            Rock(4, 900f, 100f),
+            Rock(5, 40f, 50f, RockKind.Chip),          // chips are never fetched
+            Rock(6, 30f, 50f, RockKind.Moon),
+            Rock(7, 10f, 0.5f),                        // used up
+            Rock(8, 2500f, 100f),                      // beyond 2 km
+        };
+        Assert.AreEqual(3, FetchRules.Pick(rocks, 1000f));
+    }
+
+    [Test]
+    public void ARockWhoseMassIsNotKnownYetCanBePickedAndAHeavyOneCanNot()
+    {
+        var rocks = new List<RockCandidate> { Rock(0, 100f, 5000f), Rock(1, 400f, -1f) };
+        Assert.AreEqual(1, FetchRules.Pick(rocks, 1000f), "an unloaded rock is checked when it loads");
+        Assert.AreEqual(-1, FetchRules.Pick(new List<RockCandidate> { Rock(0, 100f, 5000f) }, 1000f));
+    }
+
+    [Test]
+    public void WhenNoneFitsTheStatusSaysWhetherTheyWereTooHeavy()
+    {
+        var heavy = new List<RockCandidate> { Rock(0, 100f, 5000f) };
+        Assert.AreEqual(-1, FetchRules.Pick(heavy, 1000f));
+        Assert.AreEqual(FetchNone.AllTooHeavy, FetchRules.Why(heavy, 1000f));
+        Assert.AreEqual(FetchNone.NoneInRange, FetchRules.Why(new List<RockCandidate>(), 1000f));
+        Assert.AreEqual(FetchNone.NoneInRange, FetchRules.Why(new List<RockCandidate> { Rock(0, 5000f, 100f), Rock(1, 10f, 100f, held: true) }, 1000f));
+        StringAssert.Contains("can tow", FetchRules.NoRockText("Grinder 1", "Tug 1", FetchNone.AllTooHeavy, 1333f));
+        StringAssert.Contains("1333", FetchRules.NoRockText("Grinder 1", "Tug 1", FetchNone.AllTooHeavy, 1333f));
+        StringAssert.DoesNotContain("tow", FetchRules.NoRockText("Grinder 1", "Tug 1", FetchNone.NoneInRange, 1333f));
+    }
+
+    // ------------------------------------------------------------------ where the rock goes
+
+    [Test]
+    public void WithoutAClampTheRockSitsOnTheZoneAxisWithItsSurfaceHalfWayIn()
+    {
+        Vec3 c = FetchRules.DeliveryCentre(new Vec3(0, 0, 10), new Vec3(0, 0, 1), 1f, 6f, false, Vec3.Zero, Vec3.Zero);
+        Assert.AreEqual(0f, c.X, 1e-4f);
+        Assert.AreEqual(0f, c.Y, 1e-4f);
+        Assert.AreEqual(10f + 0.5f * 6f + 0.25f, c.Z, 1e-4f);
+    }
+
+    [Test]
+    public void WithAClampTheRockSlidesSidewaysUntilItsSurfaceReachesTheProbe()
+    {
+        // The clamp's probe is 8 m out on the right at the rock's depth, facing left (-X) toward the axis.
+        var zone = new Vec3(0, 0, 10);
+        var u = new Vec3(0, 0, 1);
+        float radius = 6f;
+        Vec3 onAxis = FetchRules.DeliveryCentre(zone, u, 1f, radius, false, Vec3.Zero, Vec3.Zero);
+        var probe = new Vec3(8f, 0f, onAxis.Z);
+        Vec3 c = FetchRules.DeliveryCentre(zone, u, 1f, radius, true, probe, new Vec3(-1, 0, 0));
+        Assert.AreEqual(onAxis.Z, c.Z, 1e-4f, "the depth is kept");
+        Assert.AreEqual(probe.X - (radius - 0.4f), c.X, 1e-3f, "the surface reaches the probe");
+        // A clamp facing along the axis can't be reached sideways: the rock stays on the axis.
+        Vec3 along = FetchRules.DeliveryCentre(zone, u, 1f, radius, true, probe, u);
+        Assert.AreEqual(onAxis.X, along.X, 1e-4f);
+    }
+
+    [Test]
+    public void WaitingSpotsAreOffTheFlankAndDifferPerShip()
+    {
+        var seen = new HashSet<Vec3>();
+        for (int id = 1; id <= 5; id++)
+        {
+            Vec3 o = FetchRules.WaitOffset(id, 12f);
+            Assert.GreaterOrEqual(System.Math.Abs(o.X), 12f + 40f - 1e-3f, "about 40 m off the flank");
+            seen.Add(o);
+        }
+        Assert.AreEqual(5, seen.Count, "tugs don't share a spot");
+        Assert.AreEqual(FetchRules.WaitOffset(3, 12f), FetchRules.WaitOffset(3, 12f));
+    }
+
+    // ------------------------------------------------------------------ the order, step by step
+
+    [Test]
+    public void ItHoldsWithAClearStatusWhenItCannotWork()
+    {
+        var brain = new FetchBrain();
+        FetchInput i = Ready();
+        i.HasTractor = false;
+        StringAssert.Contains("tractor", Run(brain, i).Status);
+        i = Ready(); i.TargetExists = false;
+        StringAssert.Contains("gone", Run(brain, i).Status);
+        i = Ready(); i.TargetHasGrinder = false;
+        StringAssert.Contains("no grinder", Run(brain, i).Status);
+        i = Ready(); i.TargetLive = false;
+        StringAssert.Contains("far away", Run(brain, i).Status);
+        Assert.AreEqual(FetchMove.Hold, Run(brain, i).Move);
+        Assert.AreEqual(FetchStage.Seeking, brain.Stage);
+    }
+
+    [Test]
+    public void ABusyGrinderMakesItWaitAtTheHoldingSpot()
+    {
+        var brain = new FetchBrain();
+        FetchInput i = Ready();
+        i.GrinderBusy = true;
+        FetchCommand c = Run(brain, i);
+        Assert.AreEqual(FetchMove.ToWaitSpot, c.Move);
+        Assert.AreEqual("Waiting: Grinder 1 is busy", c.Status);
+        Assert.AreEqual(FetchStage.Waiting, brain.Stage);
+        // Free again: it looks for a rock.
+        i.GrinderBusy = false;
+        c = Run(brain, i);
+        Assert.AreEqual(FetchStage.Seeking, brain.Stage);
+        Assert.IsTrue(c.WantCandidate);
+    }
+
+    [Test]
+    public void WithNoRockItWaitsAndSaysWhyOnceItHasLooked()
+    {
+        var brain = new FetchBrain();
+        FetchInput i = Ready();
+        i.NoneWhy = FetchNone.AllTooHeavy;
+        i.TowLimit = 1333f;
+        FetchCommand c = Run(brain, i);
+        Assert.IsTrue(c.WantCandidate);
+        Assert.AreEqual(FetchMove.ToWaitSpot, c.Move);
+        StringAssert.Contains("Tug 1 can tow", c.Status);
+        StringAssert.Contains("1333", c.Status);
+    }
+
+    [Test]
+    public void ItFlysToTheRockLatchesTowsClampsAndReleases()
+    {
+        var brain = new FetchBrain();
+        FetchInput i = Ready();
+        i.CandidateFound = true; i.CandidateName = "asteroid";
+
+        // Finds one and takes it.
+        FetchCommand c = Run(brain, i);
+        Assert.IsTrue(c.TakeCandidate);
+        Assert.AreEqual(FetchStage.Approaching, brain.Stage);
+        i.CandidateFound = false;
+
+        // Flies to it until the tractor reaches.
+        i.RockValid = true; i.Gap = 300f;
+        c = Run(brain, i);
+        Assert.AreEqual(FetchMove.ToRock, c.Move);
+        i.CanLatch = true; i.Gap = 20f;
+        c = Run(brain, i);
+        Assert.AreEqual(FetchStage.Latching, brain.Stage);
+
+        // Latches (the first step of Latching asks at once).
+        c = Run(brain, i);
+        Assert.AreEqual(FetchAct.Latch, c.Act);
+        i.Latched = true;
+        c = Run(brain, i);
+        Assert.AreEqual(FetchStage.Towing, brain.Stage);
+
+        // Reels in before it moves.
+        i.AtNose = false;
+        Assert.AreEqual(FetchMove.ReelIn, Run(brain, i).Move);
+        i.AtNose = true; i.RockToDeliver = 90f; i.RockSpeed = 1.2f;
+        c = Run(brain, i);
+        Assert.AreEqual(FetchMove.Tow, c.Move);
+        StringAssert.Contains("Towing", c.Status);
+
+        // Still moving at the spot: it keeps towing; slow enough: it clamps.
+        i.RockToDeliver = 1.5f; i.RockSpeed = 0.8f;
+        Assert.AreEqual(FetchMove.Tow, Run(brain, i).Move);
+        i.RockSpeed = 0.1f;
+        c = Run(brain, i);
+        Assert.AreEqual(FetchStage.Clamping, brain.Stage);
+        Assert.AreEqual(FetchMove.HoldPost, c.Move);
+        c = Run(brain, i);
+        Assert.AreEqual(FetchAct.EngageClamps, c.Act);
+
+        // The clamps hold it: the tractor lets go and the order reports the delivery.
+        i.Clamped = true;
+        c = Run(brain, i);
+        Assert.AreEqual(FetchAct.ReleaseTether, c.Act);
+        Assert.AreEqual("Delivered asteroid to Grinder 1", c.Status);
+        Assert.AreEqual(FetchMove.ToWaitSpot, c.Move, "it backs off to the holding spot");
+        Assert.AreEqual(FetchStage.Seeking, brain.Stage);
+
+        // It doesn't start another rock at once; it waits for the grinder to report itself busy, then for it to finish.
+        i = Ready(); i.CandidateFound = true; i.CandidateName = "asteroid";
+        c = Run(brain, i);
+        Assert.IsFalse(c.TakeCandidate, "the delivered message and the back-off come first");
+        i.GrinderBusy = true;
+        Run(brain, i, (int)(FetchBrain.DeliveredSeconds / Dt) + 5);
+        Assert.AreEqual(FetchStage.Waiting, brain.Stage);
+        i.GrinderBusy = false;
+        Run(brain, i);
+        c = Run(brain, i);
+        Assert.IsTrue(c.TakeCandidate);
+    }
+
+    [Test]
+    public void WithNoClampsTheTractorHoldsTheRockStillAndLetsGoWhenItIsGround()
+    {
+        var brain = new FetchBrain();
+        FetchInput i = Ready();
+        i.HasClamps = false;
+        i.CandidateFound = true;
+        Run(brain, i);
+        i.CandidateFound = false; i.RockValid = true; i.CanLatch = true; i.Latched = true; i.AtNose = true; i.RockToDeliver = 1f; i.RockSpeed = 0.1f;
+        Run(brain, i, 4); // approaching -> latching -> towing -> at the spot
+        Assert.AreEqual(FetchStage.Holding, brain.Stage);
+        FetchCommand c = Run(brain, i);
+        Assert.AreEqual(FetchMove.HoldPost, c.Move);
+        StringAssert.Contains("tractor", c.Status);
+        i.GrinderBusy = true;
+        Assert.AreEqual(FetchAct.None, Run(brain, i).Act);
+        // Ground away: the tether lets go of the removed rock.
+        i.Latched = false; i.RockValid = false;
+        c = Run(brain, i);
+        Assert.AreEqual("Delivered asteroid to Grinder 1", c.Status);
+        Assert.AreEqual(FetchStage.Seeking, brain.Stage);
+    }
+
+    [Test]
+    public void ClampsThatNeverHoldAreGivenUpOnAndTheTractorKeepsTheRock()
+    {
+        var brain = new FetchBrain();
+        FetchInput i = Ready();
+        i.CandidateFound = true;
+        Run(brain, i);
+        i.CandidateFound = false; i.RockValid = true; i.CanLatch = true; i.Latched = true; i.AtNose = true; i.RockToDeliver = 1f; i.RockSpeed = 0.1f;
+        Run(brain, i, 3);
+        Assert.AreEqual(FetchStage.Clamping, brain.Stage);
+        FetchCommand c = default;
+        for (int s = 0; s < (int)(FetchBrain.ClampWaitSeconds / Dt) + 50 && brain.Stage == FetchStage.Clamping; s++) c = brain.Step(i);
+        Assert.AreEqual(FetchStage.Holding, brain.Stage);
+        StringAssert.Contains("clamps can't reach", c.Status);
+        Assert.AreEqual(FetchAct.None, c.Act, "the tractor keeps the rock");
+    }
+
+    [Test]
+    public void ALostRockOrABrokenTetherSendsItBackAndAHeavyOneIsGivenUp()
+    {
+        var brain = new FetchBrain();
+        FetchInput i = Ready();
+        i.CandidateFound = true;
+        Run(brain, i);
+        i.CandidateFound = false; i.RockValid = true; i.CanLatch = true; i.Gap = 10f;
+        Run(brain, i, 2);
+        i.Latched = true;
+        Run(brain, i);
+        Assert.AreEqual(FetchStage.Towing, brain.Stage);
+
+        // The tether snaps: it goes back for the same rock.
+        i.Latched = false;
+        FetchCommand c = Run(brain, i);
+        Assert.AreEqual(FetchStage.Approaching, brain.Stage);
+        Assert.AreEqual(FetchMove.ToRock, c.Move);
+
+        // The rock turns out heavier than the limit once it is scanned: gives it up.
+        i.RockTooHeavy = true;
+        c = Run(brain, i);
+        Assert.IsTrue(c.AbandonRock);
+        Assert.AreEqual(FetchStage.Seeking, brain.Stage);
+    }
+
+    [Test]
+    public void ARockItCannotLatchOnToIsGivenUpAfterAWhile()
+    {
+        var brain = new FetchBrain();
+        FetchInput i = Ready();
+        i.CandidateFound = true;
+        Run(brain, i);
+        i.CandidateFound = false; i.RockValid = true; i.CanLatch = true; i.Gap = 10f;
+        int acts = 0;
+        FetchCommand c = default;
+        for (int s = 0; s < (int)(FetchBrain.LatchGiveUpSeconds / Dt) + 20 && !c.AbandonRock; s++)
+        {
+            c = brain.Step(i);
+            if (c.Act == FetchAct.Latch) acts++;
+        }
+        Assert.IsTrue(c.AbandonRock);
+        Assert.Greater(acts, 3, "it keeps trying while it can");
+        Assert.AreEqual(FetchStage.Seeking, brain.Stage);
+    }
+
+    [Test]
+    public void AnotherTugDeliveringMakesItHoldWhatItTowsShortOfTheFace()
+    {
+        var brain = new FetchBrain();
+        FetchInput i = Ready();
+        i.CandidateFound = true;
+        Run(brain, i);
+        i.CandidateFound = false; i.RockValid = true; i.CanLatch = true; i.Latched = true; i.AtNose = true; i.RockToDeliver = 80f; i.RockSpeed = 1f;
+        Run(brain, i, 3);
+        i.OthersBusy = true;
+        FetchCommand c = Run(brain, i);
+        Assert.AreEqual(FetchMove.Hold, c.Move);
+        StringAssert.Contains("busy", c.Status);
+    }
+
+    [Test]
+    public void AnOrderLostMidTowReleasesTheTether()
+    {
+        var brain = new FetchBrain();
+        FetchInput i = Ready();
+        i.CandidateFound = true;
+        Run(brain, i);
+        i.CandidateFound = false; i.RockValid = true; i.CanLatch = true; i.Latched = true; i.AtNose = true; i.RockToDeliver = 80f;
+        Run(brain, i, 3);
+        Assert.AreEqual(FetchStage.Towing, brain.Stage);
+        i.TargetExists = false;
+        FetchCommand c = Run(brain, i);
+        Assert.AreEqual(FetchAct.ReleaseTether, c.Act);
+        Assert.AreEqual(FetchStage.Seeking, brain.Stage);
+    }
+
+    // ------------------------------------------------------------------ the order itself
+
+    [Test]
+    public void TheOrderIsNamedSavedByNameAndKeptWhenYouLeaveTheShip()
+    {
+        Assert.AreEqual("Fetch asteroids for grinder", OrderInfo.Name(OrderKind.FetchForGrinder));
+        Assert.AreEqual(OrderKind.FetchForGrinder, OrderInfo.Parse("FetchForGrinder"));
+        Assert.Contains(OrderKind.FetchForGrinder, OrderInfo.All);
+
+        var o = new VesselOrder();
+        o.SetFetch(7, GalacticPosition.Zero, Quat4.Identity);
+        Assert.AreEqual(OrderKind.FetchForGrinder, o.Kind);
+        Assert.AreEqual(7, o.FollowTargetId);
+        Assert.IsTrue(o.Given);
+        int rev = o.Revision;
+        o.SetFetch(7, GalacticPosition.Zero, Quat4.Identity);
+        Assert.AreEqual(rev + 1, o.Revision, "giving it again starts it afresh");
+
+        var roster = new FleetRoster();
+        var rec = new VesselRecord(3, "Tug 1", new ShipDesign());
+        rec.Order.SetFetch(7, GalacticPosition.Zero, Quat4.Identity);
+        PilotRules.Leave(roster, rec, GalacticPosition.Zero);
+        Assert.AreEqual(OrderKind.FetchForGrinder, rec.Order.Kind);
+        Assert.AreEqual(7, rec.Order.FollowTargetId);
+        PilotRules.Carried(rec, GalacticPosition.Zero, Quat4.Identity);
+        Assert.AreEqual(OrderKind.FetchForGrinder, rec.Order.Kind, "a carried tug keeps its fetch order");
+    }
+    [Test]
+    public void ALowTugRechargesBeforeTheNextTripThenSetsOut()
+    {
+        var brain = new FetchBrain();
+        var input = new FetchInput { Dt = 0.1f, HasTractor = true, TargetExists = true, TargetLive = true, TargetHasGrinder = true, TargetName = "Grinder 1", SelfName = "Tug 1",
+                                     ChargeKnown = true, ChargeFraction = 0.3f, CandidateFound = true, CandidateName = "Asteroid" };
+        FetchCommand c = brain.Step(input);
+        StringAssert.Contains("Recharging", c.Status);
+        input.ChargeFraction = 0.75f; // above the set-out level, still recharging to the full level
+        StringAssert.Contains("Recharging", brain.Step(input).Status);
+        input.ChargeFraction = 0.95f;
+        Assert.IsTrue(brain.Step(input).TakeCandidate, "charged: it goes for the rock");
+    }
+    [Test]
+    public void ATugLowOnPropellantDoesNotSetOut()
+    {
+        var brain = new FetchBrain();
+        var input = new FetchInput { Dt = 0.1f, HasTractor = true, TargetExists = true, TargetLive = true, TargetHasGrinder = true, TargetName = "Grinder 1", SelfName = "Tug 1",
+                                     BurnsPropellant = true, Propellant = 5f, CandidateFound = true, CandidateName = "Asteroid" };
+        StringAssert.Contains("propellant", brain.Step(input).Status);
+        input.Propellant = 300f;
+        Assert.IsTrue(brain.Step(input).TakeCandidate);
+    }
+}

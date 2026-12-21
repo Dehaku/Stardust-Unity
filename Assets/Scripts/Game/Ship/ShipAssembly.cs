@@ -135,6 +135,75 @@ public class ShipAssembly : MonoBehaviour, IPartPanelSource
 
     static Vec3 Vec3Of(Vector3 v) => new Vec3(v.x, v.y, v.z);
 
+    // ------------------------------------------------------------------ cargo mass (what the storage bays hold)
+
+    /// <summary>Says how much Mass a storage bay holds (its matter and parts). Set by the Ship from its part states; null: the bays carry nothing.</summary>
+    public Func<ShipPart, float> CargoMassOf { get; set; }
+    /// <summary>The Mass the storage bays held when the Rigidbody was last set (matter and parts, in Mass). Included in Stats.Mass.</summary>
+    public float CargoMass => appliedCargo;
+    /// <summary>The ship's Mass changed because its cargo did (RefreshCargo). Part changes raise Changed instead.</summary>
+    public event Action MassChanged;
+    readonly List<CarriedLoad> cargoLoads = new List<CarriedLoad>();
+    float appliedCargo;
+    const float CargoRelative = 0.005f, CargoAbsolute = 1f;
+
+    /// <summary>What the built storage bays hold right now, in Mass (no allocation).</summary>
+    public float CargoNow()
+    {
+        Func<ShipPart, float> of = CargoMassOf;
+        if (of == null || design == null) return 0f;
+        float t = 0f;
+        IReadOnlyList<ShipPart> parts = design.Parts;
+        for (int i = 0; i < parts.Count; i++)
+        {
+            ShipPart p = parts[i];
+            if (p.Built && p.Kind == PartKind.StorageBay) t += Mathf.Max(0f, of(p));
+        }
+        return t;
+    }
+
+    /// <summary>One load per storage bay holding something: its Mass as a solid box the size of the bay, at the bay's centre.</summary>
+    void BuildCargoLoads()
+    {
+        cargoLoads.Clear();
+        appliedCargo = 0f;
+        Func<ShipPart, float> of = CargoMassOf;
+        if (of == null) return;
+        IReadOnlyList<ShipPart> parts = design.Parts;
+        for (int i = 0; i < parts.Count; i++)
+        {
+            ShipPart p = parts[i];
+            if (!p.Built || p.Kind != PartKind.StorageBay) continue;
+            float m = of(p);
+            if (!(m > 0f)) continue;
+            cargoLoads.Add(CarriedLoad.Box(m, p.Center, new Vec3(p.Footprint.X, p.Footprint.Y, p.Footprint.Z)));
+            appliedCargo += m;
+        }
+    }
+
+    /// <summary>
+    /// Called a few times a second: when the cargo's Mass has moved more than half a percent (or 1 Mass) since the Rigidbody was last set, works
+    /// out the ship's Mass, centre of mass and inertia again with the bays' loads and sets the body, keeping its velocities. True when it did.
+    /// </summary>
+    public bool RefreshCargo()
+    {
+        float now = CargoNow();
+        if (Mathf.Abs(now - appliedCargo) <= Mathf.Max(CargoAbsolute, CargoRelative * Mathf.Max(now, appliedCargo))) return false;
+        carriedList.Clear();
+        carriedList.AddRange(carried.Values);
+        BuildCargoLoads();
+        carriedList.AddRange(cargoLoads);
+        stats = ShipStats.Compute(design, carriedList);
+        bool moving = body != null && !body.isKinematic;
+        Vector3 v = moving ? body.linearVelocity : Vector3.zero, w = moving ? body.angularVelocity : Vector3.zero;
+        ApplyToBody();
+        if (moving) { body.linearVelocity = v; body.angularVelocity = w; } // heavier or lighter, not pushed
+        MassChanged?.Invoke();
+        // A ship docked to another is counted in that one's Mass from its stats (DockGroups refreshes on Changed).
+        if (body != null && body.isKinematic && transform.parent != null) Changed?.Invoke();
+        return true;
+    }
+
     void Awake()
     {
         body = GetComponent<Rigidbody>();
@@ -462,6 +531,8 @@ public class ShipAssembly : MonoBehaviour, IPartPanelSource
     {
         carriedList.Clear();
         carriedList.AddRange(carried.Values);
+        BuildCargoLoads();
+        carriedList.AddRange(cargoLoads);
         stats = ShipStats.Compute(design, carriedList);
         if (throttles.Length != stats.Thrusters.Count)
         {

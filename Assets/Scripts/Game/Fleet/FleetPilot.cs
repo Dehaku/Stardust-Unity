@@ -22,6 +22,12 @@ public sealed class AutopilotGoal
     public Vector3 AimLocal;
     /// <summary>Dock: the arms are pulling the ships together, so the ship only matches the target's speed and keeps its facing.</summary>
     public bool Settle;
+    /// <summary>FlyTo: a top speed for this goal in m/s (0: the autopilot's own limit).</summary>
+    public float SpeedCap;
+    /// <summary>FlyTo: what share of the ship's own acceleration it may plan its braking with (a ship towing a heavy body: its mass over the pair's). 0 or 1: all of it.</summary>
+    public float AccelScale;
+    /// <summary>FlyTo: bodies that aren't obstacles (the body being towed, the ship it is being towed to).</summary>
+    public Rigidbody Ignore, Ignore2;
 
     /// <summary>Stay at this point (flight assist), face this way if given; fly back if pushed more than 10 m off.</summary>
     public static AutopilotGoal Hold(GalacticPosition at, Quaternion? facing = null) =>
@@ -82,7 +88,7 @@ public sealed class FleetPilot
         var pos = new Vec3(flight.UsableAcceleration(0), flight.UsableAcceleration(2), flight.UsableAcceleration(4));
         var neg = new Vec3(flight.UsableAcceleration(1), flight.UsableAcceleration(3), flight.UsableAcceleration(5));
         Vector3 desired = Vector3.zero;
-        Rigidbody ignore = null;
+        Rigidbody ignore = null, ignore2 = null;
         Quaternion? faceRotation = null;
         bool moving = false; // the goal wants the ship to travel (so it faces its travel)
         bool facingFixed = false;
@@ -107,10 +113,13 @@ public sealed class FleetPilot
             {
                 Vector3 to = ToPoint(goal.Point, here);
                 Distance = to.magnitude;
-                float accel = AccelToward(to, pos, neg, inverse);
-                desired = Distance > 1e-3f ? to * (Mathf.Min(AutopilotMath.ApproachSpeed(Distance, accel), AutopilotMath.MaxSpeed) / Distance) : Vector3.zero;
+                float accel = AccelToward(to, pos, neg, inverse) * (goal.AccelScale > 0f ? goal.AccelScale : 1f);
+                float top = goal.SpeedCap > 0f ? Mathf.Min(AutopilotMath.MaxSpeed, goal.SpeedCap) : AutopilotMath.MaxSpeed;
+                desired = Distance > 1e-3f ? to * (Mathf.Min(AutopilotMath.ApproachSpeed(Distance, accel), top) / Distance) : Vector3.zero;
                 Phase = Distance < ArrivedDistance && velocity.magnitude < 0.5f ? PilotPhase.Arrived : PilotPhase.Flying;
+                ignore = goal.Ignore; ignore2 = goal.Ignore2;
                 moving = true;
+                if (goal.HasFacing) { faceRotation = goal.Facing; facingFixed = true; } // e.g. a tug keeping its tractor (and the rock) toward the grinder
                 break;
             }
             case GoalKind.Follow:
@@ -175,7 +184,7 @@ public sealed class FleetPilot
         }
 
         // Keep clear of what is on the way (the followed vessel or the approached body is the goal, not an obstacle).
-        if (moving && desired.sqrMagnitude > 1f) desired = AvoidObstacles(rb, here, desired, radius, ignore, pos, neg, inverse);
+        if (moving && desired.sqrMagnitude > 1f) desired = AvoidObstacles(rb, here, desired, radius, ignore, ignore2, pos, neg, inverse);
         desired = Vector3.ClampMagnitude(desired, AutopilotMath.MaxSpeed);
 
         Vec3 accelLocal = AutopilotMath.VelocityAccel((inverse * desired).ToVec3(), (inverse * velocity).ToVec3(), AutopilotMath.VelocityTau, pos, neg);
@@ -219,7 +228,7 @@ public sealed class FleetPilot
     }
 
     /// <summary>A sphere cast along the way: slow down to stop short of what is there, and slide aside when close.</summary>
-    static Vector3 AvoidObstacles(Rigidbody self, Vector3 here, Vector3 desired, float radius, Rigidbody ignore, Vec3 pos, Vec3 neg, Quaternion inverse)
+    static Vector3 AvoidObstacles(Rigidbody self, Vector3 here, Vector3 desired, float radius, Rigidbody ignore, Rigidbody ignore2, Vec3 pos, Vec3 neg, Quaternion inverse)
     {
         float speed = desired.magnitude;
         Vector3 dir = desired / speed;
@@ -235,7 +244,13 @@ public sealed class FleetPilot
             Collider c = h.collider;
             if (c == null || h.distance <= 0f) continue;
             Rigidbody other = c.attachedRigidbody;
-            if (other == self || (ignore != null && other == ignore)) continue;
+            if (other == self || (ignore != null && other == ignore) || (ignore2 != null && other == ignore2)) continue;
+            if (other != null && other.isKinematic && (ignore != null || ignore2 != null))
+            {
+                // a ship docked to an ignored one (the Clamp ship on the Grinder) is part of it: ignored too
+                Rigidbody mover = BodyHolds.Mover(other.transform);
+                if (mover != null && (mover == ignore || mover == ignore2)) continue;
+            }
             if (other != null && other.mass < 5f) continue; // chips and slugs
             if (h.distance < nearest) { nearest = h.distance; normal = h.normal; }
         }

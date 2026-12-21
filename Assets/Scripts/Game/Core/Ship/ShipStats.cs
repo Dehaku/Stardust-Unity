@@ -215,12 +215,20 @@ public sealed class ShipStats
             foreach (CarriedLoad load in carried)
             {
                 if (!(load.Mass > 0f)) continue;
-                double m = load.Mass, own = 0.4 * m * load.Radius * load.Radius; // a solid ball: 2/5 m r²
+                double m = load.Mass;
+                double ownX, ownY, ownZ; // the load's own inertia about its centre
+                if (load.IsBox)
+                {
+                    // a solid box with its sides along the ship's axes: m/12 (b² + c²) about each
+                    double sx = load.Size.X * load.Size.X, sy = load.Size.Y * load.Size.Y, sz = load.Size.Z * load.Size.Z;
+                    ownX = m * (sy + sz) / 12.0; ownY = m * (sx + sz) / 12.0; ownZ = m * (sx + sy) / 12.0;
+                }
+                else ownX = ownY = ownZ = 0.4 * m * load.Radius * load.Radius; // a solid ball: 2/5 m r²
                 double rx = load.Centre.X - comX, ry = load.Centre.Y - comY, rz = load.Centre.Z - comZ;
                 double r2 = rx * rx + ry * ry + rz * rz;
-                I[0, 0] += m * (r2 - rx * rx) + own;
-                I[1, 1] += m * (r2 - ry * ry) + own;
-                I[2, 2] += m * (r2 - rz * rz) + own;
+                I[0, 0] += m * (r2 - rx * rx) + ownX;
+                I[1, 1] += m * (r2 - ry * ry) + ownY;
+                I[2, 2] += m * (r2 - rz * rz) + ownZ;
                 I[0, 1] -= m * rx * ry; I[0, 2] -= m * rx * rz; I[1, 2] -= m * ry * rz;
             }
         I[1, 0] = I[0, 1]; I[2, 0] = I[0, 2]; I[2, 1] = I[1, 2];
@@ -309,5 +317,11 @@ public readonly struct CarriedLoad
     public readonly Vec3 Centre;
     /// <summary>Its rough radius in metres, for its own inertia.</summary>
     public readonly float Radius;
-    public CarriedLoad(float mass, Vec3 centre, float radius) { Mass = mass; Centre = centre; Radius = radius; }
+    /// <summary>The load's box in metres along the ship's axes (a storage bay's load fills its bay). Zero on every axis: a ball of Radius instead.</summary>
+    public readonly Vec3 Size;
+    public bool IsBox => Size.X > 0f || Size.Y > 0f || Size.Z > 0f;
+    public CarriedLoad(float mass, Vec3 centre, float radius) { Mass = mass; Centre = centre; Radius = radius; Size = Vec3.Zero; }
+    CarriedLoad(float mass, Vec3 centre, Vec3 size) { Mass = mass; Centre = centre; Size = size; Radius = (size.X + size.Y + size.Z) / 6f; }
+    /// <summary>A load spread evenly through a box (a bay's cargo): its inertia is the box's, m/12 (b² + c²) per axis, with the parallel-axis term added to the ship's.</summary>
+    public static CarriedLoad Box(float mass, Vec3 centre, Vec3 size) => new CarriedLoad(mass, centre, size);
 }

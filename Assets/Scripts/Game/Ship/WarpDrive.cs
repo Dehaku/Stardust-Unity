@@ -160,6 +160,7 @@ public sealed class WarpDrive : MonoBehaviour, IPartPanelSource
         if (state != WarpState.Idle) return "Already warping";
         if (build != null && build.Active) return "Not in build mode";
         if (hyper != null && hyper.Running) return "Hyperdrive running";
+        if (ship != null && ship.Anchor != null && ship.Anchor.Anchored) return "Anchored: release the anchor (grinder panel)";
         if (Pilot.PendingId >= 0) return "Switching ships";
         if (builtCount <= 0) return "No warp drive";
         if (workingCount <= 0) return "Warp drive too hot";

@@ -119,7 +119,7 @@ public class Charge : MonoBehaviour
 
     static Charge Plain(Vector3 position, Quaternion rotation)
     {
-        GameObject go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        GameObject go = RuntimeMaterials.Primitive(PrimitiveType.Sphere);
         go.name = "Charge";
         Destroy(go.GetComponent<Collider>());
         go.transform.SetPositionAndRotation(position, rotation);

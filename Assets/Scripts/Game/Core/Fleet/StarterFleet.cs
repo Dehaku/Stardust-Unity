@@ -129,10 +129,14 @@ public static class StarterFleet
         add(PartKind.PhotonThruster, Face(-1, 0, 0), 2, 1, 3);   // left
     });
 
-    /// <summary>Tug 1: nine forward photon thrusters, a Hyperdrive, three batteries, a solar roof, four radiators and two gyroscopes, the cockpit, and a docking arm at the front. Reverse thrusters hang below so their exhaust clears the Grinder ship it pushes.</summary>
+    /// <summary>The propellant Tug 1 starts with in its storage bay (500 fit).</summary>
+    public const float TugPropellant = 400f;
+
+    /// <summary>Tug 1: nine forward chemical thrusters (their propellant in a storage bay), a tractor beam over its docking arm, a Hyperdrive, three batteries, a solar roof, four radiators and two gyroscopes, the cockpit, and a docking arm at the front. Reverse thrusters hang below so their exhaust clears the Grinder ship it pushes.</summary>
     public static ShipDesign TugVessel() => Build("Tug 1", add =>
     {
         add(PartKind.DockingArm, Face(0, 0, 1), 2, 2, 0);
+        add(PartKind.TowingTether, Face(0, 0, 1), 2, 3, 0); // the tractor beam over the arm, aimed ahead: the tug fetches rocks for the grinder
         add(PartKind.Cockpit, 0, 2, 2, -1);
         add(PartKind.Gyroscope, 0, 2, 3, -1);
         add(PartKind.Gyroscope, 0, 2, 1, -1);
@@ -140,23 +144,24 @@ public static class StarterFleet
         add(PartKind.Battery, 0, 1, 2, -2);
         add(PartKind.Battery, 0, 3, 2, -2);
         add(PartKind.Battery, 0, 2, 2, -3);
+        add(PartKind.StorageBay, 0, 2, 1, -2);                  // the propellant for its chemical thrusters
         add(PartKind.SolarGenerator, Flat, 1, 4, -3);
         add(PartKind.Radiator, Face(-1, 0, 0), 1, 2, -1);
         add(PartKind.Radiator, Face(1, 0, 0), 3, 2, -1);
         add(PartKind.Radiator, Face(-1, 0, 0), 1, 2, -3);
         add(PartKind.Radiator, Face(1, 0, 0), 3, 2, -3);
-        foreach (int y in new[] { 2, 1, 3 }) foreach (int x in new[] { 2, 1, 3 }) add(PartKind.PhotonThruster, Face(0, 0, 1), x, y, -4); // forward, out the back
-        add(PartKind.PhotonThruster, Face(0, 1, 0), 0, 2, -4);   // up
-        add(PartKind.PhotonThruster, Face(0, 1, 0), 4, 2, -4);
-        add(PartKind.PhotonThruster, Face(0, -1, 0), 0, 3, -4);  // down
-        add(PartKind.PhotonThruster, Face(0, -1, 0), 4, 3, -4);
-        add(PartKind.PhotonThruster, Face(1, 0, 0), -1, 2, -4);  // right
-        add(PartKind.PhotonThruster, Face(-1, 0, 0), 5, 2, -4);  // left
+        foreach (int y in new[] { 2, 1, 3 }) foreach (int x in new[] { 2, 1, 3 }) add(PartKind.Thruster, Face(0, 0, 1), x, y, -4); // forward, out the back
+        add(PartKind.Thruster, Face(0, 1, 0), 0, 2, -4);   // up
+        add(PartKind.Thruster, Face(0, 1, 0), 4, 2, -4);
+        add(PartKind.Thruster, Face(0, -1, 0), 0, 3, -4);  // down
+        add(PartKind.Thruster, Face(0, -1, 0), 4, 3, -4);
+        add(PartKind.Thruster, Face(1, 0, 0), -1, 2, -4);  // right
+        add(PartKind.Thruster, Face(-1, 0, 0), 5, 2, -4);  // left
         add(PartKind.Hull, 0, 2, 0, -1);                          // a column down to the reverse thrusters
         add(PartKind.Hull, 0, 2, -1, -1);
         add(PartKind.Hull, 0, 2, -2, -1);
-        add(PartKind.PhotonThruster, Face(0, 0, -1), 1, -2, -1); // back
-        add(PartKind.PhotonThruster, Face(0, 0, -1), 3, -2, -1);
+        add(PartKind.Thruster, Face(0, 0, -1), 1, -2, -1); // back
+        add(PartKind.Thruster, Face(0, 0, -1), 3, -2, -1);
     });
 
     /// <summary>

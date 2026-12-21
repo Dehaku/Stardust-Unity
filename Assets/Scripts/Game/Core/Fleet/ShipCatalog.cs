@@ -63,7 +63,7 @@ public static class ShipCatalog
 
         // An order that names a ship of this game: Hold position.
         OrderKind kind = OrderInfo.Parse(s.order);
-        if (kind == OrderKind.Follow || kind == OrderKind.DockWith) d.order = OrderKind.MaintainPosition.ToString();
+        if (kind == OrderKind.Follow || kind == OrderKind.DockWith || kind == OrderKind.FetchForGrinder) d.order = OrderKind.MaintainPosition.ToString();
         if (d.unloadKind == UnloadKind.Vessel.ToString()) { d.unloadKind = UnloadKind.None.ToString(); d.unloadStation = ""; }
 
         if (s.parts != null)

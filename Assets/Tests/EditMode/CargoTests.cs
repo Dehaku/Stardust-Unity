@@ -182,6 +182,26 @@ public class CargoTests
     }
 
     [Test]
+    public void ABoxLoadAddsItsMassAndItsOwnBoxInertiaAndMovesTheCentreOfMass()
+    {
+        ShipDesign d = WithBay(out _);
+        ShipStats plain = ShipStats.Compute(d);
+        var centre = new Vec3(4.5f, 4.5f, 4.5f);
+        var box = new List<CarriedLoad> { CarriedLoad.Box(600f, centre, new Vec3(3f, 3f, 3f)) };
+        ShipStats full = ShipStats.Compute(d, box);
+        Assert.AreEqual(600f, full.CarriedMass, 1e-3f);
+        Assert.AreEqual(plain.Mass + 600f, full.Mass, 1e-2f);
+        // a load at the centre of mass adds only its own box inertia: m/12 (b² + c²) = 600/12 * 18 = 900 on each axis
+        float before = plain.PrincipalMoments.X + plain.PrincipalMoments.Y + plain.PrincipalMoments.Z;
+        float after = full.PrincipalMoments.X + full.PrincipalMoments.Y + full.PrincipalMoments.Z;
+        Assert.AreEqual(2700f, after - before, 1f);
+        // off to one side it also adds the parallel-axis term and shifts the centre of mass
+        ShipStats side = ShipStats.Compute(d, new List<CarriedLoad> { CarriedLoad.Box(600f, new Vec3(8.5f, 4.5f, 4.5f), new Vec3(3f, 3f, 3f)) });
+        Assert.Greater(side.Com.X, plain.Com.X);
+        Assert.AreEqual(plain.Mass + 600f, side.Mass, 1e-2f);
+    }
+
+    [Test]
     public void ALoadWithNoMassChangesNothingAndTwoLoadsAdd()
     {
         ShipDesign d = WithBay(out _);

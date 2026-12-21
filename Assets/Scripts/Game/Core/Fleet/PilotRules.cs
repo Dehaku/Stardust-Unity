@@ -12,17 +12,18 @@ public static class PilotRules
         VesselOrder o = left.Order;
         if (o.Given && o.Kind == OrderKind.Follow && roster.CanFollow(left.Id, o.FollowTargetId, out _)) return;
         if (o.Given && o.Kind == OrderKind.HarvestNearestAsteroids) o.SetHarvest(holdAt, left.Rotation);
+        else if (o.Given && o.Kind == OrderKind.FetchForGrinder) o.SetFetch(o.FollowTargetId, holdAt, left.Rotation);
         else o.SetMaintain(holdAt, left.Rotation);
     }
 
     /// <summary>
     /// A ship that was docked to the one the player flew, when the player leaves: it was carried along, so its Maintain Position or Harvest hold
-    /// moves to where it is now (at, facing) and the group doesn't fly back to where it was docked. Follow and Dock With orders are kept.
+    /// moves to where it is now (at, facing) and the group doesn't fly back to where it was docked. Follow, Dock With and Fetch orders are kept.
     /// </summary>
     public static void Carried(VesselRecord ship, GalacticPosition at, Quat4 facing)
     {
         VesselOrder o = ship.Order;
-        if (o.Kind == OrderKind.Follow || o.Kind == OrderKind.DockWith) return;
+        if (o.Kind == OrderKind.Follow || o.Kind == OrderKind.DockWith || o.Kind == OrderKind.FetchForGrinder) return;
         if (o.Given && o.Kind == OrderKind.HarvestNearestAsteroids) o.SetHarvest(at, facing);
         else o.SetMaintain(at, facing);
     }

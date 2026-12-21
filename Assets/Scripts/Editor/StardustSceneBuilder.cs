@@ -426,8 +426,6 @@ public static partial class StardustSceneBuilder
 
         // All the ship's and the stations' sounds come from the Industrial Sound FX pack. Any clip that's missing stays silent.
         ShipAudio audio = ship.AddComponent<ShipAudio>();
-        Set(audio, "grinderLoop", p => p.objectReferenceValue = LoadClip("Mechanisms&Machinery/Electric_Motor_Run_Loop_v1.wav"));
-        Set(audio, "grinderBite", p => p.objectReferenceValue = LoadClip("Tools&Crafting/Angle_Grinder_Cut_Metal_v1.wav"));
         Set(audio, "thrusterLoop", p => p.objectReferenceValue = LoadClip("Tools&Crafting/Blowtorch_Flame_Loop_v1.wav"));
         Set(audio, "tractorHum", p => p.objectReferenceValue = LoadClip("Ambience/Electrical_Hum_Loop_v1.wav"));
         Set(audio, "tractorReel", p => p.objectReferenceValue = LoadClip("Mechanisms&Machinery/Winch_Hoist_Loop_v1.wav"));

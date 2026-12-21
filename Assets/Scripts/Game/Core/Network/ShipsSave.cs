@@ -27,7 +27,7 @@ public static class ShipsSave
             holdRotation = new[] { o.HoldRotation.X, o.HoldRotation.Y, o.HoldRotation.Z, o.HoldRotation.W },
             unloadKind = o.Unload.Kind.ToString(), unloadVessel = o.Unload.VesselId, unloadStation = o.Unload.StationName,
             orderGiven = o.Given, hideMarker = !v.ShowMarker, autopilot = v.Autopilot,
-            transportAbove = o.TransportAbove,
+            transportAbove = o.TransportAbove, anchored = v.Anchored,
             parts = v.Parts.ToData(), crafting = v.Crafting.ToData(),
         };
         foreach (WeldRecord w in v.Welds) d.welds.Add(WeldSave.ToData(w));
@@ -72,6 +72,7 @@ public static class ShipsSave
             Velocity = Vector(d.velocity),
             ShowMarker = !d.hideMarker,
             Autopilot = d.autopilot,
+            Anchored = d.anchored,
         };
         if (d.welds != null)
             foreach (WeldSaveData w in d.welds) { WeldRecord r = WeldSave.FromData(w); if (r != null) v.Welds.Add(r); }

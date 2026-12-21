@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// The sound of a scan (SensorArray.FireScan through ScanPulses): a sonar ping where the ship's wave starts, and a softer, higher echo AT each
+/// The sound of a scan (SensorArray.FireScan through ScanPulses): a deep sonar ping ("Deep sonar, long tail") where the ship's wave starts, and a softer, higher echo of the same clip AT each
 /// body that answers, timed to the moment the wave reaches it. At most MaxEchoes per scan (the nearest), so a dense field doesn't roar. An echo
 /// keeps its place as a GalacticPosition, or local to the body it follows, and works out its Unity position when it plays.
 /// </summary>
@@ -39,7 +39,7 @@ public class ScanSounds : MonoBehaviour
     public static void Ping(GalacticPosition at)
     {
         scanId++;
-        WorldSound.Play(ProceduralSounds.SonarPing, WorldOrigin.ToUnity(at), 0.9f, 1f, 50f, 600f);
+        WorldSound.Play(ProceduralSounds.Library("SonarDeep"), WorldOrigin.ToUnity(at), 0.9f, 1f, 50f, 600f);
     }
 
     /// <summary>An echo from a body, Delay seconds from now.</summary>
@@ -69,7 +69,7 @@ public class ScanSounds : MonoBehaviour
             lastEcho = now;
             Vector3 at = e.Follow != null ? e.Follow.TransformPoint(e.Local) : WorldOrigin.ToUnity(e.At);
             float pitch = Mathf.Clamp(1.5f / Mathf.Pow(Mathf.Max(e.Radius, 1f), 0.12f), 0.8f, 1.5f) * Random.Range(0.95f, 1.05f);
-            WorldSound.Play(ProceduralSounds.SonarEcho, at, 0.4f, pitch, 80f, 2500f);
+            WorldSound.Play(ProceduralSounds.Library("SonarDeep"), at, 0.4f, pitch * 1.3f, 80f, 2500f); // the same clip, softer and higher
         }
     }
 }

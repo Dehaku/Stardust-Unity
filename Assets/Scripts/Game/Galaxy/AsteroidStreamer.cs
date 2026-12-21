@@ -60,7 +60,7 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
     [SerializeField, Range(1, 8)] int maxGenerationTasks = 3;
 
     [Header("Readout")]
-    [Tooltip("Show the readout. F3 toggles it in play.")]
+    [Tooltip("Not used: the readout is on when the game starts (DebugReadout), and F3 toggles it.")]
     [SerializeField] bool showReadout;
 
     const float ScanInterval = 0.1f;
@@ -259,6 +259,7 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
 
     void Update()
     {
+        UpdateReadout();
         FrameWorkMs = workThisFrame;
         FrameMade = madeThisFrame;
         FrameRemoved = removedThisFrame;

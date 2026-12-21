@@ -27,6 +27,7 @@ public sealed class ShipSaveData
     public bool hideMarker;
     public bool autopilot;
     public float transportAbove;
+    public bool anchored;
     /// <summary>Each part's state (PartStates.ToData).</summary>
     public PartStateData[] parts;
     /// <summary>This ship's crafting machines' settings. Null: the defaults.</summary>

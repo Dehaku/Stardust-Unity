@@ -38,6 +38,8 @@ public sealed class VesselRecord
     /// switched off whenever the player takes a ship. Other ships always act on their orders.
     /// </summary>
     public bool Autopilot { get; set; }
+    /// <summary>The grinder's anchor holds the ship where it is (AnchorRules, GrinderAnchor).</summary>
+    public bool Anchored { get; set; }
     /// <summary>Bodies welded in its cargo bays (milestone 16), at their pose in the ship's frame. Written at every save from the live ship; read to weld them back on load.</summary>
     public List<WeldRecord> Welds { get; } = new List<WeldRecord>();
     /// <summary>The state of each part (switches, battery charge, bay matter), by stable part key: the truth about the ship's cargo and charge, live or frozen. A live ship's networks (ShipNetworkHub) read and write these same objects.</summary>

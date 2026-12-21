@@ -1,0 +1,144 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f4fd2e735b92125459268eeb742b4aa2, type: 3}
+  m_Name: SoundLevels
+  m_EditorClassIdentifier: Assembly-CSharp::SoundLevels
+  Levels:
+  - Name: Angle_Grinder_Cut_Metal_v1
+    Volume: 1
+    Note: Ship.prefab ShipAudio.grinderBite
+  - Name: Blowtorch_Flame_Loop_v1
+    Volume: 1
+    Note: Ship.prefab ShipAudio.thrusterLoop
+  - Name: CalmConfidence
+    Volume: 1
+    Note: Assets/ThirdParty/Resources/Audio/Music/CalmConfidence.wav
+  - Name: CargoProcessing
+    Volume: 1
+    Note: Assets/ThirdParty/Resources/Audio/CargoProcessing.wav
+  - Name: ClampHiss
+    Volume: 1
+    Note: Assets/ThirdParty/Resources/Audio/ClampHiss.wav
+  - Name: ClampLatch
+    Volume: 1
+    Note: Assets/ThirdParty/Resources/Audio/ClampLatch.wav
+  - Name: CrashMetal
+    Volume: 1
+    Note: Assets/ThirdParty/Resources/Audio/CrashMetal.wav
+  - Name: CrashRock
+    Volume: 1
+    Note: Assets/ThirdParty/Resources/Audio/CrashRock.wav
+  - Name: Crater
+    Volume: 1
+    Note: Assets/ThirdParty/Resources/Audio/Ambience/Crater.wav
+  - Name: Electrical_Hum_Loop_v1
+    Volume: 1
+    Note: Ship.prefab ShipAudio.tractorHum
+  - Name: Electric_Motor_Run_Loop_v1
+    Volume: 1
+    Note: Ship.prefab ShipAudio.grinderLoop
+  - Name: ExploreTheWorld
+    Volume: 1
+    Note: Assets/ThirdParty/Resources/Audio/Ambience/ExploreTheWorld.wav
+  - Name: explosion_rocket
+    Volume: 1
+    Note: Ship.prefab MassCannon.impact
+  - Name: explosion_rocket2
+    Volume: 1
+    Note: Ship.prefab MassCannon.boom
+  - Name: explosion_rocket3
+    Volume: 1
+    Note: Ship.prefab ChargeLauncher.tuning.boom
+  - Name: Gear_Click_Heavy_v1
+    Volume: 1
+    Note: Ship.prefab ShipAudio.latchClick
+  - Name: GrinderGrind
+    Volume: 1
+    Note: Assets/ThirdParty/Resources/Audio/GrinderGrind.wav
+  - Name: Hangar
+    Volume: 1
+    Note: Assets/ThirdParty/Resources/Audio/Ambience/Hangar.wav
+  - Name: Heavy_Steel_Door_Close_v2
+    Volume: 1
+    Note: Ship.prefab CargoBays.closeSound
+  - Name: Heavy_Steel_Door_Open_v1
+    Volume: 1
+    Note: Ship.prefab CargoBays.openSound
+  - Name: Hydraulic_Hiss_v1
+    Volume: 1
+    Note: Ship.prefab ShipAudio.releaseHiss
+  - Name: Jackhammer_Concrete_Loop_v1
+    Volume: 1
+    Note: Ship.prefab DrillWork.loop
+  - Name: LaserSplit
+    Volume: 1
+    Note: Assets/ThirdParty/Resources/Audio/LaserSplit.wav
+  - Name: LaserSplitTool
+    Volume: 1
+    Note: Assets/ThirdParty/Resources/Audio/LaserSplitTool.wav
+  - Name: MidnightShift
+    Volume: 1
+    Note: Assets/ThirdParty/Resources/Audio/Music/MidnightShift.wav
+  - Name: SciFiDrone06
+    Volume: 1
+    Note: Assets/ThirdParty/Resources/Audio/Ambience/SciFiDrone06.wav
+  - Name: SciFiDrone09
+    Volume: 1
+    Note: Assets/ThirdParty/Resources/Audio/Ambience/SciFiDrone09.wav
+  - Name: SciFiDrone13
+    Volume: 1
+    Note: Assets/ThirdParty/Resources/Audio/Ambience/SciFiDrone13.wav
+  - Name: scifi_energy_activation_failure_01
+    Volume: 1
+    Note: Ship.prefab HyperdriveFx.refuseClip
+  - Name: scifi_energy_appear_01
+    Volume: 1
+    Note: Ship.prefab HyperdriveFx.spoolClip
+  - Name: scifi_energy_whoosh_01
+    Volume: 1
+    Note: Ship.prefab HyperdriveFx.engageClip
+  - Name: scifi_engine_clean_mono_loop_02
+    Volume: 1
+    Note: Ship.prefab HyperdriveFx.fieldLoop
+  - Name: scifi_mechanism_power_barrier_01
+    Volume: 1
+    Note: Ship.prefab HyperdriveFx.dropClip
+  - Name: SonarDeep
+    Volume: 1
+    Note: synthesized
+  - Name: UI_Access_Denied_v1
+    Volume: 1
+    Note: Ship.prefab ShipAudio.storageFullBlip
+  - Name: UI_Confirm_v1
+    Volume: 1
+    Note: Ship.prefab ShipAudio.sellChime
+  - Name: UI_Error_v1
+    Volume: 1
+    Note: Ship.prefab ShipAudio.errorBlip
+  - Name: UI_Open
+    Volume: 1
+    Note: Ship.prefab ShipAudio.dockBlip
+  - Name: UI_Success_v1
+    Volume: 1
+    Note: Ship.prefab ShipAudio.questChime
+  - Name: WarpEnd
+    Volume: 1
+    Note: Assets/ThirdParty/Resources/Audio/WarpEnd.wav
+  - Name: WarpLoop
+    Volume: 1
+    Note: Assets/ThirdParty/Resources/Audio/WarpLoop.wav
+  - Name: WarpStart
+    Volume: 1
+    Note: Assets/ThirdParty/Resources/Audio/WarpStart.wav
+  - Name: Winch_Hoist_Loop_v1
+    Volume: 1
+    Note: Ship.prefab ShipAudio.tractorReel

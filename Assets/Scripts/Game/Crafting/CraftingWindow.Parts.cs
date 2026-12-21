@@ -62,7 +62,7 @@ public partial class CraftingWindow
             gridBox.offsetMax = new Vector2(-6f, -(y + 80f));
             if (partPick < 0) partPick = DefaultPart();
         });
-        AddRegion(Tab.Parts, grid, () => unchecked(partPage * 131 + partPick * 7 + InventorySig() + partFilter.ToLowerInvariant().GetHashCode() * 17 + (partsBlueprinted ? 1 + BlueprintSig() * 3 : 0)), r => BuildPartGrid(r));
+        AddRegion(Tab.Parts, grid, () => unchecked(partPage * 131 + partPick * 7 + InventorySig() + partFilter.ToLowerInvariant().GetHashCode() * 17 + SoldHereSig() * 29 + (partsBlueprinted ? 1 + BlueprintSig() * 3 : 0)), r => BuildPartGrid(r));
 
         RectTransform rightBox = Ui.Node("Part", page).Anchors(new Vector2(0.64f, 0f), new Vector2(1f, 1f), new Vector2(8f, 0f), Vector2.zero);
         RectTransform right = Ui.Section(rightBox, "", "");
@@ -168,11 +168,39 @@ public partial class CraftingWindow
 
     void BuildPartGrid(Region region)
     {
+        var shown = new List<PartKind>();
         for (int p = 0; p < PalettePages.Count; p++)
         {
             if (partPage >= 0 && p != partPage) continue;
             foreach (PartKind kind in PalettePages.Get(p).Kinds)
-                if (MatchesPartFilter(kind)) PartCard(region, kind);
+                if (MatchesPartFilter(kind)) shown.Add(kind);
+        }
+        // At a Trade station, what it doesn't sell comes last (each group keeps its order).
+        StationTrade ledger = ShopLedger();
+        if (ledger != null)
+        {
+            foreach (PartKind kind in shown) if (SoldHere(ledger, kind)) PartCard(region, kind);
+            foreach (PartKind kind in shown) if (!SoldHere(ledger, kind)) PartCard(region, kind);
+        }
+        else foreach (PartKind kind in shown) PartCard(region, kind);
+    }
+
+    static bool SoldHere(StationTrade ledger, PartKind kind)
+    {
+        for (int t = 1; t <= PartDef.Of(kind).MaxTier; t++) if (ledger.SellsPart(kind, t)) return true;
+        return false;
+    }
+
+    /// <summary>Which parts the docked station sells, so the grid re-orders when the station (or its offers) changes.</summary>
+    static int SoldHereSig()
+    {
+        StationTrade ledger = ShopLedger();
+        if (ledger == null) return 0;
+        unchecked
+        {
+            int h = ledger.GetHashCode();
+            foreach (PartKind kind in System.Enum.GetValues(typeof(PartKind))) h = h * 3 + (SoldHere(ledger, kind) ? 1 : 0);
+            return h;
         }
     }
 

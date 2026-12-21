@@ -26,7 +26,9 @@ public sealed partial class AsteroidStreamer
     static readonly List<Matrix4x4>[] groupMatrices = NewLists<Matrix4x4>();
     static readonly List<Vector4>[] groupColours = NewLists<Vector4>();
     static readonly List<Rock>[] groupRocks = NewLists<Rock>();
-    readonly Stack<MaterialPropertyBlock> blockPool = new Stack<MaterialPropertyBlock>();
+    /// <summary>Batches no sector uses any more, with their arrays (InstancesPerCall long; a call draws Count of them) and property block.</summary>
+    readonly Stack<Batch> batchPool = new Stack<Batch>();
+    readonly List<Batch> batchScratch = new List<Batch>();
     readonly List<Rock> fading = new List<Rock>();
     readonly Dictionary<ulong, Vector4> familyColours = new Dictionary<ulong, Vector4>();
     int standInsDrawn;
@@ -44,7 +46,8 @@ public sealed partial class AsteroidStreamer
     int frameCount;
     float worstFrame;
     int slowFrames;
-    GUIStyle style;
+    Canvas readoutCanvas;
+    TMPro.TMP_Text readoutText;
     string cachedReport = "";
     float reportAt = -1f;
 
@@ -96,7 +99,7 @@ public sealed partial class AsteroidStreamer
         Camera cam = Camera.main;
         if (cam == null) return;
         using var marker = DrawMarker.Auto();
-        var clock = Stopwatch.StartNew();
+        long clockStart = Stopwatch.GetTimestamp();
         standIns ??= new StandInSet(standInMaterial);
         GeometryUtility.CalculateFrustumPlanes(cam, planes);
         StepFades();
@@ -122,7 +125,7 @@ public sealed partial class AsteroidStreamer
             }
         }
         DrawBigStandIns(cam);
-        drawMs = (float)clock.Elapsed.TotalMilliseconds;
+        drawMs = (float)((Stopwatch.GetTimestamp() - clockStart) * 1000.0 / Stopwatch.Frequency);
         workThisFrame += drawMs;
         drawMsMax = Mathf.Max(drawMsMax, drawMs);
     }
@@ -135,7 +138,7 @@ public sealed partial class AsteroidStreamer
     {
         sector.Dirty = false;
         sector.BuiltVersion = originVersion;
-        foreach (Batch old in sector.Batches) if (old.Block != null) blockPool.Push(old.Block);
+        foreach (Batch old in sector.Batches) batchPool.Push(old); // its arrays and block are used again (no garbage on a rebuild)
         foreach (Rock rock in sector.Rocks) rock.Chunk = null;
         for (int v = 0; v < StandInSet.Variants; v++) { groupMatrices[v].Clear(); groupColours[v].Clear(); groupRocks[v].Clear(); }
 
@@ -161,21 +164,19 @@ public sealed partial class AsteroidStreamer
         }
         if (deferred) sector.Dirty = true; // some colours are a field's average for now: build again next frame with the rest of the budget
 
-        var batches = new List<Batch>();
+        List<Batch> batches = batchScratch;
+        batches.Clear();
         for (int v = 0; v < StandInSet.Variants; v++)
         {
             int total = groupMatrices[v].Count;
             for (int start = 0; start < total; start += InstancesPerCall)
             {
                 int count = Mathf.Min(InstancesPerCall, total - start);
-                var batch = new Batch
-                {
-                    Mesh = standIns.MeshOf(v),
-                    Matrices = new Matrix4x4[count],
-                    Count = count,
-                    Colours = new Vector4[InstancesPerCall],
-                    Block = blockPool.Count > 0 ? blockPool.Pop() : new MaterialPropertyBlock(),
-                };
+                Batch batch = batchPool.Count > 0 ? batchPool.Pop()
+                    : new Batch { Matrices = new Matrix4x4[InstancesPerCall], Colours = new Vector4[InstancesPerCall], Block = new MaterialPropertyBlock() };
+                batch.Mesh = standIns.MeshOf(v);
+                batch.Count = count;
+                batch.BlockDirty = false;
                 groupMatrices[v].CopyTo(start, batch.Matrices, 0, count);
                 groupColours[v].CopyTo(start, batch.Colours, 0, count);
                 batch.Block.SetVectorArray(StandInSet.ColourId, batch.Colours);
@@ -188,7 +189,8 @@ public sealed partial class AsteroidStreamer
                 batches.Add(batch);
             }
         }
-        sector.Batches = batches.ToArray();
+        if (sector.Batches.Length == batches.Count) batches.CopyTo(sector.Batches);
+        else sector.Batches = batches.ToArray();
     }
 
     /// <summary>
@@ -261,7 +263,7 @@ public sealed partial class AsteroidStreamer
     void Readout()
     {
         Keyboard keyboard = Keyboard.current;
-        if (keyboard != null && keyboard.f3Key.wasPressedThisFrame) { showReadout = !showReadout; DebugReadout.Visible = showReadout; }
+        if (keyboard != null && keyboard.f3Key.wasPressedThisFrame) { DebugReadout.Visible = !DebugReadout.Visible; showReadout = DebugReadout.Visible; }
     }
 
     /// <summary>The readout's text (also for scripted checks).</summary>
@@ -290,13 +292,39 @@ public sealed partial class AsteroidStreamer
         return sb.ToString();
     }
 
-    void OnGUI()
+    /// <summary>The F3 readout, drawn by a canvas label that is only rebuilt when its text changes (five times a second). IMGUI drew it
+    /// before and made about 10 KB of garbage every frame, which the web build's slow GC turned into hitches.</summary>
+    void UpdateReadout()
     {
-        if (!showReadout || !DebugReadout.Visible) return;
-        style ??= new GUIStyle(GUI.skin.label) { fontSize = 12, richText = false, alignment = TextAnchor.UpperLeft };
-        if (Time.unscaledTime >= reportAt) { cachedReport = Report(); reportAt = Time.unscaledTime + 0.2f; }
-        var rect = new Rect(10f, 10f, 520f, 220f);
-        GUI.Box(rect, GUIContent.none);
-        GUI.Label(new Rect(rect.x + 8f, rect.y + 4f, rect.width - 16f, rect.height - 8f), cachedReport, style);
+        bool show = DebugReadout.Visible;
+        if (readoutCanvas == null)
+        {
+            if (!show) return;
+            var go = new GameObject("F3 Readout");
+            go.transform.SetParent(transform, false);
+            readoutCanvas = go.AddComponent<Canvas>();
+            readoutCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            readoutCanvas.sortingOrder = 200;
+            var root = (RectTransform)go.transform;
+            RectTransform box = Ui.Node("Box", root);
+            box.anchorMin = box.anchorMax = box.pivot = new Vector2(0f, 1f);
+            box.anchoredPosition = new Vector2(10f, -10f);
+            box.sizeDelta = new Vector2(520f, 220f);
+            Ui.Flat(box, new Color(0f, 0f, 0f, 0.55f));
+            readoutText = Ui.Label(box, "", 12f, Color.white, UiWeight.Medium, TMPro.TextAlignmentOptions.TopLeft);
+            readoutText.richText = false;
+            readoutText.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
+            readoutText.overflowMode = TMPro.TextOverflowModes.Truncate;
+            readoutText.rectTransform.anchorMin = Vector2.zero;
+            readoutText.rectTransform.anchorMax = Vector2.one;
+            readoutText.rectTransform.offsetMin = new Vector2(8f, 4f);
+            readoutText.rectTransform.offsetMax = new Vector2(-8f, -4f);
+        }
+        if (readoutCanvas.gameObject.activeSelf != show) readoutCanvas.gameObject.SetActive(show);
+        if (!show) return;
+        if (Time.unscaledTime < reportAt) return;
+        reportAt = Time.unscaledTime + 0.2f;
+        string report = Report();
+        if (report != cachedReport) { cachedReport = report; readoutText.text = report; }
     }
 }

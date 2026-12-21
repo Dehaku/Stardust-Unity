@@ -84,6 +84,17 @@ More than one agent works in this project, sometimes at the same time.
 - **Gas giants** (2026-12-20): scooped, never mined; no surface, no crush damage. Their atmosphere drags ships and its banded winds push
   them; a soft floor stops a dive. Hydrogen giants give natural Helium-3; Ice giants give Ammonia, Water ice and Cryonite.
 - **Organic Goo stays warp-only**: never in comets, gas giants or any generated body.
+- **Sounds come from the Noise Library** (2026-12-20): for a new or changed sound, first search the owned packs (Asset Inventory) and import
+  about 10 candidates under `Assets/ThirdParty/NoiseLibrary/<library>/`; synthesize only to make up the number (ProceduralSounds.Library).
+  Add them to `NoiseLibraryBuilder` (menu Stardust/Noise Library), played the way the game plays them, and let the user listen and pick
+  (their picks land in `Assets/ThirdParty/NoiseLibrary/Picks.txt`). Then wire the pick into the game and credit its pack.
+- **Each sound has its own volume, set in the project** (2026-12-21): `Assets/Resources/SoundLevels.asset` (menu Stardust/Sound Levels adds
+  every sound the game plays). Anything that plays a clip multiplies by `SoundLevels.Of(clip)`; `WorldSound.Play` already does.
+- **The grinder is fed, not flown** (2026-12-21): it bites (no melting), its drum spins up, and a body held still by clamps or a tractor grinds at
+  full rate (loose or sliding: 20%, with a HUD warning). Anchoring is part of the grinder (its panel, no separate part): 2x rate, holds the spot, no
+  flying. Tugs feed it with the Fetch asteroids order. Cargo has weight.
+- **Background audio** (2026-12-21, `BackgroundAudio`): in a game, ambient beds (`Resources/Audio/Ambience`) always play quietly, each crossfading into a random
+  next one over its last 8 s; a random music track (`Resources/Audio/Music`) plays every 6 minutes and ducks the beds. Settings > Audio has both volumes and the history.
 
 ## Floating origin: read before writing anything that has a position
 

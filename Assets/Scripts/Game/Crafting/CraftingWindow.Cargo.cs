@@ -345,6 +345,7 @@ public partial class CraftingWindow
             float held = Have(m);
             mass.text = Num(held);
             value.text = Economy.SaleValue(m, held).ToString("N0", Ui.Culture) + " cr";
+            value.color = MatterInfo.Tradeable(m) ? Ui.Gold : Ui.Bad; // no one will buy it
             LastMinute((int)m, out float gained, out float spent);
             float net = gained - spent;
             rate.text = Mathf.Abs(net) < 0.05f ? "" : (net > 0f ? "+" : "-") + Num(Mathf.Abs(net));
@@ -585,11 +586,13 @@ public partial class CraftingWindow
             ((RectTransform)b.transform).TopLeft(sx, y, 96f, 34f);
             sx += 102f;
             b.interactable = trade;
+            if (!tradeable) b.gameObject.SetActive(false); // no one buys it: no Sell buttons
             sells.Add((b, n));
             if (n < 0f) sellAll = new ConfirmClick(b, "Sell All", () => player.TrySellMatter(m, Have(m)), () => worth);
         }
         worth = Ui.Label(box, "", 16f, Ui.Gold, UiWeight.SemiBold);
-        worth.rectTransform.TopLeft(sx + 6f, y, 200f, 34f);
+        if (tradeable) worth.rectTransform.TopLeft(sx + 6f, y, 200f, 34f);
+        else { worth.rectTransform.TopBand(0f, 0f, y, 34f); worth.color = Ui.Bad; }
         y += 40f;
         if (player != null && player.CanGetMatterFree)
         {
@@ -753,7 +756,8 @@ public partial class CraftingWindow
         foreach (Recipe r in Recipes.Making)
             foreach (RecipePart p in r.Parts)
                 if (p.Matter == m) { uses.Add(MatterInfo.DisplayName(r.Subject) + Ui.Colored(" (" + r.Machine + ")", Ui.HexDim)); break; }
-        string text = uses.Count > 0 ? string.Join(", ", uses) : Ui.Colored(m == Matter.Propellant ? "No recipe uses it: thrusters burn it." : "No recipe uses it: it is for selling.", Ui.HexDim);
+        string text = uses.Count > 0 ? string.Join(", ", uses) : Ui.Colored(m == Matter.Propellant ? "No recipe uses it: thrusters burn it." : m == Matter.OrganicGoo ? "No one will buy it." : "No recipe uses it: it is for selling.", Ui.HexDim);
+        if (m == Matter.OrganicGoo) text += "\n" + Ui.Colored("The Ooze beam burns it, and building one takes some.", Ui.HexDim);
         Recipe made = Recipes.For(m);
         if (made != null) text += "\n" + Ui.Colored("Made by a " + made.Machine + ".", Ui.HexDim);
         foreach (Recipe r in Recipes.Breaking)

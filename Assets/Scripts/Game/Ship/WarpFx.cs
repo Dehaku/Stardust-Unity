@@ -42,6 +42,8 @@ public sealed class WarpFx : MonoBehaviour
     bool fullFired;
     Action onFull;
     Vector3 shipCentre;
+    AudioSource warpLoop;
+    bool endPlayed;
 
     public bool BubbleActive => bubbleOn;
 
@@ -82,6 +84,8 @@ public sealed class WarpFx : MonoBehaviour
         fullFired = false;
         onFull = full;
         bubbleOn = true;
+        endPlayed = false;
+        WorldSound.Play(SoundBank.WarpStart, transform.position, 1f, 1f, ShipSound.MinDistance, 800f);
         charge = 0f;
         HideArcs();
         bubbleRenderer.enabled = true;
@@ -96,11 +100,13 @@ public sealed class WarpFx : MonoBehaviour
         charge = 0f;
         bubbleOn = false;
         onFull = null;
+        StopWarpLoop();
         if (bubbleRenderer != null) bubbleRenderer.enabled = false;
     }
 
     void OnDestroy()
     {
+        StopWarpLoop();
         if (arcRoot != null) Destroy(arcRoot.gameObject);
         if (bubble != null) Destroy(bubble.gameObject);
         if (arcMaterial != null) Destroy(arcMaterial);
@@ -254,21 +260,14 @@ public sealed class WarpFx : MonoBehaviour
         Shader shader = Resources.Load<Shader>("Shaders/WarpBubble");
         if (shader != null) { bubbleMaterial = new Material(shader) { name = "WarpBubble (runtime)" }; return bubbleMaterial; }
 
-        // Fallback: URP Unlit, transparent, tinted green: never pink.
+        // Fallback: URP Unlit, opaque, dark green: never pink.
         shader = Shader.Find("Universal Render Pipeline/Unlit");
         if (shader == null) shader = Shader.Find("Sprites/Default");
         bubbleMaterial = new Material(shader) { name = "WarpBubble fallback (runtime)" };
-        var green = new Color(0.1f, 0.8f, 0.3f, 0.3f);
+        var green = new Color(0.02f, 0.25f, 0.08f, 1f);
         if (bubbleMaterial.HasProperty("_BaseColor")) bubbleMaterial.SetColor("_BaseColor", green);
         if (bubbleMaterial.HasProperty("_Color")) bubbleMaterial.SetColor("_Color", green);
-        bubbleMaterial.SetOverrideTag("RenderType", "Transparent");
-        if (bubbleMaterial.HasProperty("_Surface")) bubbleMaterial.SetFloat("_Surface", 1f);
-        if (bubbleMaterial.HasProperty("_SrcBlend")) bubbleMaterial.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
-        if (bubbleMaterial.HasProperty("_DstBlend")) bubbleMaterial.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-        if (bubbleMaterial.HasProperty("_ZWrite")) bubbleMaterial.SetFloat("_ZWrite", 0f);
         if (bubbleMaterial.HasProperty("_Cull")) bubbleMaterial.SetFloat("_Cull", 0f);
-        bubbleMaterial.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-        bubbleMaterial.renderQueue = 3000;
         return bubbleMaterial;
     }
 
@@ -276,6 +275,7 @@ public sealed class WarpFx : MonoBehaviour
     {
         bubbleTime += dt;
         ApplyBubble();
+        UpdateWarpSound();
         if (!fullFired && bubbleTime >= WarpRules.GrowSeconds)
         {
             fullFired = true;
@@ -286,9 +286,44 @@ public sealed class WarpFx : MonoBehaviour
         if (bubbleTime >= WarpRules.BubbleSeconds)
         {
             bubbleOn = false;
+            StopWarpLoop();
             bubbleRenderer.enabled = false;
             if (!fullFired) { fullFired = true; Action cb = onFull; onFull = null; cb?.Invoke(); }
         }
+    }
+
+    /// <summary>The warp sounds: a start sound, a loop that swells and fades with the bubble (a child of the ship, so it moves with it), an end sound as it shrinks.</summary>
+    void UpdateWarpSound()
+    {
+        float bubbleLen = WarpRules.BubbleSeconds, grow = WarpRules.GrowSeconds, shrink = WarpRules.ShrinkSeconds;
+        if (!endPlayed && bubbleTime >= bubbleLen - shrink)
+        {
+            endPlayed = true;
+            WorldSound.Play(SoundBank.WarpEnd, transform.position, 1f, 1f, ShipSound.MinDistance, 800f);
+        }
+        AudioClip clip = SoundBank.WarpLoop;
+        if (clip == null) { StopWarpLoop(); return; }
+        if (warpLoop == null)
+        {
+            var go = new GameObject("Warp loop");
+            go.transform.SetParent(transform, false);
+            warpLoop = go.AddComponent<AudioSource>();
+            warpLoop.playOnAwake = false;
+            warpLoop.loop = true;
+            warpLoop.spatialBlend = 1f;
+            warpLoop.rolloffMode = AudioRolloffMode.Logarithmic;
+            warpLoop.minDistance = ShipSound.MinDistance;
+            warpLoop.maxDistance = 800f;
+            warpLoop.dopplerLevel = 0f;
+        }
+        if (warpLoop.clip != clip) { warpLoop.Stop(); warpLoop.clip = clip; }
+        warpLoop.volume = 0.8f * Mathf.Clamp01(bubbleTime / grow) * Mathf.Clamp01((bubbleLen - bubbleTime) / shrink) * SoundLevels.Of(clip);
+        if (!warpLoop.isPlaying) warpLoop.Play();
+    }
+
+    void StopWarpLoop()
+    {
+        if (warpLoop != null && warpLoop.isPlaying) warpLoop.Stop();
     }
 
     void ApplyBubble()
@@ -309,7 +344,6 @@ public sealed class WarpFx : MonoBehaviour
         {
             float fade = Mathf.Clamp01(size * 3f);
             if (bubbleMaterial.HasProperty("_Fade")) bubbleMaterial.SetFloat("_Fade", fade);
-            else if (bubbleMaterial.HasProperty("_BaseColor")) { Color c = bubbleMaterial.GetColor("_BaseColor"); c.a = 0.3f * fade; bubbleMaterial.SetColor("_BaseColor", c); }
         }
         bubble.localRotation = Quaternion.identity;
     }
