@@ -26,7 +26,10 @@ public class HarvestRunner : MonoBehaviour, IStreamTarget
     readonly List<RockCandidate> candidates = new List<RockCandidate>();
     readonly List<(StreamRock rock, ChipBody chip)> sources = new List<(StreamRock, ChipBody)>();
     /// <summary>Asteroids (and chips) it gave up on, each left alone until its time (banSeconds after). Moons and planets are never picked.</summary>
-    readonly Dictionary<string, float> banned = new Dictionary<string, float>();
+    readonly Dictionary<BodyId, float> banned = new Dictionary<BodyId, float>();
+    readonly Dictionary<ChipBody, float> bannedChips = new Dictionary<ChipBody, float>();
+    readonly List<BodyId> pruneRocks = new List<BodyId>();
+    readonly List<ChipBody> pruneChips = new List<ChipBody>();
     readonly List<ShipPart> readyBays = new List<ShipPart>();
 
     Ship vessel;
@@ -98,6 +101,7 @@ public class HarvestRunner : MonoBehaviour, IStreamTarget
             brain.Reset();
             ClearTarget();
             banned.Clear();
+            bannedChips.Clear();
             holding = false;
         }
 
@@ -348,9 +352,27 @@ public class HarvestRunner : MonoBehaviour, IStreamTarget
 
     void Ban()
     {
-        string key = hasRock ? rockId.Key : (chip != null ? "chip" + chip.GetEntityId() : null);
-        if (key != null) banned[key] = Time.time + banSeconds;
+        if (hasRock) banned[rockId] = Time.time + banSeconds;
+        else if (chip != null) bannedChips[chip] = Time.time + banSeconds;
         ClearTarget();
+    }
+
+    /// <summary>Drops bans that have run out (and chips that are gone) so the lists don't grow for ever.</summary>
+    void PruneBans()
+    {
+        float now = Time.time;
+        if (banned.Count > 0)
+        {
+            pruneRocks.Clear();
+            foreach (var kv in banned) if (now >= kv.Value) pruneRocks.Add(kv.Key);
+            for (int i = 0; i < pruneRocks.Count; i++) banned.Remove(pruneRocks[i]);
+        }
+        if (bannedChips.Count > 0)
+        {
+            pruneChips.Clear();
+            foreach (var kv in bannedChips) if (kv.Key == null || now >= kv.Value) pruneChips.Add(kv.Key);
+            for (int i = 0; i < pruneChips.Count; i++) bannedChips.Remove(pruneChips[i]);
+        }
     }
 
     /// <summary>Looks for the nearest valid asteroid (or chip) within 2 km of the vessel and remembers the pick.</summary>
@@ -359,6 +381,9 @@ public class HarvestRunner : MonoBehaviour, IStreamTarget
         searched = true;
         sources.Clear();
         candidates.Clear();
+        PruneBans();
+        bool anyBanned = banned.Count > 0, anyBannedChips = bannedChips.Count > 0;
+        float now = Time.time;
         AsteroidStreamer streamer = AsteroidStreamer.Active;
         Ship player = Pilot.Ship;
         float radius = vessel.Radius;
@@ -372,10 +397,11 @@ public class HarvestRunner : MonoBehaviour, IStreamTarget
                 {
                     Key = sources.Count, Kind = r.Piece ? RockKind.Piece : RockKind.Asteroid,
                     Gap = Mathf.Max(0f, (float)((r.Position - here).Length - r.Radius - radius)), Mass = r.Mass, Held = held,
-                    Banned = banned.TryGetValue(r.Id.Key, out float until) && Time.time < until,
+                    Banned = anyBanned && banned.TryGetValue(r.Id, out float until) && now < until,
                 });
                 sources.Add((r, null));
             }
+            found.Clear(); // only scratch: don't keep unloaded bodies (and their data) alive until the next search
         }
         foreach (ChipBody c in ChipBody.All)
         {
@@ -384,7 +410,7 @@ public class HarvestRunner : MonoBehaviour, IStreamTarget
             candidates.Add(new RockCandidate
             {
                 Key = sources.Count, Kind = RockKind.Chip, Gap = Mathf.Max(0f, (float)((at - here).Length - radius)), Mass = c.Mass,
-                Banned = banned.TryGetValue("chip" + c.GetEntityId(), out float until) && Time.time < until,
+                Banned = anyBannedChips && bannedChips.TryGetValue(c, out float until) && now < until,
             });
             sources.Add((default, c));
         }

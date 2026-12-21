@@ -25,6 +25,8 @@ public static class HyperPhysicsLook
 
     static readonly Dictionary<Collider, Info> known = new Dictionary<Collider, Info>();
     static float forgetAt;
+    /// <summary>The most colliders kept between the once-a-second clears (it holds destroyed colliders alive until then).</summary>
+    const int MaxKnown = 2048;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics()
@@ -40,7 +42,7 @@ public static class HyperPhysicsLook
         float reach = (float)lookahead;
         AsteroidBody towed = tractor != null && tractor.Latched ? tractor.LatchedBody : null;
         LockVerdict best = LockVerdict.Clear;
-        if (Time.unscaledTime >= forgetAt) { known.Clear(); forgetAt = Time.unscaledTime + 1f; }
+        if (Time.unscaledTime >= forgetAt || known.Count > MaxKnown) { known.Clear(); forgetAt = Time.unscaledTime + 1f; }
 
         // Already inside a zone (or about to be): everything within the widest safe distance, each judged by its own.
         int count = Physics.OverlapSphereNonAlloc(origin, (float)OverlapRadius, near, ~0, QueryTriggerInteraction.Ignore);

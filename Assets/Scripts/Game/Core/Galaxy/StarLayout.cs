@@ -59,6 +59,10 @@ public sealed class Star
         Id = id; Kind = kind; Centre = centre; Radius = radius; Envelope = envelope; Cell = cell;
     }
 
+    // Two copies of the same star (the layout may forget and recompute one) are the same star.
+    public override bool Equals(object obj) => obj is Star o && o.Id == Id;
+    public override int GetHashCode() => Id.GetHashCode();
+
     public StarKindDef Def => StarKindDef.Of(Kind);
     public string Name => Def.Name;
     /// <summary>Nothing else is generated within this of its centre: its surface plus its hard altitude (fields, moons and planets keep out).</summary>
@@ -121,9 +125,28 @@ public sealed class StarLayout : IEnvelopeSource
     public Star InCell(Long3 cell)
     {
         if (cache.TryGetValue(cell, out Star s)) return s;
+        if (cache.Count >= MaxCached) EvictFar(cell);
         s = StarOfCell(seed, cell);
         cache[cell] = s;
         return s;
+    }
+
+    /// <summary>Most cells kept (a long journey would otherwise keep every cell it passed). Far above what a map or a station scan looks at.</summary>
+    public const int MaxCached = 2048;
+    /// <summary>Cells farther than this (Chebyshev) from the cell asked for are forgotten when the cache is full.</summary>
+    const long KeepRadius = 12;
+    /// <summary>How many cells are cached.</summary>
+    public int CachedCells => cache.Count;
+    readonly List<Long3> evict = new List<Long3>();
+
+    void EvictFar(Long3 near)
+    {
+        evict.Clear();
+        foreach (Long3 k in cache.Keys)
+            if (Math.Abs(k.X - near.X) > KeepRadius || Math.Abs(k.Y - near.Y) > KeepRadius || Math.Abs(k.Z - near.Z) > KeepRadius) evict.Add(k);
+        foreach (Long3 k in evict) cache.Remove(k);
+        evict.Clear();
+        if (cache.Count >= MaxCached) cache.Clear();
     }
 
     /// <summary>The stars in the cells around a position's (SearchCells out), nearest first.</summary>

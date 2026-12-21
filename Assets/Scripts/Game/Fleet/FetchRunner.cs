@@ -36,7 +36,7 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
     readonly List<StreamRock> found = new List<StreamRock>();
     readonly List<RockCandidate> candidates = new List<RockCandidate>();
     readonly List<StreamRock> sources = new List<StreamRock>();
-    readonly Dictionary<string, float> banned = new Dictionary<string, float>();
+    readonly Dictionary<BodyId, float> banned = new Dictionary<BodyId, float>();
     readonly List<int> group = new List<int>();
 
     Ship vessel;
@@ -146,7 +146,7 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
 
     void Ban()
     {
-        if (hasRock) banned[rockId.Key] = Time.time + banSeconds;
+        if (hasRock) banned[rockId] = Time.time + banSeconds;
         ClearRock();
     }
 
@@ -524,10 +524,11 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
                     Key = sources.Count, Kind = r.Piece ? RockKind.Piece : RockKind.Asteroid,
                     Gap = Mathf.Max(0f, (float)(r.Position - grinderAt).Length - r.Radius), Mass = r.Mass,
                     Held = held || ClaimedByOther(this, r.Id),
-                    Banned = anyBanned && banned.TryGetValue(r.Id.Key, out float until) && Time.time < until,
+                    Banned = anyBanned && banned.TryGetValue(r.Id, out float until) && Time.time < until,
                 });
                 sources.Add(r);
             }
+            found.Clear(); // only scratch: don't keep unloaded bodies (and their data) alive until the next search
         }
         pickedIndex = FetchRules.Pick(candidates, limit);
         pickFound = pickedIndex >= 0;

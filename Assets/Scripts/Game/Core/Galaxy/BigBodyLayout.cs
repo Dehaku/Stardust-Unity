@@ -104,6 +104,7 @@ public sealed class BigBodyLayout
     public GeneratedAsteroid[] BodiesOfCell(Long3 cell)
     {
         if (results.TryGetValue(cell, out GeneratedAsteroid[] known)) return known;
+        if (results.Count > MaxCachedCells || fields.Count > MaxCachedCells * 4 || naturals.Count > MaxCachedCells * 4) Trim(); // callers trim too; this is the backstop
         var list = new List<GeneratedAsteroid>();
         foreach (Placed p in Naturals(cell)) list.Add(p.Body);
         if (ForcedOf(RegionOf(cell)).TryGetValue(cell, out List<Placed> forced))
@@ -150,6 +151,9 @@ public sealed class BigBodyLayout
         forcedByRegion.Clear();
         results.Clear();
     }
+
+    /// <summary>Most result cells kept before the layout forgets them all (the same limit the streamer trims at).</summary>
+    public const int MaxCachedCells = 4000;
 
     /// <summary>How many cells are cached.</summary>
     public int CachedCells => results.Count;

@@ -65,6 +65,10 @@ More than one agent works in this project, sometimes at the same time.
 - Scripted key presses in Play need a virtual keyboard: `InputSystem.AddDevice<Keyboard>()`, then `QueueStateEvent`, then remove it.
 - Never make player builds (WebGL or any other platform) unless the user directly asks in that message: a web build takes over an hour.
   When something can only be checked in a build, give the user a list of what to test in it instead.
+- The web build is multithreaded: whatever serves it must send `Cross-Origin-Opener-Policy: same-origin` and
+  `Cross-Origin-Embedder-Policy: require-corp` (the local server `SS.py` in the build folder does). C# threads still don't exist there.
+- **Performance and memory work: read PERFORMANCE.md first.** It has the in-game diagnostics (F3, the console's minute lines, the F4 memory
+  census), how to measure in the editor, the web build's settings and limits, the code rules, and past findings.
 - Imports: say how a download or import will be done before doing it. Never click or bypass Unity's asset-import signature dialog; that
   trust decision is the user's.
 
@@ -94,49 +98,13 @@ More than one agent works in this project, sometimes at the same time.
   full rate (loose or sliding: 20%, with a HUD warning). Anchoring is part of the grinder (its panel, no separate part): 2x rate, heavy drag (not a fixed spot), no
   flying. Tugs feed it with the Fetch asteroids order. Cargo has weight.
 - **Background audio** (2026-12-21, `BackgroundAudio`): in a game, ambient beds (`Resources/Audio/Ambience`) always play quietly, each crossfading into a random
-  next one over its last 8 s; a random music track (`Resources/Audio/Music`) plays every 6 minutes and ducks the beds. Settings > Audio has both volumes and the history.
+  next one over its last 8 s; a random music track (`Resources/Audio/Music`) plays every 12 minutes (Settings > General) and ducks the beds. Settings > Audio has both volumes and the history.
 
-## Floating origin: read before writing anything that has a position
-
-Unity's positions are 32-bit floats. They are only precise within a few kilometres of Unity's (0,0,0): at 10 km slow movement is
-already 20-40% off, at 100 km slow bodies freeze, at 1,000 km meshes visibly break (measured with `Assets/Scenes/PrecisionTest.unity`
-and `Assets/Scripts/Debug/PrecisionProbe.cs`). So Unity coordinates are never the truth for where things are in the galaxy.
-
-**How it works**
-- **The truth is `GalacticPosition`** (`Assets/Scripts/Game/Core/Space`): a sector, three 64-bit whole numbers counting 2 km cubes, plus a
-  double offset from the sector's centre. It is exact at any distance.
-- **Unity position = galactic position minus `WorldOrigin.Origin`**, which is always a sector's centre. Convert with `WorldOrigin.ToUnity`
-  and `WorldOrigin.ToGalactic`.
-- **The origin moves** when the focus (the player's ship, or the camera when there is none) is more than `FloatingOrigin.ShiftDistance`
-  (1250 m) from it along any axis. At the start of the next physics step (first in FixedUpdate, where rendering and physics agree on where
-  interpolated bodies are, so nothing hitches), `WorldOrigin`:
-  1. moves every root object of every loaded scene (DontDestroyOnLoad included) by the same delta;
-  2. offsets the particles of world-space `ParticleSystem`s, and the points of every `TrailRenderer` and world-space `LineRenderer`;
-  3. calls `Physics.SyncTransforms`;
-  4. raises `WorldOrigin.Shifted(Vector3 delta)`. Add the delta to anything that holds a world position.
-
-**Rules: every system, effect and tool follows these**
-1. **Persistent or far-away positions are `GalacticPosition`.** That covers saves, generation, quests, stations and regions, and
-   anything not loaded. Never save a Unity world position. A position local to a ship or body is fine.
-2. **Don't keep a Unity world position across frames unless you handle `Shifted`.** This covers targets, anchors, previous positions,
-   flight paths, `Bounds`, `Ray`, `Plane`, cached matrices, and lists or spatial hashes of positions. Subscribe in OnEnable and
-   unsubscribe in OnDisable. Better still, store the position local to the transform it belongs to (ship-local, body-local), which
-   survives a shift for free.
-3. **Never get a velocity or "how far it moved" from world-position differences across frames** unless you handle `Shifted`. A shift
-   would read as a 2 km jump. Use Rigidbody velocities or local positions.
-4. **Never feed an absolute Unity position into generation, noise, seeds, ores or anything random.** Use `GalacticPosition` or
-   body-local positions. A shift must never change a shape, an ore or a behaviour.
-5. **Effects:**
-   - Prefer Local simulation space for particles.
-   - World-space particles, trails and line renderers are shifted for you, as long as they are components on objects in a loaded scene.
-   - Anything else drawn from world positions must handle `Shifted`: custom VFX, `Graphics.Draw*` with cached matrices, GPU or compute
-     buffers of world positions, decals placed by position.
-   - A line renderer rebuilt every frame from transforms needs nothing.
-6. **Queued or background work** (Voxelica edits, jobs, coroutines, async generation) must convert world positions to body-local before
-   it waits, or re-read them when it runs. A shift can happen in between.
-7. **Physics stays inside the bubble.** Nothing physical should be simulated more than about 3 km from Unity's origin. Distant things are
-   data (`GalacticPosition`), drawn as markers or in scaled space, not live bodies.
-8. **Never give PhysX huge speeds.** The hyperdrive (and anything faster than about 1 km/s) moves the origin, not the Rigidbody.
-9. **Distances and directions to far things:** subtract `GalacticPosition`s (doubles), then convert. Never subtract big floats.
-10. **Test every new system with a forced shift** (`WorldOrigin.ForceShift`, see its summary) while it is working: beams locked on,
-    drones flying, effects playing. Nothing may jump, streak or reset.
+## Positions: the floating origin
+**Before writing or changing anything with a position, read FLOATING-ORIGIN.md.** That covers movement, physics, targets, effects,
+cameras, saves, generation, and anything far away. The core rules, so nothing slips meanwhile:
+- Unity coordinates are not where things are: Unity's origin moves (`WorldOrigin`). The truth is `GalacticPosition`. Save and generate
+  from that, never from a Unity world position.
+- A Unity world position kept across frames must handle `WorldOrigin.Shifted`, or be stored local to its ship or body.
+- Never get a velocity or a distance moved from world positions across frames; never feed a Unity position into noise or seeds.
+- Test new systems with a forced shift (`WorldOrigin.ForceShift`).

@@ -88,6 +88,9 @@ public sealed class GasGiant
     public GasGiantKindDef Def => GasGiantKindDef.Of(Kind);
     /// <summary>"Hydrogen giant" or "Ice giant".</summary>
     public string Name => Def.Name;
+    // Two copies of the same giant (the layout may forget and recompute one) are the same giant.
+    public override bool Equals(object obj) => obj is GasGiant o && o.Id == Id;
+    public override int GetHashCode() => Id.GetHashCode();
     /// <summary>The top of the atmosphere's radius from the centre.</summary>
     public double AtmosphereRadius => Radius + AtmosphereHeight;
     /// <summary>Nothing else is generated within this of its centre, and the hyperdrive stops outside it: cloud tops + atmosphere + 1 km.</summary>
@@ -136,9 +139,27 @@ public sealed class GasGiantLayout : IEnvelopeSource
     public GasGiant InCell(Long3 cell)
     {
         if (cache.TryGetValue(cell, out GasGiant g)) return g;
+        if (cache.Count >= MaxCached) EvictFar(cell);
         g = GiantOfCell(seed, cell);
         cache[cell] = g;
         return g;
+    }
+
+    /// <summary>Most cells kept (a long journey would otherwise keep every cell it passed).</summary>
+    public const int MaxCached = 2048;
+    const long KeepRadius = 12;
+    /// <summary>How many cells are cached.</summary>
+    public int CachedCells => cache.Count;
+    readonly List<Long3> evict = new List<Long3>();
+
+    void EvictFar(Long3 near)
+    {
+        evict.Clear();
+        foreach (Long3 k in cache.Keys)
+            if (Math.Abs(k.X - near.X) > KeepRadius || Math.Abs(k.Y - near.Y) > KeepRadius || Math.Abs(k.Z - near.Z) > KeepRadius) evict.Add(k);
+        foreach (Long3 k in evict) cache.Remove(k);
+        evict.Clear();
+        if (cache.Count >= MaxCached) cache.Clear();
     }
 
     /// <summary>Adds the giants whose cloud tops are within range of a position (into is not cleared), looking in the cells that range reaches (at least SearchCells out).</summary>

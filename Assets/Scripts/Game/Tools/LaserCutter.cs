@@ -129,6 +129,7 @@ public class LaserCutter : MonoBehaviour, IPartPanelSource
     readonly List<LaserBeam> beams = new List<LaserBeam>();
     readonly List<LaserPlaneView> storedViews = new List<LaserPlaneView>();
     readonly HashSet<StreamedBody> restored = new HashSet<StreamedBody>();
+    int lastRestoredPrune;
     AudioSource hum, whine, crackle, oneShot;
     float nextRestore, nextShake, nextStatus, soundLevel;
     string status = "";
@@ -405,7 +406,11 @@ public class LaserCutter : MonoBehaviour, IPartPanelSource
             if (saved == null || saved.Length == 0 || !streamed.TryGetComponent(out AsteroidBody body) || LaserCutMemory.Of(body) != null) continue;
             LaserCutMemory.For(body).Restore(saved);
         }
-        if (restored.Count > 64) restored.RemoveWhere(s => s == null);
+        if (restored.Count > 0 && Time.frameCount - lastRestoredPrune > 300)
+        {
+            lastRestoredPrune = Time.frameCount;
+            restored.RemoveWhere(s => s == null); // a destroyed body keeps its wrapper (and all it references) alive while it sits here
+        }
     }
 
     void LateUpdate()

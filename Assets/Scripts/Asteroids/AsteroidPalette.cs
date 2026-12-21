@@ -91,6 +91,7 @@ public class AsteroidPalette : MonoBehaviour
     public static float RichnessFor(VoxelGenerator generator, int slot)
     {
         if (generator == null) return 1f;
+        if (Application.isPlaying) Prune();
         if (!cache.TryGetValue(generator, out AsteroidPalette palette) || palette == null)
         {
             palette = generator.GetComponentInParent<AsteroidPalette>();
@@ -107,7 +108,7 @@ public class AsteroidPalette : MonoBehaviour
         if (Time.frameCount - lastPrune < 600) return;
         lastPrune = Time.frameCount;
         var dead = new List<VoxelGenerator>();
-        foreach (VoxelGenerator key in cache.Keys) if (key == null) dead.Add(key);
+        foreach (KeyValuePair<VoxelGenerator, AsteroidPalette> kv in cache) if (kv.Key == null) dead.Add(kv.Key);
         foreach (VoxelGenerator key in dead) cache.Remove(key);
     }
 
@@ -183,6 +184,17 @@ public class AsteroidPalette : MonoBehaviour
         GetComponentsInChildren(true, renderers);
         foreach (Renderer r in renderers)
             if (r is MeshRenderer && r.GetComponent<VoxelPiece>() != null) Stamp(r);
+        renderers.Clear(); // only a scratch list: don't keep the body's renderers (and what they reference) alive between changes
+    }
+
+    void OnDestroy()
+    {
+        renderers.Clear();
+        if (cache.Count == 0) return;
+        List<VoxelGenerator> mine = null;
+        foreach (KeyValuePair<VoxelGenerator, AsteroidPalette> kv in cache)
+            if (kv.Value == this) (mine ??= new List<VoxelGenerator>()).Add(kv.Key);
+        if (mine != null) foreach (VoxelGenerator key in mine) cache.Remove(key);
     }
 
     Vector4 appliedS0, appliedS1, appliedS2;

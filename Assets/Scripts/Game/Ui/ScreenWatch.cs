@@ -16,6 +16,9 @@ public sealed class ScreenWatch : MonoBehaviour
     static void Create()
     {
         if (FindFirstObjectByType<ScreenWatch>() != null) return;
+        // Whether the web build's multithreading took: 0 job workers means every job (voxel meshes, colliders) runs on the main thread,
+        // usually because the page isn't cross-origin isolated (the server must send the COOP and COEP headers).
+        Debug.Log($"[Stardust] Threads: {Unity.Jobs.LowLevel.Unsafe.JobsUtility.JobWorkerCount} job workers, {SystemInfo.processorCount} cores");
         var go = new GameObject("Screen Watch");
         DontDestroyOnLoad(go);
         go.AddComponent<ScreenWatch>();

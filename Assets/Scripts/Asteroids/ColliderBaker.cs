@@ -814,6 +814,7 @@ public class ColliderBaker : MonoBehaviour
     readonly Dictionary<VoxelGenerator, ChunkInfo> chunkInfos = new Dictionary<VoxelGenerator, ChunkInfo>();
     readonly List<ChunkInfo> chunkList = new List<ChunkInfo>();
     bool groupsDirty = true;
+    int lastDeadScan;
     readonly Dictionary<AsteroidBody, BodyInfo> bodyInfos = new Dictionary<AsteroidBody, BodyInfo>();
     readonly List<BodyInfo> activeInfos = new List<BodyInfo>();
     readonly List<AsteroidBody> goneBodies = new List<AsteroidBody>();
@@ -880,6 +881,13 @@ public class ColliderBaker : MonoBehaviour
     /// <summary>Sorts the chunks by body, and puts each chunk's and each body's box into world space.</summary>
     void GatherBodies()
     {
+        if (!groupsDirty && Time.frameCount - lastDeadScan > 600)
+        {
+            // Pieces normally report their own destruction (PieceDestroyed); this catches any that didn't, so their state, meshes and
+            // references to the body don't stay in states for good.
+            lastDeadScan = Time.frameCount;
+            foreach (VoxelPiece key in states.Keys) if (key == null) { groupsDirty = true; break; }
+        }
         if (groupsDirty) Regroup();
         foreach (BodyInfo info in bodyInfos.Values) { info.chunks.Clear(); info.hasBox = false; info.seen = false; }
         activeInfos.Clear();
