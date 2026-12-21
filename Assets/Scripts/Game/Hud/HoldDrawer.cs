@@ -10,15 +10,15 @@ using UnityEngine.UI;
 /// <summary>
 /// The hold drawer: a slim "HOLD" tab on the right screen edge (with a tiny fill bar, and a dot when something came in while it was shut) that slides a
 /// panel out: the credits on top, a grid of squares (each a fixed Mass, HoldGrid) coloured by matter, a row per matter (biggest first), what it would fetch at
-/// a Trade station, and the cargo doors' key. It reads the flown ship's storage network, as the Operations window's Cargo tab does, a few times a second,
+/// a Trade station, the Send strip (HoldDrawer.Send: the Transport bay, launched from here), and the cargo doors' key. It reads the flown ship's storage network, as the Operations window's Cargo tab does, a few times a second,
 /// and rebuilds only when something changed. Click the tab, or press the Hold key (Hud map, P), to slide it; the choice is remembered. Clicking a matter row
 /// opens the Cargo tab. Made at start (no scene setup). Its canvas sits under the windows (order 14), so the map hides it like the rest of the HUD.
 /// </summary>
-public class HoldDrawer : MonoBehaviour
+public partial class HoldDrawer : MonoBehaviour
 {
     const string OpenPref = "Stardust.HoldDrawerOpen";
     const float Width = 300f, TabWidth = 34f, TabHeight = 132f, Pad = 14f, RowHeight = 24f, SlideSeconds = 0.2f, PollSeconds = 0.25f;
-    const float GridTop = 74f, FooterBase = 40f, DoorLine = 20f, MaxHeight = 880f, Gap = 3f;
+    const float GridTop = 74f, FooterBase = 40f, DoorLine = 20f, MaxHeight = 960f, Gap = 3f;
     const int Columns = 10;
 
     static HoldDrawer instance;
@@ -53,6 +53,7 @@ public class HoldDrawer : MonoBehaviour
         public RectTransform Root;
         public Image Dot;
         public TMP_Text Name, Amount;
+        public Button Send;
         public int Matter;
     }
 
@@ -84,6 +85,10 @@ public class HoldDrawer : MonoBehaviour
     readonly List<Row> rows = new List<Row>();
     readonly List<KeyValuePair<int, float>> order = new List<KeyValuePair<int, float>>();
     int[] layout = new int[0];
+    int rowScroll, rowsShown;
+    RectTransform rowTrack, rowThumb, tip;
+    TMP_Text tipText;
+    int tipCell = -1;
 
     void Awake()
     {
@@ -156,12 +161,27 @@ public class HoldDrawer : MonoBehaviour
         rowsBox = Ui.Node("Matters", panel).TopBand(Pad, Pad, 100f, 10f);
         empty = Ui.Label(rowsBox, "Nothing in the hold", 16f, Ui.Faint, UiWeight.Medium);
         empty.rectTransform.TopBand(0f, 0f, 0f, RowHeight);
+        rowTrack = Ui.Node("Scroll track", rowsBox);
+        Ui.Flat(rowTrack, new Color(1f, 1f, 1f, 0.06f));
+        rowThumb = Ui.Node("Scroll thumb", rowTrack);
+        Ui.Flat(rowThumb, new Color(Ui.Accent.r, Ui.Accent.g, Ui.Accent.b, 0.55f));
+        rowTrack.gameObject.SetActive(false);
 
         dividerBottom = Ui.Node("Divider", panel);
         Ui.Flat(dividerBottom, new Color(1f, 1f, 1f, 0.1f));
         sell = Ui.Label(panel, "", 17f, Ui.Gold, UiWeight.SemiBold);
         doors = Ui.Label(panel, "", 14f, Ui.Dim, UiWeight.Medium, TextAlignmentOptions.BottomLeft);
         doors.textWrappingMode = TextWrappingModes.Normal;
+        BuildSend();
+
+        // The name of the matter under the pointer, over its squares.
+        tip = Ui.Node("Square tip", panel);
+        tip.anchorMin = tip.anchorMax = new Vector2(0.5f, 0.5f);
+        tip.pivot = new Vector2(0.5f, 0f);
+        Ui.Frame(tip, new Color(0.02f, 0.04f, 0.06f, 0.96f), new Color(0.2f, 0.34f, 0.42f, 1f), false, 0.6f);
+        tipText = Ui.Label(tip, "", 14f, Ui.Text, UiWeight.SemiBold, TextAlignmentOptions.Midline);
+        tipText.rectTransform.Stretch(6f, 0f, 6f, 0f);
+        tip.gameObject.SetActive(false);
     }
 
     void BuildTab()
@@ -234,6 +254,67 @@ public class HoldDrawer : MonoBehaviour
         Vector2 at = mouse != null ? mouse.position.ReadValue() : Vector2.zero;
         PointerOver = mouse != null && !MapScreen.IsOpen
                       && (RectTransformUtility.RectangleContainsScreenPoint(tab, at, null) || RectTransformUtility.RectangleContainsScreenPoint(panel, at, null));
+        HoverRows(at, PointerOver);
+        HoverSquares(at, PointerOver && open, mouse != null && mouse.leftButton.wasPressedThisFrame);
+        float wheel = mouse != null && PointerOver && open ? mouse.scroll.ReadValue().y : 0f;
+        if (wheel != 0f && !WheelTargets(at, wheel > 0f ? -1 : 1)) WheelRows(at, wheel > 0f ? -1 : 1);
+    }
+
+    /// <summary>The mouse wheel over the matter rows scrolls them when there are more than fit.</summary>
+    void WheelRows(Vector2 at, int step)
+    {
+        if (!RectTransformUtility.RectangleContainsScreenPoint(rowsBox, at, null)) return;
+        int before = rowScroll;
+        rowScroll = Mathf.Clamp(rowScroll + step, 0, Mathf.Max(0, order.Count - rowsShown));
+        if (rowScroll != before) Relayout();
+    }
+
+    /// <summary>Names the matter under the pointer over its squares; a click there picks it to send alone (with a Transport bay).</summary>
+    void HoverSquares(Vector2 at, bool over, bool clicked)
+    {
+        int index = -1;
+        if (over && grid.gameObject.activeInHierarchy && RectTransformUtility.ScreenPointToLocalPointInRectangle(grid, at, null, out Vector2 local))
+        {
+            Rect r = grid.rect;
+            float cell = (Width - Pad * 2f - Gap * (Columns - 1)) / Columns;
+            float x = local.x - r.xMin, y = r.yMax - local.y;
+            if (x >= 0f && y >= 0f && x < r.width && y < r.height)
+            {
+                int col = Mathf.Min(Columns - 1, Mathf.FloorToInt(x / (cell + Gap)));
+                int line = Mathf.FloorToInt(y / (cell + Gap));
+                int i = line * Columns + col;
+                if (i >= 0 && i < layout.Length && i < cells.Count && cells[i].gameObject.activeSelf && layout[i] != HoldGrid.Empty) index = i;
+            }
+        }
+        if (index != tipCell)
+        {
+            tipCell = index;
+            tip.gameObject.SetActive(index >= 0);
+            if (index >= 0)
+            {
+                int m = layout[index];
+                string name = m >= 0 ? MatterInfo.DisplayName((Matter)m) : "Parts";
+                float amount = m >= 0 ? amounts[m] : Mathf.Max(0f, crafting.Storage.Used - SumOfMatter());
+                tipText.text = name + Ui.Colored("  " + Ui.Num(amount), Ui.HexDim);
+                tip.sizeDelta = new Vector2(tipText.GetPreferredValues(tipText.text).x + 14f, 24f);
+                RectTransform c = cells[index].rectTransform;
+                Vector3 top = c.TransformPoint(new Vector3(c.rect.center.x, c.rect.yMax + 4f, 0f));
+                tip.position = top;
+                Vector2 p = tip.anchoredPosition; // keep it inside the drawer
+                float half = tip.sizeDelta.x * 0.5f, edge = Width * 0.5f - 4f;
+                p.x = Mathf.Clamp(p.x, -edge + half, edge - half);
+                tip.anchoredPosition = p;
+                tip.SetAsLastSibling();
+            }
+        }
+        if (clicked && index >= 0 && hasBay && layout[index] >= 0) { UiSkin.Click(); PickMatter(layout[index]); }
+    }
+
+    float SumOfMatter()
+    {
+        float t = 0f;
+        for (int i = 0; i < amounts.Length; i++) t += amounts[i];
+        return t;
     }
 
     void FindShip()
@@ -248,6 +329,8 @@ public class HoldDrawer : MonoBehaviour
         lastHash = int.MinValue;
         freshDot = false;
         nextPoll = 0f;
+        rowScroll = 0;
+        ForgetSendShip();
     }
 
     void ReadKey(bool visible)
@@ -274,6 +357,7 @@ public class HoldDrawer : MonoBehaviour
     {
         if (open == value) return;
         open = value;
+        if (!open) listOpen = false;
         PlayerPrefs.SetInt(OpenPref, open ? 1 : 0);
         if (open) { freshDot = false; if (tabDot != null) tabDot.gameObject.SetActive(false); }
     }
@@ -289,6 +373,7 @@ public class HoldDrawer : MonoBehaviour
     void Poll()
     {
         IMatterStore store = crafting.Storage;
+        int send = SendPoll();
         float matterSum = 0f;
         int hash = 17;
         unchecked
@@ -307,6 +392,8 @@ public class HoldDrawer : MonoBehaviour
             hash = hash * 31 + (bays != null && bays.Count > 0 ? 1 + (int)bays.State * 2 + Mathf.RoundToInt(bays.WeldedMass) * 16 : 0);
             hash = hash * 31 + (clamps != null && clamps.Count > 0 ? 1 + clamps.Holding * 2 + Mathf.RoundToInt(clamps.HeldMass) * 16 : 0);
             hash = hash * 31 + KeyHint("Ship", "CargoDoors", "K").GetHashCode();
+            hash = hash * 31 + send;
+            hash = hash * 31 + rowScroll;
         }
 
         if (lastMatterSum >= 0f && matterSum > lastMatterSum + 0.5f && !open) freshDot = true;
@@ -318,9 +405,12 @@ public class HoldDrawer : MonoBehaviour
         tabFill.offsetMin = tabFill.offsetMax = Vector2.zero;
         tabFillImage.color = fill >= 0.999f ? Ui.Bad : fill >= 0.85f ? Ui.Amber : Ui.Accent;
 
-        if (hash == lastHash) return;
-        lastHash = hash;
-        Refill(store);
+        if (hash != lastHash)
+        {
+            lastHash = hash;
+            Refill(store);
+        }
+        RefreshSend();
     }
 
     /// <summary>Everything the drawer says, redone (only when the hold, the credits or the doors changed).</summary>
@@ -355,7 +445,9 @@ public class HoldDrawer : MonoBehaviour
             if (cells[i].gameObject.activeSelf != on) cells[i].gameObject.SetActive(on);
             if (!on) continue;
             int what = layout[i];
-            cells[i].color = what >= 0 ? CraftingWindow.ColorOfMatter((Matter)what) : what == HoldGrid.Other ? new Color(0.55f, 0.75f, 1f) : new Color(1f, 1f, 1f, 0.07f);
+            Color c = what >= 0 ? CraftingWindow.ColorOfMatter((Matter)what) : what == HoldGrid.Other ? new Color(0.55f, 0.75f, 1f) : new Color(1f, 1f, 1f, 0.07f);
+            if (sendOnly >= 0 && what != sendOnly && what != HoldGrid.Empty) c.a *= 0.28f; // a picked matter: the rest dims
+            cells[i].color = c;
         }
         int gridRows = Mathf.Max(1, Mathf.CeilToInt(count / (float)Columns));
         float cell = (Width - Pad * 2f - Gap * (Columns - 1)) / Columns;
@@ -369,9 +461,13 @@ public class HoldDrawer : MonoBehaviour
         order.Sort((a, b) => { int c = b.Value.CompareTo(a.Value); return c != 0 ? c : a.Key.CompareTo(b.Key); });
         if (other > 0.05f) order.Add(new KeyValuePair<int, float>(HoldGrid.Other, other));
         float rowsTop = GridTop + gridHeight + 12f;
-        int fits = Mathf.Max(1, Mathf.FloorToInt((MaxHeight - rowsTop - FooterBase - DoorLine * 2f - 10f) / RowHeight));
+        float sendHeight = SendHeight();
+        int fits = Mathf.Max(1, Mathf.FloorToInt((MaxHeight - rowsTop - FooterBase - DoorLine * 2f - 10f - sendHeight) / RowHeight));
         int shown = Mathf.Min(order.Count, fits);
-        int hidden = order.Count - shown;
+        rowsShown = shown;
+        rowScroll = Mathf.Clamp(rowScroll, 0, Mathf.Max(0, order.Count - shown));
+        int hidden = order.Count - shown - rowScroll; // below the last row shown
+        bool rowsScroll = order.Count > shown;
         while (rows.Count < shown) rows.Add(MakeRow());
         for (int i = 0; i < rows.Count; i++)
         {
@@ -379,13 +475,15 @@ public class HoldDrawer : MonoBehaviour
             bool on = i < shown;
             if (row.Root.gameObject.activeSelf != on) row.Root.gameObject.SetActive(on);
             if (!on) continue;
-            int m = order[i].Key;
+            int m = order[rowScroll + i].Key;
             row.Matter = m;
-            row.Root.TopBand(0f, 0f, i * RowHeight, RowHeight);
+            if (row != hovered && row.Send.gameObject.activeSelf) ShowRowSend(row, false); // only the row under the pointer offers send
+            row.Root.TopBand(0f, rowsScroll ? 8f : 0f, i * RowHeight, RowHeight);
             row.Dot.color = m >= 0 ? CraftingWindow.ColorOfMatter((Matter)m) : new Color(0.55f, 0.75f, 1f);
             string name = m >= 0 ? MatterInfo.DisplayName((Matter)m) : "Parts";
             row.Name.text = i == shown - 1 && hidden > 0 ? name + Ui.Colored("  +" + hidden + " more", Ui.HexDim) : name;
-            row.Amount.text = Ui.Num(order[i].Value);
+            row.Name.color = m >= 0 && m == sendOnly ? Ui.Accent : Ui.Text;
+            row.Amount.text = Ui.Num(order[rowScroll + i].Value);
         }
         int lines = shown;
         empty.gameObject.SetActive(order.Count == 0);
@@ -393,6 +491,14 @@ public class HoldDrawer : MonoBehaviour
         float rowsHeight = lines * RowHeight;
         rowsBox.offsetMin = new Vector2(Pad, -rowsTop - rowsHeight);
         rowsBox.offsetMax = new Vector2(-Pad, -rowsTop);
+        rowTrack.gameObject.SetActive(rowsScroll);
+        if (rowsScroll)
+        {
+            rowTrack.TopRight(0f, 2f, 3f, rowsHeight - 4f);
+            float thumb = Mathf.Max(12f, (rowsHeight - 4f) * shown / order.Count);
+            int maxScroll = Mathf.Max(1, order.Count - shown);
+            rowThumb.TopBand(0f, 0f, (rowsHeight - 4f - thumb) * rowScroll / maxScroll, thumb);
+        }
 
         // The footer: what it would fetch, and the doors.
         int worth = CargoSale.Quote(amounts);
@@ -406,7 +512,8 @@ public class HoldDrawer : MonoBehaviour
         sell.rectTransform.BottomBand(Pad, Pad, 8f + DoorLine * doorLines + 2f, 24f);
         dividerBottom.BottomBand(Pad, Pad, footer, 1f);
 
-        panel.sizeDelta = new Vector2(Width, Mathf.Min(MaxHeight, rowsTop + rowsHeight + 10f + footer));
+        LayoutSend(rowsTop + rowsHeight + 10f, sendHeight);
+        panel.sizeDelta = new Vector2(Width, Mathf.Min(MaxHeight, rowsTop + rowsHeight + 10f + sendHeight + footer));
     }
 
     string DoorsLine()
@@ -451,6 +558,9 @@ public class HoldDrawer : MonoBehaviour
         row.Name.rectTransform.TopBand(26f, 74f, 0f, RowHeight);
         row.Amount = Ui.Label(root, "", 16f, Ui.Dim, UiWeight.Medium, TextAlignmentOptions.MidlineRight);
         row.Amount.rectTransform.TopRight(6f, 0f, 70f, RowHeight);
+        row.Send = Ui.Button(root, "send", UiButton.ChipOn, () => SendNow(row.Matter), 13f);
+        ((RectTransform)row.Send.transform).TopRight(4f, 2f, RowSendWidth, RowHeight - 4f);
+        row.Send.gameObject.SetActive(false);
         return row;
     }
 }

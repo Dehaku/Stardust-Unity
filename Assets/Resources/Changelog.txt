@@ -3,6 +3,13 @@
 // Lines starting with // are notes for us and are not shown. Keep the top version the same as Player Settings' version.
 
 # 0.16.0 | 2026-12-21
+- Send cargo from the hold drawer (P): with a Transport bay, pick a ship or Trade station (the nearest station first; each shows its distance and cost) and press Send; click a matter's squares to send only it, or hover a matter and send just that
+- The hold drawer is taller, its matter list and target list scroll with the mouse wheel, and hovering a square names its matter
+- The Cargo tab has a Transport section in place of Used by: the same targets and Send buttons for the selected matter. Right-click a matter for an Archives button
+- The quest tracker sits at the bottom left now, and moves beside the build menu when they would overlap
+- Your ship's class (Asteroid-class, Moon-class...) and the Mass still needed for the next class show above the build menu instead of on the bottom strip
+- An anchored grinder ship no longer acts like a wall: it has heavy drag instead, so light bumps barely move it and nothing bounces off it
+- Music plays every 12 minutes by default, set in Settings > General; the ambient sound drops lower while music plays; builder drones are a little louder
 - New sounds: the grinder rumbles like rolling earth (no more screeching bite), a laser split lands like a blast on stone as the cutter winds down, scans ping with a deep sonar and a long tail
 - The Warp Drive has sound: an engine surge as the bubble opens, a dark hum while it holds, and the engine winding down as it closes
 - Background audio: quiet ambient beds always play, fading into each other, and a music track plays now and then; Ambience and Music volumes and a history of what played are in Settings > Audio

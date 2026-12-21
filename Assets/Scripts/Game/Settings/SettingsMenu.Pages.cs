@@ -48,6 +48,9 @@ public sealed partial class SettingsMenu
     {
         Header(list, "INTERFACE");
         SwitchRow(list, r, "HUD bar at the bottom", "Credits, hold, power, fuel, heat and speed in one bar: on puts it along the bottom of the screen, off along the top.", GameSettings.HudBottom);
+        Header(list, "MUSIC");
+        SliderRow(list, r, "Music every", "How often a music track plays in a game, in minutes (the ambient beds always play).", GameSettings.MusicEvery,
+                  2f, 30f, 1f, v => Mathf.RoundToInt(v) + " min");
     }
 
     void BuildAudio(RectTransform list, List<Action> r)

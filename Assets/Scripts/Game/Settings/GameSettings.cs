@@ -34,7 +34,7 @@ public static class GameSettings
     public static event Action Changed;
 
     public static SettingOption Quality, Msaa, ShadowDistance, FrameCap;
-    public static SettingFloat RenderScale, MasterVolume, AmbienceVolume, MusicVolume, Steer, Orbit, MapOrbit;
+    public static SettingFloat MusicEvery, RenderScale, MasterVolume, AmbienceVolume, MusicVolume, Steer, Orbit, MapOrbit;
     public static SettingBool Shadows, VSync, FullScreen, InvertY, HudBottom, BodyBumps, BodyMacro, BodyCavity, BodySpaceLight, BodyGlints, BodyIceSheen, BodyFreshCuts;
 
     static float saveAt = -1f;
@@ -46,7 +46,7 @@ public static class GameSettings
     {
         Provider = null; Store = null; Controls = null; Changed = null;
         Quality = null; Msaa = null; ShadowDistance = null; FrameCap = null;
-        RenderScale = null; MasterVolume = null; AmbienceVolume = null; MusicVolume = null; Steer = null; Orbit = null; MapOrbit = null;
+        MusicEvery = null; RenderScale = null; MasterVolume = null; AmbienceVolume = null; MusicVolume = null; Steer = null; Orbit = null; MapOrbit = null;
         Shadows = null; VSync = null; FullScreen = null; InvertY = null; HudBottom = null;
         BodyBumps = null; BodyMacro = null; BodyCavity = null; BodySpaceLight = null; BodyGlints = null; BodyIceSheen = null; BodyFreshCuts = null;
         saveAt = -1f; syncKeys = false; runner = null;
@@ -137,6 +137,8 @@ public static class GameSettings
         BodyFreshCuts = s.GetOrCreateBool("graphics.bodyFreshCuts", true, G(GraphicsGroup), new GetSetConnection<bool>(() => BodyLook.FreshCuts, v => BodyLook.FreshCuts = v), Provider);
         // Interface (on the Graphics page, so its reset covers it): the HUD strip's side of the screen, read by HudStrip.
         HudBottom = s.GetOrCreateBool("interface.hudBottom", true, G(GeneralGroup), new GetSetConnection<bool>(() => HudStrip.AtBottom, v => HudStrip.AtBottom = v), Provider);
+        // General: how often a music track plays, in minutes (read live by BackgroundAudio).
+        MusicEvery = s.GetOrCreateFloat("general.musicEvery", 12f, G(GeneralGroup), new GetSetConnection<float>(() => BackgroundAudio.MusicEveryMinutes, v => BackgroundAudio.MusicEveryMinutes = v), Provider);
         // Audio: every sound plays through the listener (no mixer groups, no separate music), so the master volume is the one control.
         MasterVolume = s.GetOrCreateFloat("audio.master", 100f, G(AudioGroup), new AudioVolumeConnection(new Vector2(SettingsMath.VolumeMin, SettingsMath.VolumeMax)), Provider);
         AmbienceVolume = s.GetOrCreateFloat("audio.ambience", 0.35f, G(AudioGroup), new GetSetConnection<float>(() => BackgroundAudio.Volume, v => BackgroundAudio.Volume = v), Provider);

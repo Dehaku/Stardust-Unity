@@ -3,9 +3,9 @@ using System.Text;
 using UnityEngine;
 
 /// <summary>
-/// Fills in the HUD strip (HudStrip): credits, the hold's colour bar, power, fuel, heat, speed with its chips, the rank, and the job tracker. Every
+/// Fills in the HUD strip (HudStrip): credits, the hold's colour bar, power, fuel, heat, speed with its chips, and the job tracker. Every
 /// number comes from the same place the retired panels read it (ShipPower, ShipHeat/ShipThermal, the burn rate and times of GameHud.Fuel.cs, the
-/// storage, PlayerState.RankOf, the hyperdrive's speed). It runs five times a second and only sets text that changed. Nothing here keeps a world position:
+/// storage, the hyperdrive's speed). It runs five times a second and only sets text that changed. Nothing here keeps a world position:
 /// the tracker's distances are measured from the ship to the station as it is now.
 /// </summary>
 public partial class GameHud
@@ -40,7 +40,6 @@ public partial class GameHud
         StripFuel();
         StripHeat();
         StripSpeed();
-        StripRank();
         StripTracker(state);
     }
 
@@ -237,18 +236,6 @@ public partial class GameHud
         else if (hyper != null && hyper.Installed && hyper.State == HyperState.Dropping) strip.ModeChip.Set("DROPPING", Amber);
         else if (ship.Tether != null && ship.Tether.Latched) strip.ModeChip.Set("TOWING", new Color(1f, 0.78f, 0.35f));
         else strip.ModeChip.Show(false);
-    }
-
-    void StripRank()
-    {
-        RankStatus rank = PlayerState.RankOf(ship.Body.mass, ship.Storage);
-        stripSb.Clear();
-        stripSb.Append("<b><color=#").Append(Hex(questColor)).Append('>').Append(rank.Title.ToUpperInvariant()).Append("</color></b>");
-        HudStrip.Put(strip.RankName, stripSb.ToString());
-        stripSb.Clear();
-        stripSb.Append("<color=#").Append(Hex(DimText)).Append('>').Append(rank.IsTop ? "TOP RANK" : rank.NextTitle.ToUpperInvariant()).Append("</color>");
-        HudStrip.Put(strip.NextName, stripSb.ToString());
-        strip.SetRank(rank.IsTop ? 1f : rank.Progress);
     }
 
     /// <summary>The job tracker: the nearest Quest station's body request, then each accepted job (title, progress, station and how far), at most five lines.</summary>

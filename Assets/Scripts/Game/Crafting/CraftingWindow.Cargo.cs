@@ -161,8 +161,9 @@ public partial class CraftingWindow
         RectTransform detail = Ui.Section(detailBox, "", "");
         // The detail scrolls when the window is too short for all of it.
         RectTransform detailList = Ui.Scroll(Ui.Node("Body", detail).Stretch(18f, 6f, 8f, 12f));
-        AddRegion(Tab.Cargo, detailList, () => unchecked(cargoPick * 31 + cargoPartPick * 7919 + (Player.Active != null && Player.Active.CanBuyMatter ? 1 : 0) + (Player.Active != null && Player.Active.CanGetMatterFree ? 2 : 0)),
+        AddRegion(Tab.Cargo, detailList, () => unchecked(cargoPick * 31 + cargoPartPick * 7919 + (Player.Active != null && Player.Active.CanBuyMatter ? 1 : 0) + (Player.Active != null && Player.Active.CanGetMatterFree ? 2 : 0) + TransportSig(detailList) * 4099),
                   r => BuildCargoDetail(r));
+        tabRefresh[(int)Tab.Cargo].Add(RefreshTargetList);
 
         TopChip(Tab.Cargo, () => crafting.GetComponent<Ship>() is Ship s && s.Record != null ? s.Record.Name : "");
         TopChip(Tab.Cargo, () =>
@@ -322,6 +323,7 @@ public partial class CraftingWindow
         bool picked = (int)m == cargoPick && cargoPartPick < 0;
         RectTransform row = Ui.Row(region.Root, 34f, picked ? Ui.Selected : new Color(1f, 1f, 1f, 0.025f), picked ? new Color(Ui.Accent.r, Ui.Accent.g, Ui.Accent.b, 0.5f) : new Color(0f, 0f, 0f, 0f));
         Clickable(row, () => { if (AltHeld) OpenArchive((int)m); else { cargoPick = (int)m; cargoPartPick = -1; } });
+        row.gameObject.AddComponent<ClickCatcher>().On = e => { if (e.button == UnityEngine.EventSystems.PointerEventData.InputButton.Right) OpenMatterMenu(m, e.position); };
         RectTransform cells = Ui.Node("Cells", row).Stretch(4f, 0f, 12f, 0f);
         RectTransform Cell(float x, float w) => Ui.Node("Cell", cells).Anchors(new Vector2(x, 0f), new Vector2(x + w, 1f));
 
@@ -646,14 +648,27 @@ public partial class CraftingWindow
         }
         y += 44f;
 
-        Caption(box, "USED BY").rectTransform.TopBand(0f, 0f, y, 22f);
-        y += 24f;
+        y = BuildTransportBlock(region, box, y, m);
+
+        // Used By stays under the Transport block only when it fits in what is left of the viewport.
+        TMP_Text usedCap = Caption(box, "USED BY");
+        usedCap.rectTransform.TopBand(0f, 0f, y, 22f);
         TMP_Text usedBy = Ui.Para(box, UsedByText(m), 17f, Ui.Text);
-        usedBy.rectTransform.TopBand(0f, 0f, y, 10f);
+        usedBy.rectTransform.TopBand(0f, 0f, y + 24f, 10f);
         usedBy.ForceMeshUpdate();
         float usedHeight = Mathf.Max(24f, usedBy.GetPreferredValues(usedBy.text, Mathf.Max(200f, region.Root.rect.width), 0f).y);
-        usedBy.rectTransform.Height(usedHeight + 4f);
-        height.preferredHeight = y + usedHeight + 12f;
+        float viewHeight = region.Root.parent is RectTransform viewport ? viewport.rect.height : 0f;
+        if (y + 24f + usedHeight + 12f <= viewHeight)
+        {
+            usedBy.rectTransform.Height(usedHeight + 4f);
+            height.preferredHeight = y + 24f + usedHeight + 12f;
+        }
+        else
+        {
+            Destroy(usedCap.gameObject);
+            Destroy(usedBy.gameObject);
+            height.preferredHeight = y + 4f;
+        }
 
         region.Refresh.Add(() =>
         {

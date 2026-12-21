@@ -41,4 +41,13 @@ public static class Ranks
             IsTop = top,
         };
     }
+
+    /// <summary>The Mass still needed to reach the next rank (the next class size), or 0 at the top.</summary>
+    public static double MassToNext(float mass)
+    {
+        RankStatus r = Evaluate(mass);
+        if (r.IsTop) return 0.0;
+        double m = mass > 0f ? mass : 0.0;
+        return Math.Max(0.0, Thresholds[r.Index + 1] - m);
+    }
 }

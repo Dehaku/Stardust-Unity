@@ -91,7 +91,7 @@ More than one agent works in this project, sometimes at the same time.
 - **Each sound has its own volume, set in the project** (2026-12-21): `Assets/Resources/SoundLevels.asset` (menu Stardust/Sound Levels adds
   every sound the game plays). Anything that plays a clip multiplies by `SoundLevels.Of(clip)`; `WorldSound.Play` already does.
 - **The grinder is fed, not flown** (2026-12-21): it bites (no melting), its drum spins up, and a body held still by clamps or a tractor grinds at
-  full rate (loose or sliding: 20%, with a HUD warning). Anchoring is part of the grinder (its panel, no separate part): 2x rate, holds the spot, no
+  full rate (loose or sliding: 20%, with a HUD warning). Anchoring is part of the grinder (its panel, no separate part): 2x rate, heavy drag (not a fixed spot), no
   flying. Tugs feed it with the Fetch asteroids order. Cargo has weight.
 - **Background audio** (2026-12-21, `BackgroundAudio`): in a game, ambient beds (`Resources/Audio/Ambience`) always play quietly, each crossfading into a random
   next one over its last 8 s; a random music track (`Resources/Audio/Music`) plays every 6 minutes and ducks the beds. Settings > Audio has both volumes and the history.

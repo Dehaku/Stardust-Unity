@@ -26,8 +26,14 @@ public class BuildCatalog : MonoBehaviour
     /// between the catalog and that panel. Set by the HUD.</summary>
     public static float StatsLeft { get; set; }
 
+    static Rect screenRect;
+    static bool screenRectValid;
+
+    /// <summary>The open catalog's rectangle in screen pixels (false while it is closed): the HUD keeps the job tracker clear of it.</summary>
+    public static bool TryGetScreenRect(out Rect rect) { rect = screenRect; return screenRectValid; }
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() { PointerOver = false; StatsLeft = 0f; }
+    static void ResetStatics() { PointerOver = false; StatsLeft = 0f; screenRectValid = false; }
 
     GameObject root;
     Canvas canvas;
@@ -38,7 +44,9 @@ public class BuildCatalog : MonoBehaviour
     readonly List<float> chipWidths = new List<float>();
     readonly List<Action> refresh = new List<Action>();
     readonly List<(PartKind kind, Image back, TMP_Text count)> tiles = new List<(PartKind, Image, TMP_Text)>();
-    TMP_Text title;
+    TMP_Text title, classTitle, classNote;
+    RectTransform classFill;
+    readonly Vector3[] panelCorners = new Vector3[4];
     int group = -1;           // the chip picked: -1 All, else a palette page
     bool haveOnly;
     string filter = "";
@@ -64,6 +72,7 @@ public class BuildCatalog : MonoBehaviour
     void OnDisable()
     {
         PointerOver = false;
+        screenRectValid = false;
         ShipControls.CatalogBlock = false;
         ResetLens();
     }
@@ -80,9 +89,14 @@ public class BuildCatalog : MonoBehaviour
         if (!open)
         {
             PointerOver = false;
+            screenRectValid = false;
             ShipControls.CatalogBlock = false;
             return;
         }
+
+        panel.GetWorldCorners(panelCorners); // an overlay canvas: world corners are screen pixels
+        screenRect = Rect.MinMaxRect(panelCorners[0].x, panelCorners[0].y, panelCorners[2].x, panelCorners[2].y);
+        screenRectValid = true;
 
         LayOutChips();
         int g = GridSig();
@@ -94,6 +108,7 @@ public class BuildCatalog : MonoBehaviour
             nextRefresh = Time.unscaledTime + 0.2f;
             foreach (Action a in refresh) a();
             RefreshTiles();
+            RefreshClass();
         }
 
         Mouse mouse = Mouse.current;
@@ -204,6 +219,7 @@ public class BuildCatalog : MonoBehaviour
             icon.sprite = UiSkin.Active.iconClose;
             icon.preserveAspect = true;
         }
+        BuildClassBox();
         Ui.Flat(Ui.Node("Bar line", panel).TopBand(12f, 12f, Bar, 2f), new Color(Ui.Accent.r, Ui.Accent.g, Ui.Accent.b, 0.8f));
 
         body = Ui.Node("Body", panel).Stretch(14f, Bar + 12f, 14f, 14f);
@@ -229,6 +245,43 @@ public class BuildCatalog : MonoBehaviour
         panel.gameObject.SetActive(false);
         HudArranger.AddWindow(panel, canvas, new Vector2(MinW, MinH));
         WindowFrame.Attach(panel, canvas, bar).WithMinSize(new Vector2(MinW, MinH));
+    }
+
+    /// <summary>The ship's class (Asteroid, Moon, Planet, Star) and its Mass to the next one: a small box on the catalog's top edge, so it moves with the window.</summary>
+    void BuildClassBox()
+    {
+        RectTransform box = Ui.Node("Ship class", panel);
+        box.anchorMin = new Vector2(0f, 1f); box.anchorMax = new Vector2(1f, 1f); box.pivot = new Vector2(0.5f, 0f);
+        box.offsetMin = new Vector2(0f, 8f); box.offsetMax = new Vector2(0f, 8f + 66f); // 8 above the catalog's top edge, 66 tall
+        Ui.Frame(box, new Color(0.02f, 0.035f, 0.055f, 0.92f), new Color(1f, 1f, 1f, 0.12f), false, 0.5f);
+        classTitle = Ui.Label(box, "", 18f, HudStrip.Quest, UiWeight.Bold, TextAlignmentOptions.MidlineLeft);
+        classTitle.characterSpacing = 3f;
+        classTitle.rectTransform.TopBand(14f, 14f, 6f, 24f);
+        RectTransform track = Ui.Node("Track", box).TopBand(14f, 14f, 34f, 8f);
+        Ui.Flat(track, Ui.Track);
+        classFill = Ui.Node("Fill", track);
+        classFill.anchorMin = Vector2.zero; classFill.anchorMax = new Vector2(0f, 1f); classFill.offsetMin = classFill.offsetMax = Vector2.zero;
+        Ui.Flat(classFill, HudStrip.Quest);
+        classNote = Ui.Label(box, "", 15f, Ui.Dim, UiWeight.Medium, TextAlignmentOptions.MidlineLeft);
+        classNote.rectTransform.TopBand(14f, 14f, 44f, 20f);
+    }
+
+    string classShown;
+
+    void RefreshClass()
+    {
+        Ship ship = Pilot.Ship;
+        if (ship == null || ship.Body == null || classTitle == null) return;
+        float mass = ship.Body.mass + (ship.Storage != null ? ship.Storage.Used : 0f); // the same total as PlayerState.RankOf
+        RankStatus rank = Ranks.Evaluate(mass);
+        string note = rank.IsTop ? "Star class: the largest there is"
+            : Ranks.MassToNext(mass).ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " more Mass to " + rank.NextTitle + " class";
+        string head = rank.Title.ToUpperInvariant() + "-CLASS SHIP";
+        if (rank.Index == 0) head = "DUST-CLASS SHIP";
+        string sig = head + "|" + note;
+        if (sig != classShown) { classShown = sig; classTitle.text = head; classNote.text = note; }
+        float f = rank.IsTop ? 1f : Mathf.Clamp01(rank.Progress);
+        if (!Mathf.Approximately(classFill.anchorMax.x, f)) classFill.anchorMax = new Vector2(f, 1f);
     }
 
     /// <summary>A chip picks a group; a page's chip also turns build mode to that page, so the number keys pick from what is shown.</summary>

@@ -1,7 +1,7 @@
 /// <summary>
 /// The grinder's anchor (the Grinder part's panel; no part of its own). A ship with a working grinder can anchor itself in space when it is
-/// all but still: it then holds its place and facing against every push (rocks hitting it, clamps reeling bodies in) and its grinder takes
-/// rock twice as fast, but it can't fly, turn or jump until the anchor is released. Free, it flies as normal and grinds at the normal rate.
+/// all but still: it then gets heavy drag (light bumps from rocks or clamped bodies barely move it, though it doesn't hold its place) and its
+/// grinder takes rock twice as fast, but it can't fly, turn or jump until the anchor is released. Free, it flies as normal and grinds at the normal rate.
 /// The design wants the grinder parked and fed (clamps, tugs), not flown into rocks; the anchor is the reward for that.
 /// </summary>
 public static class AnchorRules
@@ -12,11 +12,13 @@ public static class AnchorRules
     public const float MaxSpin = 0.2f;
     /// <summary>How much faster an anchored ship's grinder takes rock.</summary>
     public const float GrindMultiplier = 2f;
-    /// <summary>The fastest the anchor pulls the ship back to its spot after a knock, m/s.</summary>
-    public const float MaxCorrection = 3f;
+    /// <summary>The Rigidbody's linear drag while anchored: a 1-2 m/s bump moves the ship well under a metre.</summary>
+    public const float LinearDrag = 3f;
+    /// <summary>The Rigidbody's angular drag while anchored: a spin dies within about half a second.</summary>
+    public const float AngularDrag = 6f;
 
     /// <summary>What anchoring does, a short line each (the grinder's panel).</summary>
-    public static readonly string[] AnchoredLines = { "2x grind rate", "Rocks can't push it", "Can't fly, turn or jump" };
+    public static readonly string[] AnchoredLines = { "2x grind rate", "Heavy drag: bumps barely move it", "Can't fly, turn or jump" };
     /// <summary>What a free (unanchored) grinder ship does.</summary>
     public static readonly string[] FreeLines = { "1x grind rate", "Flies and turns as normal" };
 
@@ -33,13 +35,4 @@ public static class AnchorRules
 
     /// <summary>The grinder's rate multiplier.</summary>
     public static float RateFactor(bool anchored) => anchored ? GrindMultiplier : 1f;
-
-    /// <summary>The speed that takes the ship back to its spot (offset: spot minus where it is) in one step, held to MaxCorrection.</summary>
-    public static Vec3 Correction(Vec3 offset, float dt)
-    {
-        if (dt <= 0f) return Vec3.Zero;
-        Vec3 v = offset * (1f / dt);
-        float m = v.Magnitude;
-        return m > MaxCorrection ? v * (MaxCorrection / m) : v;
-    }
 }

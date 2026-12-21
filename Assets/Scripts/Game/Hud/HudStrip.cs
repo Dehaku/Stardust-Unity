@@ -31,7 +31,7 @@ public sealed class HudStrip : MonoBehaviour
 
     // ------------------------------------------------------------------ what GameHud fills in
 
-    public TMP_Text Credits, HoldText, PowerText, FuelText, HeatText, SpeedText, RankName, NextName;
+    public TMP_Text Credits, HoldText, PowerText, FuelText, HeatText, SpeedText;
     public GameObject PowerSection, FuelSection, HeatSection;
     public const float PowerBarWidth = 150f, PowerBarNub = 4f, PowerBarHeight = 9f;
     readonly Image[] batteryTracks = new Image[HudStripRules.MaxBatterySegments];
@@ -115,7 +115,6 @@ public sealed class HudStrip : MonoBehaviour
     Image barBack, barEdge;
     RectTransform holdBar;
     readonly Image[] holdSegments = new Image[HoldSegments];
-    RectTransform rankFill;
     CanvasGroup toastGroup;
     TMP_Text toastHead, toastDetail;
     float toastUntil, toastFadeFrom;
@@ -280,20 +279,6 @@ public sealed class HudStrip : MonoBehaviour
         AssistChip = new Chip(s, 92f, "Assist");
         ModeChip = new Chip(s, 100f, "Mode");
 
-        // The rank, at the far right: the flexible gap pushes it there.
-        RectTransform gap = Ui.Node("Gap", bar);
-        gap.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
-        s = Item(bar, 8f + 10f + 105f + 72f + 105f + 20f, BarHeight);
-        s.name = "Rank";
-        Row(s.gameObject, 10f, 8, 10);
-        RankName = Value(s, 105f, 17f, TextAlignmentOptions.MidlineRight);
-        RectTransform rankBar = Item(s, 72f, 8f);
-        Ui.Flat(rankBar, Ui.Track);
-        rankFill = Ui.Node("Fill", rankBar);
-        rankFill.anchorMin = Vector2.zero; rankFill.anchorMax = new Vector2(0f, 1f); rankFill.offsetMin = rankFill.offsetMax = Vector2.zero;
-        Ui.Flat(rankFill, Quest);
-        NextName = Value(s, 105f, 17f);
-
         BuildTracker(go.transform);
         BuildToast(go.transform);
         Place();
@@ -363,16 +348,16 @@ public sealed class HudStrip : MonoBehaviour
             var line = new TrackerLine { Root = Ui.Node("Line", tracker) };
             line.Root.anchorMin = new Vector2(0f, 1f); line.Root.anchorMax = new Vector2(1f, 1f); line.Root.pivot = new Vector2(0.5f, 1f);
             line.Root.offsetMin = new Vector2(0f, -(i + 1) * TrackerLineHeight); line.Root.offsetMax = new Vector2(0f, -i * TrackerLineHeight);
-            line.Back = Ui.Label(line.Root, "", 18f, new Color(0f, 0f, 0f, 0.85f), UiWeight.SemiBold, TextAlignmentOptions.MidlineRight);
+            line.Back = Ui.Label(line.Root, "", 18f, new Color(0f, 0f, 0f, 0.85f), UiWeight.SemiBold, TextAlignmentOptions.MidlineLeft);
             // The shadow: the same text a pixel and a half down and right, in black.
             RectTransform back = line.Back.rectTransform;
-            back.offsetMin = new Vector2(1.5f, -1.5f);
-            back.offsetMax = new Vector2(1.5f - (TrackerPad + 22f), -1.5f);
-            line.Main = Ui.Label(line.Root, "", 18f, Ui.Text, UiWeight.SemiBold, TextAlignmentOptions.MidlineRight);
-            line.Main.rectTransform.Stretch(0f, 0f, TrackerPad + 22f, 0f);
+            back.offsetMin = new Vector2(1.5f + TrackerPad + 22f, -1.5f);
+            back.offsetMax = new Vector2(1.5f, -1.5f);
+            line.Main = Ui.Label(line.Root, "", 18f, Ui.Text, UiWeight.SemiBold, TextAlignmentOptions.MidlineLeft);
+            line.Main.rectTransform.Stretch(TrackerPad + 22f, 0f, 0f, 0f);
             RectTransform d = Ui.Node("Diamond", line.Root);
-            d.anchorMin = d.anchorMax = new Vector2(1f, 0.5f); d.pivot = new Vector2(0.5f, 0.5f);
-            d.anchoredPosition = new Vector2(-TrackerPad - 5f, 0f); d.sizeDelta = new Vector2(8f, 8f);
+            d.anchorMin = d.anchorMax = new Vector2(0f, 0.5f); d.pivot = new Vector2(0.5f, 0.5f);
+            d.anchoredPosition = new Vector2(TrackerPad + 5f, 0f); d.sizeDelta = new Vector2(8f, 8f);
             d.localRotation = Quaternion.Euler(0f, 0f, 45f);
             line.Diamond = Ui.Flat(d, Quest);
             line.Root.gameObject.SetActive(false);
@@ -410,10 +395,26 @@ public sealed class HudStrip : MonoBehaviour
         edge.anchorMin = new Vector2(0f, b ? 1f : 0f); edge.anchorMax = new Vector2(1f, b ? 1f : 0f); edge.pivot = new Vector2(0.5f, b ? 1f : 0f);
         edge.offsetMin = edge.offsetMax = Vector2.zero; edge.sizeDelta = new Vector2(0f, 2f); edge.anchoredPosition = Vector2.zero;
 
-        tracker.anchorMin = tracker.anchorMax = new Vector2(1f, b ? 0f : 1f); tracker.pivot = new Vector2(1f, b ? 0f : 1f);
-        tracker.anchoredPosition = new Vector2(0f, b ? y : -y);
+        tracker.anchorMin = tracker.anchorMax = new Vector2(0f, b ? 0f : 1f); tracker.pivot = new Vector2(0f, b ? 0f : 1f);
+        PlaceTracker();
         toastRect.anchorMin = toastRect.anchorMax = new Vector2(0.5f, b ? 0f : 1f); toastRect.pivot = new Vector2(0.5f, b ? 0f : 1f);
         toastRect.anchoredPosition = new Vector2(0f, b ? y : -y);
+    }
+
+    /// <summary>The tracker's x in canvas units: at the left edge, or just right of the build catalog while it is open and in the tracker's way.</summary>
+    void PlaceTracker()
+    {
+        bool b = placedAtBottom;
+        float y = BarHeight + EdgeGap, x = EdgeGap + 4f;
+        float scale = canvas != null && canvas.scaleFactor > 0f ? canvas.scaleFactor : 1f;
+        if (BuildCatalog.TryGetScreenRect(out Rect catalog))
+        {
+            float trackerH = Mathf.Max(1f, linesShown * TrackerLineHeight) * scale, edge = y * scale;
+            bool inWayVertically = b ? catalog.yMin < edge + trackerH : catalog.yMax > Screen.height - edge - trackerH;
+            if (inWayVertically && catalog.xMax + (EdgeGap + 4f) * scale < Screen.width * 0.6f) x = catalog.xMax / scale + EdgeGap + 4f;
+        }
+        Vector2 at = new Vector2(x, b ? y : -y);
+        if (tracker.anchoredPosition != at) tracker.anchoredPosition = at;
     }
 
     // ------------------------------------------------------------------ the parts GameHud drives
@@ -443,13 +444,6 @@ public sealed class HudStrip : MonoBehaviour
         }
     }
 
-    /// <summary>The rank bar's fill, 0 to 1.</summary>
-    public void SetRank(float fraction)
-    {
-        Vector2 max = rankFill.anchorMax;
-        if (!Mathf.Approximately(max.x, fraction)) rankFill.anchorMax = new Vector2(Mathf.Clamp01(fraction), 1f);
-    }
-
     /// <summary>The tracker: these rich-text lines (at most the pool's size), each with a violet diamond. Only a changed line touches its text.</summary>
     public void SetTracker(IReadOnlyList<string> text)
     {
@@ -472,6 +466,7 @@ public sealed class HudStrip : MonoBehaviour
             linesShown = count;
             tracker.sizeDelta = new Vector2(TrackerWidth, Mathf.Max(1f, count * TrackerLineHeight));
         }
+        PlaceTracker();
     }
 
     /// <summary>Shows a toast just under the bar (above it at the bottom), replacing the one showing. Detail is a smaller second line (may be empty).</summary>

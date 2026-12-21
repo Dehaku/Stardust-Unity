@@ -17,8 +17,8 @@ public sealed class BackgroundEntry
 /// <summary>
 /// Background audio while a game is played. Ambient beds always play, quietly: a random bed (Resources/Audio/Ambience/&lt;name&gt;), and about 8 s before it
 /// ends the next random bed (never the same twice in a row) starts and the two crossfade, forever, on two alternating 2D sources. Music is occasional: every
-/// 6 minutes a random track (Resources/Audio/Music/&lt;name&gt;) fades in over 6 s, plays once and fades out over its last 6 s (if one is still playing when the
-/// next is due, the next waits until it has finished plus 30 s); beds duck to 50% while music plays. Clips are loaded before playing and unloaded when
+/// N minutes (the General setting, default 12) a random track (Resources/Audio/Music/&lt;name&gt;) fades in over 6 s, plays once and fades out over its last 6 s (if one is still playing when the
+/// next is due, the next waits until it has finished plus 30 s); beds duck to 20% while music plays. Clips are loaded before playing and unloaded when
 /// finished; a missing clip is skipped. Volume = the setting x SoundLevels.Of(clip) x the fade (the master volume is the AudioListener's). Unscaled time.
 /// Starts when the game scene loads; fades out quickly and stops in the main menu.
 /// </summary>
@@ -43,12 +43,16 @@ public sealed class BackgroundAudio : MonoBehaviour
         new Track { Name = "CalmConfidence", Title = "Calm Confidence", Pack = "Industrial Sound FX" },
     };
 
-    public const float CrossfadeSeconds = 8f, FirstFadeInSeconds = 6f, MusicIntervalSeconds = 360f, MusicFadeSeconds = 6f, MusicDuck = 0.5f,
+    public const float CrossfadeSeconds = 8f, FirstFadeInSeconds = 6f, MusicFadeSeconds = 6f, MusicDuck = 0.2f,
                        LateGapSeconds = 30f, StopFadeSeconds = 1.5f, LoadTimeout = 10f;
     const int HistoryMax = 30;
 
     /// <summary>The Ambience volume setting, 0 to 1 (GameSettings keeps it; default 0.35).</summary>
     public static float Volume = 0.35f;
+    /// <summary>The General setting "Music every", in minutes (default 12; GameSettings keeps it). Read live: a change moves the next track.</summary>
+    public static float MusicEveryMinutes = 12f;
+    /// <summary>Seconds between music tracks, from the setting.</summary>
+    public static float MusicIntervalSeconds => Mathf.Max(1f, MusicEveryMinutes) * 60f;
     /// <summary>The Music volume setting, 0 to 1 (GameSettings keeps it; default 0.6).</summary>
     public static float MusicVolume = 0.6f;
 
@@ -136,7 +140,7 @@ public sealed class BackgroundAudio : MonoBehaviour
     Voice[] beds;
     Voice music, newest, loadingBed;
     bool active, stopping, firstBed;
-    float stopStart, stopK = 1f, duck = 1f, bedRetry, musicDue;
+    float stopStart, stopK = 1f, duck = 1f, bedRetry, musicDue, musicFrom, seenInterval;
     int lastBed = -1, lastMusic = -1;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -179,6 +183,13 @@ public sealed class BackgroundAudio : MonoBehaviour
             if (stopK <= 0f) { ReleaseAll(); stopping = false; return; }
         }
 
+        float interval = MusicIntervalSeconds;
+        if (!Mathf.Approximately(interval, seenInterval))
+        {
+            // The setting changed: the next track is due that long after the last schedule point (unless it is already waiting on a late gap).
+            if (seenInterval > 0f && music.State == VState.Idle) musicDue = musicFrom + interval;
+            seenInterval = interval;
+        }
         if (active) { UpdateBeds(now); UpdateMusic(now); }
 
         duck = Mathf.MoveTowards(duck, music.Playing ? MusicDuck : 1f, Time.unscaledDeltaTime * (1f - MusicDuck) / 3f);
@@ -207,7 +218,8 @@ public sealed class BackgroundAudio : MonoBehaviour
         stopping = false; stopK = 1f; duck = 1f;
         lastBed = -1; lastMusic = -1;
         firstBed = true; bedRetry = 0f;
-        musicDue = Time.unscaledTime + MusicIntervalSeconds;
+        musicFrom = Time.unscaledTime; seenInterval = MusicIntervalSeconds;
+        musicDue = musicFrom + seenInterval;
     }
 
     void ReleaseAll()
@@ -293,7 +305,7 @@ public sealed class BackgroundAudio : MonoBehaviour
                     music.Play();
                     AddHistory(music.Track, BackgroundKind.Music);
                     lastMusic = music.Index;
-                    musicDue = now + MusicIntervalSeconds;
+                    musicFrom = now; musicDue = now + MusicIntervalSeconds;
                 }
                 break;
             case VState.Playing:

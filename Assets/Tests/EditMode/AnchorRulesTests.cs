@@ -22,12 +22,11 @@ public class AnchorRulesTests
     }
 
     [Test]
-    public void CorrectionReturnsTheShipInOneStepButNeverFasterThanTheCap()
+    public void AnchoredDragIsHeavyAndPositive()
     {
-        Vec3 small = AnchorRules.Correction(new Vec3(0.01f, 0f, 0f), 0.02f);
-        Assert.AreEqual(0.5f, small.X, 1e-4f);
-        Vec3 big = AnchorRules.Correction(new Vec3(0f, 10f, 0f), 0.02f);
-        Assert.AreEqual(AnchorRules.MaxCorrection, big.Magnitude, 1e-3f);
-        Assert.AreEqual(0f, AnchorRules.Correction(new Vec3(1f, 0f, 0f), 0f).Magnitude);
+        Assert.Greater(AnchorRules.LinearDrag, 0f);
+        Assert.Greater(AnchorRules.AngularDrag, 0f);
+        // a 2 m/s bump at drag 3 travels about speed / drag, well under a metre
+        Assert.Less(2f / AnchorRules.LinearDrag, 1f);
     }
 }

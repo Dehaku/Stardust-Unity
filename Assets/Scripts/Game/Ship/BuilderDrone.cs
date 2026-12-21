@@ -27,7 +27,7 @@ public class BuilderDrone : MonoBehaviour
     AudioSource workSound;
     float pitchJitter;
 
-    /// <summary>A soft techy whir and chirp loop, 3D on the drone, while it works on a part. Quiet, so many drones don't drown the rest.</summary>
+    /// <summary>A soft techy whir and chirp loop, 3D on the drone, while it works on a part. Fairly quiet (0.14), so many drones don't drown the rest.</summary>
     public void SetWorking(bool working)
     {
         if (workSound == null)
@@ -37,7 +37,7 @@ public class BuilderDrone : MonoBehaviour
             workSound.playOnAwake = false;
             workSound.loop = true;
             workSound.clip = ProceduralSounds.DroneLoop;
-            workSound.volume = 0.1f;
+            workSound.volume = 0.14f;
             pitchJitter = Random.Range(0.9f, 1.15f); // so drones working together don't beat in phase
             workSound.pitch = pitchJitter;
             float length = SoundClips.Length(workSound.clip, 0f); // 0 until the web build has decoded it (asking warns)
