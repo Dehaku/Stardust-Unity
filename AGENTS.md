@@ -31,7 +31,13 @@ More than one agent works in this project, sometimes at the same time.
   keep it. Voxelica rewrites some of its data when it is opened; commit those small changes along with the work.
 - Dynamic TMP fonts (the LiberationSans fallback) gain characters during Play; `Editor/FontDynamicDataCleaner.cs` clears them when Play
   stops, so the font file stays as committed.
-- Store assets are git-ignored and must not be committed: `Assets/ThirdParty/`, `Assets/Kamgam/`, and `Assets/Fraktalia/` (Voxelica).
+- **What `.gitignore` keeps out** (besides Unity's own: Library, Temp, Logs, UserSettings, `*.csproj`, `*.sln`, `*.log`, `*.unitypackage`):
+  - store packs, licensed per seat and not redistributable in this public repo: `Assets/ThirdParty/` (where imported files go),
+    `Assets/Kamgam/`, `Assets/AssetInventory/`, `Assets/Fraktalia/` (Voxelica), `Assets/MultiTexture_URP/`, `Assets/ModularSpaceFighterPBR/`,
+    `Assets/Plugins/`, `Assets/StreamingAssets/` (Voxelica's data) and `Assets/Shaders/GalaxySkyboxControlled.shadergraph` (a copy of SineVFX's);
+  - `/Unused/` (pack content moved out of Assets), `Assets/_Recovery/`, `/DevSaves/`, and `/Data/` (Burst output a web build leaves).
+  A new store pack's folder goes into `.gitignore` before anything from it is staged.
+- Store assets must not be committed.
   Only the Voxelica files with "Stardust edit" changes are tracked (force-added). After editing anything under `Assets/Fraktalia`, check
   `git ls-files --error-unmatch <file>`; an edit to an untracked Voxelica file never reaches the repo, and a tracked file that depends on an
   untracked one breaks a fresh clone. Put new types in an already-tracked file, or `git add -f` with the user's OK.
@@ -88,11 +94,10 @@ More than one agent works in this project, sometimes at the same time.
   - the region map (M), its sweeps, warp button and memory: MAP.md;
   - the fleet, orders, docking, Transport drones and the Ship catalog: FLEET.md;
   - the main menu, the Operations window, settings, the HUD, part panels and build mode's catalog: MENUS.md.
-- Imports: say how a download or import will be done before doing it. Never click or bypass Unity's asset-import signature dialog; that
-  trust decision is the user's.
-- Owned store assets can be found and imported with Asset Inventory's commands, `unity command global asset_inventory_*` (search_assets,
-  list_package_files, download_package, import_asset...). They are dry runs until repeated with `--dry_run=false --confirmation_token <token>`.
-  That route raised no signature dialog where `AssetDatabase.ImportPackage` did.
+- **Store assets: read ASSETINVENTORY.md.** Owned packs are searched, downloaded and imported with Asset Inventory's commands
+  (`unity command global asset_inventory_*`, dry run first, then `--dry_run=false --confirmation_token <token>`). Say what will be
+  downloaded or imported, and how, before doing it. Clicking Unity's "Missing signature" popup (Reimport Anyway) for the user's own
+  packages is fine (the user, 2026-12-22).
 
 - Hand-written lit shaders need `#pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS` and `#pragma multi_compile _ _CLUSTER_LIGHT_LOOP`
   (URP runs Forward+); without them the star doesn't light the object.
