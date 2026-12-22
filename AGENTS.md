@@ -76,8 +76,9 @@ More than one agent works in this project, sometimes at the same time.
 - Never make player builds (WebGL or any other platform) unless the user directly asks in that message: a web build takes over an hour.
   When something can only be checked in a build, give the user a list of what to test in it instead.
 - How to build when asked: from `unity command script eval`, schedule `BuildPipeline.BuildPlayer` with `EditorApplication.delayCall` (so the
-  eval returns at once) and have it write its result to a file. Release, Gzip, scene `Assets/Scenes/Stardust.unity`, output
-  `C:/Projects/Stardust-Build` (the editor's WebGL build location). A running build shows `bee_backend` lines at the end of Editor.log.
+  eval returns at once) and have it write its result to a file. Release, Gzip, output `C:/Projects/Stardust-Build`
+  (the editor's WebGL build location). Scenes: every enabled one in `EditorBuildSettings.scenes`, in order (MainMenu first, then Stardust);
+  never name them by hand, since a build of Stardust alone has no main menu (2026-12-22). A running build shows `bee_backend` lines at the end of Editor.log.
 - The web page comes from `Assets/WebGLTemplates/Stardust/index.html`: it stops the browser acting on F1-F10 (F5 used to reload the page).
   The `.jslib` stops Ctrl shortcuts. A quick page fix can be tried on the built `index.html` without a rebuild.
 - The web build is multithreaded: whatever serves it must send `Cross-Origin-Opener-Policy: same-origin` and

@@ -194,3 +194,34 @@ How memory behaves there:
     past about 10,000 entries (the map's body layout and shown lists, BodySet, BigBodyLayout results, the station layout), mesh arrays
     read from Unity (`mesh.vertices` and the like), and save text and bytes.
   The same session: 16 s and 5 s frames (bodies generating, GC) in the first minute after loading; the F4 census collection took 1.0-3.2 s.
+- **2026-12-22, cause found and fixed (`Assets/Scripts/Web/StardustGC.c`).** Unity's web collector counts a number that happens to point
+  *anywhere inside* a block as a reference to it (`ALL_INTERIOR_POINTERS=1`). A 4 MB array has a million such addresses, a small object a few.
+  - **Where the numbers come from:** on 32-bit the collector knows a class's reference fields only if the last one is within about the first
+    120 bytes (30 words). Bigger classes, and structs like that in arrays, are read word by word, so seeds, hashes and the low half of
+    doubles look like addresses all over the 4 GB. This corrects "Not the cause: numbers in live data" above: the F5 decoys were too small
+    to be read that way.
+  - **Why size decides:** the collector avoids putting blocks on addresses it has seen such numbers point to. A block bigger than the gaps
+    between them can't avoid them, so it is placed on one anyway (`allchblk.c`; its warning is silenced in release builds).
+  - **Proof:** a small WebAssembly program linked with the collector object from our own build (`Library/Bee/artifacts/WebGL/bdwgc`), run in
+    Node. With 16,384 stray numbers (64 KB) held live it matches F5: 16 KB and 256 KB pieces 0 kept, 4 MB pieces 8 of 8, the 700,000
+    small objects all kept, doubling 3-4 of 13; 249 MB left after three rounds. With no stray numbers: 0 MB. With interior pointers off and
+    the same stray numbers: 0 MB, and 200,000 live objects checked intact.
+  - **The fix:** `StardustGC.c` calls `GC_set_all_interior_pointers(0)` from a constructor function, before the collector starts. It should be
+    safe on the web only, because collections there run with no C# on the stack: never enable the file for another platform. **Never make
+    the call later on its own:** in the test that freed live memory and crashed (it needs `GC_register_displacement(0)` straight after).
+    The console says at the start whether it is on ("Collector: ... (fix on)"). Check that line and F5 after every Unity upgrade.
+  - **In the web build** (Chromium pane, a new game, about 6 minutes): F5 kept 0 pieces in all 13 cases, 20 MB in use before and 21 after.
+    After three map scans at the longest range, in use fell from 132 to 57 MB; a second F5 kept 1 small object. The heap stayed at
+    1024 MB. The old build's first F5: 376 MB before, 634 after. In Firefox with the user's
+    real save F5 kept 0 in all 13 cases too, 29 MB in use before and 30 after. **Long session** (Firefox, main menu
+    first, then a real save, about 65 minutes with 4 F5 runs): no OOM. `held` 72 MB once the save was loaded, 106 MB at the end (only 3 MB of
+    that in the last 25 minutes), heap 1024 to 1281 MB, F5 kept 0 in every case. The old build was at 3042 MB after 14 minutes.
+  - **Still slow in that session:** loading the save took one frame of 24.7 s that left about 290 MB of garbage, then frames of 6.6 and 3.4 s;
+    one minute of long-range travel ran 140 collections (121 of its 135 frames over 50 ms); no F5 ran in it and one F4 did, so the cause isn't
+    known, and the user felt nothing wrong. Settled play: about one collection a minute, 55-85 ms.
+  - **Side effect:** with the setting off, blocks lose a spare byte of padding at the end, so code that reads past the end of an object now reads
+    its neighbour instead of zeros. The F4 census did (a `Nullable<T>` field read with the wrong layout) and logged "Not implemented:
+    Class::FromIl2CppType"; fixed 2026-12-22. If that line appears again, look for reflection using the wrong type for a value.
+  - WebAssembly64 (maximum memory above 4096 MB) would also cure most of it, but Unity 6.6 can't combine it with multithreading, and Safari
+    doesn't run it.
+  - Each F5 run leaves 150-260 MB: six runs were about 1 GB of the 2.3 GB in use when this session ran out of memory.

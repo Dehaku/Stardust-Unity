@@ -170,6 +170,18 @@ public class Hyperdrive : MonoBehaviour, IPartPanelSource
         return true;
     }
 
+    /// <summary>Stops the drive dead, with no ramp down (Creative's instant warp from the map): the followers it carried are put back around the ship.</summary>
+    public void StopNow()
+    {
+        toggleRequested = false;
+        wanted = false;
+        frozen = false;
+        lockDrop = false;
+        speed = spool = 0f;
+        referenceTop = 0f;
+        SetState(HyperState.Off);
+    }
+
     /// <summary>A Hyperdrive's panel: the drive's state and Spool / Cancel on the ship you fly; on any other ship only its state and a note.</summary>
     public void Describe(ShipPart part, PartPanel panel)
     {
