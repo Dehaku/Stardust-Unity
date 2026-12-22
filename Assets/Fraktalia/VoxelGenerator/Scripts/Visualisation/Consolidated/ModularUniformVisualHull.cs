@@ -776,7 +776,7 @@ namespace Fraktalia.VoxelGen.Visualisation
 			}
 
 
-			while (!voxeltogpuhandle.IsCompleted)
+			while (!StardustBudget.WaitFor(voxeltogpuhandle)) // Stardust edit (was: !voxeltogpuhandle.IsCompleted)
 			{
 				yield return Fraktalia.VoxelGen.StardustYield.Wait;
 			}

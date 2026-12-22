@@ -1,4 +1,5 @@
 using System;
+using Fraktalia.VoxelGen;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -40,6 +41,8 @@ public class MenuVignettes : MonoBehaviour
     [SerializeField, Range(0f, 0.8f)] float actionRightBias = 0.4f;
     [Tooltip("The longest to wait, in seconds, for a vignette's bodies to generate before it plays anyway.")]
     [SerializeField, Min(2f)] float readyTimeout = 12f;
+    [Tooltip("Milliseconds a frame the voxel bodies may take to generate while the screen is dark between vignettes.")]
+    [SerializeField, Range(1f, 60f)] float darkVoxelMs = 25f;
     [Tooltip("Show only this vignette (0-based), over and over. Negative: all of them in order.")]
     [SerializeField] int onlyThis = -1;
 
@@ -156,6 +159,7 @@ public class MenuVignettes : MonoBehaviour
     void OnDisable()
     {
         if (instance == this) instance = null;
+        StardustBudget.FrameMs = StardustBudget.DefaultFrameMs;
         if (vignettes == null) return;
         StopAll();
         WorldOrigin.AutoShift = restoreAutoShift;
@@ -204,6 +208,8 @@ public class MenuVignettes : MonoBehaviour
     void Update()
     {
         if (vignettes == null) return;
+        // While the screen is dark nothing moves, so the bodies may take most of the frame.
+        StardustBudget.FrameMs = playing ? StardustBudget.DefaultFrameMs : darkVoxelMs;
         if (!playing)
         {
             // In the dark, waiting for the next scene to be whole.

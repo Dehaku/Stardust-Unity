@@ -87,6 +87,9 @@ How memory behaves there:
 - **Drop destroyed Unity objects from collections.** A destroyed object in a list or dictionary keeps its wrapper and everything it references
   alive. Remove it when the object is destroyed or its body unloads.
 - **Heavy maths goes in Burst jobs** where it can: those run on worker threads in the web build now. Plain C# jobs run on the main thread there.
+- **Don't give a frame to every job.** A `while (!handle.IsCompleted) yield` costs at least a frame per stage once jobs run on worker threads (the
+  web build too, since 2026-12-21), however short the job. In Voxelica code wait with `StardustBudget.WaitFor(handle)`: it waits in place while
+  the frame's voxel time (`FrameMs`, 5 ms for all bodies together) lasts, and only then gives up the frame.
 - **Spread big work over frames** (bodies, colliders, saves) and tag it with `HitchLog.Tag`.
 - **Check with numbers**, not by feel: a census or profiler capture before and after, and the minute lines in a web build.
 - **Diagnostics never keep what they walk in a static.** A static that holds a visited set or a work stack makes the whole object graph
@@ -194,3 +197,14 @@ How memory behaves there:
     past about 10,000 entries (the map's body layout and shown lists, BodySet, BigBodyLayout results, the station layout), mesh arrays
     read from Unity (`mesh.vertices` and the like), and save text and bytes.
   The same session: 16 s and 5 s frames (bodies generating, GC) in the first minute after loading; the F4 census collection took 1.0-3.2 s.
+- **2026-12-22, voxel bodies slow to appear since web multithreading.** Voxelica looked at each job once a frame: one frame or more per ore
+  layer (one body at a time in the whole game) and per meshing stage of each batch of cells (one batch at a time in the whole game). Without
+  threads the jobs were already done when it looked. Fixed with `StardustBudget` (end of `VoxelGenerator.cs`): it waits in place and starts the
+  next batch while the frame's 5 ms last. Bodies on screen (`VoxelGenerator.Urgent`, set by HullBudgetController) get the hull lock before
+  ones still loading, and world generation gets at most half the time.
+  - Editor, Play capped at 40 fps, same scenes before and after: the laser scene's rock 13.8 s to 0.3 s; its cut half not whole after 13 s, then
+    0.8 s; the ping scene's five rocks not one whole after 12 s, then all in 0.9 s. Game scene, budget 0 (the old way) against 5: median body
+    4.29 s against 0.21 s, average frame 31 against 28 ms. Not measured in a web build yet.
+  - **Found on the way:** a body removed while generating (a scene left, a rock unloaded) killed Voxelica's shared generation routine while it
+    was still marked busy, so no body generated again that session (`ObjectDisposedException` in `WorldAlgorithmCluster.Finish`). `CleanUp` now
+    lets go of it, and a routine that throws is replaced.

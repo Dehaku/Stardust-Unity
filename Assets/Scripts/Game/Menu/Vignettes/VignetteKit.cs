@@ -34,6 +34,7 @@ public sealed class VignetteKit
         holder.SetParent(root, false);
         holder.gameObject.SetActive(false);
         EnsurePoly();
+        EnsureHullBudget();
     }
 
     /// <summary>The body maker needs the scene's Asteroid Poly (it lays out a body's chunks); a menu scene without one gets a default one.</summary>
@@ -43,6 +44,15 @@ public sealed class VignetteKit
         AsteroidPoly found = Object.FindFirstObjectByType<AsteroidPoly>(FindObjectsInactive.Include);
         if (found == null) found = new GameObject("Asteroid poly (menu)").AddComponent<AsteroidPoly>();
         else found.gameObject.SetActive(true);
+    }
+
+    /// <summary>
+    /// The game scene has a Hull Budget Controller; the menu had none, so every body kept its prefab's budget and spread each batch of cells over up
+    /// to 20 frames, a freshly cut half included.
+    /// </summary>
+    static void EnsureHullBudget()
+    {
+        if (Object.FindAnyObjectByType<HullBudgetController>() == null) new GameObject("Hull budget (menu)").AddComponent<HullBudgetController>();
     }
 
     /// <summary>Makes a ship of a design at a pose (in the scene). The ship is bound to a record of its own, with the starter propellant, and its power and heat run as in the game.</summary>
@@ -152,7 +162,14 @@ public sealed class VignetteKit
     /// <summary>Switches back on what Hide Until Launch switched off: the scene is now what the camera sees.</summary>
     public void Reveal()
     {
-        foreach (Renderer r in hiddenRenderers) if (r != null) r.forceRenderingOff = false;
+        foreach (Renderer r in hiddenRenderers)
+        {
+            if (r == null) continue;
+            // A body still generating (the wait ran out) stays hidden until it is whole: its stand-in shows it then. Shown now, it would be a
+            // few loose pieces of rock.
+            AsteroidBody body = r.GetComponentInParent<AsteroidBody>(true);
+            if (body == null || !BodyStandIn.IsHiding(body.transform)) r.forceRenderingOff = false;
+        }
         foreach (Light l in hiddenLights) if (l != null) l.enabled = true;
         hiddenRenderers.Clear();
         hiddenLights.Clear();

@@ -1010,9 +1010,16 @@ namespace Fraktalia.VoxelGen
 			// Stardust edit: profiler marker; and if the routine throws, it's dead (an iterator doesn't resume after an
 			// exception) and this generator would never update again. Log it, let go of the hull lock if it held it, and
 			// start the routine afresh; work it hadn't finished is still queued.
+			// Stardust edit: and while it has work and the frame's voxel time lasts (StardustBudget), it goes on to its next step at once.
+			// One step a frame made every body wait at least a frame for each batch of cells, however quick the jobs were.
 			using (TreesMarker.Auto())
 			{
-				try { UpdateVoxelTreeRoutine.MoveNext(); }
+				StardustBudget.Begin();
+				try
+				{
+					do UpdateVoxelTreeRoutine.MoveNext();
+					while (StardustBudget.TimeLeft && MoreToDoNow());
+				}
 				catch (Exception e)
 				{
 					UnityEngine.Debug.LogException(e, this);
@@ -1020,8 +1027,29 @@ namespace Fraktalia.VoxelGen
 					IsUpdatingVoxelTree = false;
 					UpdateVoxelTreeRoutine = updateVoxelTrees();
 				}
+				finally { StardustBudget.End(); }
 			}
 		}
+
+		/// <summary>Stardust edit: this body is on screen (not behind a stand-in): bodies still loading let it build its hulls first. Set by HullBudgetController.</summary>
+		[NonSerialized] public bool Urgent;
+		static VoxelGenerator urgentWaiter; // an urgent generator waiting for the hull lock, and the frame it last said so
+		static int urgentWaiterFrame = -10;
+
+		/// <summary>Stardust edit: another step this frame would get something done (work left, and not waiting for another generator's batch or for an urgent one's turn).</summary>
+		bool MoreToDoNow()
+		{
+			if (!IsInitialized || Locked || LockHullUpdates || UpdateVoxelTreeRoutine == null) return false;
+			if (!VoxelTreeDirty && !HullsDirty && !IsUpdatingVoxelTree && regionstoupdate.Count == 0) return false;
+			if (ContainerStaticLibrary.AsyncLock) return asyncLockOwner == this || asyncLockOwner == null;
+			return !UrgentOneWaiting; // between batches: let it have the next one (it may be the other half of the same cut)
+		}
+
+		/// <summary>Stardust edit: an urgent generator other than this one said this frame or last that it is waiting for the hull lock.</summary>
+		bool UrgentOneWaiting => urgentWaiter != null && urgentWaiter != this && Time.frameCount - urgentWaiterFrame <= 1;
+
+		int lockWaitFrom = -1; // Stardust edit: the frame this generator started waiting for the hull lock
+		const int LongestStepAside = 30; // frames a loading body steps aside for urgent ones before it takes its turn anyway
 		static readonly Unity.Profiling.ProfilerMarker WorldGenMarker = new Unity.Profiling.ProfilerMarker("Voxelica.WorldGen"); // Stardust edit
 		static readonly Unity.Profiling.ProfilerMarker ApplyEditsMarker = new Unity.Profiling.ProfilerMarker("Voxelica.ApplyEdits"); // Stardust edit
 		static readonly Unity.Profiling.ProfilerMarker TreesMarker = new Unity.Profiling.ProfilerMarker("Voxelica.TreesAndHulls"); // Stardust edit
@@ -1143,6 +1171,7 @@ namespace Fraktalia.VoxelGen
 				{
 					while (!jobHandles[i].IsCompleted)
 					{
+						if (StardustBudget.WaitFor(jobHandles[i])) break; // Stardust edit
 						IsUpdatingVoxelTree = true;
 						yield return Fraktalia.VoxelGen.StardustYield.Wait;
 					}
@@ -1308,8 +1337,11 @@ namespace Fraktalia.VoxelGen
 			bool appliedPending = false;
 			while (true)
 			{
-				while (ContainerStaticLibrary.AsyncLock && IsInitialized && asyncLockOwner != null && asyncLockOwner != this)
+				lockWaitFrom = Time.frameCount;
+				while (IsInitialized && ((ContainerStaticLibrary.AsyncLock && asyncLockOwner != null && asyncLockOwner != this)
+					|| (!Urgent && Application.isPlaying && UrgentOneWaiting && Time.frameCount - lockWaitFrom < LongestStepAside)))
 				{
+					if (Urgent) { urgentWaiter = this; urgentWaiterFrame = Time.frameCount; } // Stardust edit
 					yield return Fraktalia.VoxelGen.StardustYield.Wait;
 				}
 				if (!IsInitialized || !VoxelTreeDirty || appliedPending) break;
@@ -2220,5 +2252,70 @@ namespace Fraktalia.VoxelGen
 	public static class StardustYield
 	{
 		public static readonly UnityEngine.YieldInstruction Wait = new UnityEngine.YieldInstruction();
+	}
+
+	/// <summary>
+	/// Stardust edit: main-thread time all voxel generators together may use per frame in play to get further than one step: waiting here for a job
+	/// that is about to finish, and starting the next batch. Voxelica looks at each job once a frame, so with worker threads (the web build has
+	/// them since 2026-12-21) every stage of every batch cost a whole frame, while the jobs themselves take a fraction of a millisecond.
+	/// Outside Begin and End, and outside play, there is no time: everything then goes one step at a time, as Voxelica made it.
+	/// </summary>
+	public static class StardustBudget
+	{
+		/// <summary>Milliseconds a frame, for world generation, voxel edits and hulls together.</summary>
+		public static float FrameMs = DefaultFrameMs;
+		public const float DefaultFrameMs = 5f;
+
+		static int frame = -1;
+		static long used, started, deadline, waited, waitedBefore;
+		static bool hulls;
+
+		[UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
+		static void Reset() { FrameMs = DefaultFrameMs; frame = -1; used = deadline = waited = waitedBefore = 0; }
+
+		/// <summary>Milliseconds the hulls and edits spent waiting for jobs in the last whole frame: time passed, not work done (HullBudgetController).</summary>
+		public static float HullWaitMs
+		{
+			get
+			{
+				int now = UnityEngine.Time.frameCount;
+				long ticks = frame == now ? waitedBefore : frame == now - 1 ? waited : 0;
+				return (float)(ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency);
+			}
+		}
+
+		/// <summary>World generation gets at most half the frame's time, so a slow noise job can't keep the hulls of bodies on screen waiting.</summary>
+		public static void BeginWorld() => Begin(0.5f, false);
+		public static void Begin() => Begin(1f, true);
+
+		static void Begin(float share, bool forHulls)
+		{
+			hulls = forHulls;
+			if (!UnityEngine.Application.isPlaying) { deadline = 0; return; }
+			if (frame != UnityEngine.Time.frameCount) { waitedBefore = frame == UnityEngine.Time.frameCount - 1 ? waited : 0; waited = 0; frame = UnityEngine.Time.frameCount; used = 0; }
+			started = System.Diagnostics.Stopwatch.GetTimestamp();
+			deadline = started + System.Math.Max(0L, (long)(FrameMs * share * 0.001 * System.Diagnostics.Stopwatch.Frequency) - used);
+		}
+
+		public static void End()
+		{
+			if (deadline != 0) used += System.Diagnostics.Stopwatch.GetTimestamp() - started;
+			deadline = 0;
+		}
+
+		public static bool TimeLeft => deadline != 0 && System.Diagnostics.Stopwatch.GetTimestamp() < deadline;
+
+		/// <summary>Waits for a job while there is time left. True once it is done; false: look again next frame.</summary>
+		public static bool WaitFor(Unity.Jobs.JobHandle handle)
+		{
+			if (handle.IsCompleted) return true;
+			if (!TimeLeft) return false;
+			Unity.Jobs.JobHandle.ScheduleBatchedJobs();
+			long from = System.Diagnostics.Stopwatch.GetTimestamp();
+			bool done = false;
+			while (!done && TimeLeft) done = handle.IsCompleted;
+			if (hulls) waited += System.Diagnostics.Stopwatch.GetTimestamp() - from;
+			return done || handle.IsCompleted;
+		}
 	}
 }

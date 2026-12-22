@@ -69,6 +69,10 @@ changing a vignette, adding one, or touching the code they borrow from the game 
 - **The fast moon:** at the game's spacing, a Mass 150,000 moon has 0.55 m voxels in a volume 128 across: about 2 million voxels, slow to
   appear. The vignette's moon uses 1.3 m voxels (one chunk, about 33,000 voxels, roughly 60 times less work) with the same 15 m radius and one
   noise layer fewer. The camera is 20 m or more away, so it looks the same.
+- **Bodies must be whole before a scene starts** (2026-12-22): in the threaded web build the ping scene and the grinder's rock showed as loose
+  pieces. The 12 s wait had run out, and `Reveal` un-hid bodies still being meshed. Now a body still behind its `BodyStandIn` stays hidden
+  until it is whole; `VignetteKit` adds the `HullBudgetController` the menu lacked (every body kept the prefab's 20-frame budget, a cut half
+  too); and while the screen is dark the bodies may use 25 ms a frame (`darkVoxelMs`). See PERFORMANCE.md, `StardustBudget`.
 - **Grinding has to be slow:** the real grinder melts a voxel in 10 s at tier 1 and holds each voxel in its 2 m deep zone for depth ÷ speed
   seconds. So it only eats a rock below about 0.25 m/s, which is why the ship slows to 0.2 m/s in the mouth.
 - **Sounds:**

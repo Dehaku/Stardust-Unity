@@ -183,15 +183,37 @@ namespace Fraktalia.VoxelGen.World
 			}
 			long started = playing ? Stopwatch.GetTimestamp() : 0;
 
-			if (CurrentWorkingRoutine != null)
+			StardustBudget.BeginWorld(); // Stardust edit: lets the routine wait here for its jobs instead of a frame for each layer
+			try
 			{
-				CurrentWorkingRoutine.MoveNext();
+				if (CurrentWorkingRoutine != null)
+				{
+					if (!CurrentWorkingRoutine.MoveNext()) ReleaseWork(); // Stardust edit: a routine that has ended can't let go of the work itself
+				}
+				else if (!ActiveCoroutine.MoveNext() && IsInitialized) ActiveCoroutine = processWorldGeneration(); // Stardust edit: it died in another generator's Update
 			}
-			else
-				ActiveCoroutine.MoveNext();
+			catch (Exception e)
+			{
+				// Stardust edit: an iterator that threw is dead. Left as the working one, no body would ever generate again.
+				UnityEngine.Debug.LogException(e, this);
+				if (CurrentWorkingRoutine == null || CurrentWorkingRoutine == ActiveCoroutine)
+				{
+					ActiveCoroutine = processWorldGeneration();
+					if (workStack.Count > 0) workStack.Pop(); // the request that failed; again and again it would throw every frame
+				}
+				ReleaseWork();
+			}
+			finally { StardustBudget.End(); }
 
 			if (playing) budgetUsedMs += (Stopwatch.GetTimestamp() - started) * 1000.0 / Stopwatch.Frequency;
 			Works = workStack.Count;
+		}
+
+		/// <summary>Stardust edit: no world generator is working any more; the next one with a request takes over.</summary>
+		static void ReleaseWork()
+		{
+			AnyWorldGeneratorWorking = false;
+			CurrentWorkingRoutine = null;
 		}
 
 		private IEnumerator processWorldGeneration()
@@ -318,7 +340,7 @@ namespace Fraktalia.VoxelGen.World
 											hadWork = true;
                                         }
 
-										while (!currentHandle.IsCompleted)
+										while (!StardustBudget.WaitFor(currentHandle)) // Stardust edit (was: !currentHandle.IsCompleted)
 										{
 											skips++;
 											JobHandle.ScheduleBatchedJobs(); // Stardust edit
@@ -361,7 +383,7 @@ namespace Fraktalia.VoxelGen.World
 									hadWork = true;
                                 }
 
-								while (!currentHandle.IsCompleted)
+								while (!StardustBudget.WaitFor(currentHandle)) // Stardust edit (was: !currentHandle.IsCompleted)
 								{
 									skips++;
 									JobHandle.ScheduleBatchedJobs(); // Stardust edit
@@ -428,6 +450,14 @@ namespace Fraktalia.VoxelGen.World
 				}
 			}
 			currentHandle.Complete();
+
+			// Stardust edit: cleaned up halfway through generating (a body removed, or its scene left): the shared routine would go on, write into
+			// the freed trees, throw, and hold up every other body's generation for good.
+			if (CurrentWorkingRoutine != null && CurrentWorkingRoutine == ActiveCoroutine)
+			{
+				ReleaseWork();
+				if (referenceGenerator) referenceGenerator.Locked = false;
+			}
 
 			Permutation.CleanUp();
 			workStack.Clear();

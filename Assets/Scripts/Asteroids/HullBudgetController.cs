@@ -130,7 +130,8 @@ public class HullBudgetController : MonoBehaviour
             if (e.generator != null && e.generator.HullGeneratorsWorking) hullsRebuilding++;
 
         // Voxelica's hull work this frame (the marker is a Stardust edit in VoxelGenerator.Update).
-        float hullNow = hullRecorder.Valid ? hullRecorder.LastValue * 1e-6f : 0f;
+        // Waiting for a job inside the marker isn't work a bigger budget would spread.
+        float hullNow = hullRecorder.Valid ? Mathf.Max(0f, hullRecorder.LastValue * 1e-6f - StardustBudget.HullWaitMs) : 0f;
         hullMs = Mathf.Lerp(hullMs, hullNow, 1f - Mathf.Exp(-dt / smoothing));
         float hullShare = hullMs / Mathf.Max(smoothedFrameTime * 1000f, 1e-3f);
         bool hullsMatter = !hullRecorder.Valid || hullShare >= minHullShare;
@@ -158,6 +159,7 @@ public class HullBudgetController : MonoBehaviour
             if (e.hull == null) continue;
             int wanted = e.standIn != null ? loadingBudget : e.moving ? moving : full; // a destroyed stand-in reads as null: the body is showing
             if (e.hull.frameBudgetPerCell != wanted) e.hull.frameBudgetPerCell = wanted;
+            if (e.generator != null) e.generator.Urgent = e.standIn == null; // on screen: its hulls go before those of bodies still loading
         }
     }
 

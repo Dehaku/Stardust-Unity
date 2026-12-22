@@ -119,6 +119,7 @@ namespace Fraktalia.VoxelGen.Visualisation
                 while (!jobhandles[coreindex].IsCompleted)
                 {
                     if (HullGenerator.synchronitylevel <= 0) break;
+                    if (StardustBudget.WaitFor(jobhandles[coreindex])) break; // Stardust edit
                     yield return Fraktalia.VoxelGen.StardustYield.Wait;
                 }
                 jobhandles[coreindex].Complete();
