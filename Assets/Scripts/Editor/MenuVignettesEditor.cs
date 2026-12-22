@@ -70,4 +70,5 @@ public static class MenuVignettesEditor
     [MenuItem("Stardust/Menu/Play Vignette/5 Grinder")] static void Play4() => PlayVignette(4);
     [MenuItem("Stardust/Menu/Play Vignette/6 Builder")] static void Play5() => PlayVignette(5);
     [MenuItem("Stardust/Menu/Play Vignette/7 Scan")] static void Play6() => PlayVignette(6);
+    [MenuItem("Stardust/Menu/Play Vignette/8 Charge")] static void Play7() => PlayVignette(7);
 }

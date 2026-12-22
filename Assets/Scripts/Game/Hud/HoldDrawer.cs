@@ -448,6 +448,7 @@ public partial class HoldDrawer : MonoBehaviour
             Color c = what >= 0 ? CraftingWindow.ColorOfMatter((Matter)what) : what == HoldGrid.Other ? new Color(0.55f, 0.75f, 1f) : new Color(1f, 1f, 1f, 0.07f);
             if (sendOnly >= 0 && what != sendOnly && what != HoldGrid.Empty) c.a *= 0.28f; // a picked matter: the rest dims
             cells[i].color = c;
+            GooLook.Apply(cells[i], what == (int)Matter.OrganicGoo);
         }
         int gridRows = Mathf.Max(1, Mathf.CeilToInt(count / (float)Columns));
         float cell = (Width - Pad * 2f - Gap * (Columns - 1)) / Columns;
@@ -480,6 +481,7 @@ public partial class HoldDrawer : MonoBehaviour
             if (row != hovered && row.Send.gameObject.activeSelf) ShowRowSend(row, false); // only the row under the pointer offers send
             row.Root.TopBand(0f, rowsScroll ? 8f : 0f, i * RowHeight, RowHeight);
             row.Dot.color = m >= 0 ? CraftingWindow.ColorOfMatter((Matter)m) : new Color(0.55f, 0.75f, 1f);
+            GooLook.Apply(row.Dot, m == (int)Matter.OrganicGoo);
             string name = m >= 0 ? MatterInfo.DisplayName((Matter)m) : "Parts";
             row.Name.text = i == shown - 1 && hidden > 0 ? name + Ui.Colored("  +" + hidden + " more", Ui.HexDim) : name;
             row.Name.color = m >= 0 && m == sendOnly ? Ui.Accent : Ui.Text;
@@ -502,7 +504,7 @@ public partial class HoldDrawer : MonoBehaviour
 
         // The footer: what it would fetch, and the doors.
         int worth = CargoSale.Quote(amounts);
-        sell.text = Ui.Colored("≈ ", Ui.HexDim) + worth.ToString("N0", CultureInfo.InvariantCulture) + " cr" + Ui.Colored("  if sold", Ui.HexDim);
+        sell.text = Ui.Colored("≈ ", Ui.HexDim) + worth.ToString("N0", CultureInfo.InvariantCulture) + " cr" + Ui.Colored("  total cargo value", Ui.HexDim);
         string doorText = DoorsLine();
         int doorLines = doorText.Length == 0 ? 0 : doorText.Split('\n').Length;
         doors.text = doorText;

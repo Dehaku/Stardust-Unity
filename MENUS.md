@@ -1,0 +1,122 @@
+# Menus, windows and the HUD
+
+The main menu, the Operations window (J), the settings, the HUD strip and hold drawer, part panels, build mode's catalog and the shared UI kit.
+Read this before adding or restyling a window, a tab, a HUD element or a setting. The Fleet menu is in FLEET.md, the region map in MAP.md,
+the main menu's background scenes in VIGNETTES.md, and the First Hour goal list and start picker in FIRSTHOUR.md.
+
+## The user's standing rules
+- **One look for every window:** the "Shift - Complete Sci-Fi UI" pack (2026-12-12), built in code with `Ui` and `UiSkin` (font Rajdhani).
+  Windows made before it (the Fleet menu's `FleetUi`) were restyled to match. Credit packs on the About page (AGENTS.md).
+- **Windows move and resize** like the Operations window: `WindowFrame` (drag the title bar to move, drag an edge or corner to resize).
+  The size and place go through `HudArranger` and save in `hud_layout.json`.
+- **The HUD can be arranged** (2026-12-06):
+  - hold Tab (longer than a tap) to drag panels with LMB;
+  - scroll over a panel to scale it (0.5x to 2x), right-click it to reset;
+  - saved per player in `hud_layout.json`, which a new game leaves alone;
+  - the user's own layout became the default on 2026-12-09.
+- **Settings stays the rightmost tab** of the Operations window, however many tabs are added, and opening it closes the window
+  (2026-12-19).
+- **No hint lines** of controls along the bottom (2026-12-19); the Keys page in Settings lists every control instead.
+- **Confirms that matter show in the centre of the screen**, above the build menu (`CenterWarning`; 2026-12-14). Real confirms (delete a
+  profile, scuttle) use `ConfirmDialog`.
+- **Search boxes** have a faint X that clears them (2026-12-13). A dropdown keeps showing the choice made, not "pick a matter...".
+- **The browser must not steal keys:** Ctrl shortcuts (Ctrl+W once closed the game) are blocked by the `.jslib`, F1-F10 by the page
+  (AGENTS.md); Alt+F4 still works. Esc leaves full screen in a browser, so every menu Esc opens can also be reached by a button.
+
+## Main menu (`Game/Menu/MainMenu.cs`, scene `Assets/Scenes/MainMenu.unity`)
+- **Asked for:**
+  - a basic main menu with New Game, Continue, Settings and About (2026-12-19), the buttons on the left;
+  - "STARDUST" floating at the top in the sun's textures (`MenuTitle`; the letters glow like a star);
+  - vignettes behind it (VIGNETTES.md).
+- **Continue:**
+  - lists the save profiles; a corrupt or outdated one is greyed out with what's wrong in yellow;
+  - rename and delete ask first; each row has Export and shows the save's size;
+  - Open in Explorer and Import save buttons.
+- **New Game** makes a profile (`Profiles.CreateProfile`) with the start picker (FIRSTHOUR.md).
+- **About** says what the game is and credits every pack (`MainMenu.Credits`).
+- **Loading** shows a "Loading" cover.
+- **The scene** holds only a camera, the sky and this component; everything else is built in code.
+- **Profiles** (`Core/Saves/SaveProfiles`, `Game/Menu/Profiles.cs`):
+  - each game is `Profiles/<id>/` with a small `profile.json` for the list;
+  - nothing deletes a save: a deleted profile moves to `Profiles/_deleted`, and a replaced file keeps a `.bak`.
+- **Save transfer** (`SaveTransfer`, `Core/Saves/SaveArchive`; 2026-12-19): one `.stardust` file.
+  - Desktop: export to an Exports folder and open it; import with the system Open dialog.
+  - Web: export is a browser download, import uses the browser's file picker (`StardustSaves.jslib`).
+  - Only transfer packs anything; normal saves aren't zipped.
+
+## The Operations window (J or a tap of Tab; `Game/Crafting/CraftingWindow*.cs`)
+- **Name:** it was the crafting window, renamed when Jobs joined (2026-12-19).
+- **Tabs:**
+  - **Make:** orders (drag to reorder), stock rules, and recipes with what the cargo can make;
+  - **Parts:** every part by tier, with buy and sell at a Trade station, its blueprint, and making it;
+  - **Machines:** Manual and Auto Factories and crafting machines;
+  - **Cargo:**
+    - the whole storage network, with rates, value, selling and buying (1/10/100/All), and ejecting as chips;
+    - at a trader, items not sold there are listed last, and an item nobody buys shows 0 cr in red;
+    - the Transport block takes the place of Used By (2026-12-21), and Used By is listed under it for every matter (2026-12-22);
+    - right-clicking a matter offers Archives;
+    - Creative (I) buys for free;
+  - **Scan:** the Sensor Array's pulse for one matter (1 MJ at 100 kW);
+  - **Archives:** every matter and part, searchable, and how to get each; worked out from the game's tables, formulas rather than per-tier
+    lists. Alt+click a part on a ship, or a matter, to open its page;
+  - **Jobs:** Delivery and Clearing offers from Quest stations, the Body delivery request, and a jobs history (accepted and finished times,
+    promised and paid reward);
+  - **Settings:** a button that opens the settings menu.
+- **Tab looks (2026-12-14):** tabs have borders, are evenly spaced and are aligned.
+
+## Settings (`Game/Settings/`; Esc, or the Operations window's Settings tab)
+- **The engine:** Kamgam's Settings Generator (chosen 2026-12-19 over Ilumisoft for the web build) keeps and applies the values in
+  `GameSettings`, saved in PlayerPrefs. `SettingsMenu` draws them in the game's own uGUI.
+- **Pages:**
+  - **General:** HUD bar at the bottom (on by default), First Hour goals (show and skip), Music every (2-30 min), Collect garbage early (web);
+  - **Keys:** every control from the live bindings, rebindable (`KeyBindings`; the "Ship" and "Windows and map" maps);
+  - **Graphics:** quality, render scale, MSAA, shadows, the seven rock and ice switches (`BodyLook`), full screen;
+  - **Audio:** master, ambience and music volume, and the audio history (NOISELIBRARY.md);
+  - **Controls:** mouse feel (`ControlPrefs`).
+- **Changes** apply and save at once, and each page has Reset to defaults.
+- **Esc:** the map, build mode, a part panel, an open dropdown or a text field get Esc first.
+- **Tests:** settings are PlayerPrefs, which Dev Saves doesn't move. Put back anything a test changes (AGENTS.md).
+
+## HUD
+- **The strip** (`Hud/HudStrip.cs`, filled by `GameHud.Strip.cs`; chosen 2026-12-19):
+  - one bar with credits, hold, power (a battery-shaped bar with a segment per battery), fuel, heat, speed and rank;
+  - it sits at the bottom by default, or at the top (Settings > General);
+  - Rad On, the heat view and Assist are clickable;
+  - speed turns yellow above the crash speed;
+  - the job tracker sits under it (or above it at the bottom), with a centred toast for events.
+- **The ship's class** sits above the build menu, not in the strip (2026-12-21).
+- **Canvas order:**
+  - the HUD is 10, the strip 11, part panels 12, the map 12-15, windows 15-30;
+  - the map hides every overlay canvas under 15.
+- **The hold drawer** (`Hud/HoldDrawer*.cs`): a HOLD tab on the right edge (P) that slides out the credits, a grid of matter squares, a row
+  per matter, the sale value and the Send strip.
+  - In the Send strip, the wheel scrolls targets and matters;
+  - clicking a square picks its matter, and hovering one shows its name;
+  - Organic Goo's squares swirl green and black (`GooLook`).
+- **Markers:**
+  - station and fleet markers;
+  - a Clearing job's green squares (`JobMarkers`);
+  - the First Hour marker.
+- **Other panels:**
+  - F1 is the changelog (`ChangelogPanel`);
+  - F3 is the performance panel, on by default;
+  - F4 is the memory census, and F5 the collector test with F3 up (PERFORMANCE.md).
+
+## Part panels and build mode
+- **Part panels** (`Game/Panels/`):
+  - a quick right-click on any live ship's part opens its panel (holding the button still steers);
+  - several can be open; each follows its part, drags by its title, and closes with X or Esc;
+  - rows are Section, Readout, Toggle, Button, Choice and Dynamic, added by the ship's `IPartPanelSource` components;
+  - with two bays or two batteries open, the Transfer section moves matter or charge between them (`PartTransfers`).
+- **Build mode's catalog** (B, `Game/Ship/BuildCatalog.cs`; 2026-12-13):
+  - a window on the left with search, a Have only filter, group chips, and part cards showing how many you have at the chosen tier;
+  - the picked part's stats, recipe, and Place / Make / Buy; the buy button says when the station has none in stock;
+  - the camera shifts so the ship sits in the free space;
+  - Creative (I) shows every part as free;
+  - the 1-0 keys no longer pick parts (they pick tools now; some code comments still say otherwise), and a category can hold more than 10;
+  - a 3D arrow at the top shows the ship's forward and up, and a checkered ball and a purple arrow show the centre of mass and thrust.
+
+## Known issues
+- **The web full-screen bug:** "a menu doesn't show until I leave full screen". `ScreenWatch` logs screen and menu changes to catch it,
+  and no export has caught it yet.
+- **The First Hour story card:** flight keys still work behind it (FIRSTHOUR.md).

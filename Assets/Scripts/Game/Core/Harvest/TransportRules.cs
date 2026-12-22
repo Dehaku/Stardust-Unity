@@ -48,6 +48,19 @@ public static class TransportRules
         return BaseCostKJ * (float)Math.Pow(2.0, (metres - FlatRangeMetres) / DoublingMetres);
     }
 
+    /// <summary>The least share of a full launch's cost any launch pays (a few grams still cost a little).</summary>
+    public const float MinLoadShare = 0.01f;
+
+    /// <summary>How much of a full launch a load is: Mass over the bays' load per launch, from MinLoadShare up to 1 (full loads and no known load are 1).</summary>
+    public static float LoadShare(float mass, float load)
+    {
+        if (!(load > 0f)) return 1f;
+        return Math.Max(MinLoadShare, Math.Min(1f, mass / load));
+    }
+
+    /// <summary>The electricity a launch carrying Mass costs, in kJ: the full launch's cost over this distance times the share of a full load it carries.</summary>
+    public static float CostKJ(double metres, float mass, float load) => CostKJ(metres) * LoadShare(mass, load);
+
     /// <summary>The Mass one launch of a bay of this tier may carry.</summary>
     public static float LoadAt(PartDef def, int tier) => LoadPerLaunch * def.OutputScaleAt(tier);
 
@@ -56,11 +69,11 @@ public static class TransportRules
 
     /// <summary>
     /// Launch, wait or fly. StoredKJ and CapacityKJ are the batteries' (ShipPower): a launch that even a full battery could not pay for is
-    /// never waited for; the vessel flies instead.
+    /// never waited for; the vessel flies instead. Share: of a full launch the load is (LoadShare), which scales the cost.
     /// </summary>
-    public static LaunchDecision Decide(double metres, float storedKJ, float capacityKJ, bool bayReady)
+    public static LaunchDecision Decide(double metres, float storedKJ, float capacityKJ, bool bayReady, float share = 1f)
     {
-        float cost = CostKJ(metres);
+        float cost = CostKJ(metres) * share;
         if (capacityKJ < cost) return LaunchDecision.FlyInstead;
         if (!bayReady) return LaunchDecision.BayBusy;
         return storedKJ >= cost ? LaunchDecision.Launch : LaunchDecision.WaitForCharge;

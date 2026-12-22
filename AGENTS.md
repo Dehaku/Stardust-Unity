@@ -51,6 +51,10 @@ More than one agent works in this project, sometimes at the same time.
 - Only when a test must use the real saves (for example migration): copy the whole save folder somewhere first and put exactly that copy back
   afterwards. Never restore an older backup by habit.
 - Settings and HUD preferences live in PlayerPrefs, which Dev Saves doesn't move. Put back anything a test changed there.
+- Play dirties three materials (`PartHeatGlow`, `PartPaintCold`, `PartPaintHot` in `Assets/Prefabs/Stardust/Materials`): `git checkout` them
+  after a test unless you meant to change them.
+- Scripted new-game tests: after leaving a game for the main menu, wait about 15 s before creating or selecting a profile; the old game is
+  still saving, and its files land in the new profile (it then loads as an old save, with no First Hour).
 
 ## Unity editor, tests and builds
 - Pure logic lives in the `Stardust.Core` assembly (`Assets/Scripts/Game/Core`, no UnityEngine) and is covered by EditMode tests in
@@ -65,12 +69,30 @@ More than one agent works in this project, sometimes at the same time.
 - Scripted key presses in Play need a virtual keyboard: `InputSystem.AddDevice<Keyboard>()`, then `QueueStateEvent`, then remove it.
 - Never make player builds (WebGL or any other platform) unless the user directly asks in that message: a web build takes over an hour.
   When something can only be checked in a build, give the user a list of what to test in it instead.
+- How to build when asked: from `unity command script eval`, schedule `BuildPipeline.BuildPlayer` with `EditorApplication.delayCall` (so the
+  eval returns at once) and have it write its result to a file. Release, Gzip, scene `Assets/Scenes/Stardust.unity`, output
+  `C:/Projects/Stardust-Build` (the editor's WebGL build location). A running build shows `bee_backend` lines at the end of Editor.log.
+- The web page comes from `Assets/WebGLTemplates/Stardust/index.html`: it stops the browser acting on F1-F10 (F5 used to reload the page).
+  The `.jslib` stops Ctrl shortcuts. A quick page fix can be tried on the built `index.html` without a rebuild.
 - The web build is multithreaded: whatever serves it must send `Cross-Origin-Opener-Policy: same-origin` and
   `Cross-Origin-Embedder-Policy: require-corp` (the local server `SS.py` in the build folder does). C# threads still don't exist there.
+- In `.jslib` code every pointer from C# (and from `_malloc`) is unsigned: write `ptr >>> 0` before using it. The web heap goes up to 4 GB,
+  and a pointer past 2 GB arrives negative (a save export once downloaded the wrong bytes that way).
 - **Performance and memory work: read PERFORMANCE.md first.** It has the in-game diagnostics (F3, the console's minute lines, the F4 memory
   census), how to measure in the editor, the web build's settings and limits, the code rules, and past findings.
+- **Main menu vignettes** (the scripted scenes behind the menu): read VIGNETTES.md before changing one, adding one, or changing a tool, ship
+  or sound one uses. It has what the user asked for, how they work (real parts moved by script, no saves, staged within 1 km), and the
+  editor tools.
+- **Before changing an area, read its notes** (what the user asked for and decided, how it is built, tools and known gaps):
+  - sounds, music, ambience and the Noise Library: NOISELIBRARY.md;
+  - the region map (M), its sweeps, warp button and memory: MAP.md;
+  - the fleet, orders, docking, Transport drones and the Ship catalog: FLEET.md;
+  - the main menu, the Operations window, settings, the HUD, part panels and build mode's catalog: MENUS.md.
 - Imports: say how a download or import will be done before doing it. Never click or bypass Unity's asset-import signature dialog; that
   trust decision is the user's.
+- Owned store assets can be found and imported with Asset Inventory's commands, `unity command global asset_inventory_*` (search_assets,
+  list_package_files, download_package, import_asset...). They are dry runs until repeated with `--dry_run=false --confirmation_token <token>`.
+  That route raised no signature dialog where `AssetDatabase.ImportPackage` did.
 
 - Hand-written lit shaders need `#pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS` and `#pragma multi_compile _ _CLUSTER_LIGHT_LOOP`
   (URP runs Forward+); without them the star doesn't light the object.
@@ -91,12 +113,15 @@ More than one agent works in this project, sometimes at the same time.
 - **Sounds come from the Noise Library** (2026-12-20): for a new or changed sound, first search the owned packs (Asset Inventory) and import
   about 10 candidates under `Assets/ThirdParty/NoiseLibrary/<library>/`; synthesize only to make up the number (ProceduralSounds.Library).
   Add them to `NoiseLibraryBuilder` (menu Stardust/Noise Library), played the way the game plays them, and let the user listen and pick
-  (their picks land in `Assets/ThirdParty/NoiseLibrary/Picks.txt`). Then wire the pick into the game and credit its pack.
+  (their picks land in `Assets/ThirdParty/NoiseLibrary/Picks.txt`). Then wire the pick into the game and credit its pack. Details and
+  past picks: NOISELIBRARY.md.
 - **Each sound has its own volume, set in the project** (2026-12-21): `Assets/Resources/SoundLevels.asset` (menu Stardust/Sound Levels adds
   every sound the game plays). Anything that plays a clip multiplies by `SoundLevels.Of(clip)`; `WorldSound.Play` already does.
 - **The grinder is fed, not flown** (2026-12-21): it bites (no melting), its drum spins up, and a body held still by clamps or a tractor grinds at
   full rate (loose or sliding: 20%, with a HUD warning). Anchoring is part of the grinder (its panel, no separate part): 2x rate, heavy drag (not a fixed spot), no
   flying. Tugs feed it with the Fetch asteroids order. Cargo has weight.
+- **New-game starts and The First Hour** (2026-12-22): three starts on the New Game page (Standard, the default; (Almost) Nothing; Fleet), and a goal list for games started that way (older saves have none). **Read FIRSTHOUR.md** before changing a goal, a start, or anything a goal watches.
+- **The endgame is the Celestial Engine** (2026-12-21): "Our star is dying"; the home planet is flown to a new star. **Read ENDGAME.md** for what is decided, built and only proposed, and the megaprojects.
 - **Background audio** (2026-12-21, `BackgroundAudio`): in a game, ambient beds (`Resources/Audio/Ambience`) always play quietly, each crossfading into a random
   next one over its last 8 s; a random music track (`Resources/Audio/Music`) plays every 12 minutes (Settings > General) and ducks the beds. Settings > Audio has both volumes and the history.
 

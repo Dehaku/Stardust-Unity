@@ -7,4 +7,11 @@ public static class ShipDamageRules
     /// on the part touched, so an immune part never adds to a neighbour's damage.
     /// </summary>
     public static bool CanBeDestroyed(PartKind kind) => kind != PartKind.ReinforcedHull && kind != PartKind.CargoBay;
+
+    /// <summary>
+    /// Whether a ship takes collision damage at all. A ship flying itself on the Harvest order is immune (it bumps rocks all day and would
+    /// slowly lose its drills and engines); piloted by the player, or on any other order, it takes hits as usual. Only collisions: heat, lasers and
+    /// the rest are not decided here.
+    /// </summary>
+    public static bool TakesCollisionDamage(bool onHarvestOrder, bool flyingItself) => !(onHarvestOrder && flyingItself);
 }

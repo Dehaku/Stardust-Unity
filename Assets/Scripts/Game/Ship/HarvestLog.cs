@@ -11,12 +11,23 @@ public static class HarvestLog
     static readonly List<Ship> dead = new List<Ship>();
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() => windows.Clear();
+    static void ResetStatics() { windows.Clear(); TotalHarvested = TotalGround = 0.0; }
+
+    /// <summary>Running totals of what every ship's tools put into holds, since the game started (not saved). The First Hour reads the difference between looks.</summary>
+    public static double TotalHarvested, TotalGround;
+
+    /// <summary>A grinder put Amount of Matter into its sink: Record, and it also counts in TotalGround.</summary>
+    public static void RecordGround(Ship ship, Matter matter, float amount)
+    {
+        if (ship != null && amount > 0f) TotalGround += amount;
+        Record(ship, matter, amount);
+    }
 
     /// <summary>A ship's tool put Amount of Matter into its hold.</summary>
     public static void Record(Ship ship, Matter matter, float amount)
     {
         if (ship == null || !(amount > 0f)) return;
+        TotalHarvested += amount;
         if (!windows.TryGetValue(ship, out HarvestWindow w)) windows[ship] = w = new HarvestWindow();
         w.Add(Time.time, matter, amount);
     }

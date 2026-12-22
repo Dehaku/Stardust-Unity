@@ -94,6 +94,7 @@ public sealed class WebShell : MonoBehaviour
     float nextMemoryLog;
     float shownSeen = -1f; // DebugReadout.ShownAt as last seen: a new one means F3 just came up
     long lowest = long.MaxValue; // the least managed memory in use seen since the last line: what is really held, garbage aside
+    int collectionsSeen = -1; // garbage collections counted at the last line: with none since, "held" still has garbage in it
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Create()
@@ -125,12 +126,15 @@ public sealed class WebShell : MonoBehaviour
             nextMemoryLog = Time.unscaledTime + 60f;
             long held = lowest == long.MaxValue ? 0 : lowest >> 20;
             lowest = long.MaxValue;
+            int collections = System.GC.CollectionCount(0);
+            string gcs = collectionsSeen < 0 ? "" : $", {collections - collectionsSeen} GCs";
+            collectionsSeen = collections;
             AsteroidStreamer streamer = AsteroidStreamer.Active;
             // What a leak would pile up: meshes (collider pieces most of all) and Unity's own native memory.
             long native = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() >> 20;
             int meshes = Resources.FindObjectsOfTypeAll<Mesh>().Length;
             HitchLog.Tag("memory line");
-            Debug.Log($"[Stardust] {MemoryLine()} (held {held} MB); bodies {(streamer != null ? streamer.LiveBodies : 0)} live; meshes {meshes}" +
+            Debug.Log($"[Stardust] {MemoryLine()} (held {held} MB{gcs}); bodies {(streamer != null ? streamer.LiveBodies : 0)} live; meshes {meshes}" +
                       (native > 0 ? $"; native {native} MB" : "") + "\n[Stardust] Growth: " + LeakWatch.Line());
         }
         // Not while the HUD is being arranged: the right button drags panels there.

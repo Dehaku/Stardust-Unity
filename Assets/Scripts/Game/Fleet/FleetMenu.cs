@@ -76,7 +76,7 @@ public partial class FleetMenu : MonoBehaviour
     SearchDropdown target, unload;
     TMP_InputField min, max, send;
     Image cargoFill;
-    Button pilot, undock;
+    Button pilot, undock, scuttle;
     Toggle autopilot, marker;
     // The Transport bay's manual launch (the flown ship only): the vessel or station to send to, the Launch button and the estimate.
     GameObject transport;
@@ -446,7 +446,8 @@ public partial class FleetMenu : MonoBehaviour
         RectTransform fill = FleetUi.Rect("Fill", track, Vector2.zero, new Vector2(0f, 1f), Vector2.zero, Vector2.zero, new Vector2(0f, 0.5f));
         cargoFill = FleetUi.Box(fill, FleetUi.Accent, false);
 
-        float buttonY = -(bottom - 52f), third = (SideInner - 16f) / 3f;
+        // One row: Pilot (Autopilot on the flown ship), Scuttle, Marker, Undock (only while docked).
+        float buttonY = -(bottom - 52f), third = 118f;
         pilot = Btn("Pilot", side, "Pilot", new Vector2(16f, buttonY), new Vector2(third, 44f), out TMP_Text pilotLabel, 20f);
         pilotLabel.alignment = TextAlignmentOptions.Center;
         pilot.onClick.AddListener(() =>
@@ -454,7 +455,14 @@ public partial class FleetMenu : MonoBehaviour
             FleetManager fleet = Fleet();
             if (fleet != null && !fleet.RequestPilot(picked, out string why)) Announce(why);
         });
-        autopilot = Tick("Autopilot", side, "Autopilot", new Vector2(16f, buttonY), new Vector2(third + 30f, 44f));
+        scuttle = Btn("Scuttle", side, "Scuttle", new Vector2(16f + third + 4f, buttonY), new Vector2(98f, 44f), out TMP_Text scuttleLabel, 20f);
+        scuttleLabel.alignment = TextAlignmentOptions.Center;
+        scuttleLabel.color = new Color(0.86f, 0.52f, 0.48f); // a dull red: it destroys the ship
+        ((Image)scuttle.targetGraphic).color = new Color(0.27f, 0.1f, 0.1f, 1f);
+        Image scuttleEdge = Ui.EdgeOf((RectTransform)scuttle.transform);
+        if (scuttleEdge != null) scuttleEdge.color = new Color(0.5f, 0.2f, 0.19f, 1f);
+        scuttle.onClick.AddListener(AskScuttle);
+        autopilot = Tick("Autopilot", side, "Autopilot", new Vector2(16f, buttonY), new Vector2(third + 20f, 44f), 19f);
         autopilot.onValueChanged.AddListener(on =>
         {
             FleetManager fleet = Fleet();
@@ -466,14 +474,14 @@ public partial class FleetMenu : MonoBehaviour
             VesselRecord r = fleet.Roster.Find(picked);
             autopilot.SetIsOnWithoutNotify(r != null && r.Autopilot);
         });
-        marker = Tick("Marker", side, "Marker", new Vector2(24f + third, buttonY), new Vector2(third, 44f));
+        marker = Tick("Marker", side, "Marker", new Vector2(16f + 2f * third + 4f, buttonY), new Vector2(94f, 44f), 18f);
         marker.onValueChanged.AddListener(on =>
         {
             FleetManager fleet = Fleet();
             VesselRecord r = fleet != null ? fleet.Roster.Find(picked) : null;
             if (r != null) fleet.SetMarker(r, on);
         });
-        undock = Btn("Undock", side, "Undock", new Vector2(32f + 2f * third, buttonY), new Vector2(third, 44f), out TMP_Text undockLabel, 20f);
+        undock = Btn("Undock", side, "Undock", new Vector2(16f + 2f * third + 4f + 94f + 4f, buttonY), new Vector2(SideInner - (2f * third + 4f + 94f + 4f), 44f), out TMP_Text undockLabel, 18f);
         undockLabel.alignment = TextAlignmentOptions.Center;
         undockLabel.color = Warm;
         undock.onClick.AddListener(() => Fleet()?.Undock(picked));
@@ -850,6 +858,7 @@ public partial class FleetMenu : MonoBehaviour
         else if (fetch) hint = "Needs a Towing Tether. Tows loose asteroids to the grinder's face, where its clamps weld them, then waits for the grinder to finish.";
         else if (harvest && !sendShown) hint = "No Transport bay: it flies to unload when its bays are full.";
         else hint = "";
+        if (own) hint = (hint.Length > 0 ? hint + "\n" : "") + "<color=#8FA3B3>To scuttle this ship, pilot another one first.</color>";
         if (own && !r.Autopilot) hint = (hint.Length > 0 ? hint + "\n" : "") + "<color=#FFB873>You fly this ship: it follows its order only with Autopilot on.</color>";
         sideHint.text = hint;
         // Right under what the order needs (or under the order buttons when it needs nothing).
@@ -857,12 +866,31 @@ public partial class FleetMenu : MonoBehaviour
         sideHint.rectTransform.anchoredPosition = new Vector2(16f, hintY);
 
         pilot.gameObject.SetActive(!own);
+        scuttle.gameObject.SetActive(!own); // the flown ship can't be scuttled: pilot another first
         marker.gameObject.SetActive(!own);
         autopilot.gameObject.SetActive(own);
         autopilot.SetIsOnWithoutNotify(r.Autopilot);
         marker.SetIsOnWithoutNotify(r.ShowMarker);
         transport.SetActive(own);
         if (own) RefreshStrip(fleet);
+    }
+
+    /// <summary>The Scuttle button: asks first. Destroying the ship can't be undone.</summary>
+    void AskScuttle()
+    {
+        FleetManager fleet = FleetManager.Active;
+        if (fleet == null || ConfirmDialog.IsOpen) return;
+        int id = picked;
+        string why = fleet.ScuttleRefusal(id);
+        if (why != null) { Announce(why); return; }
+        string name = fleet.NameOf(id);
+        ConfirmDialog.Confirm("Scuttle " + name + "?",
+            $"This destroys {name}: every part still on it blows up and its cargo is lost. This can't be undone.",
+            "Destroy ship", () =>
+            {
+                FleetManager f = FleetManager.Active;
+                if (f != null && !f.Scuttle(id, out string refused) && refused != null) Announce(refused);
+            });
     }
 
     /// <summary>Every frame: the status, cargo and what can be pressed now.</summary>
@@ -876,7 +904,7 @@ public partial class FleetMenu : MonoBehaviour
         CargoOf(fleet, picked, player, out float used, out float capacity);
         Set(cargoLabel, capacity > 0f ? $"CARGO  {used:0} / {capacity:0} Mass" : "CARGO  no bays");
         cargoFill.rectTransform.anchorMax = new Vector2(capacity > 0f ? Mathf.Clamp01(used / capacity) : 0f, 1f);
-        if (!own) pilot.interactable = fleet.PilotRefusal(picked) == null;
+        if (!own) { pilot.interactable = fleet.PilotRefusal(picked) == null; scuttle.interactable = fleet.ScuttleRefusal(picked) == null; }
         else if (autopilot.isOn != r.Autopilot) RefreshSide(fleet);
         bool docked = fleet.DockLabel(picked) != null;
         if (undock.gameObject.activeSelf != docked) undock.gameObject.SetActive(docked);

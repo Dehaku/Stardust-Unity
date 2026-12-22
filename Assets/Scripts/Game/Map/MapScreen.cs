@@ -213,7 +213,7 @@ public sealed partial class MapScreen : MonoBehaviour
         if (!zoomLoaded) { cam.Distance = MapPrefs.LoadZoom(); zoomLoaded = true; } // later opens keep the zoom they closed with
         // The first time, look in from above and to one side so all three grids read as planes; later opens keep the last view.
         if (!oriented) { cam.Look(new Double3(-0.42, -0.45, 0.79), new Double3(0, 1, 0)); oriented = true; }
-        hovered = default; selected = default; lastClick = default;
+        hovered = default; lastClick = default; checkSelection = selected.Valid; // the selection is kept from the last time the map was open, and checked once the live things are gathered
         starsStale = true;
 
         ShipControls.MapBlock = true;
@@ -342,6 +342,7 @@ public sealed partial class MapScreen : MonoBehaviour
         ApplyMassFilter();
         DropFilteredSelection();
         GatherLive();
+        CheckKeptSelection();
         RefreshStars();
         RefreshGiants();
         RefreshGenStations();

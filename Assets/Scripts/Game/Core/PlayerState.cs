@@ -24,6 +24,8 @@ public sealed class PlayerState
     public long GalaxySeed { get; set; }
     /// <summary>The free Sensor Array has been given (see PlayerData.sensorGiven).</summary>
     public bool SensorGiven { get; private set; }
+    /// <summary>The First Hour questline of a game started from the New Game page's start choice; null in older saves and after a ship reset.</summary>
+    public FirstHour FirstHour { get; set; }
 
     public PlayerState(int credits = Economy.StartingCredits)
     {
@@ -36,8 +38,12 @@ public sealed class PlayerState
     public void AddCredits(int amount) => Credits += amount;
 
     /// <summary>A new game: starting credits, an empty part inventory, no galaxy seed. The ship's own cargo is the ship's (see GiveStarterMatter).</summary>
-    public void NewGame()
+    public void NewGame() => NewGame(null);
+
+    /// <summary>A new game (see NewGame()); with a start, the game gets that start's First Hour.</summary>
+    public void NewGame(StartKind? start)
     {
+        FirstHour = start.HasValue ? new FirstHour(start.Value) : null;
         Credits = Economy.StartingCredits;
         Parts.Load(null);
         Blueprints.Reset();
@@ -64,7 +70,8 @@ public sealed class PlayerState
 
     /// <summary>Credits, part inventory, creative mode, galaxy seed and the free sensor as save data (player.json).</summary>
     public PlayerData ToData() => new PlayerData { credits = Credits, parts = Parts.ToArray(), tierParts = Parts.TierStock(), creative = Creative, galaxySeed = GalaxySeed, sensorGiven = SensorGiven,
-        blueprintsSaved = true, blueprints = Blueprints.ToData(), jobs = Jobs.ToData(), stations = Stations.ToData() };
+        blueprintsSaved = true, blueprints = Blueprints.ToData(), jobs = Jobs.ToData(), stations = Stations.ToData(),
+        firstHour = FirstHour?.ToData() ?? new FirstHourData() };
 
     /// <summary>Restores saved data (null changes nothing).</summary>
     public void Apply(PlayerData data)
@@ -78,6 +85,7 @@ public sealed class PlayerState
         SensorGiven = data.sensorGiven;
         Jobs.Apply(data.jobs);  // a save from before jobs has none
         Stations.Apply(data.stations);
+        FirstHour = FirstHour.FromData(data.firstHour); // a save from before the start choice has none
         GiveStarterSensor();   // a save from before the Sensor Array gets one
     }
 

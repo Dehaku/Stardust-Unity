@@ -67,6 +67,7 @@ public class FleetManager : MonoBehaviour
     readonly List<ShipPart> manualBays = new List<ShipPart>();
     readonly List<(int bayPartId, BodyWeld weld)> heldScratch = new List<(int, BodyWeld)>();
     readonly List<int> dockGroupScratch = new List<int>();
+    readonly HashSet<int> scuttling = new HashSet<int>();
 
     public event Action Changed;
 
@@ -112,10 +113,16 @@ public class FleetManager : MonoBehaviour
 
         // The ship the player flies: a new game makes the starter ship; a load takes the saved one. It is made at Unity's origin and put at its place at the first
         // physics step, after the origin has moved there (relocate).
+        StartKind? start = fresh ? player.NewGameStart : null; // the New Game page's choice: its own fleet instead of the old six ships
         if (Roster.Piloted == null)
         {
-            VesselRecord first = Roster.EnsurePiloted(StarterShip.Create(), WorldOrigin.ToGalactic(new Vector3(-2.5f, -2.5f, -2.5f)), Quat4.Identity);
-            PlayerState.GiveStarterMatter(first.SoloBays()); // the starter ship's bays
+            GalacticPosition spawn = WorldOrigin.ToGalactic(new Vector3(-2.5f, -2.5f, -2.5f)); // where the starter ship always began
+            if (start.HasValue) MakeStartPilotedShip(start.Value, spawn);
+            else
+            {
+                VesselRecord first = Roster.EnsurePiloted(StarterShip.Create(), spawn, Quat4.Identity);
+                PlayerState.GiveStarterMatter(first.SoloBays()); // the starter ship's bays
+            }
             dirty = true;
         }
         VesselRecord flown = Roster.Piloted;
@@ -127,10 +134,14 @@ public class FleetManager : MonoBehaviour
         relocateRotation = flown.Rotation;
         WorldOrigin.MoveOrigin(FloatingOrigin.NewOrigin(relocateAt));
 
-        if (fresh) AddTestVessel(flownShip);
-        else if (!drillShipGiven) AddDrillVessel(flownShip);
-        drillShipGiven = true;
-        if (!dockShipsGiven) AddDockShips();
+        if (start.HasValue) AddStartFleet(start.Value);
+        else
+        {
+            if (fresh) AddTestVessel(flownShip);
+            else if (!drillShipGiven) AddDrillVessel(flownShip);
+            if (!dockShipsGiven) AddDockShips();
+        }
+        drillShipGiven = true; // the old top-ups (the drill ship, the three docked ships) never add ships to a game that chose its start
         dockShipsGiven = true;
         restorer = new WeldRestorer(this);
         restorer.Add(Roster.PilotedId, Roster.Piloted.Welds, Roster.Piloted.Position, Roster.Piloted.Rotation);
@@ -351,7 +362,7 @@ public class FleetManager : MonoBehaviour
         }
         foreach (VesselRecord r in Roster.Vessels)
         {
-            if (carried.ContainsKey(r.Id)) continue;
+            if (carried.ContainsKey(r.Id) || scuttling.Contains(r.Id)) continue; // a ship being scuttled stays live until it is gone
             Ship v = live.TryGetValue(r.Id, out Ship lv) ? lv : null;
             bool isLive = v != null && v.gameObject.activeSelf;
             bool frozen = wantedFrozen[r.Id];
@@ -411,6 +422,7 @@ public class FleetManager : MonoBehaviour
     /// <summary>Why the player can't fly this ship now (null when they can).</summary>
     public string PilotRefusal(int id)
     {
+        if (scuttling.Contains(Roster.Resolve(id))) return "Being scuttled";
         if (pilotTarget >= 0 || relocate || Pilot.PendingId >= 0) return "Switching ships";
         if (Pilot.Ship != null && Pilot.Ship.Warp != null && Pilot.Ship.Warp.Active) return "Warping";
         return PilotRules.Refusal(Roster, id, hyper != null && hyper.Running);
@@ -1011,13 +1023,73 @@ public class FleetManager : MonoBehaviour
         dirty = true;
     }
 
+    // ------------------------------------------------------------------ the New Game page's starts
+
+    /// <summary>
+    /// The ship the player flies in a new game with a chosen start, at the place the starter ship always began. Standard and Fleet: Tug 1, docked to
+    /// Grinder 1 (the grinder group is put around it by AddStartFleet). Nothing: a small drill ship, Drill 1.
+    /// </summary>
+    void MakeStartPilotedShip(StartKind start, GalacticPosition spawn)
+    {
+        VesselRecord first;
+        if (start == StartKind.Nothing)
+        {
+            first = Roster.EnsurePiloted(StarterFleet.SmallDrillVessel(), spawn, Quat4.Identity);
+            Roster.Rename(first.Id, StarterFleet.DrillName);
+            PlayerState.GiveStarterMatter(first.SoloBays());
+            return;
+        }
+        ShipDesign grinder = StarterFleet.GrinderVessel(), clamp = StarterFleet.ClampVessel(), tug = StarterFleet.TugVessel();
+        StarterFleet.DockedArrangement(grinder, clamp, tug, out DockLinkData tugLink, out _);
+        DockedFrame(tugLink, Quaternion.identity, out Quaternion q, out _);
+        first = Roster.EnsurePiloted(tug, spawn, ToQuat4(q));
+        Roster.Rename(first.Id, StarterFleet.TugName);
+        first.SoloBays().Deposit(Matter.Propellant, StarterFleet.TugPropellant, default); // its chemical thrusters' fuel
+    }
+
+    /// <summary>
+    /// The rest of a chosen start's fleet, around the piloted ship. Standard and Fleet: Grinder 1 (with a Transport bay) and Clamp 1 docked to the piloted
+    /// Tug 1 exactly as AddDockShips docks them, the grinder placed so the Tug stays where it is. Fleet also: Drill 1 and Drill 2 beside them on the
+    /// Harvest nearest asteroids order, unloading into Grinder 1, and Pathfinder (a tier 3 Warp Drive) holding position. Nothing adds nothing.
+    /// </summary>
+    void AddStartFleet(StartKind start)
+    {
+        if (start == StartKind.Nothing) return;
+        ShipDesign grinder = StarterFleet.GrinderVessel(), clamp = StarterFleet.ClampVessel(), tug = StarterFleet.TugVessel();
+        StarterFleet.DockedArrangement(grinder, clamp, tug, out DockLinkData tugLink, out DockLinkData clampLink);
+        VesselRecord t = Roster.Piloted;
+        // The grinder group is unrotated; the Tug sits at the dock offset in its frame, so the grinder's origin is that far from the Tug the other way.
+        DockedFrame(tugLink, Quaternion.identity, out _, out Vector3 tugOffset);
+        GalacticPosition origin = t.Position - new Double3(tugOffset.x, tugOffset.y, tugOffset.z);
+        VesselRecord g = Roster.Add(StarterFleet.GrinderName, grinder, origin, Quat4.Identity);
+        VesselRecord c = AddDocked(StarterFleet.ClampName, clamp, origin, Quaternion.identity, clampLink);
+        docks.Graph.Add(g.Id, new Int3(tugLink.ax, tugLink.ay, tugLink.az), t.Id, new Int3(tugLink.bx, tugLink.by, tugLink.bz), PoseOf(tugLink));
+        docks.Graph.Add(g.Id, new Int3(clampLink.ax, clampLink.ay, clampLink.az), c.Id, new Int3(clampLink.bx, clampLink.by, clampLink.bz), PoseOf(clampLink));
+        dirty = true;
+        if (start != StartKind.Fleet) return;
+
+        for (int i = 1; i <= 2; i++)
+        {
+            VesselRecord drill = Roster.Add("Drill " + i, StarterFleet.DrillVessel(), SpotBeside(t.Position, Quaternion.identity, 45f), Quat4.Identity);
+            drill.Order.SetHarvest(drill.Position, drill.Rotation);
+            drill.Order.SetUnload(UnloadTarget.Vessel(g.Id)); // their Transport bays send the ore to Grinder 1
+        }
+        Roster.Add(StarterFleet.PathfinderName, StarterFleet.PathfinderVessel(), SpotBeside(t.Position, Quaternion.identity, 70f), Quat4.Identity); // holds position (Add's order)
+    }
+
+    /// <summary>Where a docked ship sits in its base ship's frame: its rotation (the base's turned by the link) and its offset from the base's origin.</summary>
+    static void DockedFrame(DockLinkData link, Quaternion baseRotation, out Quaternion rotation, out Vector3 offset)
+    {
+        DockPose pose = PoseOf(link);
+        rotation = baseRotation * Quaternion.LookRotation(new Vector3(pose.Rotation.ColumnZ.X, pose.Rotation.ColumnZ.Y, pose.Rotation.ColumnZ.Z), new Vector3(pose.Rotation.ColumnY.X, pose.Rotation.ColumnY.Y, pose.Rotation.ColumnY.Z));
+        offset = baseRotation * new Vector3(pose.Translation.X, pose.Translation.Y, pose.Translation.Z);
+    }
+
     static DockPose PoseOf(DockLinkData d) => new DockPose(Rot24.FromIndex(d.rot), new Vec3(d.tx, d.ty, d.tz));
 
     VesselRecord AddDocked(string name, ShipDesign design, GalacticPosition baseOrigin, Quaternion baseRotation, DockLinkData link)
     {
-        DockPose pose = PoseOf(link);
-        Quaternion q = baseRotation * Quaternion.LookRotation(new Vector3(pose.Rotation.ColumnZ.X, pose.Rotation.ColumnZ.Y, pose.Rotation.ColumnZ.Z), new Vector3(pose.Rotation.ColumnY.X, pose.Rotation.ColumnY.Y, pose.Rotation.ColumnY.Z));
-        Vector3 offset = baseRotation * new Vector3(pose.Translation.X, pose.Translation.Y, pose.Translation.Z);
+        DockedFrame(link, baseRotation, out Quaternion q, out Vector3 offset);
         return Roster.Add(name, design, baseOrigin + new Double3(offset.x, offset.y, offset.z), ToQuat4(q));
     }
 
@@ -1051,5 +1123,64 @@ public class FleetManager : MonoBehaviour
                 if (free) return g;
             }
         return WorldOrigin.ToGalactic(player.Body.worldCenterOfMass + sides[0] * testVesselDistance * 3f);
+    }
+
+    // ------------------------------------------------------------------ scuttling
+
+    /// <summary>The ship is blowing up (Scuttle): it can't be flown, and it stays live until it is gone.</summary>
+    public bool IsScuttling(int id) => scuttling.Contains(Roster.Resolve(id));
+
+    /// <summary>Why a ship can't be scuttled now (null when it can): the flown ship can't (pilot another first), nor one jumping with the player.</summary>
+    public string ScuttleRefusal(int id)
+    {
+        id = Roster.Resolve(id);
+        if (Roster.Find(id) == null) return "No such ship";
+        if (id == Roster.PilotedId) return "Pilot another ship first";
+        if (scuttling.Contains(id)) return "Already being scuttled";
+        if (carried.ContainsKey(id)) return "Jumping with you";
+        return null;
+    }
+
+    /// <summary>
+    /// Destroys a ship the player owns, for good: it is undocked (the ships docked to it stay), its clamps let go, and every part still on it blows up
+    /// (ShipScuttler, over a second or so) before it leaves the fleet. A ship that is only data (far away) leaves at once.
+    /// </summary>
+    public bool Scuttle(int id, out string why)
+    {
+        id = Roster.Resolve(id);
+        why = ScuttleRefusal(id);
+        if (why != null) return false;
+        VesselRecord r = Roster.Find(id);
+        if (docks != null && docks.IsDocked(id)) docks.Undock(id);
+        Ship ship = LiveShip(id);
+        if (ship == null) { RemoveShip(id); return true; }
+        scuttling.Add(id);
+        OrderMaintain(r); // no more orders: it just drifts while it comes apart
+        ShipScuttler.Begin(this, ship);
+        return true;
+    }
+
+    /// <summary>The ship is gone (blown up, or never loaded): its object, welds, record, groups and every order that pointed at it go.</summary>
+    internal void RemoveShip(int id)
+    {
+        scuttling.Remove(id);
+        carried.Remove(id);
+        wantedFrozen.Remove(id);
+        restorer?.Forget(id);
+        if (live.TryGetValue(id, out Ship v))
+        {
+            live.Remove(id);
+            if (v != null)
+            {
+                if (v.Clamps != null) v.Clamps.ReleaseEveryClamp();
+                heldScratch.Clear();
+                v.CollectWelds(heldScratch);
+                foreach ((int _, BodyWeld weld) in heldScratch) if (weld != null && weld.Alive) weld.Release();
+                heldScratch.Clear();
+                v.gameObject.SetActive(false);
+                Destroy(v.gameObject);
+            }
+        }
+        if (Roster.RemoveVessel(id)) MarkDirty();
     }
 }

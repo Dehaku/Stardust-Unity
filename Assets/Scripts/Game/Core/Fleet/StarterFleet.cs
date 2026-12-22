@@ -43,6 +43,39 @@ public static class StarterFleet
         return d;
     }
 
+    /// <summary>
+    /// The small drill ship of the "Start from (Almost) Nothing" start: Drill 1 without its Transport bay (a battery in its place keeps the drill on the
+    /// ship): a cockpit, photon thrusters for all six directions, a gyroscope, two batteries, a storage bay, a radiator, two solar panels and a tier 1 drill.
+    /// </summary>
+    public static ShipDesign SmallDrillVessel()
+    {
+        var d = new ShipDesign();
+        void Add(PartKind kind, int rot, int x, int y, int z)
+        {
+            if (d.Place(kind, 1, Rot24.FromIndex(rot), new Int3(x, y, z), out string why) == null) throw new System.InvalidOperationException($"Small drill vessel: {kind} at ({x}, {y}, {z}): {why}");
+        }
+        Add(PartKind.Cockpit, 0, 0, 0, 0);
+        Add(PartKind.PhotonThruster, 4, -1, 0, 0);
+        Add(PartKind.PhotonThruster, 5, 1, 0, 0);
+        Add(PartKind.PhotonThruster, 8, 0, -1, 0);
+        Add(PartKind.PhotonThruster, 9, 0, 1, 0);
+        Add(PartKind.Gyroscope, 0, 1, 0, 1);
+        Add(PartKind.Battery, 0, -1, 0, 1);
+        Add(PartKind.StorageBay, 0, 1, 0, -1);
+        Add(PartKind.Radiator, 0, -1, 1, 0);
+        Add(PartKind.SolarGenerator, 14, -1, 1, -3);
+        Add(PartKind.SolarGenerator, 12, -1, -1, -3);
+        Add(PartKind.PhotonThruster, 23, -1, 0, 2);
+        Add(PartKind.PhotonThruster, 23, 1, 0, 2);
+        Add(PartKind.Battery, 22, 0, 0, 1);
+        Add(PartKind.Drill, 22, 0, 0, 2);
+        Add(PartKind.PhotonThruster, 22, 0, 0, -1);
+        return d;
+    }
+
+    /// <summary>Where the small drill ship's drill sits, in cells.</summary>
+    public static readonly Int3 SmallDrillCell = new Int3(0, 0, 2);
+
     /// <summary>Where the drill sits, in cells.</summary>
     public static readonly Int3 DrillCell = new Int3(0, 0, 3);
 
@@ -70,7 +103,7 @@ public static class StarterFleet
 
     /// <summary>
     /// Grinder 1: the 5 x 5 x 5 Grinder at the front (its zone along +Z), a cluster behind on the centre line (two storage bays, a gyroscope, three batteries,
-    /// a solar roof and two radiators), the cockpit on top, photon thrusters for all six directions on its flanks (every exhaust runs clear of the grinder and of
+    /// a solar roof and two radiators), a Transport bay under the gyroscope (it can send its ore to a station), the cockpit on top, photon thrusters for all six directions on its flanks (every exhaust runs clear of the grinder and of
     /// the docked ships) and three docking arms: rear (the Tug), right flank near the front (the Clamp ship) and a spare on the left flank.
     /// </summary>
     public static ShipDesign GrinderVessel() => Build("Grinder 1", add =>
@@ -86,6 +119,7 @@ public static class StarterFleet
         add(PartKind.Radiator, Face(-1, 0, 0), 1, 2, -2);
         add(PartKind.Radiator, Face(1, 0, 0), 3, 2, -2);
         add(PartKind.Cockpit, 0, 2, 5, 2);
+        add(PartKind.TransportBay, 0, 2, 1, -2);                 // under the gyroscope, against a storage bay: sends the ore to a station
         add(PartKind.DockingArm, Face(0, 0, -1), 2, 2, -4);
         add(PartKind.DockingArm, Face(1, 0, 0), 5, 2, 3);
         add(PartKind.DockingArm, Face(-1, 0, 0), -1, 2, 3);
@@ -206,6 +240,27 @@ public static class StarterFleet
         Add(PartKind.SolarGenerator, Rot24.About(Int3.Right, -1), 1, 1, 1);
         // One radiator on top of the left thruster: the ship sheds the heat of its thrusters and (on the drill ship) the drill. A drill at full makes 20 kW a block, which passes the 150 C shutdown of the thrusters within minutes without one.
         Add(PartKind.Radiator, Rot24.Identity, -1, 1, 0);
+        return d;
+    }
+
+    public const string PathfinderName = "Pathfinder";
+
+    /// <summary>
+    /// The Fleet start's big ship, Pathfinder: the Tender with a tier 3 Warp Drive (9 x 9 x 9) hung below its gyroscope. A tier 3 drive draws 3 MW while it
+    /// charges, so it brings a tier 2 battery (3 x 3 x 3, about 280 MJ) beside the Tender's own, a tier 2 solar panel (5 x 5) over it to refill that, and a
+    /// second radiator. The drive reaches 625 km a warp; the photon thrusters are the Tender's, so the ship flies but slowly (it is for warping).
+    /// </summary>
+    public static ShipDesign PathfinderVessel()
+    {
+        ShipDesign d = TestVessel();
+        void Add(PartKind kind, int tier, Rot24 rot, int x, int y, int z)
+        {
+            if (d.Place(kind, tier, rot, new Int3(x, y, z), out string why) == null) throw new System.InvalidOperationException($"Pathfinder: {kind} at ({x}, {y}, {z}): {why}");
+        }
+        Add(PartKind.WarpDrive, 3, Rot24.Identity, 1, -9, 1);        // below the gyroscope, clear of every thruster's exhaust line
+        Add(PartKind.Battery, 2, Rot24.Identity, -4, 0, 1);          // against the Tender's battery
+        Add(PartKind.SolarGenerator, 2, Rot24.About(Int3.Right, -1), -4, 3, 1); // flat on top of it, face up
+        Add(PartKind.Radiator, 1, Rot24.Identity, 0, 1, -1);         // over the rear photon thruster
         return d;
     }
 }

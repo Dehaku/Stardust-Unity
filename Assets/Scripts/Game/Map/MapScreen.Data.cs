@@ -10,6 +10,12 @@ public sealed partial class MapScreen
     /// <summary>Planets and moons are swept out to the scan range, but no further than this (thousands of dots sit in 330 km), and swept again when the centre has moved this far.</summary>
     const float BodyRangeKm = 330f;
     const double BodyRecentreMetres = 30000.0;
+    /// <summary>While the map's centre moves faster than this (hyperdrive, warp, a fast pan), no new sweep starts: it would be stale before it
+    /// finished, and each one makes a lot of garbage. The last finished one stays drawn; a new one starts once the centre slows.</summary>
+    const double FastCentreMetresPerSecond = 2000.0;
+    /// <summary>Cells the map's own planet layout keeps: a full 330 km sweep is about 56,000, and a recentre (30 km) adds a few thousand. Over the
+    /// limit the layout drops only the cells farthest from the one asked for (down to 90 percent), not everything.</summary>
+    const int BodyCacheCells = 70000;
     /// <summary>Milliseconds a frame may spend sweeping cells.</summary>
     const double BodyBudgetMs = 2.5;
     const int CellsPerStep = 2;
@@ -103,6 +109,9 @@ public sealed partial class MapScreen
     BodySet shown, building;
     bool sweepDone;
     readonly List<GeneratedAsteroid> sweepTemp = new List<GeneratedAsteroid>();
+    GalacticPosition sweepSpeedFrom;
+    float sweepSpeedAt;
+    double centreSpeed;
     public float BodyProgress => building != null && sweep != null && sweep.CellsTotal > 0 ? (float)sweep.CellsDone / sweep.CellsTotal : 1f;
     public int BodyCount => shown != null ? shown.List.Count : (building != null ? building.List.Count : 0);
 
@@ -286,6 +295,21 @@ public sealed partial class MapScreen
     }
 
     /// <summary>Drops the selection when its kind has just been filtered out, so no ring, label or pin is left on something hidden.</summary>
+    /// <summary>True just after the map opens with something still selected from last time: checked once (see CheckKeptSelection).</summary>
+    bool checkSelection;
+
+    /// <summary>The selection kept from the last open is dropped when its thing is gone (a station or vessel that no longer exists) or lies outside the scan range around the new map centre.</summary>
+    void CheckKeptSelection()
+    {
+        if (!checkSelection) return;
+        checkSelection = false;
+        if (!selected.Valid) return;
+        bool gone = !PickAt(selected, out GalacticPosition at);
+        if (!gone && selected.Kind != MapPickKind.Ship && selected.Kind != MapPickKind.Vessel && selected.Kind != MapPickKind.Station)
+            gone = GalacticPosition.Distance(at, cam.Centre) > scanRangeKm * 1000.0;
+        if (gone) selected = default;
+    }
+
     void DropFilteredSelection()
     {
         if (!selected.Valid) return;
@@ -302,12 +326,19 @@ public sealed partial class MapScreen
         {
             DisposeBodies();
             bodySeed = streamer.Seed;
-            bodyLayout = new BigBodyLayout(bodySeed);
+            bodyLayout = new BigBodyLayout(bodySeed, BodyCacheCells);
             sweep = new BodySweep(bodyLayout);
         }
 
         double wantRange = Mathf.Min(scanRangeKm, BodyRangeKm) * 1000.0;
         GalacticPosition centre = cam.Centre;
+        // How fast the centre moves, from galactic positions (not Unity ones), smoothed a little over frames.
+        float now = Time.unscaledTime;
+        if (sweepSpeedAt > 0f && now > sweepSpeedAt)
+            centreSpeed = centreSpeed * 0.7 + 0.3 * GalacticPosition.Distance(centre, sweepSpeedFrom) / (now - sweepSpeedAt);
+        sweepSpeedFrom = centre;
+        sweepSpeedAt = now;
+        if (centreSpeed > FastCentreMetresPerSecond && shown != null) return;
         if (building != null && (GalacticPosition.Distance(building.Centre, centre) > BodyRecentreMetres || building.RangeMetres != wantRange))
         {
             building.Destroy();
@@ -320,6 +351,14 @@ public sealed partial class MapScreen
             bool stale = shown == null || shown.RangeMetres != wantRange || GalacticPosition.Distance(shown.Centre, centre) > BodyRecentreMetres;
             if (!stale) return;
             building = new BodySet { Centre = centre, RangeMetres = wantRange, Stamp = filterStamp };
+            // Sized like the last set, so tens of thousands of bodies don't grow the lists by doubling (each doubling is a big new array).
+            int expect = shown != null ? shown.List.Count : 0;
+            if (expect > building.List.Capacity)
+            {
+                building.List.Capacity = expect;
+                building.Kinds.Capacity = expect;
+                if (expect > building.Rel.Length) building.Rel = new Vector3[expect];
+            }
             sweep.Restart(centre, wantRange);
             sweepDone = false;
         }

@@ -21,7 +21,7 @@ public sealed class MainMenu : MonoBehaviour
     enum Page { None, Continue, New, About }
 
     const float ColumnX = 70f, ColumnY = 300f, ButtonW = 320f, ButtonH = 66f, ButtonGap = 14f;
-    const float PageX = 450f, PageY = 300f, PageW = 920f, PageH = 600f;
+    const float PageX = 450f, PageY = 300f, PageW = 920f, PageH = 720f;
     static readonly Color Yellow = new Color(1f, 0.9f, 0.25f);
 
     RectTransform root, pageHost;
@@ -32,6 +32,8 @@ public sealed class MainMenu : MonoBehaviour
     RectTransform continueList;
     TMP_InputField nameField;
     bool creative, loading;
+    StartKind start = StartKind.Standard;
+    readonly Dictionary<StartKind, Button> startCards = new Dictionary<StartKind, Button>();
     GameObject cover;
     TMP_Text coverText;
 
@@ -319,14 +321,39 @@ public sealed class MainMenu : MonoBehaviour
         TMP_Text cNote = Ui.Para(p, "Parts are free and build at once, and the part shop is closed. It can be changed later in build mode.", 17f, Ui.Dim);
         cNote.rectTransform.TopBand(30f, 30f, 292f, 56f);
 
-        Button start = Ui.Button(p, "Start", UiButton.Primary, StartNew, 26f);
-        ((RectTransform)start.transform).TopLeft(30f, 380f, 260f, 70f);
+        // How the game starts: three cards side by side, the picked one lit.
+        TMP_Text sLabel = Ui.Label(p, "Start", 20f, Ui.Text, UiWeight.SemiBold);
+        sLabel.rectTransform.TopLeft(30f, 352f, 200f, 30f);
+        const float cardGap = 16f, cardH = 156f;
+        float cardW = (PageW - 60f - cardGap * (StartKinds.Menu.Length - 1)) / StartKinds.Menu.Length;
+        startCards.Clear();
+        for (int i = 0; i < StartKinds.Menu.Length; i++)
+        {
+            StartKind kind = StartKinds.Menu[i];
+            Button card = Ui.Button(p, "", UiButton.Tab, () => PickStart(kind), 20f);
+            ((RectTransform)card.transform).TopLeft(30f + i * (cardW + cardGap), 386f, cardW, cardH);
+            TMP_Text title = Ui.Label(card.transform, StartKinds.Title(kind), 21f, Ui.Text, UiWeight.Bold);
+            title.rectTransform.TopBand(14f, 14f, 10f, 32f);
+            TMP_Text blurb = Ui.Para(card.transform, StartKinds.Blurb(kind), 16f, Ui.Dim);
+            blurb.rectTransform.TopBand(14f, 14f, 48f, cardH - 56f);
+            startCards[kind] = card;
+        }
+        PickStart(start);
+
+        Button startButton = Ui.Button(p, "Start", UiButton.Primary, StartNew, 26f);
+        ((RectTransform)startButton.transform).TopLeft(30f, 556f, 260f, 60f);
 
         // A save someone sent: it becomes a profile of its own (listed under Continue).
         TMP_Text iNote = Ui.Label(p, "Or play a save someone sent you (a .stardust file):", 18f, Ui.Dim, UiWeight.Medium);
-        iNote.rectTransform.TopBand(30f, 30f, 486f, 30f);
+        iNote.rectTransform.TopBand(30f, 30f, 626f, 30f);
         Button import = Ui.Button(p, "Import save", UiButton.Normal, ImportSave, 20f);
-        ((RectTransform)import.transform).TopLeft(30f, 522f, 200f, 50f);
+        ((RectTransform)import.transform).TopLeft(30f, 656f, 200f, 38f);
+    }
+
+    void PickStart(StartKind kind)
+    {
+        start = kind;
+        foreach (KeyValuePair<StartKind, Button> c in startCards) Ui.Style(c.Value, c.Key == kind ? UiButton.TabOn : UiButton.Tab);
     }
 
     void StartNew()
@@ -335,7 +362,7 @@ public sealed class MainMenu : MonoBehaviour
         string name = SaveProfiles.CleanName(nameField != null ? nameField.text : "");
         if (nameField != null && string.IsNullOrWhiteSpace(nameField.text)) name = Profiles.Store.DefaultName();
         string id;
-        try { id = Profiles.CreateProfile(name, creative); }
+        try { id = Profiles.CreateProfile(name, creative, start); }
         catch (Exception e) { Debug.LogError($"[Stardust] Couldn't make the profile: {e.Message}"); return; }
         Profiles.Select(id);
         LoadGame();

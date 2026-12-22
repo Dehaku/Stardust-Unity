@@ -573,7 +573,7 @@ public class Grinder : MonoBehaviour, IPartPanelSource
             if (delta <= 0f) continue;
             float taken = sink is IMatterStore store ? store.Deposit((Matter)i, delta, SinkFrom) : sink.Deposit((Matter)i, delta);
             if (owner == null) owner = GetComponentInParent<Ship>();
-            HarvestLog.Record(owner, (Matter)i, taken); // the HUD's harvest strip
+            HarvestLog.RecordGround(owner, (Matter)i, taken); // the HUD's harvest strip
             delivered[i] = harvested[i];
         }
     }

@@ -53,9 +53,13 @@ public sealed class Star
     public readonly BodyEnvelope Envelope;
     /// <summary>The star cell it belongs to (StarLayout).</summary>
     public readonly Long3 Cell;
+    /// <summary>Its name as four packed list positions (BodyNames); follows from the galaxy seed and its id, so it is never saved.</summary>
+    public readonly uint NameCode;
+    string name;
 
-    public Star(long id, StarKind kind, GalacticPosition centre, double radius, BodyEnvelope envelope, Long3 cell)
+    public Star(long id, StarKind kind, GalacticPosition centre, double radius, BodyEnvelope envelope, Long3 cell, uint nameCode = 0)
     {
+        NameCode = nameCode;
         Id = id; Kind = kind; Centre = centre; Radius = radius; Envelope = envelope; Cell = cell;
     }
 
@@ -64,10 +68,13 @@ public sealed class Star
     public override int GetHashCode() => Id.GetHashCode();
 
     public StarKindDef Def => StarKindDef.Of(Kind);
-    public string Name => Def.Name;
+    /// <summary>"Yellow star", "Blue giant" or "Red dwarf".</summary>
+    public string KindName => Def.Name;
+    /// <summary>Its own name (BodyNames), built the first time it is asked for and kept.</summary>
+    public string Name => name ??= BodyNames.Name(NameCode);
     /// <summary>Nothing else is generated within this of its centre: its surface plus its hard altitude (fields, moons and planets keep out).</summary>
     public double ClearRadius => Radius + Def.HardAltitude;
-    public EnvelopeBody AsBody => new EnvelopeBody(Id, Centre, Radius, Envelope, Name);
+    public EnvelopeBody AsBody => new EnvelopeBody(Id, Centre, Radius, Envelope, KindName);
 }
 
 /// <summary>
@@ -238,7 +245,7 @@ public sealed class StarLayout : IEnvelopeSource
         else if (room > 0)
             offset = new Double3(rng.Range(-room, room), rng.Range(-room, room), rng.Range(-room, room));
         long id = FirstId + IdOf(cell);
-        return new Star(id, kind, centreOfCell + offset, radius, EnvelopeOf(def, ref rng), cell);
+        return new Star(id, kind, centreOfCell + offset, radius, EnvelopeOf(def, ref rng), cell, BodyNames.CodeFor(seed, BodyNames.Kind.Star, id));
     }
 
     static long IdOf(Long3 cell)

@@ -147,6 +147,28 @@ public sealed class FleetRoster
         return true;
     }
 
+    /// <summary>
+    /// A vessel is gone (scuttled): it leaves the list and the groups, and every order that pointed at it (a follow, a dock, a fetch, an unload) is let go:
+    /// a follow, dock or fetch holds where the ship is, an unload becomes none. The piloted ship can't be removed. False when there is no such vessel.
+    /// </summary>
+    public bool RemoveVessel(int id)
+    {
+        VesselRecord v = InList(id);
+        if (v == null) return false;
+        vessels.Remove(v);
+        Groups.Prune(Exists);
+        Repair();
+        if (piloted != null)
+        {
+            VesselOrder o = piloted.Order;
+            if ((o.Kind == OrderKind.Follow || o.Kind == OrderKind.DockWith || o.Kind == OrderKind.FetchForGrinder) && !Exists(o.FollowTargetId)) o.SetMaintain(piloted.Position, piloted.Rotation);
+            UnloadTarget u = o.Unload;
+            if (u.Kind == UnloadKind.Vessel && u.VesselId != Me && !Exists(u.VesselId)) o.SetUnload(UnloadTarget.None);
+        }
+        Revision++;
+        return true;
+    }
+
     /// <summary>Where a vessel is in the list, or -1.</summary>
     public int IndexOfVessel(int id)
     {

@@ -41,6 +41,9 @@ public class Player : MonoBehaviour
     /// <summary>There was no valid player.json: this is a new game (the fleet starts new too).</summary>
     public bool LoadedSave { get; private set; }
 
+    /// <summary>The start the New Game page chose for this new game (null for a loaded save, or a game started without the menu). FleetManager builds that start's fleet.</summary>
+    public StartKind? NewGameStart { get; private set; }
+
     /// <summary>The ship the player flies.</summary>
     public Ship Ship => Pilot.Ship;
 
@@ -99,8 +102,16 @@ public class Player : MonoBehaviour
         LoadedSave = Load();
         if (!LoadedSave)
         {
+            StartKind? start = Profiles.TakePendingStart(); // the New Game page's Start choice (null: none, no First Hour)
+            if (start.HasValue)
+            {
+                State.NewGame(start);
+                State.AddCredits(startingCredits - State.Credits);
+                NewGameStart = start;
+            }
             State.GiveStarterSensor();
             if (Profiles.TakePendingCreative()) State.Creative = true; // the New Game page's Creative switch
+            if (start.HasValue) Save();
         }
     }
 

@@ -131,6 +131,7 @@ public sealed class WarpDrive : MonoBehaviour, IPartPanelSource
     {
         string why = BaseRefusal();
         if (why != null) return why;
+        if (Free) return null; // Creative: any distance
         if (metres > 0.0 && lockText != null) return lockText;
         if (!WarpRules.InRange(metres, bestTier))
         {
@@ -145,13 +146,18 @@ public sealed class WarpDrive : MonoBehaviour, IPartPanelSource
     {
         string why = BaseRefusal();
         if (why != null) return why;
-        if (lockText != null) return lockText;
+        if (lockText != null && !Free) return lockText;
         double metres = Math.Max(0.0, (at - WorldOrigin.ToGalactic(body.worldCenterOfMass)).Length - standOff);
         if (metres < MinMetres) return "Already there";
         return Refusal(metres);
     }
 
     const double MinMetres = 50.0;
+
+    /// <summary>Creative mode: a warp needs no drive, no range, no power and ignores mass lock zones (the arrival still stands off them).</summary>
+    static bool Free => Player.Active != null && Player.Active.Creative;
+
+    const double FreeChargeSeconds = 1.5;
 
     string BaseRefusal()
     {
@@ -162,6 +168,7 @@ public sealed class WarpDrive : MonoBehaviour, IPartPanelSource
         if (hyper != null && hyper.Running) return "Hyperdrive running";
         if (ship != null && ship.Anchor != null && ship.Anchor.Anchored) return "Anchored: release the anchor (grinder panel)";
         if (Pilot.PendingId >= 0) return "Switching ships";
+        if (Free) return null;
         if (builtCount <= 0) return "No warp drive";
         if (workingCount <= 0) return "Warp drive too hot";
         return null;
@@ -366,14 +373,14 @@ public sealed class WarpDrive : MonoBehaviour, IPartPanelSource
             GalacticPosition? now = track();
             if (now.HasValue) { target = now.Value; align.Begin(target); }
         }
-        if (workingCount <= 0) { Cancel("Warp cancelled: drive too hot"); return; }
+        if (workingCount <= 0 && !Free) { Cancel("Warp cancelled: drive too hot"); return; }
         if (align.AngleLeftDegrees > AlignMath.DoneDegrees) return;
         // Faced: work out the arrival again (the target may have moved) and start charging.
         GalacticPosition destination = ComputeDestination(out double moveMetres);
         plannedMetres = moveMetres;
-        string why = moveMetres < MinMetres ? "Already there" : WarpRules.InRange(moveMetres, bestTier) ? null : "Needs tier " + WarpRules.TierFor(moveMetres);
+        string why = moveMetres < MinMetres ? "Already there" : (Free || WarpRules.InRange(moveMetres, bestTier)) ? null : "Needs tier " + WarpRules.TierFor(moveMetres);
         if (why != null) { Cancel("Warp cancelled: " + why); return; }
-        string lockWhy = InsideLock();
+        string lockWhy = Free ? null : InsideLock();
         if (lockWhy != null) { Cancel("Warp cancelled: " + lockWhy); return; }
         BeginCharge(out _);
     }
@@ -390,6 +397,7 @@ public sealed class WarpDrive : MonoBehaviour, IPartPanelSource
         double energy = WarpRules.ChargeEnergyKJ(metres, massAtStart);
         chargeSeconds = Math.Max(0.05, WarpRules.ChargeSeconds(metres, massAtStart, tiersAtStart));
         drawKW = (float)(energy / chargeSeconds);
+        if (Free) { chargeSeconds = FreeChargeSeconds; drawKW = 0f; }
         charge = 0f;
         refusedFor = 0f;
         EnsureFx();
@@ -405,8 +413,9 @@ public sealed class WarpDrive : MonoBehaviour, IPartPanelSource
         if (!Piloting()) { Cancel("Warp cancelled: switched ships"); return; }
         if (build != null && build.Active) { Cancel("Warp cancelled: build mode"); return; }
         if (hyper != null && hyper.Running) { Cancel("Warp cancelled: hyperdrive running"); return; }
-        if (workingCount <= 0) { Cancel(builtCount > 0 ? "Warp cancelled: drive overheated" : "Warp cancelled: drive lost"); return; }
-        if (workingCount < drivesAtStart || workingTiers < tiersAtStart) { Cancel("Warp cancelled: drive lost or too hot"); return; }
+        bool free = Free;
+        if (!free && workingCount <= 0) { Cancel(builtCount > 0 ? "Warp cancelled: drive overheated" : "Warp cancelled: drive lost"); return; }
+        if (!free && (workingCount < drivesAtStart || workingTiers < tiersAtStart)) { Cancel("Warp cancelled: drive lost or too hot"); return; }
         if (!forward)
         {
             if (track != null) { GalacticPosition? now = track(); if (now.HasValue) target = now.Value; }
@@ -417,13 +426,13 @@ public sealed class WarpDrive : MonoBehaviour, IPartPanelSource
             if (lookTimer <= 0f)
             {
                 lookTimer = lookSeconds;
-                lockText = InsideLock();
+                lockText = free ? null : InsideLock();
                 if (lockText != null) { Cancel("Warp cancelled: " + lockText); return; }
                 ComputeDestination(out _); // keeps the arrival's asteroid sectors generating, so they are known when the bubble is full
             }
         }
 
-        bool powered = assembly.Power == null || assembly.Power.Draw(PowerUser.Hyperdrive, drawKW);
+        bool powered = free || assembly.Power == null || assembly.Power.Draw(PowerUser.Hyperdrive, drawKW);
         if (!powered)
         {
             refusedFor += dt;
@@ -433,7 +442,7 @@ public sealed class WarpDrive : MonoBehaviour, IPartPanelSource
         {
             refusedFor = 0f;
             charge = Mathf.Min(1f, charge + (float)(dt / chargeSeconds));
-            MakeHeat();
+            if (!free) MakeHeat();
         }
         fx?.SetCharge(charge);
         if (charge >= 1f) BeginBubble();

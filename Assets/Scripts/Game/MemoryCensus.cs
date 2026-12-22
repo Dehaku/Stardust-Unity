@@ -15,8 +15,14 @@ using Debug = UnityEngine.Debug;
 /// It stops at Unity objects (a mesh's vertices are native memory, not managed), but counts references to destroyed ones: a destroyed object
 /// still sitting in a list keeps its managed wrapper and everything it references alive, the usual leak.
 ///
+/// Static fields of every other runtime assembly (Unity's, TextMesh Pro, the Input System, store packs) are walked after the game's, under
+/// the same "Type.field" names, so memory held by an engine or package cache shows up too (not .NET's own: see Walk).
+/// It starts with a full, timed garbage collection, so "managed in use" is what survives one.
+///
 /// Run it with F4 while the F3 readout is up (web build and editor), from the menu Stardust/Memory Census in Play, or from a script:
-/// `MemoryCensus.Run()`. It logs "[Stardust] Census: ..." with the biggest owners. It freezes the game while it walks (a second or several in
+/// `MemoryCensus.Run()`. It also runs by itself, F3 or not, the first time the managed memory still in use just after a garbage
+/// collection passes 1.5 GB, and again at 2.5 GB: on the web the game runs out at 4 GB, often before anyone presses F4.
+/// It logs "[Stardust] Census: ..." with the biggest owners. It freezes the game while it walks (a second or several in
 /// a big session) and needs memory of its own for the walk, so run it on demand only. See PERFORMANCE.md.
 /// </summary>
 public static class MemoryCensus
@@ -42,13 +48,17 @@ public static class MemoryCensus
     static Stack<object> stack;
     static int walked;
     static bool cut;
+    static string oddSize;
 
     /// <summary>Walks and logs the census; returns the same text. Top: how many owners to list.</summary>
-    public static string Run(int top = 15, float seconds = 30f)
+    public static string Run(int top = 15, float seconds = 30f) => Run(top, seconds, collect: true, before: -1, gcNote: null);
+
+    /// <summary>The census with the collection already done (or not wanted): before is what was in use before it, gcNote how it went.</summary>
+    static string Run(int top, float seconds, bool collect, long before, string gcNote)
     {
         // Nothing of the walk may outlive it: a static still holding the visited set makes the whole object graph reachable from statics,
         // and Unity's unused-asset sweep (on leaving Play, on scene loads) recurses through it and can crash the editor (it did, 2026-12-21).
-        try { return Walk(top, seconds); }
+        try { return Walk(top, seconds, collect, before, gcNote); }
         catch (Exception e)
         {
             string failed = "[Stardust] Census failed: " + e.GetType().Name + ": " + e.Message;
@@ -65,14 +75,26 @@ public static class MemoryCensus
         }
     }
 
-    static string Walk(int top, float seconds)
+    static string Walk(int top, float seconds, bool collect, long before, string gcNote)
     {
         var watch = Stopwatch.StartNew();
+        // A full collection first, timed: what is left after it is really held, and how long it takes says how much the collector has to mark
+        // (its time grows with what is alive, not with garbage). Garbage the walk below can't see would show as a big "left" with a small total.
+        // On the web GC.Collect only asks for one (it runs at the end of the frame): F4 there asks, and the census runs the frame after (Key).
+        if (collect)
+        {
+            before = UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong();
+            int count = GC.CollectionCount(0);
+            var gcWatch = Stopwatch.StartNew();
+            GC.Collect();
+            gcNote = GC.CollectionCount(0) != count ? "a full collection took " + gcWatch.ElapsedMilliseconds + " ms" : "no collection ran (it would only run at the end of the frame)";
+        }
         long used = UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong();
         visited = new HashSet<object>(new ByReference());
         stack = new Stack<object>(4096);
         walked = 0;
         cut = false;
+        oddSize = null;
         var owners = new Dictionary<string, Tally>();
         var ours = OurAssemblies();
 
@@ -90,6 +112,29 @@ public static class MemoryCensus
                     if (Over(watch, seconds)) break;
                 }
             }
+
+        // Then the statics of everything else that runs in a player: Unity's own assemblies and packages. System and mscorlib are left out.
+        foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
+        {
+            if (cut || ours.Contains(assembly) || IsEditorOnly(assembly) || IsSystem(assembly)) continue;
+            foreach (Type type in TypesOf(assembly))
+            {
+                if (type.ContainsGenericParameters) continue;
+                FieldInfo[] fields;
+                try { fields = type.GetFields(Statics); } catch { continue; }
+                foreach (FieldInfo field in fields)
+                {
+                    if (field.IsLiteral || field.FieldType.IsPointer || !HoldsReferences(field.FieldType)) continue;
+                    object value;
+                    try { value = field.GetValue(null); } catch { continue; }
+                    WalkInto(Owner(owners, type.Name + "." + field.Name), value, field.FieldType);
+                }
+                if (Over(watch, seconds)) break;
+            }
+        }
+
+        // Not .NET's own statics (mscorlib, System): reading them by reflection crashed the threaded web build outright ("index out of
+        // bounds" in wasm, 2026-12-21; thread-static and runtime fields), which no try/catch can stop.
 
         // Then every field of every live component and ScriptableObject, summed by "Type.field": ours, and third-party runtime ones too (text,
         // UI), which hold managed arrays of their own. Editor-only assemblies are left out.
@@ -129,12 +174,13 @@ public static class MemoryCensus
         var text = new StringBuilder(1024);
         text.Append("[Stardust] Census: ").Append(MB(total)).Append(" reachable from game fields, of ").Append(MB(used))
             .Append(" managed in use (the rest is garbage not yet collected, engine and editor objects, or shared with Unity); ")
+            .Append(gcNote ?? "no collection first").Append(before >= 0 ? " and went from " + MB(before) + " to " + MB(used) : "").Append("; ")
             .Append(walked).Append(" objects walked in ").Append(watch.ElapsedMilliseconds).Append(" ms")
             .Append(cut ? " (STOPPED EARLY: time or object limit, totals are low)" : "")
             .Append("; ").Append(dead).Append(" references to destroyed Unity objects");
         int skipped = 0;
         foreach (KeyValuePair<string, Tally> entry in owners) skipped += entry.Value.Skipped;
-        if (skipped > 0) text.Append("; ").Append(skipped).Append(" objects skipped (unreadable)");
+        if (skipped > 0) text.Append("; ").Append(skipped).Append(" objects skipped (unreadable" + (oddSize != null ? ", or an odd size such as " + oddSize : "") + ")");
         for (int i = 0; i < Math.Min(top, list.Count); i++)
         {
             Tally t = list[i].Value;
@@ -212,7 +258,10 @@ public static class MemoryCensus
             if (o is Array array)
             {
                 Type element = type.GetElementType();
-                tally.Bytes += 4 * Ptr + array.LongLength * SlotSize(element);
+                long bytes = 4 * Ptr + array.LongLength * SlotSize(element);
+                // A negative or absurd size (seen once in the editor: the total came out at -3,920 MB) is left out and named instead.
+                if (bytes < 0 || bytes > 1L << 34) { tally.Skipped++; oddSize = oddSize ?? element.FullName + "[" + array.LongLength + "]"; }
+                else tally.Bytes += bytes;
                 if (!HoldsReferences(element)) return;
                 if (element.IsValueType) { foreach (object boxed in array) PushFields(boxed, element); }
                 else foreach (object item in array) Push(item);
@@ -314,6 +363,13 @@ public static class MemoryCensus
         return name.Contains("Editor"); // UnityEditor*, Assembly-CSharp-Editor, *.Editor, *Editor: none of them exist in a player
     }
 
+    static bool IsSystem(Assembly assembly)
+    {
+        string name = assembly.GetName().Name;
+        return name == "mscorlib" || name == "netstandard" || name.StartsWith("System", StringComparison.Ordinal)
+               || name.StartsWith("Mono.", StringComparison.Ordinal) || name.StartsWith("Microsoft.", StringComparison.Ordinal);
+    }
+
     static Type[] TypesOf(Assembly assembly)
     {
         try { return assembly.GetTypes(); }
@@ -324,16 +380,57 @@ public static class MemoryCensus
 
     // ------------------------------------------------------------------ F4 while the F3 readout is up
 
+    // ...and by itself when the memory still in use just after a garbage collection (what is really held) passes these, once each.
+    static readonly long[] AutoAt = { 1536L << 20, 2560L << 20 };
+
     sealed class Key : MonoBehaviour
     {
+        int collections = -1, nextAuto;
+        // An F4 census waiting for the collection it asked for (the web runs it at the end of the frame): what was in use, the count then.
+        long askedFrom = -1;
+        int askedCount, askedFrames;
+
         void Update()
         {
             Keyboard keyboard = Keyboard.current;
-            if (keyboard != null && DebugReadout.Visible && keyboard.f4Key.wasPressedThisFrame)
+            if (keyboard != null && DebugReadout.Visible && keyboard.f4Key.wasPressedThisFrame && askedFrom < 0)
             {
                 HitchLog.Tag("memory census");
-                Run();
+                askedFrom = UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong();
+                askedCount = GC.CollectionCount(0);
+                askedFrames = 0;
+                var gcWatch = Stopwatch.StartNew();
+                GC.Collect();
+                if (GC.CollectionCount(0) != askedCount) Census("a full collection took " + gcWatch.ElapsedMilliseconds + " ms"); // the editor and desktop collect at once
+                return;
             }
+            if (askedFrom >= 0)
+            {
+                if (GC.CollectionCount(0) == askedCount && ++askedFrames < 10) return;
+                // The frame the collection ran in is the one just shown: its time is mostly the collection.
+                Census(GC.CollectionCount(0) == askedCount ? "no collection ran within 10 frames" : "a full collection ran (that frame took " + Mathf.RoundToInt(Time.unscaledDeltaTime * 1000f) + " ms)");
+                return;
+            }
+
+            int now = GC.CollectionCount(0);
+            if (now == collections) return;
+            bool first = collections < 0;
+            collections = now;
+            if (first || nextAuto >= AutoAt.Length) return;
+            long held = UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong();
+            if (held < AutoAt[nextAuto]) return;
+            while (nextAuto < AutoAt.Length && held >= AutoAt[nextAuto]) nextAuto++;
+            Debug.LogWarning($"[Stardust] Memory is high: {held >> 20} MB still in use after a garbage collection. Taking a census.");
+            HitchLog.Tag("memory census");
+            Run(15, 30f, collect: false, before: -1, gcNote: "just after a collection");
+        }
+
+        void Census(string gcNote)
+        {
+            long before = askedFrom;
+            askedFrom = -1;
+            collections = GC.CollectionCount(0);
+            Run(15, 30f, collect: false, before, gcNote);
         }
     }
 

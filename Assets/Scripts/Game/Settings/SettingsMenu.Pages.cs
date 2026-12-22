@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using TMPro;
+using UnityEngine.UI;
 using UnityEngine;
 
 // What each page of the settings menu holds. What a setting does is in GameSettings (its KAMGAM connection); this lists them with a range and a note.
@@ -44,13 +45,53 @@ public sealed partial class SettingsMenu
         }
     }
 
+    static FirstHour CurrentFirstHour => Player.Active != null && Player.Active.State != null ? Player.Active.State.FirstHour : null;
+
+    /// <summary>The First Hour's two controls: a switch for its goals on the HUD and a button that skips the current goal. They show only in a game that has a First Hour.</summary>
+    static void FirstHourRows(RectTransform list, List<Action> r)
+    {
+        Func<bool> has = () => CurrentFirstHour != null;
+        RectTransform row = MakeRow(list, "First Hour goals", "Shows the current goal on the HUD. Off hides it; the goals still count.", out RectTransform area);
+        Toggle t = Ui.Switch(area, CurrentFirstHour == null || !CurrentFirstHour.Hidden, v =>
+        {
+            FirstHour fh = CurrentFirstHour;
+            if (fh == null) return;
+            fh.Hidden = !v;
+            Player.Active.Save();
+        });
+        var rt = (RectTransform)t.transform;
+        rt.anchorMin = rt.anchorMax = new Vector2(1f, 0.5f);
+        rt.pivot = new Vector2(1f, 0.5f);
+        rt.sizeDelta = new Vector2(44f, 22f);
+        rt.anchoredPosition = Vector2.zero;
+        r.Add(() => { ShowIf(row, has); FirstHour fh = CurrentFirstHour; if (fh != null) Ui.SetSwitch(t, !fh.Hidden); });
+
+        RectTransform skipRow = MakeRow(list, "Skip goal", "Moves on to the next First Hour goal without its reward.", out RectTransform skipArea);
+        Button b = Ui.Button(skipArea, "Skip goal", UiButton.Normal, () =>
+        {
+            FirstHour fh = CurrentFirstHour;
+            if (fh == null || fh.Done) return;
+            fh.Skip();
+            Player.Active.Save();
+        }, 18f);
+        var br = (RectTransform)b.transform;
+        br.anchorMin = br.anchorMax = new Vector2(1f, 0.5f);
+        br.pivot = new Vector2(1f, 0.5f);
+        br.sizeDelta = new Vector2(260f, 38f);
+        br.anchoredPosition = Vector2.zero;
+        r.Add(() => { ShowIf(skipRow, () => CurrentFirstHour != null && !CurrentFirstHour.Done); });
+    }
+
     void BuildGeneral(RectTransform list, List<Action> r)
     {
         Header(list, "INTERFACE");
         SwitchRow(list, r, "HUD bar at the bottom", "Credits, hold, power, fuel, heat and speed in one bar: on puts it along the bottom of the screen, off along the top.", GameSettings.HudBottom);
+        FirstHourRows(list, r);
         Header(list, "MUSIC");
         SliderRow(list, r, "Music every", "How often a music track plays in a game, in minutes (the ambient beds always play).", GameSettings.MusicEvery,
                   2f, 30f, 1f, v => Mathf.RoundToInt(v) + " min");
+        Header(list, "MEMORY");
+        SwitchRow(list, r, "Collect garbage early", "Web version: frees unused memory now and then at a calm moment (a short pause), so the game doesn't run out of memory in a long session.", GameSettings.PacedGc);
     }
 
     void BuildAudio(RectTransform list, List<Action> r)

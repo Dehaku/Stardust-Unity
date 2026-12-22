@@ -29,6 +29,9 @@ public partial class GameHud
         public bool Found;
         /// <summary>Metres from the ship to the body's surface (a sphere of its Mass), negative when inside.</summary>
         public double Surface;
+        /// <summary>The planet's name (BodyNames), built when the marker first shows this body and kept.</summary>
+        public string Name;
+        public BodyId NamedId;
     }
 
     readonly MarkerView[] bodyViews = new MarkerView[2];
@@ -93,7 +96,13 @@ public partial class GameHud
             if (stamp == view.shownDistance) continue;
             view.shownDistance = stamp;
             sb.Clear();
-            sb.Append(i == 0 ? "MOON" : "PLANET").Append("\n<size=80%>").Append(MassText(mark.Body.Mass)).Append(" Mass   ");
+            if (i == 1 && (mark.Name == null || !mark.NamedId.Equals(mark.Body.Id)))
+            {
+                mark.Name = BodyNames.Name(BodyNames.CodeFor(layout.Seed, mark.Body.Id));
+                mark.NamedId = mark.Body.Id;
+            }
+            if (i == 0) sb.Append("MOON"); else sb.Append(mark.Name.ToUpperInvariant());
+            sb.Append("\n<size=80%>").Append(i == 0 ? "" : "Planet   ").Append(MassText(mark.Body.Mass)).Append(" Mass   ");
             if (surface >= 1000.0) sb.Append((shown / 1000.0).ToString("0.0", Culture)).Append(" km");
             else sb.Append(shown.ToString("N0", Culture)).Append(" m");
             sb.Append("</size>");

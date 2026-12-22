@@ -506,9 +506,14 @@ public class BuildCatalog : MonoBehaviour
             bool canMake = PartRecipes.CanMake(kind) && crafting != null && crafting.Settings != null && ShipCrafting.CanBuild(part);
             make.interactable = canMake;
             bool shop = player != null && player.CanBuyMatter;
-            buy.interactable = shop && !creative;
+            StationTrade ledger = shop ? player.Ledger : null; // what the docked station really has
+            bool sold = ledger == null || ledger.SellsPart(kind, tier);
+            bool inStock = ledger == null || (sold && ledger.PartsInStock(kind, tier) > 0);
+            buy.interactable = shop && !creative && inStock;
+            Ui.LabelOf(buy).text = shop && !creative && !inStock ? (sold ? "Out of stock" : "Not sold here") : "Buy · " + PartShop.BuyPrice(kind, tier).ToString("N0", Ui.Culture) + " cr";
             note.text = creative ? "Creative mode (I): every part is free to place."
                       : !shop ? "Buy at a Trade station. Make needs a Factory and the blueprint."
+                      : !inStock ? (sold ? "This station has run out: stock comes back slowly." : "This station doesn't sell it.")
                       : "Bought parts go into the cargo.";
         });
         foreach (Action a in refresh) a();

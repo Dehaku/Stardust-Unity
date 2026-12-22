@@ -72,10 +72,28 @@ public sealed class BigBodyLayout
     readonly Dictionary<Long3, GalaxyField> fields = new Dictionary<Long3, GalaxyField>();
     readonly Dictionary<Long3, Placed[]> naturals = new Dictionary<Long3, Placed[]>();
     readonly Dictionary<Long3, Dictionary<Long3, List<Placed>>> forcedByRegion = new Dictionary<Long3, Dictionary<Long3, List<Placed>>>();
-    readonly Dictionary<Long3, GeneratedAsteroid[]> results = new Dictionary<Long3, GeneratedAsteroid[]>();
+    Dictionary<Long3, GeneratedAsteroid[]> results = new Dictionary<Long3, GeneratedAsteroid[]>();
+
+    // Shared empties, so a cell or region with nothing in it allocates nothing (read only: never add to these).
+    static readonly GeneratedAsteroid[] NoBodies = new GeneratedAsteroid[0];
+    static readonly Placed[] NoPlaced = new Placed[0];
+    static readonly Dictionary<Long3, List<Placed>> NoForced = new Dictionary<Long3, List<Placed>>();
+
+    // Scratch buffers, reused so working out a cell makes no garbage (the class is not thread safe).
+    readonly List<Placed> naturalScratch = new List<Placed>();
+    readonly List<Placed> obstacleScratch = new List<Placed>();
+    readonly List<Star> starScratch = new List<Star>(4);
+    readonly List<GasGiant> giantScratch = new List<GasGiant>(4);
+    readonly Long3[] regionCells = new Long3[RegionCells * RegionCells * RegionCells];
+    readonly Long3[] regionOrder = new Long3[RegionCells * RegionCells * RegionCells];
+    Double3[] lobeCentres = new Double3[4];
+    double[] lobeRadii = new double[4];
+    Double3[] starCentres = new Double3[8];
+    double[] starClear = new double[8];
 
     readonly double planetChance;
     readonly bool naturalMoons;
+    readonly int cacheCells = MaxCachedCells;
 
     /// <summary>The layout of a galaxy. The two optional numbers are for tests: with no planets and no moons rolled, every region is filled by the guarantee alone.</summary>
     public BigBodyLayout(long galaxySeed, double planetChance = PlanetChance, bool naturalMoons = true)
@@ -83,6 +101,18 @@ public sealed class BigBodyLayout
         seed = galaxySeed;
         this.planetChance = planetChance;
         this.naturalMoons = naturalMoons;
+    }
+
+    /// <summary>
+    /// A layout that keeps up to cacheCells cells before it forgets them (instead of MaxCachedCells). The map sweeps tens of thousands of cells:
+    /// with the usual limit every recentre generated them all again (hundreds of MB of garbage each time, enough to run the web build out of
+    /// memory on a long warp with the map open). Its bodies are kept by the map anyway, so the cache costs little more.
+    /// </summary>
+    public BigBodyLayout(long galaxySeed, int cacheCells) : this(galaxySeed)
+    {
+        this.cacheCells = Math.Max(MaxCachedCells, cacheCells);
+        // Sized for a full sweep at once, so the results don't grow by doubling (each doubling leaves a big dead array behind).
+        if (this.cacheCells > MaxCachedCells) results = new Dictionary<Long3, GeneratedAsteroid[]>(this.cacheCells);
     }
 
     public long Seed => seed;
@@ -104,14 +134,31 @@ public sealed class BigBodyLayout
     public GeneratedAsteroid[] BodiesOfCell(Long3 cell)
     {
         if (results.TryGetValue(cell, out GeneratedAsteroid[] known)) return known;
-        if (results.Count > MaxCachedCells || fields.Count > MaxCachedCells * 4 || naturals.Count > MaxCachedCells * 4) Trim(); // callers trim too; this is the backstop
-        var list = new List<GeneratedAsteroid>();
-        foreach (Placed p in Naturals(cell)) list.Add(p.Body);
-        if (ForcedOf(RegionOf(cell)).TryGetValue(cell, out List<Placed> forced))
-            foreach (Placed p in forced) list.Add(p.Body);
-        list.Sort((a, b) => a.Id.Index.CompareTo(b.Id.Index));
-        GeneratedAsteroid[] array = list.ToArray();
+        if (results.Count > cacheCells || fields.Count > cacheCells * 4 || naturals.Count > cacheCells * 4) TrimFor(cell); // callers trim too; this is the backstop
+        if (forcedByRegion.Count > cacheCells / 10) forcedByRegion.Clear(); // a few bytes a region, but a long journey adds them all
+        Placed[] own = Naturals(cell);
+        ForcedOf(RegionOf(cell)).TryGetValue(cell, out List<Placed> forced);
+        int count = own.Length + (forced != null ? forced.Count : 0);
+        GeneratedAsteroid[] array = NoBodies; // about half the cells hold nothing: they share one empty array
+        if (count > 0)
+        {
+            array = new GeneratedAsteroid[count];
+            int n = 0;
+            for (int i = 0; i < own.Length; i++) array[n++] = own[i].Body;
+            if (forced != null) for (int i = 0; i < forced.Count; i++) array[n++] = forced[i].Body;
+            // By id, planet first: a few items, so an insertion sort (ids are unique, so the order is the same as any sort's).
+            for (int i = 1; i < count; i++)
+            {
+                GeneratedAsteroid item = array[i];
+                int k = i - 1;
+                while (k >= 0 && array[k].Id.Index > item.Id.Index) { array[k + 1] = array[k]; k--; }
+                array[k + 1] = item;
+            }
+        }
         results[cell] = array;
+        // Once a cell has its result, its field and rolls are only needed to work out its region's forced bodies, which are done by now.
+        naturals.Remove(cell);
+        fields.Remove(cell);
         return array;
     }
 
@@ -150,6 +197,32 @@ public sealed class BigBodyLayout
         naturals.Clear();
         forcedByRegion.Clear();
         results.Clear();
+    }
+
+    /// <summary>
+    /// The backstop's trim. A layout with a big cache (the map's) drops only the cells farthest from the one being asked for, down to 90 percent
+    /// of the limit, so a recentre keeps the cells it still needs; the usual small layout forgets everything, as it always did.
+    /// </summary>
+    void TrimFor(Long3 centre)
+    {
+        if (cacheCells <= MaxCachedCells || results.Count <= cacheCells) { Trim(); return; }
+        const int Rings = 512;
+        var rings = new int[Rings];
+        foreach (KeyValuePair<Long3, GeneratedAsteroid[]> kv in results) rings[RingOf(kv.Key, centre, Rings)]++;
+        int keep = (int)(cacheCells * 0.9), kept = 0, limit = 0;
+        while (limit < Rings - 1 && kept + rings[limit] <= keep) kept += rings[limit++];
+        var drop = new List<Long3>(results.Count - kept);
+        foreach (KeyValuePair<Long3, GeneratedAsteroid[]> kv in results)
+            if (RingOf(kv.Key, centre, Rings) >= limit) drop.Add(kv.Key);
+        for (int i = 0; i < drop.Count; i++) results.Remove(drop[i]);
+        fields.Clear(); // small, and worked out again when asked for
+        naturals.Clear();
+    }
+
+    static int RingOf(Long3 cell, Long3 centre, int rings)
+    {
+        double dx = cell.X - centre.X, dy = cell.Y - centre.Y, dz = cell.Z - centre.Z;
+        return (int)Math.Min(rings - 1, Math.Sqrt(dx * dx + dy * dy + dz * dz));
     }
 
     /// <summary>Most result cells kept before the layout forgets them all (the same limit the streamer trims at).</summary>
@@ -196,11 +269,22 @@ public sealed class BigBodyLayout
                     yield return new Long3(region.X * RegionCells - 1 + x, region.Y * RegionCells - 1 + y, region.Z * RegionCells - 1 + z);
     }
 
+    /// <summary>The same cells as CellsOfRegion, in the same order, into an array (no iterator object).</summary>
+    static void FillRegionCells(Long3 region, Long3[] into)
+    {
+        int n = 0;
+        for (long z = 0; z < RegionCells; z++)
+            for (long y = 0; y < RegionCells; y++)
+                for (long x = 0; x < RegionCells; x++)
+                    into[n++] = new Long3(region.X * RegionCells - 1 + x, region.Y * RegionCells - 1 + y, region.Z * RegionCells - 1 + z);
+    }
+
     /// <summary>What the cell's own rolls give: the planet, then up to three moons (the home cell: a planet and a moon).</summary>
     Placed[] Naturals(Long3 cell)
     {
         if (naturals.TryGetValue(cell, out Placed[] known)) return known;
-        var list = new List<Placed>();
+        List<Placed> list = naturalScratch;
+        list.Clear();
         GalaxyField field = FieldOf(cell);
         Placed planet = null;
         if (cell == Long3.Zero)
@@ -227,7 +311,8 @@ public sealed class BigBodyLayout
                 if (moon != null) list.Add(moon);
             }
         }
-        Placed[] array = list.ToArray();
+        Placed[] array = list.Count == 0 ? NoPlaced : list.ToArray();
+        list.Clear();
         naturals[cell] = array;
         return array;
     }
@@ -238,28 +323,41 @@ public sealed class BigBodyLayout
     Dictionary<Long3, List<Placed>> ForcedOf(Long3 region)
     {
         if (forcedByRegion.TryGetValue(region, out Dictionary<Long3, List<Placed>> known)) return known;
-        var forced = new Dictionary<Long3, List<Placed>>();
-        var cells = new List<Long3>(CellsOfRegion(region));
+        FillRegionCells(region, regionCells);
         bool hasPlanet = false, hasMoon = false;
-        foreach (Long3 cell in cells)
-            foreach (Placed p in Naturals(cell))
+        for (int c = 0; c < regionCells.Length; c++)
+            foreach (Placed p in Naturals(regionCells[c]))
             {
                 if (p.Kind == BigBodyKind.Planet) hasPlanet = true; else hasMoon = true;
             }
 
+        Dictionary<Long3, List<Placed>> forced = null; // most regions need nothing forced: they share the empty one
+        if (!hasPlanet || !hasMoon) forced = new Dictionary<Long3, List<Placed>>();
+
         if (!hasPlanet)
-            foreach (Long3 cell in HashedOrder(cells, region, 0x504C4E54)) // "PLNT"
+        {
+            HashedOrder(region, 0x504C4E54); // "PLNT"
+            for (int c = 0; c < regionOrder.Length; c++)
             {
-                Placed planet = TryPlace(cell, 0, BigBodyKind.Planet, new List<Placed>(Naturals(cell)), FieldOf(cell), null);
+                Long3 cell = regionOrder[c];
+                obstacleScratch.Clear();
+                obstacleScratch.AddRange(Naturals(cell));
+                Placed planet = TryPlace(cell, 0, BigBodyKind.Planet, obstacleScratch, FieldOf(cell), null);
                 if (planet == null) continue;
                 forced[cell] = new List<Placed> { planet };
                 break;
             }
+        }
 
         if (!hasMoon)
-            foreach (Long3 cell in HashedOrder(cells, region, 0x4D4F4F4E)) // "MOON"
+        {
+            HashedOrder(region, 0x4D4F4F4E); // "MOON"
+            for (int c = 0; c < regionOrder.Length; c++)
             {
-                var obstacles = new List<Placed>(Naturals(cell));
+                Long3 cell = regionOrder[c];
+                List<Placed> obstacles = obstacleScratch;
+                obstacles.Clear();
+                obstacles.AddRange(Naturals(cell));
                 Placed planet = null;
                 if (forced.TryGetValue(cell, out List<Placed> already)) { obstacles.AddRange(already); planet = already[0]; }
                 else foreach (Placed p in obstacles) if (p.Kind == BigBodyKind.Planet) planet = p;
@@ -269,27 +367,28 @@ public sealed class BigBodyLayout
                 list.Add(moon);
                 break;
             }
+        }
 
+        if (forced == null || forced.Count == 0) forced = NoForced;
         forcedByRegion[region] = forced;
         return forced;
     }
 
-    /// <summary>The cells in an order that depends only on the seed, the region and a tag.</summary>
-    List<Long3> HashedOrder(List<Long3> cells, Long3 region, long tag)
+    /// <summary>The region's cells (regionCells, filled by the caller) into regionOrder, in an order that depends only on the seed, the region and a tag.</summary>
+    void HashedOrder(Long3 region, long tag)
     {
-        var order = new List<Long3>(cells);
+        Array.Copy(regionCells, regionOrder, regionCells.Length);
         var rng = new Rng(SeedHash.Hash(seed, region.X, region.Y, region.Z, tag));
-        for (int i = order.Count - 1; i > 0; i--)
+        for (int i = regionOrder.Length - 1; i > 0; i--)
         {
             int j = rng.Range(0, i + 1);
-            Long3 swap = order[i]; order[i] = order[j]; order[j] = swap;
+            Long3 swap = regionOrder[i]; regionOrder[i] = regionOrder[j]; regionOrder[j] = swap;
         }
-        return order;
     }
 
     // ------------------------------------------------------------------ making and placing a body
 
-    Traits MakeTraits(Long3 cell, int slot, BigBodyKind kind, double shrink)
+    Traits MakeTraits(Long3 cell, int slot, BigBodyKind kind, double shrink, ref AsteroidFamily familyOf)
     {
         bool home = cell == Long3.Zero && kind == BigBodyKind.Planet;
         ulong hash = SeedHash.Hash(seed, cell.X, cell.Y, cell.Z, 0x4249474200L + slot);
@@ -306,7 +405,8 @@ public sealed class BigBodyLayout
         if (kind == BigBodyKind.Moon)
         {
             // Made like an asteroid: a family of its own, and a roughness from smooth to as lumpy as the home asteroids.
-            family = AsteroidFamily.Make(SeedHash.Combine(hash, 0x4D464D), moon: true);
+            if (familyOf == null) familyOf = AsteroidFamily.Make(SeedHash.Combine(hash, 0x4D464D), moon: true); // the same every round: made once
+            family = familyOf;
             double smoothLump = Math.Min(GalaxyRules.MaxLump * 1.25, (GalaxyRules.MinLump + (GalaxyRules.MaxLump - GalaxyRules.MinLump) * lumpRoll) * family.LumpBias);
             double smoothLumps = GalaxyRules.MinLumpsPerRadius + (GalaxyRules.MaxLumpsPerRadius - GalaxyRules.MinLumpsPerRadius) * frequencyRoll;
             double rough = GalaxyRules.Roughness(roughRoll, mass);
@@ -316,7 +416,8 @@ public sealed class BigBodyLayout
         else
         {
             // A planet is pulled round by its own gravity: mountains of 1 to 4 percent of its radius, a couple of broad swells.
-            family = AsteroidFamily.MakeWide(SeedHash.Combine(hash, 0x504657));
+            if (familyOf == null) familyOf = AsteroidFamily.MakeWide(SeedHash.Combine(hash, 0x504657));
+            family = familyOf;
             lump = 0.01 + 0.03 * lumpRoll;
             lumpsPerRadius = 1.5 + 2.0 * frequencyRoll;
         }
@@ -331,13 +432,13 @@ public sealed class BigBodyLayout
     }
 
     /// <summary>Whether a body of this reach fits at this place in the cell (metres from the cell's centre).</summary>
-    bool Fits(Long3 cell, Double3 local, double reach, List<Placed> others, Double3[] lobeCentres, double[] lobeRadii, Double3[] starCentres, double[] starClear)
+    bool Fits(Long3 cell, Double3 local, double reach, List<Placed> others, int lobeCount, int starCount)
     {
         double half = CellHalf - EdgeKeepOut - reach;
         if (Math.Abs(local.X) > half || Math.Abs(local.Y) > half || Math.Abs(local.Z) > half) return false;
-        for (int i = 0; i < lobeCentres.Length; i++)
+        for (int i = 0; i < lobeCount; i++)
             if ((local - lobeCentres[i]).Length - lobeRadii[i] - reach < FieldClearance) return false;
-        for (int i = 0; i < starCentres.Length; i++)
+        for (int i = 0; i < starCount; i++)
             if ((local - starCentres[i]).Length < starClear[i] + reach) return false;
         foreach (Placed other in others)
             if ((local - other.Local).Length - other.Reach - reach < BodyGap) return false;
@@ -356,13 +457,12 @@ public sealed class BigBodyLayout
     Placed TryPlace(Long3 cell, int slot, BigBodyKind kind, List<Placed> others, GalaxyField field, Placed planet)
     {
         GalacticPosition cellCentre = GalacticPosition.CentreOf(CentreSectorOf(cell));
-        Double3[] lobeCentres = Array.Empty<Double3>();
-        double[] lobeRadii = Array.Empty<double>();
+        int lobeCount = 0;
         if (field != null)
         {
-            lobeCentres = new Double3[field.Lobes.Length];
-            lobeRadii = new double[field.Lobes.Length];
-            for (int i = 0; i < lobeCentres.Length; i++)
+            lobeCount = field.Lobes.Length;
+            if (lobeCentres.Length < lobeCount) { lobeCentres = new Double3[lobeCount]; lobeRadii = new double[lobeCount]; }
+            for (int i = 0; i < lobeCount; i++)
             {
                 lobeCentres[i] = (field.Centre - cellCentre) + field.Lobes[i].Offset;
                 lobeRadii[i] = field.Lobes[i].Radius;
@@ -370,31 +470,31 @@ public sealed class BigBodyLayout
         }
 
         // Stars whose clear zone may touch the cell (none in the home cell: its star is far from zero), as centres in the cell's own metres.
-        Double3[] starCentres = Array.Empty<Double3>();
-        double[] starClear = Array.Empty<double>();
+        int starCount = 0;
         if (cell != Long3.Zero)
         {
-            var near = new List<Star>(2);
+            List<Star> near = starScratch;
+            near.Clear();
             StarKeepOut.StarsNear(seed, cellCentre, CellHalf * 1.8, near);
-            var giants = new List<GasGiant>(2);
+            List<GasGiant> giants = giantScratch;
+            giants.Clear();
             GiantKeepOut.GiantsNear(seed, cellCentre, CellHalf * 1.8, giants); // gas giants keep bodies out like stars
-            int total = near.Count + giants.Count;
-            if (total > 0)
+            starCount = near.Count + giants.Count;
+            if (starCentres.Length < starCount) { starCentres = new Double3[starCount]; starClear = new double[starCount]; }
+            for (int i = 0; i < near.Count; i++) { starCentres[i] = near[i].Centre - cellCentre; starClear[i] = near[i].ClearRadius; }
+            for (int i = 0; i < giants.Count; i++)
             {
-                starCentres = new Double3[total];
-                starClear = new double[total];
-                for (int i = 0; i < near.Count; i++) { starCentres[i] = near[i].Centre - cellCentre; starClear[i] = near[i].ClearRadius; }
-                for (int i = 0; i < giants.Count; i++)
-                {
-                    starCentres[near.Count + i] = giants[i].Centre - cellCentre;
-                    starClear[near.Count + i] = giants[i].ClearRadius;
-                }
+                starCentres[near.Count + i] = giants[i].Centre - cellCentre;
+                starClear[near.Count + i] = giants[i].ClearRadius;
             }
+            near.Clear();
+            giants.Clear();
         }
 
+        AsteroidFamily family = null;
         for (int round = 0; round < Rounds; round++)
         {
-            Traits t = MakeTraits(cell, slot, kind, Math.Pow(ShrinkPerRound, round));
+            Traits t = MakeTraits(cell, slot, kind, Math.Pow(ShrinkPerRound, round), ref family);
             var rng = new Rng(SeedHash.Hash(seed, cell.X, cell.Y, cell.Z, 0x504C414300L + slot * 16 + round)); // "PLAC"
             double half = CellHalf - EdgeKeepOut - t.Reach;
             if (half <= 0.0) continue;
@@ -407,7 +507,7 @@ public sealed class BigBodyLayout
                     local = planet.Local + rng.Direction() * distance;
                 }
                 else local = new Double3(rng.Range(-half, half), rng.Range(-half, half), rng.Range(-half, half));
-                if (!Fits(cell, local, t.Reach, others, lobeCentres, lobeRadii, starCentres, starClear)) continue;
+                if (!Fits(cell, local, t.Reach, others, lobeCount, starCount)) continue;
                 return new Placed { Body = Build(slot, t, cellCentre + local), Local = local, Reach = t.Reach, Kind = kind };
             }
         }

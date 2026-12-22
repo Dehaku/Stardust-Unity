@@ -71,6 +71,14 @@ public sealed class WeldRestorer
         if (byShip.TryGetValue(shipId, out List<Pending> list)) foreach (Pending p in list) into.Add(p.Record);
     }
 
+    /// <summary>A ship is gone: its waiting welds are dropped (the bodies go back to what they were).</summary>
+    public void Forget(int shipId)
+    {
+        if (!byShip.TryGetValue(shipId, out List<Pending> list)) return;
+        foreach (Pending p in list) { Unsteady(p, FindBody(p.Record.BodyKey)); AsteroidStreamer.RemoveFocus(p); }
+        byShip.Remove(shipId);
+    }
+
     /// <summary>Stops everything (the fleet is going away): bodies held still go back to what they were.</summary>
     public void Clear()
     {

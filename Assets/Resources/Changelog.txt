@@ -2,7 +2,31 @@
 // A version starts with "# <version> | <yyyy-mm-dd>"; each "- " line under it is one change, in a few words.
 // Lines starting with // are notes for us and are not shown. Keep the top version the same as Player Settings' version.
 
+# 0.17.0 | 2026-12-22
+- New games offer three starts: (Almost) Nothing, Standard (a parked grinder with its Clamp ship and Tug) and Fleet
+- The First Hour: a goal list for new games that teaches towing, grinding, selling, Fetch, anchoring, jobs and blueprints, each paying a few credits
+- A new game opens with the story: our star is dying, and the Celestial Engine must carry our world to a new one
+- Grinder 1 has a Transport bay, so it can send its ore to a station
+- Settings > Interface can hide the First Hour goals or skip one
+- Web: F keys (F1, F3, F5...) no longer refresh the page or open the browser's tools; Ctrl+R still reloads
+- F5 (with F3 up) runs a memory test that writes what the web version fails to free to the console log
+
 # 0.16.0 | 2026-12-21
+- The map's planet and moon search uses far less memory
+- Web: exporting a save after a long session downloaded a broken file; fixed
+- Creative: the map's Warp works without a warp drive, at any distance
+- The web version frees unused memory at calm moments, so long sessions don't run out of memory (Settings > General can turn it off)
+- Stars, planets and gas giants have names (like "Georgia Kappa Petros Laguz"), on their markers and in the map
+- The map remembers what you had selected, and your ship shows an arrow for the way it faces
+- Organic Goo is green in the hold, swirling green and black like the warp
+- The build menu's Buy button says "Out of stock" or "Not sold here" when the station can't sell the part
+- The map's planet search makes far less garbage on long trips (it ran the web version out of memory on a long warp)
+- Send all now sends all of one matter, launch after launch, and turns into Cancel while it runs; small loads cost only their share of a launch
+- The Cargo tab's detail panel always shows Used By; the hold drawer's send total reads "total cargo value"
+- Scuttle a ship from the Fleet menu's Ships tab (with a confirmation): every part still on it blows up
+- Ships harvesting on their own no longer take collision damage
+- The hyperdrive no longer drops out on "Scanning ahead": it slows until the way ahead is scanned, then speeds up again
+- The memory census runs by itself when memory gets high, so a crash still leaves a report
 - Send cargo from the hold drawer (P): with a Transport bay, pick a ship or Trade station (the nearest station first; each shows its distance and cost) and press Send; click a matter's squares to send only it, or hover a matter and send just that
 - The hold drawer is taller, its matter list and target list scroll with the mouse wheel, and hovering a square names its matter
 - The Cargo tab has a Transport section in place of Used by: the same targets and Send buttons for the selected matter. Right-click a matter for an Archives button

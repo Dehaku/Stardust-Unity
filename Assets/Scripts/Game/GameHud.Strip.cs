@@ -20,6 +20,7 @@ public partial class GameHud
     readonly float[] holdWidths = new float[HudStrip.HoldSegments];
     readonly List<KeyValuePair<Matter, float>> holdTop = new List<KeyValuePair<Matter, float>>();
     readonly List<string> trackerLines = new List<string>();
+    readonly FirstHourTracker fhTracker = new FirstHourTracker();
     readonly StringBuilder stripSb = new StringBuilder(128);
     static readonly Color Amber = new Color(1f, 0.7f, 0.25f);
     static readonly Color Yellow = new Color(1f, 0.92f, 0.2f);
@@ -247,8 +248,13 @@ public partial class GameHud
         QuestStation quest = QuestStation.Active;
         BodyRequest request = quest != null ? quest.Request : null;
         IReadOnlyList<ActiveJob> jobs = state.Jobs.Active;
-        int total = (request != null ? 1 : 0) + jobs.Count;
-        int room = HudStripRules.TrackerShown(total);
+        string firstHour1 = null, firstHour2 = null;
+        bool hasFirstHour = fhTracker.Lines(state.FirstHour, state.Credits, Hex(accent), dim, out firstHour1, out firstHour2);
+        int fhLines = hasFirstHour ? 2 : 0;
+        int total = fhLines + (request != null ? 1 : 0) + jobs.Count;
+        int room = HudStripRules.TrackerShown(total) - fhLines; // the First Hour's lines come first and count toward the limit
+        if (hasFirstHour) { trackerLines.Add(firstHour1); trackerLines.Add(firstHour2); }
+        if (room < 0) room = 0;
         if (request != null && room > 0)
         {
             room--;

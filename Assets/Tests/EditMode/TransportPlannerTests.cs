@@ -30,7 +30,7 @@ public class TransportPlannerTests
         Assert.AreEqual("This ship has no Transport bay", TransportPlanner.Manual(false, true, 100f, 50f, 100.0, 9999f, 10000f, 0f).Why);
         Assert.AreEqual("Choose a vessel or station to send to", TransportPlanner.Manual(true, false, 100f, 50f, 100.0, 9999f, 10000f, 0f).Why);
         Assert.AreEqual("The hold is empty", TransportPlanner.Manual(true, true, 100f, 0f, 100.0, 9999f, 10000f, 0f).Why);
-        StringAssert.Contains("Not enough charge", TransportPlanner.Manual(true, true, 100f, 50f, 100.0, 50f, 10000f, 0f).Why);
+        StringAssert.Contains("Not enough charge", TransportPlanner.Manual(true, true, 100f, 50f, 100.0, 40f, 10000f, 0f).Why); // half a load costs 50 kJ
         StringAssert.Contains("Too far", TransportPlanner.Manual(true, true, 100f, 50f, 3000.0, 50f, 1000f, 0f).Why);
         StringAssert.Contains("cooling", TransportPlanner.Manual(true, true, 100f, 50f, 100.0, 9999f, 10000f, 3f).Why);
         ManualLaunchPlan ok = TransportPlanner.Manual(true, true, 100f, 250f, 600.0, 9999f, 10000f, 0f);
@@ -38,6 +38,34 @@ public class TransportPlannerTests
         Assert.AreEqual(100f, ok.Mass, "up to the load");
         Assert.AreEqual(TransportRules.CostKJ(600.0), ok.CostKJ);
         StringAssert.StartsWith("Sends 100 Mass, 600 m, about 200 kJ", ok.Line);
+    }
+    [Test] public void ALaunchCostsTheShareOfAFullLoadItCarries()
+    {
+        Assert.AreEqual(1f, TransportRules.LoadShare(100f, 100f));
+        Assert.AreEqual(1f, TransportRules.LoadShare(250f, 100f), "never more than a full launch");
+        Assert.AreEqual(0.033f, TransportRules.LoadShare(3.3f, 100f), 1e-5f);
+        Assert.AreEqual(TransportRules.MinLoadShare, TransportRules.LoadShare(0.001f, 100f), "a floor of 1% so a few grams still cost something");
+        Assert.AreEqual(1f, TransportRules.LoadShare(5f, 0f), "no known load: the full cost");
+        Assert.AreEqual(3.3f, TransportRules.CostKJ(200, 3.3f, 100f), 1e-4f, "3.3 of 100 at the flat 100 kJ is 3.3 kJ");
+        Assert.AreEqual(TransportRules.CostKJ(600), TransportRules.CostKJ(600, 100f, 100f), 1e-4f, "a full load costs what it always did");
+        Assert.AreEqual(TransportRules.CostKJ(600) * 0.5f, TransportRules.CostKJ(600, 50f, 100f), 1e-3f);
+    }
+    [Test] public void TheCostFollowsTheBaysTier()
+    {
+        PartDef bay = PartDef.Of(PartKind.TransportBay);
+        float tier2 = TransportRules.LoadAt(bay, 2); // a tier 2 bay carries 2,835
+        Assert.AreEqual(TransportRules.CostKJ(300), TransportRules.CostKJ(300, tier2, tier2), 1e-3f, "its full load costs the same base");
+        Assert.AreEqual(TransportRules.CostKJ(300) * 100f / tier2, TransportRules.CostKJ(300, 100f, tier2), 1e-3f, "100 of 2,835 is a small share");
+    }
+    [Test] public void AManualPlanChargesTheScaledCost()
+    {
+        ManualLaunchPlan small = TransportPlanner.Manual(true, true, 100f, 3.3f, 100.0, 9999f, 10000f, 0f);
+        Assert.IsTrue(small.CanLaunch);
+        Assert.AreEqual(3.3f, small.Mass, 1e-4f);
+        Assert.AreEqual(3.3f, small.CostKJ, 1e-3f);
+        Assert.AreEqual(100f, TransportPlanner.Manual(true, true, 100f, 500f, 100.0, 9999f, 10000f, 0f).CostKJ, 1e-3f, "a full load is the full cost");
+        Assert.IsTrue(TransportPlanner.Manual(true, true, 100f, 50f, 100.0, 9999f, 10000f, 3f).Cooling, "cooling is flagged so a queue waits instead of stopping");
+        Assert.IsFalse(TransportPlanner.Manual(true, true, 100f, 50f, 100.0, 1f, 10000f, 0f).Cooling);
     }
     // ---- saves
 

@@ -521,4 +521,80 @@ public class BigBodyTests
         }
         Assert.AreEqual(near + 1, BigBodyLayout.StandInDistance(near + 1, near, most), 0.01, "no jump where the squeeze starts");
     }
+
+    static void AssertSameBody(GeneratedAsteroid a, GeneratedAsteroid b, string where)
+    {
+        Assert.AreEqual(a.Id, b.Id, where);
+        Assert.AreEqual(a.Position, b.Position, where);
+        Assert.AreEqual(a.Mass, b.Mass, where);
+        Assert.AreEqual(a.BoundingRadius, b.BoundingRadius, where);
+        Assert.AreEqual(a.Spacing, b.Spacing, where);
+        Assert.AreEqual(a.ElementMask, b.ElementMask, where);
+        Assert.AreEqual(a.ShapeSeed, b.ShapeSeed, where);
+        Assert.AreEqual(a.PaletteSeed, b.PaletteSeed, where);
+        Assert.AreEqual(a.LumpFraction, b.LumpFraction, where);
+        Assert.AreEqual(a.LumpFrequency, b.LumpFrequency, where);
+        Assert.IsTrue(a.Rotation.Equals(b.Rotation), where);
+        Assert.AreEqual(a.Spin, b.Spin, where);
+        Assert.AreEqual(a.Family.Id, b.Family.Id, where);
+        Assert.AreEqual(a.Family.Natural, b.Family.Natural, where);
+        CollectionAssert.AreEqual(a.Family.Elements, b.Family.Elements, where);
+        CollectionAssert.AreEqual(a.Family.Richness, b.Family.Richness, where);
+    }
+
+    static List<Long3> CellsAround(Long3 c, int r)
+    {
+        var cells = new List<Long3>();
+        for (long z = -r; z <= r; z++) for (long y = -r; y <= r; y++) for (long x = -r; x <= r; x++) cells.Add(new Long3(c.X + x, c.Y + y, c.Z + z));
+        return cells;
+    }
+
+    [Test]
+    public void EveryFieldOfEveryBodyIsTheSameInAnyOrderAfterTrimAndInABigCacheLayout()
+    {
+        Long3 centre = new Long3(5, -3, 8);
+        List<Long3> cells = CellsAround(centre, 3); // 7x7x7
+        var reference = new BigBodyLayout(Seed);
+        var expected = new Dictionary<Long3, GeneratedAsteroid[]>();
+        foreach (Long3 c in cells) expected[c] = reference.BodiesOfCell(c);
+
+        var backward = new BigBodyLayout(Seed);
+        for (int i = cells.Count - 1; i >= 0; i--) Compare(expected[cells[i]], backward.BodiesOfCell(cells[i]), "backward " + cells[i]);
+
+        var trimmed = new BigBodyLayout(Seed);
+        for (int i = 0; i < cells.Count; i++)
+        {
+            if (i % 50 == 0) trimmed.Trim();
+            Compare(expected[cells[i]], trimmed.BodiesOfCell(cells[i]), "trimmed " + cells[i]);
+        }
+        trimmed.Trim();
+        foreach (Long3 c in cells) Compare(expected[c], trimmed.BodiesOfCell(c), "after trim " + c);
+
+        // The map's kind of layout (a big cache, trimmed gently): more cells than its limit, so it drops the far ones and makes them again.
+        var big = new BigBodyLayout(Seed, BigBodyLayout.MaxCachedCells + 100);
+        List<Long3> wide = CellsAround(centre, 8); // 17^3 = 4,913 cells
+        foreach (Long3 c in wide) big.BodiesOfCell(c);
+        Assert.LessOrEqual(big.CachedCells, BigBodyLayout.MaxCachedCells + 100);
+        foreach (Long3 c in cells) Compare(expected[c], big.BodiesOfCell(c), "big " + c);
+        foreach (Long3 c in wide) Compare(reference.BodiesOfCell(c), big.BodiesOfCell(c), "wide " + c);
+    }
+
+    static void Compare(GeneratedAsteroid[] want, GeneratedAsteroid[] got, string where)
+    {
+        Assert.AreEqual(want.Length, got.Length, where);
+        for (int i = 0; i < want.Length; i++) AssertSameBody(want[i], got[i], where);
+    }
+
+    [Test]
+    public void RegionsThatForceBodiesAreTheSameWithTheCellsAskedOneByOne()
+    {
+        // No planets and no moons rolled: every region is filled by the guarantee alone (the forced path, with its shared and scratch buffers).
+        var a = new BigBodyLayout(Seed, 0.0, false);
+        var b = new BigBodyLayout(Seed, 0.0, false);
+        List<Long3> cells = CellsAround(new Long3(-4, 2, 6), 3);
+        var first = new Dictionary<Long3, GeneratedAsteroid[]>();
+        foreach (Long3 c in cells) first[c] = a.BodiesOfCell(c);
+        for (int i = cells.Count - 1; i >= 0; i--) Compare(first[cells[i]], b.BodiesOfCell(cells[i]), "forced " + cells[i]);
+        Assert.IsTrue(first.Values.Any(v => v.Length > 0), "something was forced");
+    }
 }

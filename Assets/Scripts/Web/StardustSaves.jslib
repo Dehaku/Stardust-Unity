@@ -5,6 +5,9 @@
 //    a pointer to the bytes and their count (freed after the call: C# copies them). Nothing is called when the player cancels.
 mergeInto(LibraryManager.library, {
   StardustSaves_Download: function (namePtr, dataPtr, length) {
+    // Pointers past 2 GB arrive as negative numbers (the web heap goes up to 4 GB): >>> 0 makes them unsigned. Without it, slice counted
+    // back from the end of memory and the download was the right size but someone else's bytes (2026-12-21).
+    namePtr >>>= 0; dataPtr >>>= 0;
     var name = UTF8ToString(namePtr);
     var bytes = HEAPU8.slice(dataPtr, dataPtr + length);
     var url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
@@ -19,7 +22,7 @@ mergeInto(LibraryManager.library, {
   },
 
   StardustSaves_Pick: function (acceptPtr, callback) {
-    var accept = UTF8ToString(acceptPtr);
+    var accept = UTF8ToString(acceptPtr >>> 0);
     var input = document.createElement('input');
     input.type = 'file';
     input.accept = accept;
@@ -31,7 +34,7 @@ mergeInto(LibraryManager.library, {
       var reader = new FileReader();
       reader.onload = function () {
         var bytes = new Uint8Array(reader.result);
-        var data = _malloc(Math.max(1, bytes.length));
+        var data = _malloc(Math.max(1, bytes.length)) >>> 0; // unsigned: it can be past 2 GB
         HEAPU8.set(bytes, data);
         var name = stringToNewUTF8(file.name);
         {{{ makeDynCall('viii', 'callback') }}}(name, data, bytes.length);

@@ -73,6 +73,8 @@ public sealed class PlayerData
     public JobLogData jobs;
     /// <summary>Each station's state (absent in a save from before stations kept any).</summary>
     public StationBookData stations;
+    /// <summary>The First Hour questline (inactive in a save from before the start choice).</summary>
+    public FirstHourData firstHour;
 }
 
 /// <summary>Reads the version 3 save files from their text. A file of another version or one that can't be parsed gives null (the game starts new); it never throws.</summary>

@@ -273,7 +273,11 @@ public class Hyperdrive : MonoBehaviour, IPartPanelSource
 
         // Mass lock: look ahead by the braking distance; if a lock zone is in the way, drop out now.
         verdict = Look(direction, forward, HyperRules.Lookahead(speed, steady, wanted, dt));
-        if (verdict.Locked)
+        // Sectors ahead not yet scanned for asteroids (the background scan can fall behind a fast ship) are not a solid thing: the drive
+        // doesn't drop out for them, it slows at its braking rate until the scan catches up (the lookahead shrinks with the speed) and then
+        // speeds up again by itself. It brakes the same as a drop would, so it is as safe, and the pilot keeps the drive on.
+        bool scanHold = wanted && verdict.Locked && verdict.Kind == LockKind.Scanning;
+        if (verdict.Locked && !scanHold)
         {
             if (wanted) { Drop("Mass lock: " + Describe(verdict), true); lockDrop = true; }
             else if (speed > 0f) frozen = true; // braking already: keep it straight
@@ -286,7 +290,7 @@ public class Hyperdrive : MonoBehaviour, IPartPanelSource
         if (wanted)
         {
             if (spool < 1f) spool = Mathf.Min(1f, spool + dt / SpoolSeconds);
-            else speed = HyperRules.Step(speed, top, true, dt);
+            else speed = HyperRules.Step(speed, top, !scanHold, dt); // scanHold: slows (see above)
         }
         else
         {

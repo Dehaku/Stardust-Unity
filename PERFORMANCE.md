@@ -14,10 +14,12 @@ All of these work in the web build and in the editor. Most only run while the **
 |---|---|
 | F3 readout, `Frame` line | Frame time: average, p99, worst, and how many frames were slow. |
 | F3 readout, `Memory` line | Managed memory in use of the amount reserved, and the web page's total memory. |
-| Console `[Stardust] Memory` (every minute while F3 is up; `WebShell`) | `heap` = the page's WebAssembly memory (never shrinks); `managed X of Y` = C# memory in use / reserved; `held` = the least in use that minute, so what is really kept once garbage is gone; `bodies N live`; `meshes`; `native` = Unity's own memory (voxels, meshes, textures). |
+| Console `[Stardust] Memory` (every minute while F3 is up; `WebShell`) | `heap` = the page's WebAssembly memory (never shrinks); `managed X of Y` = C# memory in use / reserved; `held` = the least in use that minute, so what is really kept once garbage is gone (only if `GCs` > 0: with no collection that minute it still includes garbage); `bodies N live`; `meshes`; `native` = Unity's own memory (voxels, meshes, textures). |
 | Console `[Stardust] Growth` (same minute; `LeakWatch`) | Which lists, dictionaries and sets in game code grew the most, and the biggest, by entry count. Doesn't weigh bytes or arrays. |
 | Console `[Stardust] Hitches` (every minute; `HitchLog`) | Frames of 50 ms or more, with tags saying what ran in them (see 1.1). |
-| Console `[Stardust] Census` (F4 while F3 is up; `MemoryCensus`) | Managed bytes by owner ("Type.field"), and any destroyed Unity objects still held. Freezes the game while it walks: on demand only. |
+| Console `[Stardust] Census` (F4 while F3 is up; `MemoryCensus`) | Managed bytes by owner ("Type.field": game statics, then Unity's and packages' statics, then every component's fields), and any destroyed Unity objects still held. Freezes the game while it walks: on demand only. Also runs by itself (with a "Memory is high" warning) when memory still in use after a collection passes 1.5 GB and 2.5 GB. |
+| Console `[Stardust] Collector test` (F5 while F3 is up; `MemoryExperiment`) | 13 cases of 32 MB of garbage each, to tell apart why the web keeps garbage: piece size (1 KB to 4 MB, an array grown by doubling), kind (number arrays, structs with a reference, small objects alone and chained), live data full of numbers versus zeros kept alongside, job stacks cleared first, and the first case again last. Each line counts the pieces still alive by weak handles and lists where alive and freed pieces sat (64 MB address bands), and a last line counts them again after 60 frames and another collection. In the editor all is freed. About 500 MB in all, and on the web what's kept stays: run it once, on a freshly loaded page (it refuses past a 3 GB heap). |
+| Console `[Stardust] Paced GC` (`GcPacer`, web builds) | A collection the game asked for: how long it took (on the web: the time of the frame it ran in, as it runs at the frame's end) and managed memory before and after (read the frame after). It runs once managed memory has grown 256 MB since the last collection, at a calm moment (menu open or ship nearly still), or at 512 MB anyway; at most every 15 s. Settings > General > Collect garbage early turns it off. |
 | Console `[Stardust] Screen` (`ScreenWatch`) | Screen size, full screen, menus open, focus: logged when one changes. |
 | Console `[Stardust] Threads` (at start; `ScreenWatch`) | Job worker threads. 0 in a web build means the server didn't send the isolation headers (see 3). |
 
@@ -27,7 +29,7 @@ To get a web build's console: open the browser's developer tools (F12), Console 
 ### 1.1 Hitch tags
 `HitchLog.Tag("name")` marks the current frame. Tag any new work that can be slow, so a hitch names its cause. Tags in use include:
 `GC`, `N physics steps` (catch-up steps after a slow frame), `bodies generating`, `collider cut`, `switch off body`, `lod change`,
-`origin shift`, `save ships`, `memory line`, `memory census`. `nothing tagged` means untagged work (or rendering).
+`origin shift`, `save ships`, `memory line`, `memory census`, `paced GC`. `nothing tagged` means untagged work (or rendering).
 
 A hitch of many seconds tagged `GC` is usually the tab being hidden: the browser pauses the page, and the first frame back counts the gap.
 
@@ -66,9 +68,18 @@ How memory behaves there:
 - The garbage collector runs on the main thread and stops the game. More garbage per frame means more and longer GC hitches.
 - Reserved managed memory never goes back down: a burst of garbage leaves a bigger heap for the rest of the session.
 - Audio clips are decoded by the browser into its own memory, outside the heap; long music is released after it plays (`BackgroundAudio`).
+- **Most garbage is never freed there** (collector test, 2026-12-22): see Findings. A big temporary allocation costs memory for the rest of the
+  session, so the rules below about garbage matter far more on the web than in the editor.
+- A hidden or unfocused tab is throttled by the browser to about one frame a second: the minute lines then show many ~1 s hitches tagged
+  `5 physics steps`. That is the browser, not the game.
 
 ## 4. Rules for code (performance)
 
+- **No big managed garbage, ever (web).** On the web a managed block of about 1 MB or more is almost never freed once dropped, and
+  everything it references stays with it (collector tests, 2026-12-22). Keep big arrays and lists alive and reuse them (Clear, not new); size
+  a list once instead of letting it grow by doubling; put big buffers of numbers in NativeArray (freed by Dispose, outside the collector);
+  split huge collections into pieces of 64 KB or less; and before dropping a big array or list of references, clear it (Array.Clear,
+  List.Clear), so that if it stays it holds nothing else.
 - **No garbage in per-frame or per-item code.** No LINQ, no closures that capture, no string building (`BodyId.Key` builds a new string
   every call: use `BodyId` itself as a key), no boxing (struct keys need `IEquatable<T>`). Reuse lists and clear them.
 - **Every cache has a limit.** A cache that grows with travel needs a cap or eviction. Before capping, check no caller depends on getting the
@@ -111,3 +122,75 @@ How memory behaves there:
   Small real holds of destroyed objects to clean up: HyperPhysicsLook.near (63), BodyRaycast.body (21), WorldAlgorithm_AsteroidOre.shares
   (18), DrillWork.LastBody (15), HarvestRunner.sources (15).
   Memory Profiler snapshots of that run are in `MemoryCaptures/` (editor snapshots, about 1.9 GB each).
+- **2026-12-21, threaded web build, about 36 minutes** (harvesting fleet, map, hyperdrive and warp travel): ran out of memory (OOM) at the
+  4 GB limit. `held` climbed steadily, 8 MB to 418 MB in the first minutes, then about 1 GB by 20 minutes, then 2.3 GB over two minutes of
+  long-range travel (BigBodyLayout naturals +8,343, AsteroidStreamer rocks +2,511, BodySet +22,000 when the map opened), and 2.8 GB at the
+  end. A 5-second GC brought it back only to 2.4 GB: the memory is held, not just uncollected. GC pauses grew with the heap: 4, 5 and 15
+  seconds. The F4 censuses were all taken in the first minutes (16 MB reachable of 500 MB in use, mostly loading garbage), so none shows
+  what held the 2.4 GB. Hence the automatic census at 1.5 and 2.5 GB, and engine statics in the walk. Next session's census decides it:
+  owners adding up to about `held` point at a cache to fix; a small total points at the collector keeping garbage (false pointers), and the
+  fix is less garbage during travel, generation and the map.
+- **2026-12-21, second OOM, about 50 minutes** (trade station, AFK a long while, then the map with a big scan range and a warp of
+  300 km). Censuses throughout, including the automatic one at 1.5 GB: game, engine and package fields reach only 30-36 MB while 1.6-2.4
+  GB stays in use. The minute lines show 0 GCs in most minutes: the collector runs rarely on a big heap and grows it instead, so `held` mostly
+  measures garbage. Idle at a station it still rose 10-20 MB a minute. The crash came from the map: every 30 km of travel it re-swept every
+  planet cell within 330 km (about 58,000 cells) from scratch, because its layout cache forgot everything past 4,000 cells; one minute of it
+  took managed memory from 2.0 to 2.7 GB. Fixed: the map's own layout keeps 80,000 cells, no new sweep starts while the map centre moves
+  faster than 2 km/s, and the new lists are sized like the last. The census now starts with a timed full collection and walks .NET's
+  statics too; walking .NET's statics ("sys:") crashed the threaded web build at once (wasm "index out of bounds") and was taken out
+  again: reflection over mscorlib's statics is unsafe there.
+- **2026-12-21, third session (paced GC build), about 45 minutes**, map scans to 600 km, 13 harvest ships, then back to the main menu and the
+  game again. **On the web `GC.Collect()` only asks**: the collection runs at the end of the frame (when the stack is empty), so a reading
+  just after it shows nothing freed ("0 ms, 790 MB to 790 MB"); the census and Paced GC lines now read memory the frame after. Paced
+  collections do free idle garbage (2382 to about 2126 MB once; idle made about 25 MB a minute with no collection of its own). But what
+  stays after collections kept rising with each big event and never came down: 262, 534, 1398 (harvest started, bodies generating),
+  1918 (a 330 km planet sweep), 2006, 2126, 2263 MB, while the census reached only 20-100 MB. Going back to the main menu and loading
+  the game again freed nothing (about 2.6 GB in use after it, 19 MB reachable): so it is not held by the scene. Pauses grew to 1.4-5 s.
+  Next: the same steps in the editor tell a web-only collector problem (false pointers in a 4 GB address space, fragmentation) from a
+  holder the census can't see.
+- **2026-12-21, the same steps in the editor** (Dev Saves, map at 600 km, six recentres of 45 km, closed, main menu, game again), in use
+  after a full collection: 136 MB at the start, 237 MB with the map open (60k cells, 63k bodies, steady over every sweep), 157 MB closed,
+  135 MB at the menu, 146 MB back in the game. Nothing is kept: the game's code doesn't hold the web's 2 GB; the web build's collector
+  doesn't free it. The collector test (F5) frees all four shapes in the editor (0 MB left of each); the next web build's F5 says which
+  shapes the web keeps, and so what to change (pointer-free data for big arrays, fewer big arrays grown by doubling, and so on).
+  Also: the map's planet sweep now allocates far less (shared empty arrays, scratch buffers, no per-cell lists or comparers, rolls dropped
+  once a cell has its result) and trims its 70,000-cell cache by distance instead of all at once; results are bit-identical (tested).
+  The station layout keeps every station the map's 630 km look-ups found (127k objects, 12.6 MB after a few scans): a limit there is next.
+- **2026-12-22, collector test (old 4-shape F5) in the web build, Firefox**, run three times in one session at 364, 1358 and 2012 MB in use:
+  number arrays in 512 KB pieces 66, 91 and 94 of 96 MB not freed; small chained objects 95 of 96 (146 once); arrays of structs with a
+  reference in 196 KB pieces **0 of 98 every time**; lists grown by doubling (arrays up to 48 MB) 285 of 288. The editor frees all of it.
+  Later collections freed none of it (812.2 to 812.1 MB). So on the web almost every kind of garbage stays, except (so far) mid-size
+  arrays of structs with references; each run left about 450 MB for good. The game's fields reached 17-37 MB the whole time.
+  Same session: a 17 s frame (GC while saving ships) in the first minute; paced GCs of 0.8-2.3 s; an F4 census collection of 9.5 s at 2.7 GB
+  that freed only 210 MB. A fourth F5 at 2.56 GB in use (heap 3.3 GB) ran out of memory (OOM; the "index out of bounds" errors after it
+  are the shutdown). The F5 test now has 13 cases with weak handles and addresses (section 1) to tell apart: numbers read as pointers
+  (alive pieces near 1.0-1.1 or 3.0-3.1 GB, more kept with live number data than with zeros), size (a pointer inside a piece keeps it),
+  leftovers on thread stacks, and lasting or not. In the editor it frees everything (1 piece of about 13,000 followed stayed once).
+- **2026-12-22, the 13-case collector test in the web build, six runs in one session** (at 0.4 to 2.1 GB in use, until OOM at 3 GB).
+  Pieces still alive after a collection, per run:
+
+  | Case | Runs 1-6 |
+  |---|---|
+  | 1. numbers, 256 KB pieces | 40, 0, 1, 8, 16, 14 of 128 |
+  | 2. numbers, 1 KB | 0, 0, 24, 4, 0, **2049** of 4096 followed |
+  | 3. numbers, 16 KB | 0, 0, 10, 6, 6, 14 of 2048 |
+  | 4. numbers, 4 MB | **8 of 8 every time** |
+  | 5. structs with a reference, 192 KB | 26, 0, 0, 2, 0, 0 of 171 |
+  | 6-7. small objects, alone or chained | **all, every time** |
+  | 8. array grown by doubling to 12 MB | 4-5 of 13 every time: the 1.5, 3, 6 and 12 MB ones, sometimes the 768 KB one |
+  | 9-11. with live data of numbers / zeros / objects | 128, 0, 0, 3, 0, 0 / 54, 4, 6, 10, 0, 0 / 0 always |
+  | 12-13. job stacks cleared / case 1 again | 0-1 / 0 always |
+
+  What it shows:
+  - **Size decides.** Blocks of about 1.5 MB or more were kept every time; 768 KB about half the time; 192-256 KB a few percent; 1-16 KB
+    almost never. That fits stray values that point anywhere inside a block keeping it: the bigger the block, the likelier one lands in it.
+  - **A kept block keeps everything it references.** The 700,000 small objects were all kept because their list's single 2.7 MB array of
+    references was kept, chained or not. In run 6, exactly half of the 1 KB pieces stayed: the list's dropped 64 KB array, which held the
+    first half of them, was kept.
+  - **Not the cause:** numbers in live data (no steady effect), leftovers on job stacks (clearing them changed nothing), the reading (weak
+    handles agree with the memory used), or a short hold (a collection 60 frames later freed nothing). The kept pieces were not gathered
+    near the addresses floats and doubles read as (1.0-1.1 GB); they sat wherever they had been placed.
+  - Since then the rule in section 4 says: no big managed garbage. Candidates in the game: lists and dictionaries that are made anew or grow
+    past about 10,000 entries (the map's body layout and shown lists, BodySet, BigBodyLayout results, the station layout), mesh arrays
+    read from Unity (`mesh.vertices` and the like), and save text and bytes.
+  The same session: 16 s and 5 s frames (bodies generating, GC) in the first minute after loading; the F4 census collection took 1.0-3.2 s.

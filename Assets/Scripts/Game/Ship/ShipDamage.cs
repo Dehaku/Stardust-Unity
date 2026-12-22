@@ -63,6 +63,7 @@ public class ShipDamage : MonoBehaviour
                 part = owner != null && standIn.View != null && standIn.View.Part != null && owner.ViewOf(standIn.View.Part) == standIn.View ? standIn.View.Part : null;
             }
             else part = PartAt(contact);
+            if (owner != null && !TakesHits(owner)) continue;
             if (owner != null && part != null && ShipDamageRules.CanBeDestroyed(part.Kind) && !hit.Contains((owner, part))) hit.Add((owner, part));
         }
         if (hit.Count == 0) return;
@@ -76,6 +77,13 @@ public class ShipDamage : MonoBehaviour
             if (burstPrefab != null) BurstEffect.Spawn(burstPrefab, where, Mathf.Max(size.x, Mathf.Max(size.y, size.z)), velocity);
             made.Clear();
         }
+    }
+
+    /// <summary>False for a ship flying itself on the Harvest order (ShipDamageRules.TakesCollisionDamage): its hits are ignored.</summary>
+    static bool TakesHits(ShipAssembly ship)
+    {
+        HarvestRunner runner = ship.GetComponent<HarvestRunner>();
+        return ShipDamageRules.TakesCollisionDamage(runner != null && runner.IsHarvesting, true);
     }
 
     float nextCrash;

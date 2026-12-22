@@ -249,6 +249,7 @@ public sealed partial class MapScreen
             Vector3 ship = Rel(shipAt);
             sprites.Sprite(ship, 11f, MapBatch.SpriteRing, 0f, 0f, Px(ShipColour, 1f));
             sprites.Sprite(ship, 3.2f, MapBatch.SpriteDot, 0.7f, 0f, Px(ShipColour, 1f));
+            AddFacingArrow(ship);
         }
 
         if (hovered.Valid && PickAt(hovered, out GalacticPosition h))
@@ -260,6 +261,35 @@ public sealed partial class MapScreen
             sprites.Sprite(rel, MarkerReach(selected) + 17f, MapBatch.SpriteRing, 0f, 0f, Px(SelectColour, 0.35f));
             if (haveShip && selected.Kind != MapPickKind.Ship) lines.Line(Rel(shipAt), rel, Px(ShipColour, 0.3f));
         }
+    }
+
+    const float ArrowStartPx = 13f, ArrowLengthPx = 42f, ArrowHeadPx = 10f;
+
+    /// <summary>
+    /// An arrow from the player's ship marker along the way the ship faces. Map space shares the galaxy's axes, so the ship's forward (its Unity rotation, which
+    /// is a pure direction and unaffected by the floating origin) is used as it is, in 3D, and the map camera projects it: it turns live with the ship and with the
+    /// map's view. Its size is held constant on screen by converting pixels to km at the ship's depth (km per pixel = depth * 2 tan(fov/2) / screen height), and
+    /// a dot at the tip keeps it readable when the nose points at or away from the map camera (the shaft then foreshortens).
+    /// </summary>
+    void AddFacingArrow(Vector3 ship)
+    {
+        Ship pilot = Pilot.Ship;
+        if (pilot == null || pilot.Body == null) return;
+        Vector3 f = pilot.Body.rotation * Vector3.forward;
+        if (f.sqrMagnitude < 1e-6f) return;
+        f.Normalize();
+        float depth = Vector3.Dot(ship, mapForward) + (float)(cam.Distance * 0.001);
+        if (depth <= 0.001f) return;
+        float k = depth * 2f * Mathf.Tan(MapRenderer.FieldOfView * 0.5f * Mathf.Deg2Rad) / screenH; // km per screen pixel at the ship
+        Vector3 side = Vector3.Cross(f, mapForward);
+        side = side.sqrMagnitude < 1e-4f ? mapRight : side.normalized; // across the arrow in the view plane
+        Vector3 start = ship + f * (ArrowStartPx * k), tip = ship + f * (ArrowLengthPx * k);
+        Color32 col = Px(ShipColour, 1f);
+        for (int i = -1; i <= 1; i += 2) lines.Line(start + side * (0.6f * k * i), tip + side * (0.6f * k * i), col); // two lines side by side read as a thicker shaft
+        Vector3 back = tip - f * (ArrowHeadPx * k);
+        lines.Line(tip, back + side * (ArrowHeadPx * 0.55f * k), col);
+        lines.Line(tip, back - side * (ArrowHeadPx * 0.55f * k), col);
+        sprites.Sprite(tip, 2.6f, MapBatch.SpriteDot, 0.7f, 0f, col);
     }
 
     /// <summary>Roughly the radius in pixels of a pick's marker on screen.</summary>

@@ -75,6 +75,8 @@ public sealed class JobLog
     public IReadOnlyList<PartType> OwedParts => owed;
     /// <summary>Jobs finished, all stations together.</summary>
     public int CompletedTotal { get; private set; }
+    /// <summary>Jobs accepted since this log was made (not saved; the First Hour reads the difference between looks).</summary>
+    public int AcceptedCount { get; private set; }
 
     static string DoneKey(string stationKey, JobKind kind) => stationKey + "|" + (int)kind;
 
@@ -122,6 +124,7 @@ public sealed class JobLog
             for (int i = 0; i < offer.BodyCount; i++) job.Bodies.Add(bodies[i]);
         }
         nextId++;
+        AcceptedCount++;
         active.Add(job);
         return job;
     }

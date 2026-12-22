@@ -81,7 +81,7 @@ mergeInto(LibraryManager.library, {
   // Puts text on the clipboard. Called from a button's click, so the page has the user activation the Clipboard API asks for; should it
   // still refuse (an old browser, no secure context), a hidden text area is copied the old way.
   StardustWeb_Copy: function (textPtr) {
-    var text = UTF8ToString(textPtr);
+    var text = UTF8ToString(textPtr >>> 0); // unsigned: a pointer past 2 GB arrives negative
     var fallback = function () {
       var area = document.createElement('textarea');
       area.value = text;

@@ -8,6 +8,9 @@ using System;
 /// </summary>
 public static class CargoSale
 {
+    /// <summary>Credits paid by every sale of matter since the game started (not saved): the trade station, Transport-bay sends and fleet auto-sales all go through Sell. The First Hour reads the difference between looks.</summary>
+    public static long TotalCredits;
+
     /// <summary>What selling these amounts (per kind of matter, Matter order) would pay: the station's whole pool at most, when it is given.</summary>
     public static int Quote(float[] amounts, float buyRate = Economy.StationBuyRate, StationTrade trade = null)
     {
@@ -68,7 +71,7 @@ public static class CargoSale
             trade.AddTraded(receipt.TotalMass);
             if (receipt.PoolShort) receipt.SecondsToRefill = trade.SecondsUntilCredits(receipt.CreditsAsked);
         }
-        player?.AddCredits(receipt.TotalCredits);
+        if (player != null) { player.AddCredits(receipt.TotalCredits); TotalCredits += receipt.TotalCredits; }
         return receipt;
     }
 

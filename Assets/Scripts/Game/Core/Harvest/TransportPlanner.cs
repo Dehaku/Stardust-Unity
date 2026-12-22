@@ -10,9 +10,11 @@ public struct ManualLaunchPlan
     /// <summary>The Mass the drone would carry: the hold's, up to the bays' load.</summary>
     public float Mass;
     public double Metres;
-    /// <summary>From TransportRules.CostKJ: the same number that is charged.</summary>
+    /// <summary>From TransportRules.CostKJ(metres, mass, load): the full launch's cost scaled to the share of a full load carried; the same number that is charged.</summary>
     public float CostKJ;
     public float StoredKJ;
+    /// <summary>The launch could go but the bays are cooling down (a queue of launches waits for it).</summary>
+    public bool Cooling;
     /// <summary>What a Trade station would pay for the load (a launch to a station; 0 otherwise). Set by the caller, which knows the station.</summary>
     public int SaleCredits;
     /// <summary>Seconds the drone takes to get there (TransportRules.DroneSpeed).</summary>
@@ -54,12 +56,13 @@ public static class TransportPlanner
     /// <summary>Whether a manual launch can go ahead now, and what it would do.</summary>
     public static ManualLaunchPlan Manual(bool hasBay, bool hasTarget, float load, float cargoUsed, double metres, float storedKJ, float capacityKJ, float cooldownLeft)
     {
-        var plan = new ManualLaunchPlan { Mass = Math.Min(load, cargoUsed), Metres = metres, CostKJ = TransportRules.CostKJ(metres), StoredKJ = storedKJ };
+        float mass = Math.Min(load, cargoUsed);
+        var plan = new ManualLaunchPlan { Mass = mass, Metres = metres, CostKJ = TransportRules.CostKJ(metres, mass, load), StoredKJ = storedKJ };
         if (!hasBay) plan.Why = "This ship has no Transport bay";
         else if (!hasTarget) plan.Why = "Choose a vessel or station to send to";
         else if (!(cargoUsed > 0.01f)) plan.Why = "The hold is empty";
         else if (capacityKJ < plan.CostKJ) plan.Why = $"Too far for the batteries: needs {plan.CostKJ:0} kJ, they hold {capacityKJ:0} at most";
-        else if (cooldownLeft > 0f) plan.Why = $"The bay is cooling down: {cooldownLeft:0.#} s";
+        else if (cooldownLeft > 0f) { plan.Cooling = true; plan.Why = $"The bay is cooling down: {cooldownLeft:0.#} s"; }
         else if (storedKJ < plan.CostKJ) plan.Why = $"Not enough charge: needs {plan.CostKJ:0} kJ, battery {storedKJ:0} kJ";
         plan.CanLaunch = plan.Why == null;
         return plan;

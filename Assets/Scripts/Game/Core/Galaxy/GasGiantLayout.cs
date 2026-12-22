@@ -77,17 +77,23 @@ public sealed class GasGiant
     public readonly BodyEnvelope Envelope;
     /// <summary>The star cell it belongs to.</summary>
     public readonly Long3 Cell;
+    /// <summary>Its name as four packed list positions (BodyNames); follows from the galaxy seed and its id, so it is never saved.</summary>
+    public readonly uint NameCode;
+    string name;
 
     public GasGiant(long id, GasGiantKind kind, GalacticPosition centre, double radius, Double3 spinAxis, int bandCount, int colourSeed,
-                    double helium3Share, BodyEnvelope envelope, Long3 cell)
+                    double helium3Share, BodyEnvelope envelope, Long3 cell, uint nameCode = 0)
     {
+        NameCode = nameCode;
         Id = id; Kind = kind; Centre = centre; Radius = radius; SpinAxis = spinAxis; BandCount = bandCount; ColourSeed = colourSeed;
         Helium3Share = helium3Share; Envelope = envelope; Cell = cell;
     }
 
     public GasGiantKindDef Def => GasGiantKindDef.Of(Kind);
     /// <summary>"Hydrogen giant" or "Ice giant".</summary>
-    public string Name => Def.Name;
+    public string KindName => Def.Name;
+    /// <summary>Its own name (BodyNames), built the first time it is asked for and kept.</summary>
+    public string Name => name ??= BodyNames.Name(NameCode);
     // Two copies of the same giant (the layout may forget and recompute one) are the same giant.
     public override bool Equals(object obj) => obj is GasGiant o && o.Id == Id;
     public override int GetHashCode() => Id.GetHashCode();
@@ -96,7 +102,7 @@ public sealed class GasGiant
     /// <summary>Nothing else is generated within this of its centre, and the hyperdrive stops outside it: cloud tops + atmosphere + 1 km.</summary>
     public double ClearRadius => Radius + AtmosphereHeight + ClearMargin;
     /// <summary>The envelope body for the HUD, the scoop card and Scoops.</summary>
-    public EnvelopeBody AsBody => new EnvelopeBody(Id, Centre, Radius, Envelope, Name);
+    public EnvelopeBody AsBody => new EnvelopeBody(Id, Centre, Radius, Envelope, KindName);
 }
 
 /// <summary>
@@ -255,7 +261,7 @@ public sealed class GasGiantLayout : IEnvelopeSource
             }
         }
         if (!found) return null;
-        return new GasGiant(FirstId + IdOf(cell), kind, cellCentre + offset, radius, axis, bands, colourSeed, he3, EnvelopeOf(def, kind, he3), cell);
+        return new GasGiant(FirstId + IdOf(cell), kind, cellCentre + offset, radius, axis, bands, colourSeed, he3, EnvelopeOf(def, kind, he3), cell, BodyNames.CodeFor(seed, BodyNames.Kind.GasGiant, FirstId + IdOf(cell)));
     }
 
     static long IdOf(Long3 cell)

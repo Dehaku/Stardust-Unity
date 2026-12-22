@@ -1,0 +1,78 @@
+# The region map
+
+The in-game map (M): what it shows, how it is built, what the user decided, and its memory limits. Read this before changing the map, its
+data sweeps, its warp button, or anything it draws. Positions on the map follow FLOATING-ORIGIN.md; its memory use follows PERFORMANCE.md.
+
+## What the user asked for
+- **2026-12-18:** the map must show points of interest, be 3D, and show fleet ships (preferably grouped). The chosen design was
+  region-specific and truly 3D: star cells as a volume, heat and clear zones, fields and bodies in scanned space, grouped fleet badges.
+  The mockups are on the "Stardust map concepts" design canvas.
+- **2026-12-19:**
+  - remember the zoom level;
+  - the default range is 100 km, and "star range" is called **scan range**;
+  - the X-Z grid is on by default, the X-Y and Z-Y grids off;
+  - a toggle for the sector cube on hover, off by default;
+  - a selected star shows what can be scooped there and at what ranges.
+- **Warp from the map (2026-12-19):**
+  - map targets get a Warp button, as well as the Warp Drive's right-click panel;
+  - there is no hotkey;
+  - the ship aligns before warping.
+- **2026-12-22:**
+  - keep the last selection, so it is still selected when the map is opened again;
+  - an arrow on your ship's map point shows the way you face, scaled with the zoom so it is always visible;
+  - stars, gas giants and planets are named from the user's `planet_names.json` lists;
+  - **in Creative, the map's Warp always works**, with or without a working Warp Drive and at any distance.
+
+## What it shows and how you use it
+- **What's on it:**
+  - stars, sized by their real radius;
+  - every planet and moon in range as small dots;
+  - gas giants, stations (live or generated), and derelicts you've seen or scanned;
+  - the flown ship (with its facing arrow), fleet vessels, and the ship's trail;
+  - grids, rulers, star links, a gizmo, edge pins, a hover cube and card.
+- **The panel on the right** has the selected thing, Align, Warp, the toggles, the scan range and a mass filter (a two-knob slider).
+  A selected star also gets a scoop card (`ScoopTable`).
+- **Flying the map:**
+  - WASD across, Q/E along, Shift for faster;
+  - drag to orbit, wheel to zoom;
+  - double-click to glide there, F to centre, H back to the ship.
+- **While it's open,** the game keeps running: the Ship action maps are off (`ShipControls.MapBlock`) and flight assist holds the ship.
+  The map hides the overlay canvases below sort order 15, so the HUD goes with it.
+- **Remembered** in PlayerPrefs (`MapPrefs`): zoom (first open 220 km), scan range, links, each grid, the hover cube, each "show" filter
+  and the mass range.
+
+## How it's built
+- **Files:**
+  - `Game/Map/MapScreen.cs` (state), with partials: `.Data` (the stars, bodies and live things), `.Pick` (projection and what the pointer
+    is on), `.Draw`, `.Ui`;
+  - `MapRenderer`: the map's own camera and its two materials, `Resources/Map/MapSprite` and `MapLine`;
+  - `MapBatch` (the meshes), `MapPrefs`, `MapRangeSlider`.
+- **Pure rules** in `Core/Map/`, tested in EditMode: `MapCamera`, `BodySweep`, `MapQuery`, `MapPins`, `MapStyle`, `ScoopTable` and
+  `AlignMath`.
+- **Floating origin:**
+  - the map keeps only a MapCamera (a GalacticPosition and an orientation) and a selection, which is data;
+  - everything is drawn in **map space** (1 unit = 1 km, the map centre at 0) by the map's own camera, whose pose is set every LateUpdate;
+  - so an origin shift moves nothing;
+  - never keep a Unity world position here.
+- **Names:**
+  - `Core/BodyNames.cs` builds "Prefix Core Suffix Modifier" from the user's lists, baked into the code (the user won't change them);
+  - a name is four list positions packed in a uint, worked out from the galaxy seed and the body's id;
+  - nothing is saved for it, and the string is built only when shown.
+- **Warp:** the Warp button uses the flown ship's Warp Drive (aligns first). In Creative it always works.
+
+## Scan range and memory (the map caused the worst web OOMs)
+- **Limits:** the scan range is 100-600 km, in 10 km steps. Planets and moons are swept within 330 km of the map centre (`BodyRangeKm`),
+  a few field cells per frame (`BodySweep`, 2 cells a step, 2.5 ms budget).
+- **The 2026-12-21 OOM** came from the map. Every 30 km of travel it re-swept every planet cell within 330 km (about 58,000 cells) from
+  scratch, because its layout cache forgot everything past 4,000 cells; one minute of that took managed memory from 2.0 to 2.7 GB.
+- **The fixes since:**
+  - the map's own layout cache keeps up to 70,000 cells (`BodyCacheCells`) and is trimmed by distance;
+  - no new sweep starts while the map centre moves faster than 2 km/s;
+  - new lists are sized like the last ones;
+  - sweeps use shared empty arrays and scratch buffers.
+- **Still large:**
+  - with the map open at 600 km the map's lists hold tens of thousands of entries each (`bodyLayout`, `shown`, `building`); the editor showed
+    237 MB in use with the map open against 157 MB closed (60k cells, 63k bodies);
+  - the station layout keeps every station the map's 630 km look-ups found (127k objects, 12.6 MB after a few scans): a limit there is next;
+  - since big managed blocks are never freed on the web (PERFORMANCE.md, 2026-12-22), these lists must be reused and cleared, not
+    replaced. Fixing that is still to do.

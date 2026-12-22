@@ -650,25 +650,15 @@ public partial class CraftingWindow
 
         y = BuildTransportBlock(region, box, y, m);
 
-        // Used By stays under the Transport block only when it fits in what is left of the viewport.
+        // Used By is always shown, under the Transport block; the detail scrolls when it is taller than the window.
         TMP_Text usedCap = Caption(box, "USED BY");
         usedCap.rectTransform.TopBand(0f, 0f, y, 22f);
         TMP_Text usedBy = Ui.Para(box, UsedByText(m), 17f, Ui.Text);
         usedBy.rectTransform.TopBand(0f, 0f, y + 24f, 10f);
         usedBy.ForceMeshUpdate();
         float usedHeight = Mathf.Max(24f, usedBy.GetPreferredValues(usedBy.text, Mathf.Max(200f, region.Root.rect.width), 0f).y);
-        float viewHeight = region.Root.parent is RectTransform viewport ? viewport.rect.height : 0f;
-        if (y + 24f + usedHeight + 12f <= viewHeight)
-        {
-            usedBy.rectTransform.Height(usedHeight + 4f);
-            height.preferredHeight = y + 24f + usedHeight + 12f;
-        }
-        else
-        {
-            Destroy(usedCap.gameObject);
-            Destroy(usedBy.gameObject);
-            height.preferredHeight = y + 4f;
-        }
+        usedBy.rectTransform.Height(usedHeight + 4f);
+        height.preferredHeight = y + 24f + usedHeight + 16f;
 
         region.Refresh.Add(() =>
         {

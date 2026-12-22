@@ -376,6 +376,7 @@ public partial class CraftingWindow : MonoBehaviour
     static Color MatterColor(Matter m)
     {
         if (MatterInfo.IsOre(m)) return AsteroidOres.UiColor(m);
+        if (m == Matter.OrganicGoo) return new Color(0.16f, 0.85f, 0.28f); // the warp's green (GooLook adds the swirl)
         float hue = Mathf.Repeat((int)m * 0.618034f, 1f);
         return MatterInfo.Group(m) == MatterGroup.Material ? Color.HSVToRGB(hue, 0.35f, 0.95f) : Color.HSVToRGB(hue, 0.6f, 1f);
     }
@@ -386,6 +387,7 @@ public partial class CraftingWindow : MonoBehaviour
     static Image Swatch(Transform parent, Matter m, float x, float y, float size = 12f)
     {
         Image s = Ui.Swatch(parent, MatterColor(m), size);
+        GooLook.Apply(s, m == Matter.OrganicGoo);
         s.rectTransform.TopLeft(x, y, size, size);
         return s;
     }

@@ -26,6 +26,7 @@ public static class Profiles
     static SaveProfiles store;
     static string current;
     static bool pendingCreative;
+    static StartKind? pendingStart;
     static readonly List<string> warnings = new List<string>();
     static int summaryCredits;
     static string summaryRank;
@@ -35,7 +36,7 @@ public static class Profiles
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics()
     {
-        store = null; current = null; pendingCreative = false; warnings.Clear();
+        store = null; current = null; pendingCreative = false; pendingStart = null; warnings.Clear();
         summaryDirty = false; summaryStamp = float.NegativeInfinity;
     }
 
@@ -95,11 +96,20 @@ public static class Profiles
     }
 
     /// <summary>Makes a profile for a new game and returns its id. Creative mode is handed to the game when it starts.</summary>
-    public static string CreateProfile(string name, bool creative)
+    public static string CreateProfile(string name, bool creative, StartKind start)
     {
         string id = Store.Create(name, DateTime.UtcNow, creative);
         pendingCreative = creative;
+        pendingStart = start;
         return id;
+    }
+
+    /// <summary>The New Game page's Start choice, once; null when the menu gave none (Play pressed in the editor, an imported save).</summary>
+    public static StartKind? TakePendingStart()
+    {
+        StartKind? value = pendingStart;
+        pendingStart = null;
+        return value;
     }
 
     /// <summary>True once when the new game should start in creative mode (the New Game page's switch).</summary>

@@ -288,13 +288,24 @@ public sealed partial class MapScreen
 
     static string BodyWord(MapBodyKind kind) => kind == MapBodyKind.GasGiant ? "Gas giant" : kind == MapBodyKind.Moon ? "Moon" : "Planet";
 
+    // The last planet named, and its name: the panel asks every frame, and a name is a new string each time it is built.
+    BodyId namedBody;
+    string namedBodyName;
+
+    string PlanetName(GeneratedAsteroid body)
+    {
+        if (bodyLayout == null) return "Planet";
+        if (namedBodyName == null || body.Id != namedBody) { namedBody = body.Id; namedBodyName = BodyNames.Name(BodyNames.CodeFor(bodyLayout.Seed, body.Id)); }
+        return namedBodyName;
+    }
+
     string NameOf(MapPick pick)
     {
         switch (pick.Kind)
         {
             case MapPickKind.Star: return pick.Star.Name;
             case MapPickKind.Giant: return pick.Giant.Name;
-            case MapPickKind.Body: return BodyWord(pick.BodyKind);
+            case MapPickKind.Body: return pick.BodyKind == MapBodyKind.Planet ? PlanetName(pick.Body) : BodyWord(pick.BodyKind);
             case MapPickKind.Station: return pick.Gen != null ? pick.Gen.Name : pick.Station != null ? pick.Station.StationName : "Station";
             case MapPickKind.Ship: return "You";
             case MapPickKind.Vessel: return pick.VesselName;
@@ -568,7 +579,7 @@ public sealed partial class MapScreen
         bool enabled;
         if (warp != null && (warp.State == WarpState.Aligning || warp.State == WarpState.Charging)) { text = "Cancel warp"; enabled = true; }
         else if (warp == null || !haveShip) { text = "No warp drive"; enabled = false; }
-        else if (!selected.Valid || selected.Kind == MapPickKind.Ship || !PickAt(selected, out GalacticPosition at)) { text = warp.Installed ? "Warp" : "No warp drive"; enabled = false; }
+        else if (!selected.Valid || selected.Kind == MapPickKind.Ship || !PickAt(selected, out GalacticPosition at)) { text = warp.Installed || (Player.Active != null && Player.Active.Creative) ? "Warp" : "No warp drive"; enabled = false; }
         else
         {
             double standoff = WarpStandOff(selected);

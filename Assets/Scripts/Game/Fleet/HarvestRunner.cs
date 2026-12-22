@@ -70,6 +70,9 @@ public class HarvestRunner : MonoBehaviour, IStreamTarget
     void OnEnable() { AsteroidStreamer.AddTarget(this); All.Add(this); }
     void OnDisable() { AsteroidStreamer.RemoveTarget(this); All.Remove(this); }
 
+    /// <summary>The ship is flying itself on the Harvest order right now (ShipDamage uses it: such ships take no collision damage).</summary>
+    public bool IsHarvesting => Harvesting;
+
     bool Harvesting => vessel != null && vessel.Record != null && isActiveAndEnabled && !vessel.Carried && vessel.Autonomous
                        && vessel.Record.Order.Kind == OrderKind.HarvestNearestAsteroids;
 
@@ -185,8 +188,11 @@ public class HarvestRunner : MonoBehaviour, IStreamTarget
             ShipPower power = v.GetComponent<ShipPower>();
             input.StoredKJ = power != null ? power.Stored : 0f;
             double metres = (unloadAt - here).Length;
-            input.LaunchCostKJ = TransportRules.CostKJ(metres);
-            input.Launch = TransportRules.Decide(metres, input.StoredKJ, power != null ? power.Capacity : 0f, readyBays.Count > 0);
+            // A launch carries up to the ready bays' load; a smaller load pays its share of a full launch (TransportRules.LoadShare).
+            float load = readyBays.Count > 0 ? TransportBays.Load(readyBays, out _) : 0f;
+            float share = TransportRules.LoadShare(Mathf.Min(cargo.Used, load), load);
+            input.LaunchCostKJ = TransportRules.CostKJ(metres) * share;
+            input.Launch = TransportRules.Decide(metres, input.StoredKJ, power != null ? power.Capacity : 0f, readyBays.Count > 0, share);
         }
 
         HarvestCommand cmd = brain.Step(input);

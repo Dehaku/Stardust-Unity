@@ -64,7 +64,7 @@ public partial class GameHud
             if (stamp == view.shownDistance) continue;
             view.shownDistance = stamp;
             sb.Clear();
-            sb.Append(def.Name.ToUpperInvariant()).Append("\n<size=80%>");
+            sb.Append(star.Name.ToUpperInvariant()).Append("\n<size=80%>").Append(def.Name).Append("   ");
             if (surface >= 1000.0) sb.Append((shown / 1000.0).ToString("0.0", Culture)).Append(" km");
             else sb.Append(shown.ToString("N0", Culture)).Append(" m");
             sb.Append("</size>");

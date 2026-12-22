@@ -13,7 +13,7 @@ using UnityEngine.UI;
 /// </summary>
 public partial class HoldDrawer
 {
-    const float SendLine = 20f, ChipHeight = 28f, ListRowHeight = 26f, QuoteHeight = 36f, SendButtonHeight = 30f, RowSendWidth = 48f, AllWidth = 54f;
+    const float SendLine = 20f, ChipHeight = 28f, ListRowHeight = 26f, QuoteHeight = 36f, SendButtonHeight = 30f, RowSendWidth = 48f, AllWidth = 84f;
     const int VisibleTargets = 6;
     const string PickedSoft = "CFE6F0";
 
@@ -33,7 +33,7 @@ public partial class HoldDrawer
     UnloadTarget sendTo = UnloadTarget.None;
     bool listOpen, hasBay, fleetUp, sendReady;
     int bayCount, shownTargets = -1, pickedRow = -2, listScroll;
-    /// <summary>The matter picked by clicking its squares (only it is sent), or -1 for a share of everything.</summary>
+    /// <summary>The matter picked by clicking its squares (only it is sent), or -1 for none (nothing is sent until one is picked).</summary>
     int sendOnly = -1;
     float bayLoad;
     Row hovered;
@@ -64,7 +64,7 @@ public partial class HoldDrawer
         quote = Ui.Label(sendBox, "", 14f, Ui.Dim, UiWeight.Medium, TextAlignmentOptions.TopLeft);
         quote.textWrappingMode = TextWrappingModes.Normal;
         sendAll = Ui.Button(sendBox, "Send all", UiButton.Primary, () => SendNow(sendOnly), 16f);
-        sendAllMatter = Ui.Button(sendBox, "All", UiButton.Chip, () => PickMatter(-1), 14f);
+        sendAllMatter = Ui.Button(sendBox, "Send all", UiButton.Chip, SendAllToggle, 14f);
         sendReady = true;
     }
 
@@ -82,7 +82,7 @@ public partial class HoldDrawer
         Relayout();
     }
 
-    /// <summary>Picks a matter to send alone (from its squares), or -1 for everything; picking the picked one again goes back to everything.</summary>
+    /// <summary>Picks a matter to send (from its squares); picking the picked one again puts it back to none.</summary>
     void PickMatter(int matter)
     {
         sendOnly = matter >= 0 && matter != sendOnly ? matter : -1;
@@ -128,7 +128,7 @@ public partial class HoldDrawer
             }
         }
         hasBay = fleetUp && bayCount > 0;
-        if (sendOnly >= 0 && !(amounts[sendOnly] > 0.05f)) sendOnly = -1; // it's all gone: back to everything
+        if (sendOnly >= 0 && !(amounts[sendOnly] > 0.05f)) sendOnly = -1; // it's all gone: back to none
         if (!hasBay) { listOpen = false; sendOnly = -1; return fleetUp ? 1 : 0; }
         bool valid = TransportTargets.Valid(fleet, sendTo);
         if (listOpen || !valid) TransportTargets.Ordered(fleet, targets, targetNames);
@@ -227,16 +227,22 @@ public partial class HoldDrawer
 
         bool any = sendTo.Kind != UnloadKind.None;
         ManualLaunchPlan plan = any ? fleet.PlanLaunch(me, sendTo, sendOnly) : default;
+        bool isPicked = sendOnly >= 0;
+        bool running = isPicked && SendAllQueue.Running(me, sendOnly);
         chipName.text = any ? "→ " + TransportTargets.Name(fleet, sendTo) + Ui.Colored("  ·  " + TransportTargets.Distance(plan.Metres), Ui.HexDim) : Ui.Colored("Nowhere to send to", Ui.HexDim);
-        quote.text = TransportTargets.Quote(sendTo, plan);
+        string queued = isPicked ? SendAllQueue.Status(me, sendOnly) : null;
+        quote.text = (isPicked ? TransportTargets.Quote(sendTo, plan) : Ui.Colored("Click a matter's squares to pick what to send", Ui.HexDim)) + (queued != null ? "\n" + queued : "");
 
-        if (sendReady != plan.CanLaunch)
+        bool ready = isPicked && plan.CanLaunch;
+        if (sendReady != ready)
         {
-            sendReady = plan.CanLaunch;
+            sendReady = ready;
             Ui.Style(sendAll, sendReady ? UiButton.Primary : UiButton.Normal);
         }
-        string what = sendOnly >= 0 ? MatterInfo.DisplayName((Matter)sendOnly) + " " : "";
-        Ui.LabelOf(sendAll).text = plan.CanLaunch ? "Send " + what + Ui.Num(plan.Mass) : sendOnly >= 0 ? "Send " + what.TrimEnd() : "Send all";
+        sendAll.interactable = isPicked;
+        string what = isPicked ? MatterInfo.DisplayName((Matter)sendOnly) + " " : "";
+        Ui.LabelOf(sendAll).text = !isPicked ? "Pick a matter" : plan.CanLaunch ? "Send " + what + Ui.Num(plan.Mass) : "Send " + what.TrimEnd();
+        Ui.LabelOf(sendAllMatter).text = running ? "Cancel" : "Send all";
 
         if (!listOpen) return;
         int picked = -1;
@@ -247,7 +253,7 @@ public partial class HoldDrawer
             TargetRow row = targetRows[i];
             UnloadTarget t = targets[at];
             if (t.Equals(sendTo)) picked = i;
-            ManualLaunchPlan p = fleet.PlanManualLaunch(t);
+            ManualLaunchPlan p = fleet.PlanLaunch(me, t, sendOnly);
             string soft = t.Equals(sendTo) ? PickedSoft : Ui.HexDim; // the picked row's fill is brighter: its quiet words need more contrast
             row.Name.text = targetNames[at] + Ui.Colored("  ·  " + TransportTargets.Distance(p.Metres), soft);
             row.Cost.text = TransportTargets.Cost(p, soft);
@@ -293,11 +299,23 @@ public partial class HoldDrawer
         r.Amount.rectTransform.TopRight(on ? 6f + RowSendWidth + 6f : 6f, 0f, 70f, RowHeight);
     }
 
-    /// <summary>A launch to the chosen target: one matter (Only) or a share of everything (-1). Says why when it can't go.</summary>
+    /// <summary>The "Send all" chip beside Send: queues launches of the picked matter until none is left, or (while it runs) cancels them. Shared with the Cargo tab.</summary>
+    void SendAllToggle()
+    {
+        FleetManager fleet = FleetManager.Active;
+        if (fleet == null || sendOnly < 0) return;
+        int me = fleet.Roster.PilotedId;
+        if (SendAllQueue.Running(me, sendOnly)) { SendAllQueue.Cancel(me); nextPoll = 0f; return; }
+        if (sendTo.Kind == UnloadKind.None) { if (ship != null && ship.Assembly != null) ship.Assembly.Announce("No other ship or Trade station to send to"); return; }
+        SendAllQueue.Start(me, sendTo, sendOnly);
+        nextPoll = 0f;
+    }
+
+    /// <summary>One launch of this matter to the chosen target. Says why when it can't go.</summary>
     void SendNow(int only)
     {
         FleetManager fleet = FleetManager.Active;
-        if (fleet == null) return;
+        if (fleet == null || only < 0) return;
         string why;
         if (sendTo.Kind == UnloadKind.None) why = "No other ship or Trade station to send to";
         else if (fleet.Launch(fleet.Roster.PilotedId, sendTo, only, out why)) { nextPoll = 0f; return; }
