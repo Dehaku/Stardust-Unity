@@ -153,6 +153,7 @@ public sealed class GasGiantView : MonoBehaviour
     readonly List<bool> sunKnown = new List<bool>();
     GasGiantLayout layout;
     float refreshStamp = float.NegativeInfinity;
+    bool warmed;
 
     void OnEnable() { Active = this; }
 
@@ -181,6 +182,7 @@ public sealed class GasGiantView : MonoBehaviour
             return;
         }
         Transform eye = cam.transform;
+        if (!warmed) WarmUp(eye);
         GalacticPosition eyeAt = WorldOrigin.ToGalactic(eye.position);
         if (giants != layout || Time.unscaledTime - refreshStamp >= RefreshSeconds) Refresh(giants, eyeAt);
         if (Nearby.Count == 0) return;
@@ -211,6 +213,21 @@ public sealed class GasGiantView : MonoBehaviour
             Draw(g, at, size, distance < g.Radius, distance > g.AtmosphereRadius, sunDirections[i], sunColours[i], sunKnown[i]);
         }
         if (inside != null) DrawFog(cam, eye, eyeAt, inside, Nearby.IndexOf(inside));
+    }
+
+    /// <summary>
+    /// Draws every shader here once in a game's first frame, far too small to cover a pixel. The web compiles a shader when it is first drawn and
+    /// stops until it is done, so this keeps that wait inside the loading instead of at the first giant that comes into view.
+    /// </summary>
+    void WarmUp(Transform eye)
+    {
+        warmed = true;
+        EnsureResources();
+        Matrix4x4 at = Matrix4x4.TRS(eye.position + eye.forward * 10f, Quaternion.identity, Vector3.one * 1e-6f);
+        foreach (Material m in new[] { surfaceOut, haze, ring })
+            if (m != null) Graphics.RenderMesh(new RenderParams(m) { shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, layer = 0 }, sphere, 0, at);
+        // The fog's quad fills the screen whatever its matrix, but with no layer set every pixel of it is discarded.
+        if (fogLayers[0] != null) Graphics.RenderMesh(new RenderParams(fogLayers[0]) { shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, layer = 0 }, quad, 0, at);
     }
 
     void Refresh(GasGiantLayout giants, GalacticPosition eyeAt)

@@ -12,6 +12,7 @@
 - F5 (with F3 up) runs a memory test that writes what the web version fails to free to the console log
 - Web: memory the game is done with is really freed now, so long sessions should no longer run out of memory
 - Creative: the map's Warp starts at once, with no turning or charging, whatever the ship's heat
+- Web: the game no longer freezes for many seconds the first time a gas giant comes into view
 
 # 0.16.0 | 2026-12-21
 - The map's planet and moon search uses far less memory

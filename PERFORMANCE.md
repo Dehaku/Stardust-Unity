@@ -225,3 +225,14 @@ How memory behaves there:
   - WebAssembly64 (maximum memory above 4096 MB) would also cure most of it, but Unity 6.6 can't combine it with multithreading, and Safari
     doesn't run it.
   - Each F5 run leaves 150-260 MB: six runs were about 1 GB of the 2.3 GB in use when this session ran out of memory.
+- **2026-12-22, web: one freeze of 16-25 s the first time a gas giant came into view** (at load, or on a ship switch that turned the camera to
+  one: 17.3 s in the user's log). The web compiles a shader when it is first drawn and the frame waits. One line of `GasGiant.shader` kept
+  Windows' shader compiler busy: `edge * edge * edge` in the band edges' warp. `pow(edge, 3)` is no cure, Unity turns it back into the
+  product; `exp2(3 * log2(edge))` is. The web code Unity makes for it compiled in 22.0 s before and 1.5 s after (Chromium pane, GTX 980), and
+  the picture is the same (1 pixel of 388,066 differs, by 1 of 255).
+  - `GasGiantView.WarmUp` also draws the giant, haze, ring and fog shaders once in a game's first frame, too small to see, so what is left of the
+    wait falls inside the loading. Checked in the editor only; not measured in a web build yet.
+  - The other effect shaders timed the same way (fog, comets, suns, warp, goo, hologram, scan) took 0.02 to 0.84 s each. URP's own Lit shaders and
+    the rock shaders were not in that test; in the 09:47 build the slowest of the rest were 2.2 s (probably asteroid ore) and 1.5 s (stand-in rock).
+  - **To look for the next one:** a single frame of many seconds that happens once, when something is first seen, is likely a shader. Time the
+    WebGL calls, then remove parts of the shader until the time drops.

@@ -106,7 +106,9 @@ Shader "Stardust/GasGiant"
 
                 // Ragged band edges: the band coordinate wobbles, more on the edges.
                 float warpN = lerp(Value(dA * 3.3 + seed), Value(dB * 3.3 + seed), wN);
-                float warpAmp = 0.06 + 0.5 * edge * edge * edge;
+                // edge cubed. Keep it as exp2/log2: written as edge * edge * edge (or pow(edge, 3), which becomes that), Windows' shader
+                // compiler took 17-25 s on this shader in the web build, a freeze the first time a giant came into view (now about 1.5 s).
+                float warpAmp = 0.06 + 0.5 * exp2(3.0 * log2(max(edge, 0.0001)));
                 float t = t0 + (warpN - 0.5) * 2.0 * warpAmp * _Params.z;
                 float tb = clamp(t, 0.0, bandCount - 0.0001);
                 int b = (int)floor(tb);
