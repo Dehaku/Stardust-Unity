@@ -10,6 +10,8 @@ public sealed partial class EngineSite : Station
 {
     public const string SiteName = "Celestial Engine";
     const float DockMetres = 260f;
+    /// <summary>Its colour on the HUD and the map.</summary>
+    public static readonly Color Marker = new Color(1f, 0.78f, 0.4f);
 
     public override StationKind Kind => StationKind.Engine;
 
@@ -29,7 +31,7 @@ public sealed partial class EngineSite : Station
         site.SetName(SiteName);
         site.GeneratedId = EngineRules.SiteId;
         site.DockRadius = DockMetres;
-        site.SetMarkerColor(new Color(1f, 0.78f, 0.4f));
+        site.SetMarkerColor(Marker);
         site.BuildModel(planet.BoundingRadius);
         go.SetActive(true);
         return site;

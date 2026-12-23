@@ -84,6 +84,7 @@ public partial class GameHud
             if (mark.NamedField != mark.Field) { mark.NamedField = mark.Field; mark.Name = mark.Field.Family.Name; }
             Waypoint waypoint = waypoints.Add(new WaypointKey(WaypointKind.Field, i), mark.Name, FieldTint, mark.Target);
             waypoint.Radius = mark.LobeRadius;
+            waypoint.Thing = mark.Field;
             if (!waypoint.On)
             {
                 if (view != null) view.root.gameObject.SetActive(false);

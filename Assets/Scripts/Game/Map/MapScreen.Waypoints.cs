@@ -155,7 +155,8 @@ public sealed partial class MapScreen
             case WaypointKind.Giant: return w.Thing is GasGiant giant ? new MapPick { Kind = MapPickKind.Giant, Giant = giant, At = w.At } : default;
             case WaypointKind.Planet:
             case WaypointKind.Moon: return new MapPick { Kind = MapPickKind.Body, Body = w.Body, BodyKind = BodySweep.KindOf(w.Body), At = w.At };
-            default: return default; // a field, a comet or a rock: the map has nothing to select for it
+            case WaypointKind.Field: return w.Thing is GalaxyField field ? PickOfField(field) : default;
+            default: return default; // a comet or a rock: the map has nothing to select for it
         }
     }
 

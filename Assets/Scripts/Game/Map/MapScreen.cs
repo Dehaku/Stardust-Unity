@@ -5,7 +5,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 
 /// <summary>What the pointer is on, or what is selected, on the region map.</summary>
-public enum MapPickKind { None, Star, Body, Station, Ship, Vessel, Derelict, Giant }
+public enum MapPickKind { None, Star, Body, Station, Ship, Vessel, Derelict, Giant, Field, Engine }
 
 /// <summary>One thing on the map: a star, a planet or moon, a station, the player's ship or a fleet vessel. Stars and bodies are data (their position never changes), the rest are looked up again each frame.</summary>
 public struct MapPick
@@ -14,6 +14,8 @@ public struct MapPick
     public Star Star;
     /// <summary>A gas giant (Kind Giant).</summary>
     public GasGiant Giant;
+    /// <summary>An asteroid field the Observatory found (Kind Field).</summary>
+    public GalaxyField Field;
     public GeneratedAsteroid Body;
     /// <summary>A generated station that is not loaded (Kind Station with no Station).</summary>
     public GeneratedStation Gen;
@@ -36,6 +38,7 @@ public struct MapPick
             case MapPickKind.Star: return Star == o.Star;
             case MapPickKind.Giant: return Giant == o.Giant;
             case MapPickKind.Body: return Body.Id == o.Body.Id;
+            case MapPickKind.Field: return Field != null && o.Field != null && Field.Cell == o.Field.Cell;
             case MapPickKind.Station: return Station == o.Station && (Gen == null ? o.Gen == null : o.Gen != null && Gen.Id == o.Gen.Id);
             case MapPickKind.Vessel: return VesselId == o.VesselId;
             case MapPickKind.Derelict: return Wreck != null && o.Wreck != null && Wreck.Key == o.Wreck.Key;
@@ -187,6 +190,7 @@ public sealed partial class MapScreen : MonoBehaviour
             if (toggle && OpenRefusal() == null) Open();
             return;
         }
+        if (aClose.WasPressedThisFrame() && MenuOpen) { CloseMenu(); return; } // Escape closes the menu first
         if (toggle || aClose.WasPressedThisFrame()) { Close(); return; }
         ReadInput();
     }
@@ -246,6 +250,7 @@ public sealed partial class MapScreen : MonoBehaviour
         mapKeys?.Disable();
         ShipControls.MapBlock = false;
         if (renderer != null) renderer.Enabled = false;
+        CloseMenu();
         SetUiVisible(false);
         if (mainCamera != null)
         {
@@ -350,6 +355,7 @@ public sealed partial class MapScreen : MonoBehaviour
         SweepBodies();
         PlaceCamera();
         UpdateHover();
+        HandleMenu();
         HandleClicks();
         DrawMap();
         RefreshUi();

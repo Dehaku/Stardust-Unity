@@ -36,6 +36,15 @@ data sweeps, its warp button, or anything it draws. Positions on the map follow 
   selects the thing and glides there. The markers themselves: MENUS.md.
 - **The panel on the right** has the selected thing, Align, Warp, the toggles, the scan range and a mass filter (a two-knob slider).
   A selected star also gets a scoop card (`ScoopTable`).
+- **The right-click menu** (`MapScreen.Menu.cs`, 2026-12-22): a tap of the right button on a thing: Align, Warp, Centre the map here, and what the
+  Celestial Engine's sections add (`MenuExtras`: Scan matter). Holding the button still orbits.
+- **The Observatory** (`MapScreen.Observatory.cs`, rules in `Core/Map/FieldSearch.cs`; a section of the Celestial Engine, always on in Creative):
+  - Find fields (top bar) opens a panel in place of the Active waypoints: the 30 nearest fields to the map's centre, any or with a matter as one of
+    the three main ones, within 200 km. They show on the map as clouds in their main ore's colour, only while the panel is open;
+  - Scan matter shows a planet's or moon's matters and Mass in the Matter card, from any distance. It reads how the body was made, so what has been
+    mined out isn't taken off. It isn't saved;
+  - `FieldSearch` walks field cells in shells, 2.5 ms a frame.
+- **The Celestial Engine's site** is a gold diamond; past 25 km, where it isn't a live station, the map draws it itself (`MapPickKind.Engine`).
 - **Flying the map:**
   - WASD across, Q/E along, Shift for faster;
   - drag to orbit, wheel to zoom;

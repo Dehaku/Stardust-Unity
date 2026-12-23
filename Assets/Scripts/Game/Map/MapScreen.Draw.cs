@@ -49,6 +49,7 @@ public sealed partial class MapScreen
         AddRulers(half);
         if (showLinks && showStars) AddLinks();
         AddHoverCube();
+        AddFields();
         AddTrail();
         if (showStars) AddStars();
         if (showGiants) AddGiants();
@@ -238,6 +239,7 @@ public sealed partial class MapScreen
 
         for (int i = 0; i < stations.Count; i++)
             sprites.Sprite(Rel(stationAt[i]), 7f, MapBatch.SpriteDiamond, 0f, 0f, Px(stations[i].MarkerColor, 0.95f));
+        if (EngineMark(out GalacticPosition engineAt)) sprites.Sprite(Rel(engineAt), 8f, MapBatch.SpriteDiamond, 0f, 0f, Px(EngineSite.Marker, 0.95f));
         for (int i = 0; i < genShown.Count; i++)
             sprites.Sprite(Rel(genShown[i].Position), 7f, MapBatch.SpriteDiamond, 0f, 0f, Px(RoleColour(genShown[i].Role), 0.95f));
         for (int i = 0; i < derelictShown.Count; i++)
@@ -300,6 +302,8 @@ public sealed partial class MapScreen
             case MapPickKind.Star: return Mathf.Max(5f, MapStyle.StarCorePixels(pick.Star.Radius));
             case MapPickKind.Giant: return 5f;
             case MapPickKind.Station: return 7f;
+            case MapPickKind.Engine: return 8f;
+            case MapPickKind.Field: return 7f;
             case MapPickKind.Ship: return 11f;
             case MapPickKind.Vessel: return 5f;
             case MapPickKind.Derelict: return 5f;

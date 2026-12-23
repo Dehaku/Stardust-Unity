@@ -71,22 +71,25 @@ public sealed partial class MapScreen
 
         overlay = Ui.Node("Overlay", uiRoot.transform);
 
-        BuildTopBar();
+        RectTransform bar = BuildTopBar();
         BuildHint();
         BuildPanel();
         BuildWaypointPanel();
+        BuildFieldPanel(bar);
         BuildGizmo();
         BuildHoverCard();
+        BuildMenu();
     }
 
-    void BuildTopBar()
+    RectTransform BuildTopBar()
     {
-        RectTransform bar = Ui.Node("Top bar", uiRoot.transform).TopLeft(24f, 24f, 800f, 60f);
+        RectTransform bar = Ui.Node("Top bar", uiRoot.transform).TopLeft(24f, 24f, 960f, 60f);
         Ui.Frame(bar, new Color(0.03f, 0.055f, 0.08f, 0.94f), Ui.CardEdge, true, 0.8f);
         centreText = Ui.Label(bar, "", 20f, Ui.Text, UiWeight.Medium);
-        centreText.rectTransform.Stretch(20f, 0f, 236f, 0f);
+        centreText.rectTransform.Stretch(20f, 0f, 394f, 0f);
         Button back = Ui.Button(bar, "Back to ship · H", UiButton.Normal, BackToShip, 19f);
         ((RectTransform)back.transform).TopRight(10f, 10f, 214f, 40f);
+        return bar;
     }
 
     void BuildHint()
@@ -96,8 +99,8 @@ public sealed partial class MapScreen
         Ui.Frame(box, new Color(0.03f, 0.055f, 0.08f, 0.9f), Ui.CardEdge, false, 0.8f);
         TMP_Text text = Ui.Para(box,
             "<color=#80dbff>W A S D</color> fly across the view    <color=#80dbff>Q E</color> along it (with Ctrl: roll)    <color=#80dbff>Shift</color> faster\n" +
-            "<color=#80dbff>Right or middle drag</color> orbit    <color=#80dbff>Wheel</color> zoom    <color=#80dbff>Double-click</color> glide to it    <color=#80dbff>F</color> centre on hovered\n" +
-            "<color=#80dbff>H</color> back to your ship    <color=#80dbff>T</color> align to the selection    <color=#80dbff>M</color> or <color=#80dbff>Esc</color> close the map",
+            "<color=#80dbff>Right or middle drag</color> orbit    <color=#80dbff>Wheel</color> zoom    <color=#80dbff>Double-click</color> glide to it    <color=#80dbff>Right-click</color> what can be done\n" +
+            "<color=#80dbff>F</color> centre on hovered    <color=#80dbff>H</color> back to your ship    <color=#80dbff>T</color> align to the selection    <color=#80dbff>M</color> or <color=#80dbff>Esc</color> close the map",
             17f, Ui.Dim, UiWeight.Medium);
         text.rectTransform.Stretch(18f, 10f, 18f, 8f);
     }
@@ -311,6 +314,8 @@ public sealed partial class MapScreen
             case MapPickKind.Ship: return "You";
             case MapPickKind.Vessel: return pick.VesselName;
             case MapPickKind.Derelict: return pick.Wreck.Name;
+            case MapPickKind.Field: return pick.Field.Family.Name;
+            case MapPickKind.Engine: return EngineSite.SiteName;
         }
         return "";
     }
@@ -326,6 +331,8 @@ public sealed partial class MapScreen
             case MapPickKind.Ship: return "The ship you fly";
             case MapPickKind.Vessel: return "Fleet vessel";
             case MapPickKind.Derelict: return DerelictLooted(pick.Wreck) ? "Derelict ship, looted" : "Derelict ship";
+            case MapPickKind.Field: return "Asteroid field";
+            case MapPickKind.Engine: return "The site on the home planet";
         }
         return "";
     }
@@ -337,7 +344,7 @@ public sealed partial class MapScreen
     string InfoOf(MapPick pick, GalacticPosition at, bool angle)
     {
         var sb = new System.Text.StringBuilder(160);
-        double radius = pick.Kind == MapPickKind.Star ? pick.Star.Radius : pick.Kind == MapPickKind.Giant ? pick.Giant.Radius : pick.Kind == MapPickKind.Body ? pick.Body.BoundingRadius : -1.0;
+        double radius = pick.Kind == MapPickKind.Star ? pick.Star.Radius : pick.Kind == MapPickKind.Giant ? pick.Giant.Radius : pick.Kind == MapPickKind.Body ? pick.Body.BoundingRadius : pick.Kind == MapPickKind.Field ? pick.Field.Reach : -1.0;
         if (radius >= 0.0) sb.Append("Radius   ").Append(Distance(radius)).Append('\n');
         if (haveShip) sb.Append("Distance   ").Append(Distance(GalacticPosition.Distance(shipAt, at))).Append(" from you\n");
         Long3 s = at.Sector;
@@ -494,11 +501,13 @@ public sealed partial class MapScreen
             if (Project(Rel(selectedAt), out float sx, out float sy, out bool _) && OnScreen(sx, sy)) PlaceLabel(name, sx, sy, new Vector2(18f, 16f), SelectColour);
             else AddPin(selectedAt, SelectColour, name + (haveShip ? " · " + Distance(GalacticPosition.Distance(shipAt, selectedAt)) : ""));
         }
-        if (hovered.Valid && (!selected.Valid || !hovered.Same(selected)) && (hovered.Kind == MapPickKind.Star || hovered.Kind == MapPickKind.Giant || hovered.Kind == MapPickKind.Derelict || (hovered.Kind == MapPickKind.Station && hovered.Gen != null))
+        if (hovered.Valid && (!selected.Valid || !hovered.Same(selected)) && (hovered.Kind == MapPickKind.Star || hovered.Kind == MapPickKind.Giant || hovered.Kind == MapPickKind.Derelict || hovered.Kind == MapPickKind.Field || (hovered.Kind == MapPickKind.Station && hovered.Gen != null))
             && PickAt(hovered, out GalacticPosition hoveredAt))
         {
             if (Project(Rel(hoveredAt), out float sx, out float sy, out bool _)) PlaceLabel(NameOf(hovered), sx, sy, new Vector2(18f, 14f), Ui.Text);
         }
+        if (EngineMark(out GalacticPosition engineAt) && selected.Kind != MapPickKind.Engine && Project(Rel(engineAt), out float ex, out float ey, out bool _) && OnScreen(ex, ey) && !Crowded(ex, ey))
+            PlaceLabel(EngineSite.SiteName, ex, ey, new Vector2(14f, 0f), EngineSite.Marker);
         // Generated stations: a label when near the middle of the view (never an edge pin; only the selected one gets that).
         for (int i = 0; i < genShown.Count; i++)
         {
@@ -521,6 +530,7 @@ public sealed partial class MapScreen
         RefreshGizmo();
         RefreshHoverCard();
         RefreshWaypointPanel();
+        RefreshFieldPanel();
         if (Time.unscaledTime >= nextTextUpdate)
         {
             nextTextUpdate = Time.unscaledTime + 0.1f;
@@ -538,6 +548,7 @@ public sealed partial class MapScreen
         if (centre != lastCentreText) { lastCentreText = centre; centreText.text = centre; }
 
         RefreshScoopCard();
+        RefreshMatterCard();
         if (selected.Valid && PickAt(selected, out GalacticPosition at))
         {
             selName.text = NameOf(selected);
@@ -602,6 +613,9 @@ public sealed partial class MapScreen
             case MapPickKind.Star: { LockZone z = MassLock.OfStar(pick.Star); return z.Reach + z.Safe + 500.0; }
             case MapPickKind.Giant: { LockZone z = MassLock.OfGiant(pick.Giant); return z.Reach + z.Safe + 500.0; }
             case MapPickKind.Body: { LockZone z = MassLock.OfBigBody(pick.Body); return z.Reach + z.Safe + 500.0; }
+            case MapPickKind.Station when pick.Station is EngineSite:
+            case MapPickKind.Engine: { LockZone z = MassLock.OfBigBody(EngineRunner.Active.Planet); return z.Reach + z.Safe + 500.0 + EngineRunner.Active.Planet.BoundingRadius; }
+            case MapPickKind.Field: return pick.Field.Reach + 300.0;
             case MapPickKind.Station: return 400.0;
             case MapPickKind.Derelict: return 300.0;
             default: return 300.0; // a fleet ship

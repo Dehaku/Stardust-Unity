@@ -72,6 +72,9 @@ public sealed partial class MapScreen
             Offer(Rel(derelictShown[i].Position), -1f, 6f, new MapPick { Kind = MapPickKind.Derelict, Wreck = derelictShown[i], At = derelictShown[i].Position });
         for (int i = 0; i < vessels.Count; i++)
             Offer(Rel(vessels[i].At), -1f, 5f, new MapPick { Kind = MapPickKind.Vessel, VesselId = vessels[i].Id, VesselName = vessels[i].Name, At = vessels[i].At });
+        if (EngineMark(out GalacticPosition engineAt)) Offer(Rel(engineAt), -2f, 7f, new MapPick { Kind = MapPickKind.Engine, At = engineAt });
+        for (int i = 0; FieldsShown && i < fieldSearch.Found.Count; i++)
+            Offer(Rel(fieldSearch.Found[i].Field.Centre), 1f, 6f, PickOfField(fieldSearch.Found[i].Field));
         double rangeMetres = scanRangeKm * 1000.0;
         for (int i = 0; showStars && i < stars.Count; i++)
         {

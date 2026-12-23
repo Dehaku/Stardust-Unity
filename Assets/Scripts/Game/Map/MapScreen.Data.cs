@@ -183,11 +183,21 @@ public sealed partial class MapScreen
                 return false;
             case MapPickKind.Ship: at = shipAt; return haveShip;
             case MapPickKind.Derelict: at = pick.Wreck.Position; return true;
+            case MapPickKind.Field: at = pick.Field.Centre; return true;
+            case MapPickKind.Engine: return EngineMark(out at);
             case MapPickKind.Vessel:
                 for (int i = 0; i < vessels.Count; i++) if (vessels[i].Id == pick.VesselId) { at = vessels[i].At; return true; }
                 return false;
         }
         return false;
+    }
+
+    /// <summary>Where the Celestial Engine's site is, while it is too far away to be a live station (then it is in the list of stations).</summary>
+    static bool EngineMark(out GalacticPosition at)
+    {
+        EngineRunner engine = EngineRunner.Active;
+        at = engine != null ? engine.SiteAt : default;
+        return engine != null && engine.PlanetKnown && engine.Site == null;
     }
 
     // ------------------------------------------------------------------ generated stations
@@ -318,7 +328,7 @@ public sealed partial class MapScreen
         checkSelection = false;
         if (!selected.Valid) return;
         bool gone = !PickAt(selected, out GalacticPosition at);
-        if (!gone && selected.Kind != MapPickKind.Ship && selected.Kind != MapPickKind.Vessel && selected.Kind != MapPickKind.Station)
+        if (!gone && selected.Kind != MapPickKind.Ship && selected.Kind != MapPickKind.Vessel && selected.Kind != MapPickKind.Station && selected.Kind != MapPickKind.Engine)
             gone = GalacticPosition.Distance(at, cam.Centre) > scanRangeKm * 1000.0;
         if (gone) selected = default;
     }
@@ -422,5 +432,6 @@ public sealed partial class MapScreen
         starsStale = true;
         genAll.Clear(); genNext.Clear(); genShown.Clear(); genSweep = null; genLayout = null; genStale = true;
         vessels.Clear(); stations.Clear(); stationAt.Clear();
+        DisposeFields();
     }
 }
