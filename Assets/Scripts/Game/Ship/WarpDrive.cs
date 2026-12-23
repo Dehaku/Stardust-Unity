@@ -144,12 +144,12 @@ public sealed class WarpDrive : MonoBehaviour, IPartPanelSource
     /// <summary>Why a warp to a map target can't be asked for now, or null. The distance is the straight line less the stand-off (the arrival can differ a little).</summary>
     public string RefusalTo(GalacticPosition at, double standOff)
     {
-        string why = BaseRefusal();
+        string why = Free ? FreeRefusal() : BaseRefusal();
         if (why != null) return why;
         if (lockText != null && !Free) return lockText;
         double metres = Math.Max(0.0, (at - WorldOrigin.ToGalactic(body.worldCenterOfMass)).Length - standOff);
         if (metres < MinMetres) return "Already there";
-        return Refusal(metres);
+        return Free ? null : Refusal(metres);
     }
 
     const double MinMetres = 50.0;
@@ -158,6 +158,29 @@ public sealed class WarpDrive : MonoBehaviour, IPartPanelSource
     static bool Free => Player.Active != null && Player.Active.Creative;
 
     const double FreeChargeSeconds = 1.5;
+
+    /// <summary>What still stops the map's warp in Creative: nothing but a warp already in its bubble, or no ship being flown.</summary>
+    string FreeRefusal()
+    {
+        if (ship != null && !ship.IsPiloted) return "Pilot this ship to warp";
+        if (state == WarpState.Bubble) return "Warping…";
+        if (Pilot.PendingId >= 0) return "Switching ships";
+        return null;
+    }
+
+    /// <summary>
+    /// Creative's warp from the map: the bubble starts at once, with no turning and no charge, whatever the heat. What would be in the way is
+    /// let go first: the hyperdrive stops dead, the anchor is released, and the bubble leaves build mode and stops an align.
+    /// </summary>
+    void StartFree()
+    {
+        if (hyper != null && hyper.Running) hyper.StopNow();
+        if (ship != null && ship.Anchor != null && ship.Anchor.Anchored) ship.Anchor.Set(false, out _);
+        brake = false;
+        charge = 0f;
+        lookTimer = 0f;
+        BeginBubble();
+    }
 
     string BaseRefusal()
     {
@@ -189,7 +212,7 @@ public sealed class WarpDrive : MonoBehaviour, IPartPanelSource
         return BeginCharge(out why);
     }
 
-    /// <summary>The map's Warp: align to the target, then charge. The arrival is a stand-off short of the target, outside any mass lock zone.</summary>
+    /// <summary>The map's Warp: align to the target, then charge (in Creative the bubble starts at once). The arrival is a stand-off short of the target, outside any mass lock zone.</summary>
     public bool RequestWarpTo(GalacticPosition at, double standOff, out string why) => RequestWarpTo(at, standOff, null, null, out why);
 
     /// <summary>The same for a moving target (track says where it is now) and with a name for the HUD.</summary>
@@ -203,9 +226,10 @@ public sealed class WarpDrive : MonoBehaviour, IPartPanelSource
         standoff = standOff;
         targetName = name;
         GalacticPosition destination = ComputeDestination(out double moveMetres);
-        why = moveMetres < MinMetres ? "Already there" : Refusal(moveMetres);
+        why = moveMetres < MinMetres ? "Already there" : Free ? null : Refusal(moveMetres);
         if (why != null) { Say(why); return false; }
         plannedMetres = moveMetres;
+        if (Free) { StartFree(); return true; }
         ShipAlign align = ShipAlign.For(ship);
         if (align == null) { why = "No flight controls"; Say(why); return false; }
         align.Begin(target);
@@ -488,6 +512,11 @@ public sealed class WarpDrive : MonoBehaviour, IPartPanelSource
         if (build != null && build.Active) build.Leave();
         if (flight != null && flight.InputEnabled) flight.InputEnabled = false;
         if (tractor != null && tractor.InputEnabled) tractor.InputEnabled = false;
+        if (!moved && !brake)
+        {
+            lookTimer -= dt;
+            if (lookTimer <= 0f) { lookTimer = lookSeconds; ComputeDestination(out _); } // with no charge before it (Creative), the bubble gets the arrival's sectors scanned
+        }
         if (!moved && (full || bubbleT >= WarpRules.GrowSeconds + 1f)) { Move(); }
         HoldStill();
         bool fxDone = fx == null || !fx.BubbleActive;

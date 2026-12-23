@@ -21,7 +21,8 @@ data sweeps, its warp button, or anything it draws. Positions on the map follow 
   - keep the last selection, so it is still selected when the map is opened again;
   - an arrow on your ship's map point shows the way you face, scaled with the zoom so it is always visible;
   - stars, gas giants and planets are named from the user's `planet_names.json` lists;
-  - **in Creative, the map's Warp always works**, with or without a working Warp Drive and at any distance.
+  - **in Creative, the map's Warp always works**, with or without a working Warp Drive and at any distance;
+  - **in Creative it starts at once**: no turning, no charge, whatever the heat. A running hyperdrive, an anchor or build mode is let go first.
 
 ## What it shows and how you use it
 - **What's on it:**
@@ -61,7 +62,7 @@ data sweeps, its warp button, or anything it draws. Positions on the map follow 
   - `Core/BodyNames.cs` builds "Prefix Core Suffix Modifier" from the user's lists, baked into the code (the user won't change them);
   - a name is four list positions packed in a uint, worked out from the galaxy seed and the body's id;
   - nothing is saved for it, and the string is built only when shown.
-- **Warp:** the Warp button uses the flown ship's Warp Drive (aligns first). In Creative it always works.
+- **Warp:** the Warp button uses the flown ship's Warp Drive (aligns first). In Creative it always works, at once (`WarpDrive.StartFree`).
 
 ## Scan range and memory (the map caused the worst web OOMs)
 - **Limits:** the scan range is 100-600 km, in 10 km steps. Planets and moons are swept within 330 km of the map centre (`BodyRangeKm`),

@@ -10,6 +10,9 @@
 - Settings > Interface can hide the First Hour goals or skip one
 - Web: F keys (F1, F3, F5...) no longer refresh the page or open the browser's tools; Ctrl+R still reloads
 - F5 (with F3 up) runs a memory test that writes what the web version fails to free to the console log
+- Web: memory the game is done with is really freed now, so long sessions should no longer run out of memory
+- Creative: the map's Warp starts at once, with no turning or charging, whatever the ship's heat
+- Web: the game no longer freezes for many seconds the first time a gas giant comes into view
 - Asteroids, moons and cut-off halves appear much faster, above all in the web version
 - Laser cuts through moons and planets freeze the game for about half as long, and both halves show sooner
 - Fixed: some planets and moons had a thin crack running down one side

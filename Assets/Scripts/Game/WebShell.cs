@@ -89,6 +89,7 @@ public sealed class WebShell : MonoBehaviour
     }
     [DllImport("__Internal")] static extern void StardustWeb_Init();
     [DllImport("__Internal")] static extern void StardustWeb_SetSteer(bool allowed);
+    [DllImport("__Internal")] static extern int StardustGC_InteriorPointers(); // Assets/Scripts/Web/StardustGC.c
 
     bool steer = true;
     float nextMemoryLog;
@@ -108,6 +109,10 @@ public sealed class WebShell : MonoBehaviour
     {
         StardustWeb_Init();
         StardustWeb_OnHide(OnPageHidden);
+        // StardustGC.c switched this off before the collector started: without that, big dropped arrays are never freed (PERFORMANCE.md).
+        Debug.Log(StardustGC_InteriorPointers() == 0
+            ? "[Stardust] Collector: only pointers to the start of a block count (fix on)"
+            : "[Stardust] Collector: pointers inside a block count too (fix OFF: big arrays will not be freed)");
         // After a slow frame Unity runs physics steps to catch up, up to this much game time (it was a third of a second: 17 steps). On the web
         // those steps made the next frame slow too, and the hitch fed itself. A tenth of a second (5 steps) lets the game slow down a touch instead.
 #if UNITY_WEBGL && !UNITY_EDITOR

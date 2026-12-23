@@ -263,7 +263,7 @@ public static class MemoryCensus
                 if (bytes < 0 || bytes > 1L << 34) { tally.Skipped++; oddSize = oddSize ?? element.FullName + "[" + array.LongLength + "]"; }
                 else tally.Bytes += bytes;
                 if (!HoldsReferences(element)) return;
-                if (element.IsValueType) { foreach (object boxed in array) PushFields(boxed, element); }
+                if (element.IsValueType) { foreach (object boxed in array) if (boxed != null) PushFields(boxed, boxed.GetType()); }
                 else foreach (object item in array) Push(item);
                 return;
             }
@@ -286,7 +286,8 @@ public static class MemoryCensus
             object value;
             try { value = field.GetValue(owner); } catch { continue; }
             if (value == null) continue;
-            if (field.FieldType.IsValueType) PushFields(value, field.FieldType);
+            // By the value's own type: a Nullable<T> field comes back as a boxed T, and reading that as a Nullable ran past its end on the web.
+            if (field.FieldType.IsValueType) PushFields(value, value.GetType());
             else Push(value);
         }
     }

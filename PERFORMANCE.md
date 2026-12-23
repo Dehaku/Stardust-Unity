@@ -197,6 +197,37 @@ How memory behaves there:
     past about 10,000 entries (the map's body layout and shown lists, BodySet, BigBodyLayout results, the station layout), mesh arrays
     read from Unity (`mesh.vertices` and the like), and save text and bytes.
   The same session: 16 s and 5 s frames (bodies generating, GC) in the first minute after loading; the F4 census collection took 1.0-3.2 s.
+- **2026-12-22, cause found and fixed (`Assets/Scripts/Web/StardustGC.c`).** Unity's web collector counts a number that happens to point
+  *anywhere inside* a block as a reference to it (`ALL_INTERIOR_POINTERS=1`). A 4 MB array has a million such addresses, a small object a few.
+  - **Where the numbers come from:** on 32-bit the collector knows a class's reference fields only if the last one is within about the first
+    120 bytes (30 words). Bigger classes, and structs like that in arrays, are read word by word, so seeds, hashes and the low half of
+    doubles look like addresses all over the 4 GB. This corrects "Not the cause: numbers in live data" above: the F5 decoys were too small
+    to be read that way.
+  - **Why size decides:** the collector avoids putting blocks on addresses it has seen such numbers point to. A block bigger than the gaps
+    between them can't avoid them, so it is placed on one anyway (`allchblk.c`; its warning is silenced in release builds).
+  - **Proof:** a small WebAssembly program linked with the collector object from our own build (`Library/Bee/artifacts/WebGL/bdwgc`), run in
+    Node. With 16,384 stray numbers (64 KB) held live it matches F5: 16 KB and 256 KB pieces 0 kept, 4 MB pieces 8 of 8, the 700,000
+    small objects all kept, doubling 3-4 of 13; 249 MB left after three rounds. With no stray numbers: 0 MB. With interior pointers off and
+    the same stray numbers: 0 MB, and 200,000 live objects checked intact.
+  - **The fix:** `StardustGC.c` calls `GC_set_all_interior_pointers(0)` from a constructor function, before the collector starts. It should be
+    safe on the web only, because collections there run with no C# on the stack: never enable the file for another platform. **Never make
+    the call later on its own:** in the test that freed live memory and crashed (it needs `GC_register_displacement(0)` straight after).
+    The console says at the start whether it is on ("Collector: ... (fix on)"). Check that line and F5 after every Unity upgrade.
+  - **In the web build** (Chromium pane, a new game, about 6 minutes): F5 kept 0 pieces in all 13 cases, 20 MB in use before and 21 after.
+    After three map scans at the longest range, in use fell from 132 to 57 MB; a second F5 kept 1 small object. The heap stayed at
+    1024 MB. The old build's first F5: 376 MB before, 634 after. In Firefox with the user's
+    real save F5 kept 0 in all 13 cases too, 29 MB in use before and 30 after. **Long session** (Firefox, main menu
+    first, then a real save, about 65 minutes with 4 F5 runs): no OOM. `held` 72 MB once the save was loaded, 106 MB at the end (only 3 MB of
+    that in the last 25 minutes), heap 1024 to 1281 MB, F5 kept 0 in every case. The old build was at 3042 MB after 14 minutes.
+  - **Still slow in that session:** loading the save took one frame of 24.7 s that left about 290 MB of garbage, then frames of 6.6 and 3.4 s;
+    one minute of long-range travel ran 140 collections (121 of its 135 frames over 50 ms); no F5 ran in it and one F4 did, so the cause isn't
+    known, and the user felt nothing wrong. Settled play: about one collection a minute, 55-85 ms.
+  - **Side effect:** with the setting off, blocks lose a spare byte of padding at the end, so code that reads past the end of an object now reads
+    its neighbour instead of zeros. The F4 census did (a `Nullable<T>` field read with the wrong layout) and logged "Not implemented:
+    Class::FromIl2CppType"; fixed 2026-12-22. If that line appears again, look for reflection using the wrong type for a value.
+  - WebAssembly64 (maximum memory above 4096 MB) would also cure most of it, but Unity 6.6 can't combine it with multithreading, and Safari
+    doesn't run it.
+  - Each F5 run leaves 150-260 MB: six runs were about 1 GB of the 2.3 GB in use when this session ran out of memory.
 - **2026-12-22, voxel bodies slow to appear since web multithreading.** Voxelica looked at each job once a frame: one frame or more per ore
   layer (one body at a time in the whole game) and per meshing stage of each batch of cells (one batch at a time in the whole game). Without
   threads the jobs were already done when it looked. Fixed with `StardustBudget` (end of `VoxelGenerator.cs`): it waits in place and starts the
@@ -208,6 +239,17 @@ How memory behaves there:
   - **Found on the way:** a body removed while generating (a scene left, a rock unloaded) killed Voxelica's shared generation routine while it
     was still marked busy, so no body generated again that session (`ObjectDisposedException` in `WorldAlgorithmCluster.Finish`). `CleanUp` now
     lets go of it, and a routine that throws is replaced.
+- **2026-12-22, web: one freeze of 16-25 s the first time a gas giant came into view** (at load, or on a ship switch that turned the camera to
+  one: 17.3 s in the user's log). The web compiles a shader when it is first drawn and the frame waits. One line of `GasGiant.shader` kept
+  Windows' shader compiler busy: `edge * edge * edge` in the band edges' warp. `pow(edge, 3)` is no cure, Unity turns it back into the
+  product; `exp2(3 * log2(edge))` is. The web code Unity makes for it compiled in 22.0 s before and 1.5 s after (Chromium pane, GTX 980), and
+  the picture is the same (1 pixel of 388,066 differs, by 1 of 255).
+  - `GasGiantView.WarmUp` also draws the giant, haze, ring and fog shaders once in a game's first frame, too small to see, so what is left of the
+    wait falls inside the loading. Checked in the editor only; not measured in a web build yet.
+  - The other effect shaders timed the same way (fog, comets, suns, warp, goo, hologram, scan) took 0.02 to 0.84 s each. URP's own Lit shaders and
+    the rock shaders were not in that test; in the 09:47 build the slowest of the rest were 2.2 s (probably asteroid ore) and 1.5 s (stand-in rock).
+  - **To look for the next one:** a single frame of many seconds that happens once, when something is first seen, is likely a shader. Time the
+    WebGL calls, then remove parts of the shader until the time drops.
 - **2026-12-22, laser splits of moons and planets.** Before and after, editor, 60 fps cap (moon: radius 35 m, 8 chunks; planet: radius 199 m, 1 chunk):
   - Freeze at the cut: moon 118-128 ms to 78-82, planet 130-145 to 52-55. Both halves drawn: moon 0.68-0.78 s to 0.30-0.32, planet 0.35-0.46 to 0.27.
     Cells rebuilt: moon 296 to 175, planet 256 to 128. How: Voxelica Stardust Edits.md 1.15 and 2.15.

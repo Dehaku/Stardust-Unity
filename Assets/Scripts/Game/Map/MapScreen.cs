@@ -302,7 +302,7 @@ public sealed partial class MapScreen : MonoBehaviour
         if (TryShipAt(out GalacticPosition at)) cam.GlideTo(at);
     }
 
-    /// <summary>Warp: the ship aligns to the selection, then charges and warps to a stand-off short of it (or cancels a warp that is aligning or charging).</summary>
+    /// <summary>Warp: the ship aligns to the selection, then charges and warps to a stand-off short of it (or cancels a warp that is aligning or charging). In Creative it warps at once.</summary>
     public void WarpToSelection()
     {
         Ship ship = Pilot.Ship;
