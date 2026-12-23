@@ -36,6 +36,8 @@
 - The map has an Active waypoints panel to switch each one on or off
 - Archives links in the cargo and part details; Alt+click works on the Parts tab too
 - Every asteroid field has a second ore: about half main rock, a third main ore and a tenth second ore, with 2 or 3 traces that differ from rock to rock
+- New parts: the Photon omni-thruster (no propellant, a very light push every way) and the Moovium thruster (three times a Thruster's push, on electricity)
+- Every omni-thruster now has a sixth of its normal thruster's push, power use and heat. Trade stations no longer sell the Moovium one: it will come from the Celestial Engine
 
 # 0.16.0 | 2026-12-21
 - The map's planet and moon search uses far less memory

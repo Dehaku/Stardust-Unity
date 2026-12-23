@@ -26,17 +26,20 @@ public static partial class StardustSceneBuilder
     }
 
     /// <summary>
-    /// The Photon thruster's look. It pushes along +Z like a Thruster: a pale lens in a ring on the +Z face, and on the -Z side an aperture
+    /// The Photon and Moovium thrusters' look (the Moovium one is milky pink). It pushes along +Z like a Thruster: a pale lens in a ring on the +Z face, and on the -Z side an aperture
     /// with a soft glow that PartView scales with the throttle (its flame field), so the glow is the beam leaving behind. The aperture
     /// turns red when the beam is blocked, like a Thruster's nozzle.
     /// </summary>
     static partial void PartLookFuel(PartDef def, Transform root, PartView view, PartMaterials m, ref bool drawn)
     {
-        if (def.Kind != PartKind.PhotonThruster) return;
+        if (def.Kind != PartKind.PhotonThruster && def.Kind != PartKind.MooviumThruster) return;
+        bool moovium = def.Kind == PartKind.MooviumThruster;
         drawn = true;
         Quaternion alongZ = Quaternion.Euler(90f, 0f, 0f); // a cylinder primitive stands along Y: this lays it along Z
-        Material lens = LitMaterial("PartPhotonLens", new Color(0.88f, 0.96f, 1f), null, null, 0.2f, 0.95f, new Color(0.55f, 0.75f, 1f) * 1.2f);
-        Material glow = GlassMaterial("PartPhotonGlow", new Color(0.75f, 0.9f, 1f, 0.45f), new Color(0.45f, 0.7f, 1f) * 2f);
+        Material lens = moovium ? LitMaterial("PartMooviumCore", new Color(1f, 0.9f, 1f), null, null, 0.1f, 0.95f, new Color(1f, 0.45f, 0.85f) * 1.2f)
+            : LitMaterial("PartPhotonLens", new Color(0.88f, 0.96f, 1f), null, null, 0.2f, 0.95f, new Color(0.55f, 0.75f, 1f) * 1.2f);
+        Material glow = moovium ? GlassMaterial("PartMooviumGlow", new Color(1f, 0.6f, 0.92f, 0.4f), new Color(1f, 0.35f, 0.85f) * 1.1f)
+            : GlassMaterial("PartPhotonGlow", new Color(0.75f, 0.9f, 1f, 0.45f), new Color(0.45f, 0.7f, 1f) * 2f);
 
         Prim(PrimitiveType.Cube, root, "Body", Vector3.zero, Quaternion.identity, new Vector3(def.Size.X, def.Size.Y, def.Size.Z), m.ByKind[(int)def.Kind]);
         // The push side: a ring with a shallow lens bulging out of it.

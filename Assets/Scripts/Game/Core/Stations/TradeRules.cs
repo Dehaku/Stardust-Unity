@@ -109,14 +109,20 @@ public static class TradeRules
     public static bool Stockable(Matter matter) => MatterInfo.Tradeable(matter) && (MatterShop.IsForSale(matter) || MatterInfo.IsRare(matter));
 
     /// <summary>Whether this tier of a part is something a station may offer in an open line (a Cockpit is the ship itself and isn't sold in bulk; found or won parts, PartDef.Findable, are never sold).</summary>
-    static bool Sellable(PartKind kind) => kind != PartKind.Cockpit && kind != PartKind.WarpDrive && !PartDef.Of(kind).Findable;
+    static bool Sellable(PartKind kind) => kind != PartKind.Cockpit && (int)kind < RolledKindCount && !PartDef.Of(kind).Findable;
+
+    /// <summary>
+    /// What a roll of this kind puts on sale. The Moovium omni-thruster became an unlock of the Celestial Engine, so a station that rolled it
+    /// sells the Photon omni-thruster in its place, and no other line of any station changes.
+    /// </summary>
+    static PartKind SoldAs(PartKind kind) => kind == PartKind.MooviumOmniThruster ? PartKind.PhotonOmniThruster : kind;
 
     /// <summary>The share of trade stations (not the home station) that sell the Warp Drive.</summary>
     public const double WarpDriveStationChance = 0.25;
 
     /// <summary>
     /// The part kinds that existed before the Warp Drive. The random rolls pick among them only, so adding the Warp Drive (rolled apart, in
-    /// its own stream) leaves every existing station's stock as it was.
+    /// its own stream) and the kinds after it leaves every existing station's stock as it was.
     /// </summary>
     static readonly int RolledKindCount = (int)PartKind.WarpDrive;
 
@@ -142,10 +148,16 @@ public static class TradeRules
             offers.Add(o);
             return true;
         }
-        void Part(PartKind kind, int tier, int max, int lockSlot = -1) =>
+        void Part(PartKind rolled, int tier, int max, int lockSlot = -1)
+        {
+            PartKind kind = SoldAs(rolled);
             Add(new StockOffer { Key = PartKey(kind, tier), Kind = StockKind.Part, Part = kind, Tier = tier, Max = Math.Max(1, max), Lock = lockSlot });
-        void Blueprint(PartKind kind, int tier, int lockSlot = -1) =>
+        }
+        void Blueprint(PartKind rolled, int tier, int lockSlot = -1)
+        {
+            PartKind kind = SoldAs(rolled);
             Add(new StockOffer { Key = BlueprintKey(kind, tier), Kind = StockKind.Blueprint, Part = kind, Tier = tier, Max = 1, Lock = lockSlot });
+        }
         void MatterLine(Matter matter, int max, int lockSlot = -1) =>
             Add(new StockOffer { Key = MatterKey(matter), Kind = StockKind.Matter, Matter = matter, Max = Math.Max(1, max), Lock = lockSlot });
 
@@ -207,14 +219,14 @@ public static class TradeRules
         {
             PartKind kind = better[rng.Next(better.Count)];
             int tier = Math.Min(PartDef.Of(kind).MaxTier, 3 + rng.Next(3));
-            if (!seen.Contains(BlueprintKey(kind, tier))) { Blueprint(kind, tier, 0); break; }
+            if (!seen.Contains(BlueprintKey(SoldAs(kind), tier))) { Blueprint(kind, tier, 0); break; }
         }
         for (int tries = 0; tries < 40; tries++)
         {
             PartKind kind = (PartKind)rng.Next(RolledKindCount);
             if (!Sellable(kind)) continue;
             int tier = Math.Min(PartDef.Of(kind).MaxTier, rng.Range(4, 7));
-            if (tier < 2 || seen.Contains(PartKey(kind, tier))) continue;
+            if (tier < 2 || seen.Contains(PartKey(SoldAs(kind), tier))) continue;
             Part(kind, tier, 1, 1);
             break;
         }

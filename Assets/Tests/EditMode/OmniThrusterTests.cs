@@ -15,7 +15,7 @@ public class OmniThrusterTests
     }
 
     [Test]
-    public void AMooviumOmniThrusterPushesEveryWayAtAThrustersStrengthOnElectricityEvenBoxedIn()
+    public void AMooviumOmniThrusterPushesEveryWayAtASixthOfAMooviumThrusterOnElectricityEvenBoxedIn()
     {
         ShipStats s = Boxed(PartKind.MooviumOmniThruster);
         Assert.AreEqual(6, s.Thrusters.Count);
@@ -24,19 +24,19 @@ public class OmniThrusterTests
         Assert.AreEqual(0, s.BlockedThrusters);
         for (int dir = 0; dir < ShipDirs.Count; dir++)
         {
-            Assert.AreEqual(PartDef.ThrusterForce, s.ThrustCapacity[dir], 1e-3f, ShipDirs.Name(dir));
-            Assert.AreEqual(PartDef.ThrusterForce, s.PhotonCapacity[dir], 1e-3f, "all of it works without propellant");
+            Assert.AreEqual(PartDef.MooviumThrust / 6f, s.ThrustCapacity[dir], 1e-3f, ShipDirs.Name(dir));
+            Assert.AreEqual(PartDef.MooviumThrust / 6f, s.PhotonCapacity[dir], 1e-3f, "all of it works without propellant");
         }
         foreach (ThrusterSpec t in s.Thrusters)
         {
             Assert.IsTrue(t.Photon);
-            Assert.AreEqual(PartDef.PhotonPowerUse, t.PowerKW, 1e-3f);
+            Assert.AreEqual(PartDef.MooviumPowerUse / 6f, t.PowerKW, 1e-3f);
             Assert.AreEqual(0f, ShipFuel.BurnPerSecond(t, 1f));
         }
     }
 
     [Test]
-    public void APropellantOmniThrusterPushesEveryWayAtAPhotonThrustersStrengthBurningPropellant()
+    public void APropellantOmniThrusterPushesEveryWayAtASixthOfAThrusterBurningPropellant()
     {
         ShipStats s = Boxed(PartKind.PropellantOmniThruster);
         Assert.AreEqual(6, s.Thrusters.Count);
@@ -45,16 +45,62 @@ public class OmniThrusterTests
         Assert.AreEqual(0, s.BlockedThrusters);
         for (int dir = 0; dir < ShipDirs.Count; dir++)
         {
-            Assert.AreEqual(PartDef.PhotonThrust, s.ThrustCapacity[dir], 1e-3f, ShipDirs.Name(dir));
+            Assert.AreEqual(PartDef.ThrusterForce / 6f, s.ThrustCapacity[dir], 1e-3f, ShipDirs.Name(dir));
             Assert.AreEqual(0f, s.PhotonCapacity[dir]);
         }
         foreach (ThrusterSpec t in s.Thrusters)
         {
             Assert.IsFalse(t.Photon);
             Assert.AreEqual(0f, t.PowerKW);
-            // A twentieth of a Thruster's push burns a twentieth of its propellant.
-            Assert.AreEqual(ShipFuel.FullBurnPerSecond / 20f, ShipFuel.BurnPerSecond(t, 1f), 1e-6f);
+            // A sixth of a Thruster's push burns a sixth of its propellant.
+            Assert.AreEqual(ShipFuel.FullBurnPerSecond / 6f, ShipFuel.BurnPerSecond(t, 1f), 1e-6f);
         }
+    }
+
+    [Test]
+    public void EveryOmniThrusterHasASixthOfItsNormalThrustersPushPowerAndHeat()
+    {
+        foreach ((PartKind omni, PartKind normal) in new[] { (PartKind.PropellantOmniThruster, PartKind.Thruster), (PartKind.PhotonOmniThruster, PartKind.PhotonThruster), (PartKind.MooviumOmniThruster, PartKind.MooviumThruster) })
+        {
+            PartDef o = PartDef.Of(omni), n = PartDef.Of(normal);
+            Assert.IsTrue(o.Omni);
+            Assert.IsFalse(n.Omni);
+            Assert.AreEqual(n.Thrust / 6f, o.Thrust, 1e-3f, o.Name);
+            Assert.AreEqual(n.PowerUse / 6f, o.PowerUse, 1e-3f, o.Name);
+            Assert.AreEqual(PartHeat.WorkKW(normal) / 6f, PartHeat.WorkKW(omni), 1e-3f, o.Name);
+            Assert.AreEqual(n.Electric, o.Electric, o.Name);
+            Assert.AreEqual(0, Boxed(omni).BlockedThrusters, o.Name);
+        }
+        foreach (PartDef d in PartDef.All) if (d.Omni) Assert.IsTrue(d.Kind == PartKind.PropellantOmniThruster || d.Kind == PartKind.PhotonOmniThruster || d.Kind == PartKind.MooviumOmniThruster, d.Name + " needs its line above");
+    }
+
+    [Test]
+    public void AMooviumThrusterPushesThreeTimesAsHardWithoutPropellantButNeedsAClearLine()
+    {
+        var d = new ShipDesign();
+        d.Place(PartKind.MooviumThruster, Id, new Int3(0, 0, 0));
+        ShipStats s = ShipStats.Compute(d);
+        Assert.AreEqual(1, s.Thrusters.Count);
+        Assert.AreEqual(1, s.PhotonCount);
+        Assert.AreEqual(3f * PartDef.ThrusterForce, s.Thrusters[0].MaxForce, 1f);
+        Assert.AreEqual(PartDef.MooviumPowerUse, s.Thrusters[0].PowerKW, 1e-3f);
+        Assert.AreEqual(0f, ShipFuel.BurnPerSecond(s.Thrusters[0], 1f));
+        Assert.AreEqual(1, Boxed(PartKind.MooviumThruster).BlockedThrusters);
+    }
+
+    [Test]
+    public void StationsNeverSellTheCelestialEnginesThrustersButSomeSellThePhotonOmni()
+    {
+        int photon = 0;
+        for (long id = 0; id < 400; id++)
+            foreach (StockOffer o in TradeRules.Generate(id, "g" + id))
+            {
+                if (o.Kind == StockKind.Matter) continue;
+                Assert.IsFalse(PartDef.Of(o.Part).EngineUnlock, o.Part + " at station " + id);
+                if (o.Part == PartKind.PhotonOmniThruster) photon++;
+            }
+        Assert.Greater(photon, 20);
+        StringAssert.Contains("Celestial Engine", string.Join(" ", Archive.Sources(PartKind.MooviumThruster)));
     }
 
     [Test]

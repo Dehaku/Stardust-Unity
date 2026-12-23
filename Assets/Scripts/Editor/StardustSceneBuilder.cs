@@ -700,6 +700,8 @@ public static partial class StardustSceneBuilder
         // Milestone 7 defaults: each feature's PartLook hook may draw its own kinds over these.
         m.ByKind[(int)PartKind.PropellantOmniThruster] = LitMaterial("PartPropellantOmni", new Color(1f, 0.7f, 0.42f), "pipe01.png", "pipe01_n.png", 0.6f, 0.5f);
         m.ByKind[(int)PartKind.MooviumOmniThruster] = LitMaterial("PartMooviumOmni", new Color(0.96f, 0.86f, 0.96f), "floortile09.png", "floortile09_n.png", 0.5f, 0.65f);
+        m.ByKind[(int)PartKind.PhotonOmniThruster] = LitMaterial("PartPhotonOmni", new Color(1f, 0.96f, 0.72f), "pipe01.png", "pipe01_n.png", 0.7f, 0.6f);
+        m.ByKind[(int)PartKind.MooviumThruster] = LitMaterial("PartMooviumThruster", new Color(0.96f, 0.86f, 0.96f), "floortile09.png", "floortile09_n.png", 0.5f, 0.65f);
         m.ByKind[(int)PartKind.PhotonThruster] = LitMaterial("PartPhoton", new Color(1f, 0.95f, 0.6f), "pipe01.png", "pipe01_n.png", 0.7f, 0.6f);
         m.ByKind[(int)PartKind.Radiator] = LitMaterial("PartRadiator", new Color(0.95f, 0.45f, 0.35f), "floortile09.png", "floortile09_n.png", 0.6f, 0.5f);
         m.ByKind[(int)PartKind.HeatSink] = LitMaterial("PartHeatSink", new Color(0.45f, 0.42f, 0.4f), "floortile09.png", "floortile09_n.png", 0.7f, 0.4f);

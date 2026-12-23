@@ -87,7 +87,7 @@ public class WarpRulesTests
         Assert.AreEqual(HeatGroup.Electronics, PartHeat.Group(PartKind.WarpDrive));
         Assert.AreEqual(PartHeat.HighKW, PartHeat.WorkKW(PartKind.WarpDrive));
         Assert.AreEqual(PalettePages.PageOf(PartKind.Hyperdrive), PalettePages.PageOf(PartKind.WarpDrive));
-        Assert.AreEqual(PartDef.All.Count - 1, (int)PartKind.WarpDrive, "appended last: saves store parts by index");
+        Assert.AreEqual((int)PartKind.CryoniteProducer + 1, (int)PartKind.WarpDrive, "appended after the producers: saves store parts by index");
         Assert.AreEqual(5f, d.UseScaleAt(5), "power and heat grow with the tier only");
         Assert.AreEqual(WarpRules.HeatKW(3), PartHeat.WorkKW(PartKind.WarpDrive) * d.UseScaleAt(3), 1e-4f);
         CollectionAssert.AreEquivalent(new[] { Matter.Moovium, Matter.SuperconductorCoil }, RecipeMatter(PartKind.WarpDrive));

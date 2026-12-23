@@ -8,28 +8,30 @@ public static partial class StardustSceneBuilder
 
     /// <summary>
     /// The omni-thrusters: a squat block with an outlet on every face, since they push every way. The Propellant one has six small dark
-    /// nozzles and puffs of flame; the Moovium one six rings with glowing milky-pink Moovium lenses and a soft pink glow. The puffs
+    /// nozzles and puffs of flame; the Moovium one six rings with glowing milky-pink Moovium lenses and a soft pink glow; the Photon one the same with pale blue light. The puffs
     /// (the PartView flame, grown evenly) light up whichever way it pushes.
     /// </summary>
     static void PartLookOmni(PartDef def, Transform root, PartView view, PartMaterials m, ref bool drawn)
     {
         if (!def.Omni) return;
         drawn = true;
-        bool moovium = def.Kind == PartKind.MooviumOmniThruster;
+        bool moovium = def.Kind == PartKind.MooviumOmniThruster, photon = def.Kind == PartKind.PhotonOmniThruster;
         Material body = m.ByKind[(int)def.Kind];
         Material puff = moovium
             ? GlassMaterial("PartMooviumGlow", new Color(1f, 0.6f, 0.92f, 0.4f), new Color(1f, 0.35f, 0.85f) * 1.1f)
+            : photon ? GlassMaterial("PartPhotonGlow", new Color(0.75f, 0.9f, 1f, 0.45f), new Color(0.45f, 0.7f, 1f) * 2f)
             : GlassMaterial("PartOmniPuff", new Color(1f, 0.6f, 0.22f, 0.5f), new Color(1f, 0.45f, 0.08f) * 1.4f);
 
         Prim(PrimitiveType.Cube, root, "Body", Vector3.zero, Quaternion.identity, new Vector3(0.84f, 0.84f, 0.84f), body);
-        Material core = moovium ? LitMaterial("PartMooviumCore", new Color(1f, 0.9f, 1f), null, null, 0.1f, 0.95f, new Color(1f, 0.45f, 0.85f) * 1.2f) : null;
+        Material core = moovium ? LitMaterial("PartMooviumCore", new Color(1f, 0.9f, 1f), null, null, 0.1f, 0.95f, new Color(1f, 0.45f, 0.85f) * 1.2f)
+            : photon ? LitMaterial("PartPhotonLens", new Color(0.88f, 0.96f, 1f), null, null, 0.2f, 0.95f, new Color(0.55f, 0.75f, 1f) * 1.2f) : null;
 
         var flame = new GameObject("Glow").transform; // grown evenly by the throttle (PartView.flameEvenly)
         flame.SetParent(root, false);
         foreach (Vector3 face in omniFaces)
         {
             Quaternion out_ = Quaternion.FromToRotation(Vector3.up, face); // a cylinder primitive stands along Y
-            if (moovium)
+            if (moovium || photon)
             {
                 Prim(PrimitiveType.Cylinder, root, "Ring", face * 0.43f, out_, new Vector3(0.6f, 0.02f, 0.6f), m.Ring);
                 Prim(PrimitiveType.Cylinder, root, "Lens", face * 0.45f, out_, new Vector3(0.36f, 0.01f, 0.36f), core);

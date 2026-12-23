@@ -93,6 +93,8 @@ public static class PartRecipes
         Set(PartKind.Hyperdrive, Matter.Moovium, Matter.CircuitBoard);
         Set(PartKind.PropellantOmniThruster, Matter.TitaniumAlloy, Matter.CeramicTile, Matter.Actuator);
         Set(PartKind.MooviumOmniThruster, Matter.Moovium, Matter.Gravitite);
+        Set(PartKind.PhotonOmniThruster, Matter.Glass, Matter.CircuitBoard, Matter.Actuator);
+        Set(PartKind.MooviumThruster, Matter.Moovium, Matter.TitaniumAlloy);
         Set(PartKind.FissionGenerator, Matter.Lead, Matter.Boron, Matter.Steel);
         Set(PartKind.FusionGenerator, Matter.SuperconductorCoil, Matter.CeramicTile);
         Set(PartKind.CoolantPump, Matter.Actuator, Matter.CopperWire, Matter.Ammonia);

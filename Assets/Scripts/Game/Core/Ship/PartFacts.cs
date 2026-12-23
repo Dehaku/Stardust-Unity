@@ -57,12 +57,15 @@ public static class PartFacts
             case PartKind.PhotonThruster:
                 Add("Thrust", Num(d.Thrust * o / 1000f) + " kN", Num(d.Thrust / 1000f) + " kN" + Out + " (a twentieth of a Thruster)");
                 break;
+            case PartKind.MooviumThruster:
+                Add("Thrust", Num(d.Thrust * o / 1000f) + " kN", Num(d.Thrust / 1000f) + " kN" + Out + " (three times a Thruster)");
+                break;
             case PartKind.PropellantOmniThruster:
                 Add("Thrust", Num(d.Thrust * o / 1000f) + " kN each way", Num(d.Thrust / 1000f) + " kN" + Out + ", in all six directions");
                 Add("Propellant", Num(ShipFuel.FullBurnPerSecond * d.Thrust / PartDef.ThrusterForce * o) + " a second for each way at full push",
                     "a Thruster's burn × its share of a Thruster's push" + Out);
                 break;
-            case PartKind.MooviumOmniThruster:
+            case PartKind.MooviumOmniThruster: case PartKind.PhotonOmniThruster:
                 Add("Thrust", Num(d.Thrust * o / 1000f) + " kN each way", Num(d.Thrust / 1000f) + " kN" + Out + ", in all six directions");
                 break;
             case PartKind.Gyroscope:
@@ -227,7 +230,7 @@ public static class PartFacts
     {
         switch (kind)
         {
-            case PartKind.Thruster: case PartKind.PhotonThruster: case PartKind.MooviumOmniThruster: return "while pushing";
+            case PartKind.Thruster: case PartKind.PhotonThruster: case PartKind.MooviumThruster: case PartKind.MooviumOmniThruster: case PartKind.PhotonOmniThruster: return "while pushing";
             case PartKind.PropellantOmniThruster: return "";
             case PartKind.Gyroscope: return "while turning";
             case PartKind.BuilderBay: case PartKind.Cockpit: return "while its drones are out";

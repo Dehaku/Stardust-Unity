@@ -27,7 +27,8 @@ Finishing the engine isn't needed to gain from them. None of this is built yet.
 - **Vault factories:** Factories and crafting machines at the site work straight from the vault.
 - **Home shipyard:** pick a design from the Ship catalog and the site builds it from vault matter.
 - **Engine unlocks:** the **Moovium thruster** (a new part) and the **Moovium omni-thruster** come from the Celestial Engine. The stations must then stop
-  selling the omni one, which can turn up there now. The Propellant omni-thruster stays as it is, and a **Photon omni-thruster** is to be added.
+  selling the omni one. The Propellant omni-thruster stays, and a **Photon omni-thruster** joins it. Built 2026-12-22 (`PartDef.EngineUnlock`,
+  `OmniShare`): a station that used to roll the Moovium omni sells the Photon omni in its place.
 - **Planet laser:** fired from the home world, at **any range**.
   - **Called with the Laser cutter** (2026-12-22): once the engine site has the Planet laser, the ship's Laser cutter is also a **beacon**. Aim it as
     now, then choose whether it cuts by itself or calls the planet's laser down on the same line. The same tool gets stronger, and the beam from home

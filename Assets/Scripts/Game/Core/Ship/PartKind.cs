@@ -39,9 +39,9 @@ public enum PartKind
     OozeBeam,
     /// <summary>Makes parts from materials (PartRecipes), part by part, for orders and stock rules.</summary>
     Factory,
-    /// <summary>Pushes every way at a Photon thruster's strength, burning Propellant; needs no clear line to space. For small craft.</summary>
+    /// <summary>Pushes every way at a sixth of a Thruster's push, burning Propellant; needs no clear line to space. For small craft.</summary>
     PropellantOmniThruster,
-    /// <summary>Pushes every way at a Thruster's strength, on electricity; needs no clear line to space. For small craft.</summary>
+    /// <summary>Pushes every way at a sixth of a Moovium thruster's push, on electricity; needs no clear line to space. An unlock of the Celestial Engine.</summary>
     MooviumOmniThruster,
     /// <summary>Makes intense heat from Uranium, holding itself at a steady temperature (ReactorRules).</summary>
     FissionGenerator,
@@ -63,6 +63,10 @@ public enum PartKind
     CryoniteProducer,
     /// <summary>Folds space to move the ship in an instant (WarpRules): range five times further each tier. Every warp turns 1% of the cargo into Organic Goo.</summary>
     WarpDrive,
+    /// <summary>Pushes every way at a sixth of a Photon thruster's push, on electricity; needs no clear line to space.</summary>
+    PhotonOmniThruster,
+    /// <summary>Pushes with three times a Thruster's push, on electricity. An unlock of the Celestial Engine: stations never sell it.</summary>
+    MooviumThruster,
 }
 
 /// <summary>
@@ -108,6 +112,15 @@ public sealed class PartDef
     public const float PhotonThrust = ThrusterForce / 20f;
     /// <summary>What a photon thruster draws while pushing, in kW (100 kW here; PARTS.md says 1 MW).</summary>
     public const float PhotonPowerUse = 100f;
+    /// <summary>
+    /// An omni-thruster's push each way, and what it draws and heats, as a share of the normal thruster of its kind (the user, 2026-12-22): a rule for
+    /// every omni-thruster. In return it needs no clear line to space.
+    /// </summary>
+    public const float OmniShare = 1f / 6f;
+    /// <summary>A Moovium thruster's push: three times a Thruster's, in newtons. Needs no propellant.</summary>
+    public const float MooviumThrust = ThrusterForce * 3f;
+    /// <summary>What a Moovium thruster draws while pushing, in kW.</summary>
+    public const float MooviumPowerUse = 300f;
     /// <summary>A tier 1 cargo bay's width in cells.</summary>
     public const int CargoBayWidth = 9;
     /// <summary>Mass of one block of the cargo bay's shell: half a normal block (PARTS.md).</summary>
@@ -132,7 +145,9 @@ public sealed class PartDef
     public float Thrust { get; }
     /// <summary>An omni-thruster: pushes the ship any of the six ways at full Thrust, whatever its facing, and needs no clear line to space.</summary>
     public bool Omni { get; }
-    /// <summary>A thruster that pushes on electricity (Photon thruster, Moovium omni-thruster), not Propellant.</summary>
+    /// <summary>Comes only from the Celestial Engine's site (ENDGAME.md): no station sells it or its blueprint.</summary>
+    public bool EngineUnlock => Kind == PartKind.MooviumThruster || Kind == PartKind.MooviumOmniThruster;
+    /// <summary>A thruster that pushes on electricity (Photon and Moovium), not Propellant.</summary>
     public bool Electric => Thrust > 0f && PowerUse > 0f;
     /// <summary>Newton metres of turning torque; 0 for anything that isn't a gyroscope.</summary>
     public float Torque { get; }
@@ -287,8 +302,8 @@ public sealed class PartDef
         new PartDef(PartKind.RadioisotopeHeater, "Radioisotope heater", "Steady heat, always on, no fuel. Put a Thermal generator against it for a quiet trickle of power.", new Int3(1, 1, 1), massPerBlock: 40f),
         new PartDef(PartKind.OozeBeam, "Ooze beam", "Mining tool. Click a body: the beam locks on, follows the vein of the element it hit and melts just that element into the cargo, wherever you turn.", new Int3(1, 1, 1), powerUse: OozeRules.PowerPerBlockKW),
         new PartDef(PartKind.Factory, "Factory", "Makes parts from materials, one at a time. Needs the part's blueprint.", new Int3(1, 1, 1), powerUse: 100f),
-        new PartDef(PartKind.PropellantOmniThruster, "Propellant omni-thruster", "Pushes the ship in every direction, burning Propellant, at a Photon thruster's push. Needs no clear line to space: for small craft.", new Int3(1, 1, 1), thrust: PhotonThrust, omni: true),
-        new PartDef(PartKind.MooviumOmniThruster, "Moovium omni-thruster", "Pushes the ship in every direction, on electricity, at a Thruster's push. Needs no clear line to space: for small craft.", new Int3(1, 1, 1), thrust: ThrusterForce, powerUse: PhotonPowerUse, omni: true),
+        new PartDef(PartKind.PropellantOmniThruster, "Propellant omni-thruster", "Pushes the ship in every direction, burning Propellant, at a sixth of a Thruster's push. Needs no clear line to space: for small craft.", new Int3(1, 1, 1), thrust: ThrusterForce * OmniShare, omni: true),
+        new PartDef(PartKind.MooviumOmniThruster, "Moovium omni-thruster", "Pushes the ship in every direction, on electricity, at a sixth of a Moovium thruster's push. Needs no clear line to space. Comes from the Celestial Engine.", new Int3(1, 1, 1), thrust: MooviumThrust * OmniShare, powerUse: MooviumPowerUse * OmniShare, omni: true),
         new PartDef(PartKind.FissionGenerator, "Fission generator", "Splits Uranium from the hold for intense heat. It holds itself at a steady temperature, so it makes only the heat that is taken away: put Thermal generators or Coolant pumps against it, and Insulation between it and the rest of the ship.", new Int3(3, 3, 3), buildSeconds: 30f, massPerBlock: 40f),
         new PartDef(PartKind.FusionGenerator, "Fusion generator", "Fuses a little Helium-3 from the hold for very intense heat. Needs a jolt of battery power to ignite, then holds itself at a steady temperature: put Thermal generators or Coolant pumps against it, and Insulation between it and the rest of the ship.", new Int3(3, 3, 3), buildSeconds: 30f, massPerBlock: 30f),
         new PartDef(PartKind.CoolantPump, "Coolant pump", "Moves heat from the part behind it to the part in front, even into a hotter part, on electricity. Pumps in a line pass the heat along. It stops before it overheats the part in front.", new Int3(1, 1, 1), powerUse: PumpPowerUse),
@@ -300,6 +315,8 @@ public sealed class PartDef
         new PartDef(PartKind.Helium3Producer, "Helium-3 producer", "Makes Helium-3 slowly from Helium in the hold, a little electricity a block. Can't be built or bought: found in derelict ships and won from Quest jobs.", new Int3(1, 1, 1), powerUse: ProducerRules.PowerPerBlockKW, findable: true),
         new PartDef(PartKind.CryoniteProducer, "Cryonite producer", "Makes Cryonite slowly from its recipe's inputs in the hold, a little electricity a block. Can't be built or bought: found in derelict ships and won from Quest jobs.", new Int3(1, 1, 1), powerUse: ProducerRules.PowerPerBlockKW, findable: true),
         new PartDef(PartKind.WarpDrive, "Warp Drive", "Folds space to move the ship in an instant. Pick a target on the map and press Warp, or right-click the drive to warp 25, 125 or 625 km straight ahead. Warp 0 km is the Warp Brake: it stops the ship dead. Every warp turns 1% of the cargo in every storage bay into Organic Goo. Range: 25 km at tier 1, five times further each tier.", new Int3(5, 5, 5), buildSeconds: 30f, powerUse: WarpDrivePowerUse),
+        new PartDef(PartKind.PhotonOmniThruster, "Photon omni-thruster", "Pushes the ship in every direction with light, on electricity: no propellant, but only a sixth of a Photon thruster's push. Needs no clear line to space: for small craft.", new Int3(1, 1, 1), thrust: PhotonThrust * OmniShare, powerUse: PhotonPowerUse * OmniShare, omni: true),
+        new PartDef(PartKind.MooviumThruster, "Moovium thruster", "Pushes with three times a Thruster's push, on electricity: no propellant. Its back needs a clear line to space. Comes from the Celestial Engine.", new Int3(1, 1, 1), thrust: MooviumThrust, powerUse: MooviumPowerUse),
     };
 
     /// <summary>Every part, in palette order.</summary>

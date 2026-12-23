@@ -18,7 +18,8 @@ public static class PalettePages
     {
         new Page("Structure", PartKind.Hull, PartKind.ReinforcedHull, PartKind.Cockpit, PartKind.StorageBay, PartKind.CargoBay,
             PartKind.MooringClamp, PartKind.BuilderBay, PartKind.TransportBay, PartKind.SensorArray, PartKind.DockingArm),
-        new Page("Flight and power", PartKind.Thruster, PartKind.PhotonThruster, PartKind.PropellantOmniThruster, PartKind.MooviumOmniThruster,
+        new Page("Flight and power", PartKind.Thruster, PartKind.PhotonThruster, PartKind.MooviumThruster, PartKind.PropellantOmniThruster,
+            PartKind.PhotonOmniThruster, PartKind.MooviumOmniThruster,
             PartKind.Gyroscope, PartKind.Battery, PartKind.SolarGenerator, PartKind.Hyperdrive, PartKind.WarpDrive),
         new Page("Mining", PartKind.Grinder, PartKind.TowingTether, PartKind.MassCannon, PartKind.LaserCutter, PartKind.ChargeLauncher,
             PartKind.Drill, PartKind.OozeBeam, PartKind.Scoop),

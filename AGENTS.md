@@ -137,6 +137,8 @@ More than one agent works in this project, sometimes at the same time.
   **Grinder**. Never write a goal, hint, order or note that sends the Tug after rocks.
 - **Build mode doesn't slow the ship** (2026-12-22): it keeps its drift and spin while you build. Only flight assist, when it is on, brakes it.
 - **New-game starts and The First Hour** (2026-12-22): three starts on the New Game page (Standard, the default; (Almost) Nothing; Fleet), and a goal list for games started that way (older saves have none). **Read FIRSTHOUR.md** before changing a goal, a start, or anything a goal watches.
+- **Omni-thrusters** (2026-12-22): every one has 1/6 of the push of the normal thruster of its kind (`PartDef.OmniShare`; power, fuel and heat too) and needs no clear line
+  to space. The Moovium thruster and Moovium omni-thruster come only from the Celestial Engine (`PartDef.EngineUnlock`); stations never sell them.
 - **The endgame is the Celestial Engine** (2026-12-21): "Our star is dying"; the home planet is flown to a new star. **Read ENDGAME.md** for what is decided, built and only proposed, and the megaprojects.
 - **Background audio** (2026-12-21, `BackgroundAudio`): in a game, ambient beds (`Resources/Audio/Ambience`) always play quietly, each crossfading into a random
   next one over its last 8 s; a random music track (`Resources/Audio/Music`) plays every 12 minutes (Settings > General) and ducks the beds. Settings > Audio has both volumes and the history.

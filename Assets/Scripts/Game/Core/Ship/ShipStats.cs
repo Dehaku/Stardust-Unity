@@ -165,7 +165,7 @@ public sealed class ShipStats
                 Int3 facing = p.Facing;
                 // Pushes along its facing; its nozzle and exhaust are on the other side, and the clearer that is the harder it pushes.
                 float exposure = ShipExposure.Thruster(design, p);
-                bool photon = p.Kind == PartKind.PhotonThruster;
+                bool photon = def.Electric; // a Photon or a Moovium thruster
                 var spec = new ThrusterSpec(p.Id, p.Center, facing, p.Thrust * exposure, exposure, photon, photon ? p.PowerUse : 0f);
                 s.thrusters.Add(spec);
                 if (photon) s.PhotonCount++; else s.ChemicalCount++;

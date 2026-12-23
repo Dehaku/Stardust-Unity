@@ -184,6 +184,13 @@ public static class Archive
             lines.Add($"Trade stations buy it for {PartShop.SellValue(kind):N0} cr at tier 1.");
             return lines;
         }
+        if (def.EngineUnlock)
+        {
+            lines.Add("Comes from the Celestial Engine: the engine site on the home planet gives its blueprint once its section of the Thrust frame is done.");
+            lines.Add($"With the blueprint, a Factory makes it from {Inputs(PartRecipes.For(kind))}.");
+            lines.Add($"Trade stations don't sell it, but buy it for {PartShop.SellValue(kind):N0} cr at tier 1.");
+            return lines;
+        }
         if (kind == PartKind.WarpDrive)
             lines.Add($"Only about 1 Trade station in 4 sells it (tiers 1 to 3, {PartShop.BuyPrice(kind, 1):N0} cr at tier 1), and its tier 1 blueprint.");
         else
