@@ -12,6 +12,8 @@ is not. On a fresh clone, import Voxelica from the Package Manager, then restore
 `git checkout -- Assets/Fraktalia`. After a Voxelica update, merge the new vendor files with these by
 hand rather than overwriting either side, and add any new edited file to the `.gitignore` exception.
 
+How to work on voxel bodies (rules, recipes, measuring, symptoms) is in VOXELICA.md; this file is the record it points to.
+
 Asset version: Voxelica V2, imported 2026-11-01.
 
 ---
@@ -291,6 +293,48 @@ if (!isInitialized || nativeMeshData.Count == 0 || VoxelMeshes == null || VoxelM
 and in its loop, a cell whose index is past `nativeMeshData` or `VoxelMeshes` is skipped (`continue`).
 **Why:** the streamer switches a body off (`SetActive(false)`) a few frames before destroying it, to spread the cost (2026-12-19). A hull's `OnDisable` runs `cleanup`, whose `cleanUpCalculation` steps the generator's shared update routine to finish work in flight. That can finish a batch of a hull that was already cleaned up, which then indexed its cleared `nativeMeshData` or `VoxelMeshes` and threw `ArgumentOutOfRangeException`. A cleaned-up hull has nothing to apply, so it now stops there.
 
+### 1.14 A hull cell's place is worked out in whole numbers (2026-12-22)
+
+**Files:** `.../Visualisation/Consolidated/ModularUniformVisualHull.cs` (`CalculateUniformGrid`) and `.../SurfaceAlgorithms/Module_MarchingCubes_CPU.cs`:
+```csharp
+int innerVoxelSize = NativeVoxelTree.INNERWIDTH / (Cell_Subdivision * lodwidth); // Stardust edit
+offset.x = NativeVoxelTree.CalculateInnerOffset(cellIndex % Cell_Subdivision, Cell_Subdivision); // and y, z
+```
+**Why:** Voxelica got both from metres (`ConvertLocalToInner`), which rounds down. At some root sizes 3/4 of the width came out as 49151.99, so the last row of cells was read one voxel off: a crack along its edge, 7 m wide on a planet with 7.1 m voxels. 17 of 211 voxel sizes tried have it (0.9, 1.35, 1.8, 2.7, 3.6 m...).
+
+**Check after re-applying:** the edge vertices of neighbouring cells match at every detail level (planet `3_-1_1_16777216`: 1,777 of 5,651 didn't before, all do now).
+
+### 1.15 Marching cubes skips what has no surface (2026-12-22)
+
+**File:** `.../SurfaceAlgorithms/Module_MarchingCubes_CPU.cs`: `NoSurface()` ends the job at once for a cell that is all rock or all space, and `FillCorners` reads only the 8 corner values; `FillCube` (which also works out gradients) runs only for cubes with a surface. The meshes are the same.
+
+### 1.16 Waiting in place within a time budget; bodies on screen go first (2026-12-22)
+
+**Files:** `VoxelGenerator.cs` (`StardustBudget` at the end of the file, `Update`, `MoreToDoNow`, `Urgent`, `UrgentOneWaiting`, the lock wait in `updateHulls`, the job wait in `applyPendingTreeChanges`); the job waits in `ModularUniformVisualHull.cs`, `Module_MarchingCubes_CPU.cs`, `SurfaceModifier_Normals.cs`, `SurfaceModifier_MultiTexture_V2.cs` and `WorldGenerator.cs`.
+
+**Why:** Voxelica looks at each job once a frame, so with worker threads (the web build has them since 2026-12-21) every stage of every batch cost a whole frame, while the jobs take a fraction of a millisecond.
+
+**Change:**
+- `StardustBudget.WaitFor(handle)` waits in place while the frame's voxel time lasts (`FrameMs`, 5 ms for all generators together), then gives up the frame. World generation may use half of it (`BeginWorld`). Outside Play there is no time, so everything steps once a frame as before.
+- `Update` goes on to the routine's next step while there is time and `MoreToDoNow()`.
+- A generator with `Urgent` set (on screen, by `HullBudgetController`) gets the hull lock (1.9) before others; those step aside for at most 30 frames.
+
+**Check after re-applying:** the main menu's laser scene: its rock is whole in about 0.3 s, and its cut half in about 0.8 s (PERFORMANCE.md).
+
+### 1.17 World generation lets go when its body is removed or it throws (2026-12-22)
+
+**File:** `.../WorldGenerator/WorldGenerator.cs`: `ReleaseWork()`, the `try`/`catch` in `UpdateRoutines`, and the block in `CleanUp` after `currentHandle.Complete()`.
+
+**Why:** one shared routine generates every body. A body removed halfway (its scene left, a rock unloaded) left the routine writing into freed trees. It threw `ObjectDisposedException` in `WorldAlgorithmCluster.Finish` while still marked busy, so no body generated again that session.
+
+**Check after re-applying:** leave a scene while its bodies generate; the next scene's bodies must still appear.
+
+### 1.18 Smaller edits
+
+- **Idle generators do nothing** (`VoxelGenerator.updateVoxelTrees`): with no edits, regions or dirty hulls it skips its two inner routines, which made garbage for every loaded body every frame. `StardustYield.Wait` is one shared object for the routines to yield, for the same reason.
+- **`MathUtilities.Bools2Int` with five flags** (`Assets/Fraktalia/0_Core/CoreScripts/Math/MathUtilities.cs`), without the `params` array the hulls' checksum made every frame. **This file is not tracked in the repo:** a fresh clone compiles and works without the edit, but makes that garbage again.
+- **Freshness** (`SurfaceModifier_MultiTexture_V2.FreshnessDimension`): the body's freshness layer (`BodyFresh`) goes to UV channel 5's y.
+
 ### Not ours
 
 `Assets/Fraktalia/VoxelGenerator/Scripts/Internal/VoxelTree/NativeVoxelTree.cs.orig` and
@@ -475,6 +519,8 @@ Every body is a root object (Rigidbody, AsteroidBody, palette) with one or more 
 - **`SplitCollisionGuard` lasts until the halves are 3 m apart** (`ClearDistance`, measured along the cut's normal between the bodies' roots, in the original's space). Before, it ended on a timer, and two cut faces a kerf apart, each made of thousands of small convex pieces, caught on each other at the slightest nudge. Big halves barely move apart on their own (see Push), so they usually keep ignoring each other near the cut until something moves them. Pushed back into each other near the cut, they pass through. Once neither half is rebuilding, it refreshes the ignored pairs every 0.5 s instead of every frame. Roots, not centres of mass: each half's centre of mass jumps to its own middle when it's counted, which ended the first version of this after a few seconds.
 - **The guard only looks at changed colliders.** It checked every piece near the cut against the other half every frame while either half rebuilt, and ignored the same pairs again each time: 64 ms per frame with three guards, the biggest cost after a split. Now it does one full pass at the split (only chunks near the plane), then only the pieces `ColliderBaker` hands new colliders (`ColliderBaker.CollidersAssigned`), each against a grid of the other half's pieces near the cut.
 - **Measured after these (planet cut in two, then a half cut again 12 s later, 2026-12-04):** splits 0.6–2 s; all three pieces asleep throughout; physics 0.3–1.2 ms per step; 15 → 46 fps over 30 s while rebuilding; no overlapping colliders; no errors. Mass 6,555,491 → 6,417,614: the two 1 m kerf slabs, 2.1%.
+
+- **Faster splits (2026-12-22):** the crossed chunk's layers are read side by side in jobs and handed to the copy without managed arrays (`ReadLayers`, `FillLayers`); the cut queues its edits a layer at a time; and the halves skip Voxelica's repeat rebuilds (`SupressPostProcess`), which gave the same meshes. Numbers in PERFORMANCE.md.
 
 ### 2.16 A stand-in while a body generates (BodyStandIn)
 

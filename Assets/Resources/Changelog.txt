@@ -11,6 +11,8 @@
 - Web: F keys (F1, F3, F5...) no longer refresh the page or open the browser's tools; Ctrl+R still reloads
 - F5 (with F3 up) runs a memory test that writes what the web version fails to free to the console log
 - Asteroids, moons and cut-off halves appear much faster, above all in the web version
+- Laser cuts through moons and planets freeze the game for about half as long, and both halves show sooner
+- Fixed: some planets and moons had a thin crack running down one side
 - Main menu: rocks no longer show as loose pieces while they are still being made
 - Fixed: leaving while a rock was being made could stop every other rock from appearing
 

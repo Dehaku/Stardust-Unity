@@ -68,8 +68,8 @@ namespace Fraktalia.VoxelGen.Visualisation
 			SIZE = lodwidth * lodwidth * lodwidth * 3 * 5;
 			BorderedWidth = lodwidth + 3;
 			int LODLength = BorderedWidth * BorderedWidth * BorderedWidth;
-			int innerVoxelSize = NativeVoxelTree.ConvertLocalToInner(voxelSize, engine.RootSize);
             int Cell_Subdivision = HullGenerator.Cell_Subdivision;
+			int innerVoxelSize = NativeVoxelTree.INNERWIDTH / (Cell_Subdivision * lodwidth); // Stardust edit: in whole numbers (see ModularUniformVisualHull.CalculateUniformGrid)
 
             for (int coreindex = 0; coreindex < HullGenerator.activeCores; coreindex++)
 			{
@@ -261,11 +261,35 @@ namespace Fraktalia.VoxelGen.Visualisation
             CubeNormals.Corner8 = gradientID;
         }
 
+        // Stardust edit: the corner values alone, without the gradients FillCube also works out (most cubes have no surface in them).
+        void FillCorners(int x, int y, int z, ref VoxelCorner<byte> Cube)
+        {
+            Cube.Corner1 = VoxelValueFromUniformGrid(x, y, z);
+            Cube.Corner2 = VoxelValueFromUniformGrid(x + 1, y, z);
+            Cube.Corner3 = VoxelValueFromUniformGrid(x + 1, y + 1, z);
+            Cube.Corner4 = VoxelValueFromUniformGrid(x, y + 1, z);
+            Cube.Corner5 = VoxelValueFromUniformGrid(x, y, z + 1);
+            Cube.Corner6 = VoxelValueFromUniformGrid(x + 1, y, z + 1);
+            Cube.Corner7 = VoxelValueFromUniformGrid(x + 1, y + 1, z + 1);
+            Cube.Corner8 = VoxelValueFromUniformGrid(x, y + 1, z + 1);
+        }
+
+        // Stardust edit: every sample on one side of the surface: the cell is solid rock or empty space, with nothing to draw.
+        bool NoSurface()
+        {
+            byte surface = (byte)Surface;
+            int total = BorderWidth * BorderWidth * BorderWidth;
+            int below = 0;
+            for (int n = 0; n < total; n++) below += Fmath.select(0, 1, (byte)UniformGrid[n] <= surface);
+            return below == 0 || below == total;
+        }
+
         public void Execute()
         {
             verticeArray.Clear();
             triangleArray.Clear();        
             normalArray.Clear();      
+            if (NoSurface()) return; // Stardust edit
             int blocks = MaxBlocks;
             int count = 0;
             
@@ -289,13 +313,14 @@ namespace Fraktalia.VoxelGen.Visualisation
                 {
                     for (int z = 0; z < Width; z++)
                     {
-                        FillCube(x + 1, y + 1, z + 1, ref Cube, ref CubeNormals);
+                        FillCorners(x + 1, y + 1, z + 1, ref Cube); // Stardust edit (was FillCube, now only for cubes with a surface)
                         cubeIndex = CalculateCubeIndex(Cube, (byte)Surface);
 
                         if (cubeIndex == 0 || cubeIndex == 255)
                         {
                             continue;
                         }
+                        FillCube(x + 1, y + 1, z + 1, ref Cube, ref CubeNormals); // Stardust edit
                         //Find which edges are intersected by the surface
                         int edgeFlags = MarchingCubes_Data.ReadOnlyCubeEdgeFlags[cubeIndex];
 

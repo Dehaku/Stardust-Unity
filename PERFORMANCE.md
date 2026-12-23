@@ -208,3 +208,9 @@ How memory behaves there:
   - **Found on the way:** a body removed while generating (a scene left, a rock unloaded) killed Voxelica's shared generation routine while it
     was still marked busy, so no body generated again that session (`ObjectDisposedException` in `WorldAlgorithmCluster.Finish`). `CleanUp` now
     lets go of it, and a routine that throws is replaced.
+- **2026-12-22, laser splits of moons and planets.** Before and after, editor, 60 fps cap (moon: radius 35 m, 8 chunks; planet: radius 199 m, 1 chunk):
+  - Freeze at the cut: moon 118-128 ms to 78-82, planet 130-145 to 52-55. Both halves drawn: moon 0.68-0.78 s to 0.30-0.32, planet 0.35-0.46 to 0.27.
+    Cells rebuilt: moon 296 to 175, planet 256 to 128. How: Voxelica Stardust Edits.md 1.15 and 2.15.
+  - Checked by rebuilding every cell from scratch after eight cuts on four bodies: no piece differed (vertices and normals; texture data too on four of the cuts).
+  - A 10 ms budget instead of 5 was no faster. Left to try: pieces wholly on one side of the cut could be handed over instead of rebuilt.
+  - Not measured in a web build yet.

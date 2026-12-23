@@ -90,6 +90,8 @@ More than one agent works in this project, sometimes at the same time.
   or sound one uses. It has what the user asked for, how they work (real parts moved by script, no saves, staged within 1 km), and the
   editor tools.
 - **Before changing an area, read its notes** (what the user asked for and decided, how it is built, tools and known gaps):
+  - voxel bodies (asteroids, moons, planets: digging, cutting, splitting, generating, meshing) and the Voxelica asset: VOXELICA.md, a working
+    guide with rules, recipes, checks and symptoms. The record of our edits to the asset is `Voxelica Stardust Edits.md`;
   - sounds, music, ambience and the Noise Library: NOISELIBRARY.md;
   - the region map (M), its sweeps, warp button and memory: MAP.md;
   - the fleet, orders, docking, Transport drones and the Ship catalog: FLEET.md;

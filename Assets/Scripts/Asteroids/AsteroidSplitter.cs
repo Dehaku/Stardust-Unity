@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Fraktalia.VoxelGen;
 using Fraktalia.VoxelGen.Visualisation;
 using Fraktalia.VoxelGen.World;
+using Unity.Jobs;
 using UnityEngine;
 
 /// <summary>
@@ -11,8 +12,8 @@ using UnityEngine;
 /// The body's chunks (see AsteroidBody) are sorted by which side of the plane they're on:
 ///  - Wholly on the kept side: stay where they are, untouched.
 ///  - Wholly on the other side: move to the new body as they are (no copying, no regeneration).
-///  - Crossed by the plane: copied, voxel data included (Voxelica's own raw copy, the one it uses when you
-///    duplicate a generator in the editor), then each copy clears the other's side with AsteroidCutter.CutAway,
+///  - Crossed by the plane: copied, voxel data included (Voxelica's own raw format, the one it uses when you
+///    duplicate a generator in the editor; every layer read at once, see ReadLayers), then each copy clears the other's side with AsteroidCutter.CutAway,
 ///    leaving a slab Kerf wide removed between them. The fill and both cuts are queued in the same frame, and
 ///    Voxelica applies queued edits in order, so the copy never shows the whole chunk.
 /// The new body's root is a fresh object with copies of the original's components (not its chunks).
@@ -23,7 +24,6 @@ using UnityEngine;
 public static class AsteroidSplitter
 {
     static Transform holder;
-    static RawVoxelData_V2 raw;
     static int splits;
     static readonly Vector3[] corners = new Vector3[8];
     static readonly HashSet<VoxelPiece> staleHidden = new HashSet<VoxelPiece>();
@@ -174,21 +174,22 @@ public static class AsteroidSplitter
         int copied = 0;
         foreach (VoxelGenerator chunk in cross)
         {
-            raw ??= new RawVoxelData_V2();
-            using (ReadMarker.Auto()) VoxelSaveSystem.ConvertRaw_V2(chunk, ref raw);
-            if (!raw.IsValid) continue;
-            for (int i = 0; i < raw.DimensionCount; i++) copied += raw.VoxelCount[i];
+            if (!chunk.IsInitialized) continue;
+            using (ReadMarker.Auto()) copied += ReadLayers(chunk);
 
             VoxelGenerator copy;
             using (CloneMarker.Auto()) copy = CopyChunk(chunk, root.transform);
-            using (FillMarker.Auto()) VoxelSaveSystem.ApplyRawVoxelData(copy, raw);
+            using (FillMarker.Auto()) FillLayers(copy);
             using (CutMarker.Auto())
             {
                 AsteroidCutter.CutAway(chunk, worldPoint - n * (kerf * 0.5f), n, allLayers: true);
                 AsteroidCutter.CutAway(copy, worldPoint + n * (kerf * 0.5f), -n, allLayers: true);
             }
             using (StaleMarker.Auto()) DropStalePieces(chunk, worldPoint - n * (kerf * 0.5f), n);
+            // One rebuild per cell is enough: Voxelica's own second pass over every changed cell came out the same each time, for twice the work.
+            chunk.SupressPostProcess = copy.SupressPostProcess = true;
         }
+        FreeLayers();
         staleHidden.RemoveWhere(p => p == null);
 
         source.RefreshChunks();
@@ -232,6 +233,42 @@ public static class AsteroidSplitter
             ColliderBaker.DropColliders(piece);
             if (centre - extent > 0f) { piece.meshrenderer.forceRenderingOff = true; staleHidden.Add(piece); }
         }
+    }
+
+    // One reader per voxel layer (density, the ores, freshness), so a chunk's layers are read side by side on the worker threads.
+    static NativeVoxelConverter_V2[] readers = new NativeVoxelConverter_V2[0];
+    static JobHandle[] reading = new JobHandle[0];
+
+    /// <summary>Reads every layer of a chunk's voxels into the readers. Returns how many voxels (tree leaves) that was.</summary>
+    static int ReadLayers(VoxelGenerator chunk)
+    {
+        int layers = chunk.DimensionCount, count = 0;
+        if (readers.Length < layers) { System.Array.Resize(ref readers, layers); System.Array.Resize(ref reading, layers); }
+        for (int i = 0; i < layers; i++)
+        {
+            readers[i].Init();
+            readers[i].data = chunk.Data[i];
+            reading[i] = readers[i].Schedule();
+        }
+        JobHandle.ScheduleBatchedJobs();
+        for (int i = 0; i < layers; i++) { reading[i].Complete(); count += readers[i].leafvoxels.Length; }
+        return count;
+    }
+
+    /// <summary>Queues the voxels just read into a chunk copy (VoxelSaveSystem.ApplyRawVoxelData, without going through managed arrays: 16 MB of garbage on a planet).</summary>
+    static void FillLayers(VoxelGenerator copy)
+    {
+        if (!copy.IsInitialized) copy.GenerateBlock();
+        for (int i = 0; i < copy.DimensionCount; i++) copy._SetVoxels(readers[i].output.AsArray().Reinterpret<NativeVoxelModificationData>(1), i);
+        copy.SetAllRegionsDirty();
+    }
+
+    /// <summary>Gives the readers' memory back: a planet's is tens of MB, and splits are rare.</summary>
+    static void FreeLayers()
+    {
+        for (int i = 0; i < readers.Length; i++) readers[i].CleanUp();
+        readers = new NativeVoxelConverter_V2[0];
+        reading = new JobHandle[0];
     }
 
     /// <summary>

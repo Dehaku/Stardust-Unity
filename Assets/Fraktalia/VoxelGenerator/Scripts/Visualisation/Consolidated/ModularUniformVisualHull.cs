@@ -718,7 +718,7 @@ namespace Fraktalia.VoxelGen.Visualisation
 
 			BorderedWidth = lodwidth + 3;
 			int LODLength = BorderedWidth * BorderedWidth * BorderedWidth;
-			int innerVoxelSize = NativeVoxelTree.ConvertLocalToInner(lodvoxelSize, engine.RootSize);
+			int innerVoxelSize = NativeVoxelTree.INNERWIDTH / (Cell_Subdivision * lodwidth); // Stardust edit: in whole numbers (was ConvertLocalToInner, see the offset below)
 
 			if (!voxeltogpuhandle.IsCompleted)
 			{
@@ -750,9 +750,11 @@ namespace Fraktalia.VoxelGen.Visualisation
 				data.PrepareOriginalData();
 
 				Vector3Int offset = new Vector3Int();
-				offset.x = NativeVoxelTree.ConvertLocalToInner(start.x, engine.RootSize);
-				offset.y = NativeVoxelTree.ConvertLocalToInner(start.y, engine.RootSize);
-				offset.z = NativeVoxelTree.ConvertLocalToInner(start.z, engine.RootSize);
+				// Stardust edit: in whole numbers (was ConvertLocalToInner of start, which rounds down). At some root sizes 3/4 of the width came
+				// out as 49151.99, so the last cells were read one voxel off: a crack along their edge, 7 m wide on a planet.
+				offset.x = NativeVoxelTree.CalculateInnerOffset(cellIndex % Cell_Subdivision, Cell_Subdivision);
+				offset.y = NativeVoxelTree.CalculateInnerOffset(cellIndex / Cell_Subdivision % Cell_Subdivision, Cell_Subdivision);
+				offset.z = NativeVoxelTree.CalculateInnerOffset(cellIndex / Cell_Subdivision / Cell_Subdivision, Cell_Subdivision);
 				calculators[cores].positionoffset = offset;
 				calculators[cores].Width = BorderedWidth;
 				calculators[cores].Shrink = (int)Shrink;

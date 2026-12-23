@@ -1,6 +1,7 @@
 using Fraktalia.VoxelGen;
 using Fraktalia.VoxelGen.Modify;
 using Fraktalia.VoxelGen.Visualisation;
+using Unity.Collections;
 using UnityEngine;
 
 /// <summary>Adds or removes voxel material on whichever voxel body a collider belongs to.</summary>
@@ -95,16 +96,22 @@ public static class AsteroidCutter
         // The plane in the generator's local space: dot(local, n) > d is removed.
         Vector3 n = t.InverseTransformDirection(worldNormal).normalized;
         float d = Vector3.Dot(t.InverseTransformPoint(worldPoint), n);
-        int edits = 0;
         int layers = allLayers ? generator.DimensionCount : 1;
         // The hull draws each voxel's value at the voxel's lower corner, not its centre, so the plane is tested
         // against those points: half a finest voxel below each cell's centre.
         float shift = generator.RootSize / (1 << depth) * 0.5f;
         int fresh = BodyFresh.Dimension(generator);
-        Split(generator, n, d + Vector3.Dot(Vector3.one * shift, n), 0, Vector3.zero, generator.RootSize, depth, layers, fresh, ref edits);
+        cleared.Clear();
+        Split(generator, n, d + Vector3.Dot(Vector3.one * shift, n), 0, Vector3.zero, generator.RootSize, depth, fresh);
+        int edits = cleared.Count;
 
         if (edits > 0)
         {
+            // The same voxels in every layer, a layer at a time (one voxel and layer at a time took 13 times the calls).
+            var batch = new NativeArray<NativeVoxelModificationData>(edits, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+            for (int i = 0; i < edits; i++) batch[i] = cleared[i];
+            for (int layer = 0; layer < layers; layer++) generator._SetVoxels(batch, layer);
+            batch.Dispose();
             Vector3 half = Vector3.one * (generator.RootSize * 0.5f);
             generator.SetRegionsDirty(half, half, half, 0);
             MarkForRecount(generator);
@@ -112,7 +119,11 @@ public static class AsteroidCutter
         return edits;
     }
 
-    static void Split(VoxelGenerator generator, Vector3 n, float d, int level, Vector3 corner, float size, int finest, int layers, int fresh, ref int edits)
+    // The voxels (or whole cells of them) the cut being made clears.
+    static readonly System.Collections.Generic.List<NativeVoxelModificationData> cleared = new System.Collections.Generic.List<NativeVoxelModificationData>();
+    static void Clear(Vector3 centre, int level) => cleared.Add(new NativeVoxelModificationData { X = centre.x, Y = centre.y, Z = centre.z, Depth = (byte)level, ID = 0 });
+
+    static void Split(VoxelGenerator generator, Vector3 n, float d, int level, Vector3 corner, float size, int finest, int fresh)
     {
         // Signed distance of the cell's centre, and how far its corners reach along the normal.
         Vector3 centre = corner + Vector3.one * (size * 0.5f);
@@ -128,20 +139,18 @@ public static class AsteroidCutter
                 if (fresh >= 0) generator._SetVoxel(centre, (byte)level, BodyFresh.Fresh, fresh);
                 return;
             }
-            for (int layer = 0; layer < layers; layer++) generator._SetVoxel(centre, (byte)level, 0, layer);
-            edits++;
+            Clear(centre, level);
             return;
         }
         if (distance - reach > 0f && level > 0)
         {
-            for (int layer = 0; layer < layers; layer++) generator._SetVoxel(centre, (byte)level, 0, layer); // whole cell removed: clears everything under it
-            edits++;
+            Clear(centre, level); // whole cell removed: clears everything under it
             return;
         }
 
         float h = size * 0.5f;
         for (int i = 0; i < 8; i++)
-            Split(generator, n, d, level + 1, corner + new Vector3((i & 1) * h, ((i >> 1) & 1) * h, ((i >> 2) & 1) * h), h, finest, layers, fresh, ref edits);
+            Split(generator, n, d, level + 1, corner + new Vector3((i & 1) * h, ((i >> 1) & 1) * h, ((i >> 2) & 1) * h), h, finest, fresh);
     }
 
     /// <summary>The voxel depth the body's hull meshes at, which is the depth edits should use.</summary>
