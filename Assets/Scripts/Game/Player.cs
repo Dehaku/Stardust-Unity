@@ -393,23 +393,28 @@ public class Player : MonoBehaviour
         return true;
     }
 
+    /// <summary>Scraps one part of the flown ship's cargo (TryScrapParts).</summary>
+    public bool TryScrapPart(PartKind kind, int tier = 1) => TryScrapParts(kind, tier, 1);
+
     /// <summary>
-    /// Scraps one part of the flown ship's cargo, anywhere: all the matter it is made of goes into the cargo (PartScrap). Says why (Notice,
-    /// Refused) when it can't, and then nothing has changed.
+    /// Scraps up to Count of a part (all the cargo holds if fewer), anywhere: all the matter they are made of goes into the cargo (PartScrap),
+    /// with one notice and one save. Says why (Notice, Refused) when it can't, and then nothing has changed.
     /// </summary>
-    public bool TryScrapPart(PartKind kind, int tier = 1)
+    public bool TryScrapParts(PartKind kind, int tier, int count)
     {
         Ship ship = Ship;
         if (ship == null || ship.Hold == null) return Refuse("You are not flying a ship");
         var part = new PartType(kind, tier);
-        switch (PartScrap.Scrap(part, ship.Hold, ship.Hold, CargoDoor(ship)))
+        int scrapped = 0;
+        ScrapResult last = ScrapResult.NoneHeld;
+        while (scrapped < count && (last = PartScrap.Scrap(part, ship.Hold, ship.Hold, CargoDoor(ship))) == ScrapResult.Ok) scrapped++;
+        if (scrapped == 0) switch (last)
         {
-            case ScrapResult.Ok: break;
             case ScrapResult.NoRecipe: return Refuse($"{part.Name} can't be scrapped: it has no recipe");
             case ScrapResult.NoRoom: return Refuse($"No room for the matter in {part.Name}: the cargo is {PartScrap.Over(ship.Hold):0.#} Mass over its capacity");
             default: return Refuse($"No {part.Name} in the cargo to scrap");
         }
-        Notice?.Invoke($"Scrapped {part.Name}: +{PartScrap.ReturnsText(part)}");
+        Notice?.Invoke($"Scrapped {(scrapped == 1 ? "" : scrapped + " ")}{part.Name}: +{PartScrap.ReturnsText(part, scrapped)}");
         Save();
         return true;
     }

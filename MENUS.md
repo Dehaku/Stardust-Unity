@@ -57,6 +57,7 @@ the main menu's background scenes in VIGNETTES.md, and the First Hour goal list 
     - the Transport block takes the place of Used By (2026-12-21), and Used By is listed under it for every matter (2026-12-22);
     - right-clicking a matter offers Archives;
     - Creative (I) buys for free;
+    - a part has Scrap 1/10/100/All (2026-12-22), each asking first (`Player.TryScrapParts`);
     - Keep in Reserve (2026-12-22): an amount per matter for each ship, saved with the ship (`CargoReserves`; ask `VesselRecord.ReserveOf`). A
       ship that burns Propellant and has a bay keeps 100 of it until the player chooses. The page has a row for each ship that shares the
       storage. "Sell all but reserves" obeys the sum, and also keeps what accepted jobs still need; the other sales, Transport drones and

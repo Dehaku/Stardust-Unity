@@ -28,7 +28,7 @@
 - Build mode's keys can be changed on Settings' Controls page, which now warns only about keys that work at the same time
 - The Fleet menu and the Operations window open on the tab you last used; deleting a catalog design and abandoning a job ask first
 - Part prices always follow what they are made of: Fission and Fusion generators cost more, heaters, cockpits and Towing tethers less. Stations sell matter at its full price (it was 25% over)
-- Parts: Scrap a part, anywhere, to get all of its matter back
+- Parts and Cargo tabs: Scrap a part, anywhere, to get all of its matter back; Cargo can scrap 1, 10, 100 or all at once
 - Fixed: a Fetch ship could keep hold of the last crumb of a rock and never fetch another
 - Docked ships refuel each other: each fills its reserves from what the others hold above theirs, while crossfeed is on
 - Cargo: Keep in Reserve for each matter and ship (ships that burn Propellant keep 100), and Sell all but reserves at a Trade station; matter your jobs still need is flagged and kept

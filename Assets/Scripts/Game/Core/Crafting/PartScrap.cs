@@ -54,8 +54,8 @@ public static class PartScrap
         return ScrapResult.NoRoom;
     }
 
-    /// <summary>What scrapping one gives, in words: "5 Titanium Alloy, 5 Carbon Fiber" (empty without a recipe).</summary>
-    public static string ReturnsText(PartType part)
+    /// <summary>What scrapping one (or Count) gives, in words: "5 Titanium Alloy, 5 Carbon Fiber" (empty without a recipe).</summary>
+    public static string ReturnsText(PartType part, int count = 1)
     {
         IReadOnlyList<RecipePart> recipe = PartRecipes.For(part.Kind);
         if (recipe == null) return "";
@@ -63,7 +63,7 @@ public static class PartScrap
         foreach (RecipePart p in recipe)
         {
             if (sb.Length > 0) sb.Append(", ");
-            sb.Append((p.Share * part.Mass).ToString("#,0.#", CultureInfo.InvariantCulture)).Append(' ').Append(MatterInfo.DisplayName(p.Matter));
+            sb.Append((p.Share * part.Mass * count).ToString("#,0.#", CultureInfo.InvariantCulture)).Append(' ').Append(MatterInfo.DisplayName(p.Matter));
         }
         return sb.ToString();
     }

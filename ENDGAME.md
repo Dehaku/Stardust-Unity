@@ -10,6 +10,56 @@ Read this before building anything for the endgame, the home planet or the megap
 - **The sun is hard to approach** (2026-12-18): the "hard to approach" point is about 10 km out, and touching the surface without
   megaprojects or other special parts should be nearly impossible. The sun is built so its mechanics carry over to gas giants and scooping.
 
+### The engine site's early stages pay off on their own (2026-12-22)
+Finishing the engine isn't needed to gain from them. None of this is built yet.
+- **Planet vault:** the foundations double as a large store for the player's matter. Matter can be taken out again as well as put in.
+- **Ground grinder:** a planet-sized grinder on the site. Bring it a whole body and it grinds it. What it makes goes **into the vault first, never
+  straight to the project**, so the player keeps what they want and hands over the rest.
+- **Paid deliveries:** matter handed to the project pays credits at **0.5x** its price, under a Trade station's 0.8x, so trading with stations stays worth it.
+- **Council contracts:** the council's jobs at the site. They include a wanted list: now and then it asks for one material and pays more for it (0.7x
+  was the figure proposed), still under the stations.
+- **Tractor array, "the devourer":** the site reels bodies in to the ground grinder by itself. Once the planet flies it eats its way along: a huge
+  devourer golem.
+  - **Do it with data, not live bodies:** move the body's galactic position (`BodyRecord`), draw its stand-in, and at the grinder put its
+    recipe of matter (`GeneratedAsteroid.Mass`, `Makeup`) in the vault and `Consume` it. No voxels are needed.
+  - **To solve:** a body near a ship (200 m) loads as a real one, so the array must let go of it or keep it a stand-in; and a body already mined
+    keeps its voxels in a file while its record has only the Mass it started with, so what is left in it must be saved or counted.
+- **Vault factories:** Factories and crafting machines at the site work straight from the vault.
+- **Home shipyard:** pick a design from the Ship catalog and the site builds it from vault matter.
+- **Engine unlocks:** the **Moovium thruster** (a new part) and the **Moovium omni-thruster** come from the Celestial Engine. The stations must then stop
+  selling the omni one, which can turn up there now. The Propellant omni-thruster stays as it is, and a **Photon omni-thruster** is to be added.
+- **Planet laser:** fired from the home world, at **any range**.
+  - **Called with the Laser cutter** (2026-12-22): once the engine site has the Planet laser, the ship's Laser cutter is also a **beacon**. Aim it as
+    now, then choose whether it cuts by itself or calls the planet's laser down on the same line. The same tool gets stronger, and the beam from home
+    is the spectacle. The ship is there, so the body is loaded and splits the normal way.
+  - **Dicing mode:** the planet laser cuts a 3x3 grid through the body: four planes, up to nine long pieces.
+    - **To solve:** each cut freezes the game for a moment (PERFORMANCE.md, laser splits), so make the four one after another; and nine pieces
+      are nine live bodies, against a cap of 25 on the web.
+  - The user first asked for it as a right-click action on the map; the beacon replaces the need to cut a body that isn't loaded.
+- **Observatory:** at **any range**, a right-click action on the map scans a moon, planet or any other body and shows what matter it holds. The map doesn't show
+  that now. The generator knows it without loading the body (`GeneratedAsteroid.Makeup`, a gas giant's mix).
+  - **Field search** (the user's idea, 2026-12-22): pick a matter and the map shows the asteroid fields rich in it, nearest first, each with its top
+    matters. Fields aren't on the map at all yet. It is cheap: `GalaxyLayout.FieldOfCell` gave the 29,810 fields of a 490 km cube in 0.25 s
+    (editor), so spread it over frames like the body sweep. A field's bulk and signature are fixed; the rest is picked rock by rock.
+  - **A second ore for every field** (approved 2026-12-22): a field has three matters of its own, about 55% main rock, 27% main ore and 10% second ore, then
+    2-3 random traces picked rock by rock. Today the third is only a trace (under 2%, Iron in 88% of 1,021 fields). `AsteroidFamily.Make` already
+    picks 1-4 more elements that its asteroids don't use. Rocks keep their places; what untouched ones hold changes in existing saves.
+- **Planet-sized Refinery and Electrolysis:** they work through the vault's Regolith, Basalt, Water ice and Ammonia (the user turned the proposed
+  "matter converter" into this).
+- **Planetcrete:** the site presses Basalt and Regolith into blocks for the foundations, so the early stages are built mostly from common rock.
+- **The trace elements need nothing new** (checked 2026-12-22): Phosphorus, Potassium, Tungsten and Neodymium are already in asteroids, moons and planets
+  (6.5%, 7%, 3.4% and 1.2% of asteroids hold them), so Moovium and Gravitite can be made from mined matter.
+- **Answers for the first build (2026-12-22):**
+  - **The site pays 0.5x for everything**, even what no section needs. Council contracts pay more for certain things.
+  - **What the stages take:** Survey: Steel and Glass. Foundations: mostly Planetcrete, some Steel. Works: Steel, Circuit Boards, Actuators. Thrust frame:
+    Titanium Alloy, Steel, some Moovium. Power core: Superconductor Coils, Gold, Gravitite.
+  - **Vault:** 100,000 Mass at first, growing with each stage; loaded and unloaded while docked at the site.
+  - **Moovium thruster:** three times a Thruster's push, on electricity, no Propellant.
+  - **Omni-thrusters (a rule for all of them):** 1/6 of the push of the normal thruster of their kind, and they need no clear line to space.
+  - **Looks:** extremely simple shapes for now, better models later. The ground grinder is a **circular hole with teeth**, like a sarlacc pit or a dune worm.
+  - Old saves needn't be kept as they are: the user is happy to start a new game.
+  - Stages 1 to 5 come first; Ignition (the planet flies) and the Helium-3 tanks are for a later session.
+
 ## Built so far
 - **The story card:** a new game from the New Game page opens with "Our star is dying". The text is in `Game/Quests/FirstHourRunner.cs`
   (`IntroBody`):
@@ -37,6 +87,17 @@ Ideas from 2026-12-21. Ask before building any of them.
 2. **The star gets worse as you progress:** flares, cooling and a dimming sky show the pressure. No hard fail state.
 3. **A staged engine on the planet:** Survey, Foundations, Thrust frame, Fuel, Ignition. Each stage costs materials and adds visible
    structure to the planet.
+   - **The order, agreed 2026-12-22,** each section unlocking its benefit the moment it is done. Costs go up ten times a stage, about 60 million
+     in all, in place of 20% of the planet's Mass:
+
+     | Stage | Mass | Sections and what each unlocks |
+     |---|---|---|
+     | 1 Survey | 1,000 | Survey camp: council contracts and paid deliveries. Observatory: scan any body from the map |
+     | 2 Foundations | 10,000, mostly Planetcrete | Vault. Ground grinder |
+     | 3 Works | 100,000 | Refinery and Electrolysis. Vault factories. Home shipyard |
+     | 4 Thrust frame | 1 million | Tractor array. Moovium thruster. Moovium omni-thruster |
+     | 5 Power core | 10 million | Planet laser with the beacon. Dicing. Helium-3 tanks |
+     | 6 Ignition | 50 million | The planet flies: the devourer |
 4. **A council station at the home planet:** it gives out quests and is the hub for the project.
 5. **Choosing the new star:** scan nearby systems for habitability and stability, and plot the route.
 6. **Fuel:** the engine burns Helium-3 scooped from gas giants.

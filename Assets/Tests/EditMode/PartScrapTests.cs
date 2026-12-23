@@ -87,5 +87,6 @@ public class PartScrapTests
     public void ReturnsText_NamesTheMatter()
     {
         Assert.AreEqual("5 " + MatterInfo.DisplayName(Matter.TitaniumAlloy) + ", 5 " + MatterInfo.DisplayName(Matter.CarbonFiber), PartScrap.ReturnsText(new PartType(PartKind.Hull, 1)));
+        Assert.AreEqual("15 " + MatterInfo.DisplayName(Matter.TitaniumAlloy) + ", 15 " + MatterInfo.DisplayName(Matter.CarbonFiber), PartScrap.ReturnsText(new PartType(PartKind.Hull, 1), 3), "for three");
     }
 }

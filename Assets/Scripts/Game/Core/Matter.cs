@@ -11,7 +11,7 @@ public enum Matter
 {
     Regolith = 0, Iron, Gold, Nickel, Copper, Titanium, Platinum, Silicon, Carbon, Magnesium, Aluminum, Uranium,
     Basalt, WaterIce, Ammonia,
-    // Elements that bodies don't hold (yet): made by refining and electrolysis, or bought.
+    // More elements. Bodies hold all of them but the gases (AsteroidFamily.InBodies); the gases come from refining, electrolysis and gas giants, or are bought.
     Hydrogen, Helium, Lithium, Beryllium, Boron, Nitrogen, Oxygen, Fluorine, Neon, Phosphorus, Sulfur, Chlorine, Argon, Potassium,
     Calcium, Chromium, Manganese, Zinc, Tungsten, Lead, Neodymium,
     // Made materials (MATERIALS.md), step 1, 2 and 3.

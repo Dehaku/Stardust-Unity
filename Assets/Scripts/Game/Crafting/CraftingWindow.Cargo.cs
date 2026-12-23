@@ -822,7 +822,7 @@ public partial class CraftingWindow
         return h;
     }
 
-    /// <summary>A part picked in the cargo list: how many, their Mass, selling and buying at a Trade station, and a way to the Parts tab. Returns its height.</summary>
+    /// <summary>A part picked in the cargo list: how many, their Mass, selling and buying at a Trade station, scrapping, and a way to the Parts tab. Returns its height.</summary>
     float CargoPartDetail(Region region, RectTransform box, PartType part)
     {
         Player player = Player.Active;
@@ -861,12 +861,32 @@ public partial class CraftingWindow
         TMP_Text stockNote = Ui.Label(box, "", 15f, Ui.Dim);
         stockNote.rectTransform.TopBand(230f, 0f, y, 38f);
         y += 46f;
-        y = StationPanel(region, box, y);
         if (!trade)
         {
             Ui.Label(box, "Dock at a Trade station to buy or sell parts.", 15f, Ui.Dim).rectTransform.TopBand(0f, 0f, y, 22f);
             y += 30f;
         }
+        // Scrap: anywhere, all of the parts' matter back into the cargo. Each button asks first, as on the Parts tab.
+        Caption(box, "SCRAP").rectTransform.TopBand(0f, 0f, y, 22f);
+        y += 26f;
+        var scraps = new List<(Button button, ConfirmClick sure, int count)>();
+        sx = 0f;
+        foreach (int n in new[] { 1, 10, 100, -1 })
+        {
+            int count = n < 0 ? int.MaxValue : n;
+            string text = "Scrap " + (n < 0 ? "All" : n.ToString(Ui.Culture));
+            ConfirmClick sure = null;
+            Button b = Ui.Button(box, text, UiButton.Normal, () => sure.Click(), 17f);
+            ((RectTransform)b.transform).TopLeft(sx, y, 96f, 34f);
+            sx += 102f;
+            sure = new ConfirmClick(b, text, () => player.TryScrapParts(part.Kind, part.Tier, count), null, 0f);
+            scraps.Add((b, sure, n));
+        }
+        y += 38f;
+        TMP_Text scrapNote = Ui.Para(box, "", 15f, Ui.Dim);
+        scrapNote.rectTransform.TopBand(0f, 0f, y, 40f);
+        y += 46f;
+        y = StationPanel(region, box, y);
         Button show = Ui.Button(box, "Show on the Parts tab", UiButton.Ghost, () => { partPick = (int)part.Kind; partTier = part.Tier; ShowTab(Tab.Parts); }, 17f);
         ((RectTransform)show.transform).TopLeft(0f, y, 240f, 34f);
         y += 44f;
@@ -884,9 +904,22 @@ public partial class CraftingWindow
             buy.interactable = trade && (ledger == null || note.Length == 0);
             if (ledger != null && note.Length == 0) note = Ui.Colored("in stock " + ledger.PartsInStock(part.Kind, part.Tier), Ui.HexGood);
             stockNote.text = broke && n > 0 ? Ui.Colored("The station is out of credits: refills in " + TradeRules.Duration(ledger.SecondsUntilCredits(value)), Ui.HexAmber) : note;
+            ScrapResult can = PartScrap.Check(part, crafting.Parts, crafting.Storage);
+            foreach ((Button b, ConfirmClick sure, int count) in scraps)
+            {
+                b.interactable = player != null && can == ScrapResult.Ok && (count < 0 || n >= count);
+                sure.Tick();
+            }
+            scrapNote.text = ScrapNote(part, can);
         });
         return y;
     }
+
+    /// <summary>The line under the Scrap buttons: what scrapping one returns, or why it can't be.</summary>
+    string ScrapNote(PartType part, ScrapResult can) =>
+        can == ScrapResult.NoRecipe ? "Can't be scrapped: it can't be made, so it has no recipe to take apart."
+        : can == ScrapResult.NoRoom ? Ui.Colored("No room to scrap it: the cargo is " + Num(PartScrap.Over(crafting.Storage)) + " Mass over its capacity", Ui.HexAmber)
+        : "Scrapping one returns " + PartScrap.ReturnsText(part);
 
     /// <summary>The recipes that take a matter, and what makes it.</summary>
     static string UsedByText(Matter m)

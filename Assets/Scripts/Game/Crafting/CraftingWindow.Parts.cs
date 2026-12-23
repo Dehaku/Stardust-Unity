@@ -323,7 +323,6 @@ public partial class CraftingWindow
         if (shop) y += 24f;
         TMP_Text scrapNote = Ui.Para(box, "", 15f, Ui.Dim);
         scrapNote.rectTransform.TopBand(0f, 0f, y, 40f);
-        string returns = "Scrapping one returns " + PartScrap.ReturnsText(part);
         y += 42f;
         Ui.Label(box, shop ? "Bought parts go into the cargo, by Mass." : "Dock at a Trade station to buy or sell parts.", 15f, Ui.Dim).rectTransform.TopBand(0f, 0f, y, 22f);
         y += 32f;
@@ -344,8 +343,7 @@ public partial class CraftingWindow
             ScrapResult can = PartScrap.Check(part, crafting.Parts, crafting.Storage);
             scrap.interactable = player != null && can == ScrapResult.Ok;
             scrapSure.Tick();
-            scrapNote.text = can == ScrapResult.NoRecipe ? "Can't be scrapped: it can't be made, so it has no recipe to take apart."
-                : can == ScrapResult.NoRoom ? Ui.Colored("No room to scrap it: the cargo is " + Num(PartScrap.Over(crafting.Storage)) + " Mass over its capacity", Ui.HexAmber) : returns;
+            scrapNote.text = ScrapNote(part, can);
         });
     }
 
