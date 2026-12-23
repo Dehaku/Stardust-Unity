@@ -66,6 +66,7 @@ public class ScanPulseTests
                 AsteroidMakeup makeup = family.MakeupFor(seed * 104729UL + id);
                 Assert.IsTrue(ScanRules.Holds(makeup, family.Natural));
                 Assert.IsTrue(ScanRules.Holds(makeup, family.Signature));
+                Assert.IsTrue(ScanRules.Holds(makeup, family.Second));
             }
         }
     }

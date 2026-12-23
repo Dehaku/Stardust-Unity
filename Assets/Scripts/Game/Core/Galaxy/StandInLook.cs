@@ -62,6 +62,14 @@ public static class StandInLook
     /// <summary>Share of the rock per body slice (0 for matter bodies don't hold).</summary>
     static readonly float[] abundance = { 0f, 0.25f, 0.1f, 0.15f, 0.12f, 0.12f, 0.15f, 0.2f, 0.2f, 0.15f, 0.15f, 0.15f, 0.35f, 0.3f, 0.15f, 0f, 0f, 0.12f, 0.12f, 0.12f, 0f, 0f, 0f, 0f, 0.12f, 0.15f, 0f, 0f, 0.12f, 0.18f, 0.12f, 0.12f, 0.12f, 0.12f, 0.12f, 0.12f, 0.08f, 0.08f };
 
+    /// <summary>The usual share of the rock a matter claims at a richness of 1 (0 for matter bodies don't hold).</summary>
+    public static float AbundanceOf(Matter m)
+    {
+        int slice = MatterInfo.BodySlice(m);
+        float share = slice >= 0 ? abundance[slice] : 0f;
+        return MatterInfo.IsNatural(m) && share <= 0f ? TraceNatural : share;
+    }
+
     /// <summary>The colour of a body slice's texture (linear RGB), or Regolith's for anything bodies don't hold.</summary>
     public static void AlbedoOf(Matter m, out float r, out float g, out float b)
     {
@@ -82,9 +90,7 @@ public static class StandInLook
         for (int slot = 1; slot < palette.Length; slot++)
         {
             Matter m = palette[slot];
-            int slice = MatterInfo.BodySlice(m);
-            float share = slice >= 0 ? abundance[slice] : 0f;
-            if (MatterInfo.IsNatural(m) && share <= 0f) share = TraceNatural;
+            float share = AbundanceOf(m);
             float rich = richness != null && slot < richness.Length ? richness[slot] : 1f;
             share = Math.Min(Math.Max(share * rich, 0f), 0.6f);
             if (!MatterInfo.IsNatural(m)) share *= SurfaceOreScale;
@@ -107,11 +113,12 @@ public static class StandInLook
         Colour(matter, richness, out r, out g, out b);
     }
 
-    /// <summary>The colour of a typical rock of a field: the family's natural material, its signature element at the family's richness.</summary>
+    /// <summary>The colour of a typical rock of a field: the family's natural material, its signature element and its second ore at the family's richness.</summary>
     public static void Colour(AsteroidFamily family, out float r, out float g, out float b)
     {
         if (family == null) { Colour((Matter[])null, null, out r, out g, out b); return; }
-        Colour(new[] { family.Natural, family.Signature }, new[] { 1f, family.Richness.Length > 0 ? family.Richness[0] : 1f }, out r, out g, out b);
+        if (family.SecondRichness > 0f) Colour(new[] { family.Natural, family.Signature, family.Second }, new[] { 1f, family.Richness[0], family.SecondRichness }, out r, out g, out b);
+        else Colour(new[] { family.Natural, family.Signature }, new[] { 1f, family.Richness.Length > 0 ? family.Richness[0] : 1f }, out r, out g, out b);
     }
 
     static void Add(Matter m, float weight, ref float r, ref float g, ref float b)

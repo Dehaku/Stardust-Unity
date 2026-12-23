@@ -389,12 +389,13 @@ public class GenerationTests
             AsteroidMakeup makeup = a.Makeup();
             Assert.AreEqual(a.Family.Natural, makeup.Natural);
             Assert.IsTrue(IsAsteroidNatural(makeup.Natural));
-            Assert.That(makeup.Elements.Length, Is.InRange(2, 6)); // up to 5 elements and a trace of a second natural material
+            Assert.That(makeup.Elements.Length, Is.InRange(4, 6)); // the signature, the second ore, 2 or 3 traces and maybe a second natural material
             Assert.AreEqual(a.Family.Signature, makeup.Elements[0], "the signature is in every asteroid");
             Assert.AreEqual(makeup.Elements.Length, makeup.Richness.Length);
             Assert.AreEqual(makeup.Elements.Length, new HashSet<Matter>(makeup.Elements).Count, "no element twice");
             Assert.That(makeup.Richness[0], Is.InRange(1.3f, 3.2f), "the signature is rich");
-            for (int i = 1; i < makeup.Richness.Length; i++)
+            Assert.AreEqual(a.Family.Second, makeup.Elements[1], "the second ore is in every asteroid");
+            for (int i = 2; i < makeup.Richness.Length; i++)
             {
                 if (MatterInfo.IsNatural(makeup.Elements[i]))
                     Assert.That(makeup.Richness[i], Is.InRange(AsteroidFamily.CoverTraceMin, AsteroidFamily.CoverTraceMax), "a little of a second natural material");
@@ -423,6 +424,35 @@ public class GenerationTests
             for (int i = 1; i < mk.Elements.Length; i++) traces.Add(mk.Elements[i]);
         }
         Assert.GreaterOrEqual(traces.Count, 6, "across a field the trace elements cover most of the elements");
+    }
+
+    [Test]
+    public void AFieldHasThreeMattersOfItsOwn_AboutHalfAQuarterAndATenth()
+    {
+        double natural = 0, signature = 0, second = 0, traces = 0;
+        int n = 0;
+        for (ulong id = 1; id <= 400; id++)
+        {
+            AsteroidFamily f = AsteroidFamily.Make(id * 7919UL);
+            Assert.AreNotEqual(f.Signature, f.Second);
+            Assert.IsFalse(MatterInfo.IsNatural(f.Second));
+            double own = 0;
+            for (ulong rock = 1; rock <= 20; rock++)
+            {
+                AsteroidMakeup m = f.MakeupFor(rock * 104729UL + id);
+                float[] s = m.Shares();
+                double total = 0, rest = 0;
+                for (int i = 0; i < s.Length; i++) { total += s[i]; if (i > 2) rest += s[i]; }
+                Assert.AreEqual(1.0, total, 1e-4);
+                natural += s[0]; signature += s[1]; second += s[2]; traces += rest;
+                own += s[2]; n++;
+            }
+            Assert.That(own / 20, Is.InRange(0.05, 0.14), f.Name + ": enough of the second ore to mine for");
+        }
+        Assert.That(natural / n, Is.InRange(0.42, 0.58));
+        Assert.That(signature / n, Is.InRange(0.24, 0.36));
+        Assert.That(second / n, Is.InRange(0.08, 0.12));
+        Assert.That(traces / n, Is.InRange(0.04, 0.16));
     }
 
     [Test]

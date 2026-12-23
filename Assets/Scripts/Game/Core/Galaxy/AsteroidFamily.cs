@@ -3,10 +3,9 @@ using System.Collections.Generic;
 
 /// <summary>
 /// The parent of one asteroid field. Every asteroid in the field is a child of it: they share its natural material and its signature element
-/// (so a titanium-rich water ice field is titanium-rich water ice all through), its look, and its bias toward small or big rocks. The rest of
-/// each asteroid's elements are its own, picked at random in trace amounts (see MakeupFor), so a field also turns up a little of anything.
-/// The makeup follows BODIES.md: one natural material (regolith, water ice or basalt) and 2 to 5 elements. A planet's family (MakeWide) is a
-/// wide fixed mix instead.
+/// (so a titanium-rich water ice field is titanium-rich water ice all through) and a second ore, its look, and its bias toward small or big
+/// rocks: three matters, about 55%, 27% and 10%. The rest of each asteroid's elements are its own, 2 or 3 picked at random in trace amounts
+/// (see MakeupFor), so a field also turns up a little of anything. A planet's family (MakeWide) is a wide fixed mix instead.
 /// </summary>
 public sealed class AsteroidFamily
 {
@@ -19,6 +18,12 @@ public sealed class AsteroidFamily
     public readonly float[] Richness;
     /// <summary>The element the field is known for.</summary>
     public Matter Signature => Elements[0];
+    /// <summary>The second ore every asteroid of the field holds (ENDGAME.md, 2026-12-22), or the signature for a planet, whose mix has none set apart.</summary>
+    public readonly Matter Second;
+    /// <summary>How rich the second ore is: whatever makes it about SecondShare of the rock the signature leaves (0 for a planet).</summary>
+    public readonly float SecondRichness;
+    /// <summary>The share of the rock left by the signature that the second ore takes: about a tenth of the whole body.</summary>
+    public const float SecondShare = 0.14f;
     /// <summary>The size spread: Mass has a power-law tail with this exponent (bigger means fewer big rocks), between MinMass and MaxMass.</summary>
     public readonly double SizeAlpha, MinMass, MaxMass;
     /// <summary>-1 for a field of pebbles up to +1 for a field of giants.</summary>
@@ -117,8 +122,9 @@ public sealed class AsteroidFamily
         Matter.Nickel, Matter.Magnesium, Matter.Aluminum, Matter.Sulfur, Matter.Calcium, Matter.Iron, Matter.Silicon, Matter.Carbon,
     };
 
-    AsteroidFamily(ulong id, Matter natural, Matter[] elements, float[] richness, double sizeBias, double alpha, double minMass, double maxMass, double tightness, double lumpBias, bool wide = false, bool bigBody = false)
+    AsteroidFamily(ulong id, Matter natural, Matter[] elements, float[] richness, double sizeBias, double alpha, double minMass, double maxMass, double tightness, double lumpBias, bool wide = false, bool bigBody = false, Matter? second = null, float secondRichness = 0f)
     {
+        Second = second ?? elements[0]; SecondRichness = secondRichness;
         Id = id; Natural = natural; Elements = elements; Richness = richness;
         SizeBias = sizeBias; SizeAlpha = alpha; MinMass = minMass; MaxMass = maxMass; Tightness = tightness; LumpBias = lumpBias; Wide = wide; BigBody = bigBody || wide;
     }
@@ -140,6 +146,7 @@ public sealed class AsteroidFamily
         Matter signature = TakeWeighted(pool, ref rng);
         var others = new List<Matter>();
         for (int i = 1; i < count; i++) others.Add(TakeWeighted(pool, ref rng));
+        Matter second = others[0];
         others.Sort((a, b) => Rarity(a).CompareTo(Rarity(b)));
 
         var elements = new Matter[count];
@@ -158,7 +165,7 @@ public sealed class AsteroidFamily
         double maxMass = Math.Min(GalaxyRules.MaxMass, Math.Pow(10.0, 4.35 + 0.65 * bias));
         double tightness = rng.Range(0.6, 0.95);
         double lump = rng.Range(0.8, 1.25);
-        return new AsteroidFamily(id, natural, elements, richness, bias, alpha, minMass, maxMass, tightness, lump, false, moon);
+        return new AsteroidFamily(id, natural, elements, richness, bias, alpha, minMass, maxMass, tightness, lump, false, moon, second, SecondShare / StandInLook.AbundanceOf(second));
     }
 
     /// <summary>
@@ -253,8 +260,8 @@ public sealed class AsteroidFamily
     }
 
     /// <summary>
-    /// One asteroid's makeup from this family. Its two main matters are the family's: the natural material (the bulk) and the signature
-    /// element, its richness varied by up to a quarter each way. Then 1 to 4 trace elements of its own, picked at random (the common ones more
+    /// One asteroid's makeup from this family. Its three main matters are the family's: the natural material (the bulk), the signature element
+    /// and the second ore, their richness varied by up to a quarter each way. Then 2 or 3 trace elements of its own, picked at random (the common ones more
     /// often, rare ones rarely), each at TraceMin to TraceMax of the ore's usual share. ElementMask has bit i set for each of the family's
     /// elements it has. A wide family (a planet's) keeps its own elements instead: see WideMakeup.
     /// </summary>
@@ -295,8 +302,10 @@ public sealed class AsteroidFamily
         pool.Clear();
         pool.AddRange(ElementKinds);
         pool.Remove(Signature);
-        double countRoll = rng.NextDouble();
-        int traces = countRoll < 0.3 ? 1 : countRoll < 0.65 ? 2 : countRoll < 0.9 ? 3 : 4;
+        pool.Remove(Second);
+        matter.Add(Second);
+        richness.Add((float)(SecondRichness * rng.Range(0.75, 1.25)));
+        int traces = rng.Chance(0.5) ? 2 : 3;
         picked.Clear();
         for (int i = 0; i < traces; i++) picked.Add(TakeWeighted(pool, ref rng));
         picked.Sort(RarestFirstOrder); // rare ones claim rock first, as in a family
@@ -364,7 +373,7 @@ public sealed class AsteroidFamily
     public AsteroidMakeup MakeupFor(ulong paletteSeed) => MakeupFor(paletteSeed, out _);
 }
 
-/// <summary>What one asteroid is made of: a natural material and 2 to 5 elements, each with how rich it is.</summary>
+/// <summary>What one asteroid is made of: a natural material and its elements, each with how rich it is.</summary>
 public sealed class AsteroidMakeup
 {
     public readonly Matter Natural;
@@ -384,6 +393,20 @@ public sealed class AsteroidMakeup
         palette[0] = Natural;
         Array.Copy(Elements, 0, palette, 1, Elements.Length);
         return palette;
+    }
+
+    /// <summary>About what share of the body each palette slot is, adding up to 1: each slot claims its abundance times its richness of what the ones before it left (as the voxels do).</summary>
+    public float[] Shares()
+    {
+        var shares = new float[Elements.Length + 1];
+        float left = 1f;
+        for (int i = 0; i < Elements.Length; i++)
+        {
+            shares[i + 1] = Math.Min(StandInLook.AbundanceOf(Elements[i]) * Richness[i], 0.6f) * left;
+            left -= shares[i + 1];
+        }
+        shares[0] = left;
+        return shares;
     }
 
     /// <summary>Richness per palette slot (slot 0, the natural material, fills what is left, so its value is 1).</summary>

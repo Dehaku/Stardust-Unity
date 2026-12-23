@@ -41,9 +41,9 @@ Finishing the engine isn't needed to gain from them. None of this is built yet.
   - **Field search** (the user's idea, 2026-12-22): pick a matter and the map shows the asteroid fields rich in it, nearest first, each with its top
     matters. Fields aren't on the map at all yet. It is cheap: `GalaxyLayout.FieldOfCell` gave the 29,810 fields of a 490 km cube in 0.25 s
     (editor), so spread it over frames like the body sweep. A field's bulk and signature are fixed; the rest is picked rock by rock.
-  - **A second ore for every field** (approved 2026-12-22): a field has three matters of its own, about 55% main rock, 27% main ore and 10% second ore, then
-    2-3 random traces picked rock by rock. Today the third is only a trace (under 2%, Iron in 88% of 1,021 fields). `AsteroidFamily.Make` already
-    picks 1-4 more elements that its asteroids don't use. Rocks keep their places; what untouched ones hold changes in existing saves.
+  - **A second ore for every field** (approved and built 2026-12-22, `AsteroidFamily.Second`): a field has three matters of its own, about 55% main rock,
+    27% main ore and 10% second ore, then 2-3 random traces picked rock by rock. Measured over 1,021 fields: 49% / 32% / 9% on average.
+    Rocks kept their places; what untouched ones hold changed in existing saves.
 - **Planet-sized Refinery and Electrolysis:** they work through the vault's Regolith, Basalt, Water ice and Ammonia (the user turned the proposed
   "matter converter" into this).
 - **Planetcrete:** the site presses Basalt and Regolith into blocks for the foundations, so the early stages are built mostly from common rock.

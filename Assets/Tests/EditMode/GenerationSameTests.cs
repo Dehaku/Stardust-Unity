@@ -90,11 +90,14 @@ public class GenerationSameTests
         }
     }
 
-    /// <summary>Counted before the generators were made faster (2026-12-22). If one of these changes, things move in every existing save.</summary>
+    /// <summary>
+    /// If one of these changes, things move, or are made of something else, in every existing save. The asteroids' number covers what they hold too:
+    /// it was changed on purpose when fields got their second ore (2026-12-22), and no asteroid moved.
+    /// </summary>
     [Test]
     public void TheGalaxyIsTheSameAsBefore()
     {
-        Assert.AreEqual("2352 asteroids 8cddc3af72784c68, 227 derelicts feb1eb752c9d9370, moons and planets b9860bc2716bd499, 35 stations a78cdfbccca8ffe7", Fingerprint());
+        Assert.AreEqual("2352 asteroids 1e9d1e51d260d0db, 227 derelicts feb1eb752c9d9370, moons and planets b9860bc2716bd499, 35 stations a78cdfbccca8ffe7", Fingerprint());
     }
 
     static string Fingerprint()
