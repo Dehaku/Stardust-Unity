@@ -15,6 +15,9 @@
 - Fixed: some planets and moons had a thin crack running down one side
 - Main menu: rocks no longer show as loose pieces while they are still being made
 - Fixed: leaving while a rock was being made could stop every other rock from appearing
+- The map no longer freezes when it jumps out to 600 km, and gas giants stay smooth on it
+- Hyperdrive flights and loading a game stutter much less
+- Web: the first close look at an asteroid stops the game for less time
 
 # 0.16.0 | 2026-12-21
 - The map's planet and moon search uses far less memory

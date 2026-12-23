@@ -325,7 +325,7 @@ public sealed class BigBodyLayout
         if (forcedByRegion.TryGetValue(region, out Dictionary<Long3, List<Placed>> known)) return known;
         FillRegionCells(region, regionCells);
         bool hasPlanet = false, hasMoon = false;
-        for (int c = 0; c < regionCells.Length; c++)
+        for (int c = 0; c < regionCells.Length && !(hasPlanet && hasMoon); c++) // one of each is enough: nothing is forced then
             foreach (Placed p in Naturals(regionCells[c]))
             {
                 if (p.Kind == BigBodyKind.Planet) hasPlanet = true; else hasMoon = true;
@@ -524,7 +524,7 @@ public sealed class BigBodyLayout
         double a = Math.Sqrt(1.0 - u1), b = Math.Sqrt(u1);
         var rotation = new Quat4((float)(a * Math.Sin(u2)), (float)(a * Math.Cos(u2)), (float)(b * Math.Sin(u3)), (float)(b * Math.Cos(u3)));
 
-        t.Family.MakeupFor(paletteSeed, out byte mask);
+        byte mask = t.Family.MaskFor(paletteSeed);
         return new GeneratedAsteroid(new BodyId(position.Sector, FirstIndex + slot), position, t.Mass, (float)t.Reach, (float)t.Spacing, t.Family, mask,
                                      shapeSeed, paletteSeed, (float)t.Lump, (float)t.Frequency, rotation, Double3.Zero);
     }

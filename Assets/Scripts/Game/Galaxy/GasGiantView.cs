@@ -66,12 +66,14 @@ public sealed class GasGiantView : MonoBehaviour
         public Color RingColour;
     }
 
+    /// <summary>More than the map can show at once (about 200 at 600 km): with fewer it made most of them again every frame.</summary>
+    const int MaxLooks = 1024;
     static readonly Dictionary<GasGiant, Look> looks = new Dictionary<GasGiant, Look>();
 
     static Look LookOf(GasGiant g)
     {
         if (looks.TryGetValue(g, out Look look)) return look;
-        if (looks.Count > 64) looks.Clear();
+        if (looks.Count >= MaxLooks) looks.Clear();
         look = MakeLook(g);
         looks[g] = look;
         return look;

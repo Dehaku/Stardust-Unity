@@ -117,15 +117,6 @@ public sealed class DerelictLayout
     {
         if (field.IsHome && GalacticPosition.Distance(p, GalacticPosition.Zero) < HomeKeepOut) return false;
         foreach (GeneratedDerelict o in others) if (GalacticPosition.Distance(p, o.Position) < 200.0) return false;
-        // The asteroids of the sector it is in, and of the neighbours it is close to the edge of.
-        double edge = GalacticPosition.HalfSector - 300.0;
-        for (int dx = Near(p.Offset.X, edge); dx <= (p.Offset.X > edge ? 1 : 0); dx++)
-            for (int dy = Near(p.Offset.Y, edge); dy <= (p.Offset.Y > edge ? 1 : 0); dy++)
-                for (int dz = Near(p.Offset.Z, edge); dz <= (p.Offset.Z > edge ? 1 : 0); dz++)
-                    foreach (GeneratedAsteroid a in generator.Generate(new Long3(p.Sector.X + dx, p.Sector.Y + dy, p.Sector.Z + dz)))
-                        if (GalacticPosition.Distance(p, a.Position) - a.BoundingRadius < AsteroidClearance) return false;
-        return true;
+        return !generator.AnyWithin(p, AsteroidClearance);
     }
-
-    static int Near(double offset, double edge) => offset < -edge ? -1 : 0;
 }

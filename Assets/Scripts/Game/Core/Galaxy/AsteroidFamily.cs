@@ -260,17 +260,46 @@ public sealed class AsteroidFamily
     /// </summary>
     public AsteroidMakeup MakeupFor(ulong paletteSeed, out byte elementMask)
     {
-        if (Wide) return WideMakeup(paletteSeed, out elementMask);
+        Scratch s = Work(paletteSeed, out elementMask);
+        return new AsteroidMakeup(Natural, s.Matter.ToArray(), s.Richness.ToArray());
+    }
+
+    /// <summary>Only the element mask of MakeupFor: what the generator needs of every asteroid it makes, without the makeup's arrays.</summary>
+    public byte MaskFor(ulong paletteSeed)
+    {
+        Work(paletteSeed, out byte mask);
+        return mask;
+    }
+
+    /// <summary>The lists a makeup is worked out in, kept for each thread and used again (new ones per asteroid were a lot of garbage).</summary>
+    sealed class Scratch
+    {
+        public readonly List<Matter> Matter = new List<Matter>(), Pool = new List<Matter>(), Picked = new List<Matter>();
+        public readonly List<float> Richness = new List<float>();
+    }
+    [ThreadStatic] static Scratch scratch;
+    static readonly Comparison<Matter> RarestFirstOrder = (a, b) => Rarity(a).CompareTo(Rarity(b));
+
+    /// <summary>Works a makeup out into this thread's lists: Matter and Richness hold it until the next call.</summary>
+    Scratch Work(ulong paletteSeed, out byte elementMask)
+    {
+        Scratch s = scratch ??= new Scratch();
+        List<Matter> matter = s.Matter, pool = s.Pool, picked = s.Picked;
+        List<float> richness = s.Richness;
+        matter.Clear();
+        richness.Clear();
+        if (Wide) { WideMakeup(paletteSeed, matter, richness, out elementMask); return s; }
         var rng = new Rng(SeedHash.Combine(paletteSeed, 0x54524345));
-        var matter = new List<Matter> { Signature };
-        var richness = new List<float> { (float)(Richness[0] * rng.Range(0.75, 1.25)) };
-        var pool = new List<Matter>(ElementKinds);
+        matter.Add(Signature);
+        richness.Add((float)(Richness[0] * rng.Range(0.75, 1.25)));
+        pool.Clear();
+        pool.AddRange(ElementKinds);
         pool.Remove(Signature);
         double countRoll = rng.NextDouble();
         int traces = countRoll < 0.3 ? 1 : countRoll < 0.65 ? 2 : countRoll < 0.9 ? 3 : 4;
-        var picked = new List<Matter>();
+        picked.Clear();
         for (int i = 0; i < traces; i++) picked.Add(TakeWeighted(pool, ref rng));
-        picked.Sort((a, b) => Rarity(a).CompareTo(Rarity(b))); // rare ones claim rock first, as in a family
+        picked.Sort(RarestFirstOrder); // rare ones claim rock first, as in a family
         foreach (Matter m in picked)
         {
             matter.Add(m);
@@ -281,7 +310,9 @@ public sealed class AsteroidFamily
         if (BigBody && extra.Chance(MoonRareChance))
         {
             // A moon's rare material claims rock right after the signature (rarest first), at a trace's share.
-            matter.Insert(1, TakeWeighted(new List<Matter>(RareKinds), ref extra));
+            pool.Clear();
+            pool.AddRange(RareKinds);
+            matter.Insert(1, TakeWeighted(pool, ref extra));
             richness.Insert(1, (float)extra.Range(TraceMin, TraceMax));
         }
         if (extra.Chance(CoverTraceChance))
@@ -296,14 +327,14 @@ public sealed class AsteroidFamily
         }
         elementMask = 0;
         for (int i = 0; i < Elements.Length && i < 8; i++) if (matter.Contains(Elements[i])) elementMask |= (byte)(1 << i);
-        return new AsteroidMakeup(Natural, matter.ToArray(), richness.ToArray());
+        return s;
     }
 
     /// <summary>
     /// A body of a wide family (a planet): the same natural material and elements, each element's richness varied by up to a quarter each
     /// way, and (about one time in seven for each, never the signature) an element left out, though never fewer than two remain.
     /// </summary>
-    AsteroidMakeup WideMakeup(ulong paletteSeed, out byte elementMask)
+    void WideMakeup(ulong paletteSeed, List<Matter> matter, List<float> richness, out byte elementMask)
     {
         var rng = new Rng(SeedHash.Combine(paletteSeed, 0x4D4B));
         int n = Elements.Length;
@@ -320,8 +351,6 @@ public sealed class AsteroidFamily
         for (int i = 0; i < n; i++) vary[i] = rng.Range(0.75, 1.25);
 
         elementMask = 0;
-        var matter = new List<Matter>();
-        var richness = new List<float>();
         for (int i = 0; i < n; i++)
         {
             if (!present[i]) continue;
@@ -329,7 +358,6 @@ public sealed class AsteroidFamily
             matter.Add(Elements[i]);
             richness.Add((float)(Richness[i] * vary[i]));
         }
-        return new AsteroidMakeup(Natural, matter.ToArray(), richness.ToArray());
     }
 
     /// <summary>The makeup an element mask and palette seed stand for (the same as MakeupFor gave).</summary>

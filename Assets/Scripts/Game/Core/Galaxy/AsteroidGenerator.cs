@@ -49,21 +49,73 @@ public sealed class AsteroidGenerator
 
     void GenerateField(Long3 sector, List<GeneratedAsteroid> result)
     {
-        var run = new Run(seed);
+        Run run = Run.For(seed);
         // A sector in a void (the common case: most space is) has no field at all.
         GalaxyField field = run.FieldOfSector(sector);
         if (field == null) return;
 
+        // Only cells whose centre is inside a lobe can hold an asteroid (GalaxyField.DensityAt), so only the box around the lobes is looked at.
         const int n = CellsPerAxis;
-        long baseX = sector.X * n, baseY = sector.Y * n, baseZ = sector.Z * n;
-        for (int k = 0; k < n; k++)
-            for (int j = 0; j < n; j++)
-                for (int i = 0; i < n; i++)
+        Double3 at = GalacticPosition.CentreOf(sector) - field.Centre;
+        double loX = double.MaxValue, loY = double.MaxValue, loZ = double.MaxValue, hiX = double.MinValue, hiY = double.MinValue, hiZ = double.MinValue;
+        foreach (FieldLobe lobe in field.Lobes)
+        {
+            Double3 o = lobe.Offset - at; // the lobe's centre from the sector's
+            loX = Math.Min(loX, o.X - lobe.Radius); hiX = Math.Max(hiX, o.X + lobe.Radius);
+            loY = Math.Min(loY, o.Y - lobe.Radius); hiY = Math.Max(hiY, o.Y + lobe.Radius);
+            loZ = Math.Min(loZ, o.Z - lobe.Radius); hiZ = Math.Max(hiZ, o.Z + lobe.Radius);
+        }
+        int i0 = CellAt(loX), i1 = CellAt(hiX), j0 = CellAt(loY), j1 = CellAt(hiY), k0 = CellAt(loZ), k1 = CellAt(hiZ);
+        i0 = Math.Max(0, i0); j0 = Math.Max(0, j0); k0 = Math.Max(0, k0);
+        i1 = Math.Min(n - 1, i1); j1 = Math.Min(n - 1, j1); k1 = Math.Min(n - 1, k1);
+        if (i0 > i1 || j0 > j1 || k0 > k1) return;
+
+        var first = new Long3(sector.X * n, sector.Y * n, sector.Z * n);
+        run.Begin(first);
+        for (int k = k0; k <= k1; k++)
+            for (int j = j0; j <= j1; j++)
+                for (int i = i0; i <= i1; i++)
                 {
-                    var cell = new Long3(baseX + i, baseY + j, baseZ + k);
+                    var cell = new Long3(first.X + i, first.Y + j, first.Z + k);
                     if (!run.Stays(cell)) continue;
                     result.Add(run.Build(sector, i + n * j + n * n * k, cell));
                 }
+    }
+
+    /// <summary>The cell along one axis that a distance from the sector's centre is in (it can be outside the sector).</summary>
+    static int CellAt(double fromCentre) => (int)Math.Floor((fromCentre + GalacticPosition.HalfSector) / GalaxyRules.CellSize);
+
+    /// <summary>
+    /// Whether any asteroid's surface (its bounding sphere) is nearer than this to a place: the same answer as generating the sectors around it
+    /// and measuring to each asteroid, but only the few cells close enough are worked out. Good for clearances up to about a sector.
+    /// </summary>
+    public bool AnyWithin(GalacticPosition place, double clearance)
+    {
+        double reach = clearance + GalaxyRules.MaxBoundingRadius;
+        Run run = Run.For(seed);
+        const int n = CellsPerAxis;
+        var first = new Long3(place.Sector.X * n, place.Sector.Y * n, place.Sector.Z * n);
+        run.Begin(first);
+        int i1 = CellAt(place.Offset.X + reach), j1 = CellAt(place.Offset.Y + reach), k1 = CellAt(place.Offset.Z + reach);
+        for (int k = CellAt(place.Offset.Z - reach); k <= k1; k++) // an asteroid is always inside its own cell (GalaxyRules.Jitter)
+            for (int j = CellAt(place.Offset.Y - reach); j <= j1; j++)
+                for (int i = CellAt(place.Offset.X - reach); i <= i1; i++)
+                {
+                    var cell = new Long3(first.X + i, first.Y + j, first.Z + k);
+                    if (run.Stays(cell) && GalacticPosition.Distance(place, run.PlaceOf(cell, out float bound)) - bound < clearance) return true;
+                }
+
+        // A planet's satellites, in the field cells the reach touches (a satellite is kept only in its own planet's field cell: see Generate).
+        Long3 lo = GalaxyLayout.CellOf((place - new Double3(reach, reach, reach)).Sector), hi = GalaxyLayout.CellOf((place + new Double3(reach, reach, reach)).Sector);
+        for (long x = lo.X; x <= hi.X; x++)
+            for (long y = lo.Y; y <= hi.Y; y++)
+                for (long z = lo.Z; z <= hi.Z; z++)
+                {
+                    var fieldCell = new Long3(x, y, z);
+                    foreach (GeneratedAsteroid a in SatellitesOfCell(fieldCell))
+                        if (GalacticPosition.Distance(place, a.Position) - a.BoundingRadius < clearance && GalaxyLayout.CellOf(a.Position.Sector) == fieldCell) return true;
+                }
+        return false;
     }
 
     /// <summary>The satellites of the planet in a field cell (none when it has no planet), worked out once per cell.</summary>
@@ -127,7 +179,7 @@ public sealed class AsteroidGenerator
             Double3 axis = shape.Direction();
             if (spinRoll < GalaxyRules.SpinChance) spin = axis * rate;
 
-            family.MakeupFor(paletteSeed, out byte mask);
+            byte mask = family.MaskFor(paletteSeed);
             into.Add(new GeneratedAsteroid(new BodyId(position.Sector, SatelliteFirstIndex + i), position, mass, (float)bound, (float)BodyResolution.SpacingFor(mass), family, mask,
                                            shapeSeed, paletteSeed, lump, frequency, rotation, spin));
         }
@@ -164,31 +216,95 @@ public sealed class AsteroidGenerator
 
     const int CellsPerAxis = GalaxyRules.CellsPerSector;
 
-    /// <summary>One call's working memory: raw candidates and their outcomes, so a cell is worked out once.</summary>
+    /// <summary>
+    /// The working memory of a call: raw candidates and their outcomes, so a cell is worked out once. One is kept per thread and used again by
+    /// every call on it (Begin forgets the last one's cells), because a new one per sector made about 2 MB of garbage each time. The cells of
+    /// the sector asked for and Margin around it are in a flat array; the rare chain of neighbours that goes further out gets slots after them.
+    /// </summary>
     sealed class Run
     {
-        readonly long seed;
-        readonly Dictionary<Long3, Raw> raws = new Dictionary<Long3, Raw>();
-        readonly Dictionary<Long3, bool> stays = new Dictionary<Long3, bool>();
-        readonly Dictionary<Long3, GalaxyField> fields = new Dictionary<Long3, GalaxyField>();
-        readonly HashSet<Long3> noField = new HashSet<Long3>();
+        const int Margin = 4, Side = CellsPerAxis + 2 * Margin, Window = Side * Side * Side;
+        const int MaxFields = 256;
+        const byte Unknown = 0, Empty = 1, Candidate = 2, Kept = 3, Dropped = 4;
 
-        public Run(long seed) { this.seed = seed; }
+        [ThreadStatic] static Run shared;
+
+        readonly long seed;
+        Long3 origin; // the cell of slot 0
+        byte[] state = new byte[Window + 64];
+        int[] rawOf = new int[Window + 64]; // where a slot's candidate is in raws (Candidate, Kept and Dropped)
+        int slots = Window;
+        readonly Dictionary<Long3, int> far = new Dictionary<Long3, int>();
+        Raw[] raws = new Raw[512];
+        int rawCount;
+
+        // The fields of the field cells looked at (null: a void). They never change, so they are kept between calls.
+        readonly Dictionary<Long3, GalaxyField> fields = new Dictionary<Long3, GalaxyField>();
+        Long3 lastSector;
+        GalaxyField lastField;
+        bool haveLast;
+
+        Run(long seed) { this.seed = seed; }
+
+        /// <summary>This thread's working memory for a galaxy. Call Begin before asking about cells.</summary>
+        public static Run For(long seed)
+        {
+            if (shared == null || shared.seed != seed) shared = new Run(seed);
+            return shared;
+        }
+
+        /// <summary>Forgets the last call's cells. The window is put around the sector whose first cell this is.</summary>
+        public void Begin(Long3 firstCell)
+        {
+            origin = new Long3(firstCell.X - Margin, firstCell.Y - Margin, firstCell.Z - Margin);
+            Array.Clear(state, 0, slots);
+            slots = Window;
+            far.Clear();
+            rawCount = 0;
+        }
 
         public GalaxyField FieldOfSector(Long3 sector)
         {
+            if (haveLast && lastSector == sector) return lastField;
             Long3 cell = GalaxyLayout.CellOf(sector);
-            if (fields.TryGetValue(cell, out GalaxyField known)) return known;
-            if (noField.Contains(cell)) return null;
-            GalaxyField field = GalaxyLayout.FieldOfCell(seed, cell);
-            if (field == null) noField.Add(cell); else fields[cell] = field;
+            if (!fields.TryGetValue(cell, out GalaxyField field))
+            {
+                if (fields.Count >= MaxFields) fields.Clear();
+                fields[cell] = field = GalaxyLayout.FieldOfCell(seed, cell);
+            }
+            lastSector = sector; lastField = field; haveLast = true;
             return field;
+        }
+
+        int SlotOf(Long3 cell)
+        {
+            long x = cell.X - origin.X, y = cell.Y - origin.Y, z = cell.Z - origin.Z;
+            if (x >= 0 && x < Side && y >= 0 && y < Side && z >= 0 && z < Side) return (int)(x + Side * (y + Side * z));
+            if (far.TryGetValue(cell, out int slot)) return slot;
+            if (slots == state.Length)
+            {
+                Array.Resize(ref state, slots + 256);
+                Array.Resize(ref rawOf, slots + 256);
+            }
+            far[cell] = slots;
+            return slots++;
+        }
+
+        /// <summary>Works the cell's candidate out if it isn't yet. False when there is none.</summary>
+        bool HasRaw(Long3 cell, int slot)
+        {
+            byte known = state[slot];
+            if (known != Unknown) return known != Empty;
+            if (rawCount == raws.Length) Array.Resize(ref raws, rawCount * 2);
+            if (!MakeRaw(cell, out raws[rawCount])) { state[slot] = Empty; return false; }
+            rawOf[slot] = rawCount++;
+            state[slot] = Candidate;
+            return true;
         }
 
         /// <summary>A candidate in a cell before the gap rule: whether there is one, and the numbers that rule needs.</summary>
         struct Raw
         {
-            public bool Present;
             public double Mass;
             public float Bound, Lump, LumpFrequency;
             public double Jx, Jy, Jz;
@@ -202,24 +318,17 @@ public sealed class AsteroidGenerator
         /// <summary>Where the cell's centre is from its sector's centre, along one axis.</summary>
         static double CentreInSector(long cellAxis) => (SeedHash.FloorMod(cellAxis, CellsPerAxis) + 0.5) * GalaxyRules.CellSize - GalacticPosition.HalfSector;
 
-        Raw RawOf(Long3 cell)
+        /// <summary>The cell's candidate, or false when it has none.</summary>
+        bool MakeRaw(Long3 cell, out Raw raw)
         {
-            if (raws.TryGetValue(cell, out Raw known)) return known;
-            Raw raw = MakeRaw(cell);
-            raws[cell] = raw;
-            return raw;
-        }
-
-        Raw MakeRaw(Long3 cell)
-        {
-            var none = new Raw();
+            raw = default;
             Long3 sector = SectorOf(cell);
             GalaxyField field = FieldOfSector(sector);
-            if (field == null) return none;
+            if (field == null) return false;
 
             var centre = new GalacticPosition(sector, new Double3(CentreInSector(cell.X), CentreInSector(cell.Y), CentreInSector(cell.Z)));
             double density = field.DensityAt(centre);
-            if (density <= 0.0) return none;
+            if (density <= 0.0) return false;
 
             ulong hash = SeedHash.Hash(seed, cell.X, cell.Y, cell.Z, 0x4153544552);
             var rng = new Rng(hash);
@@ -235,7 +344,7 @@ public sealed class AsteroidGenerator
             double roughRoll = rng.NextDouble(); // drawn last, so it changes none of the values above
 
             AsteroidFamily family = field.Family;
-            if (roll >= density * family.Tightness) return none;
+            if (roll >= density * family.Tightness) return false;
 
             double mass = Math.Min(GalaxyRules.MaxMass, Math.Max(GalaxyRules.MinMass, family.MassAt(massRoll)));
             Shape(mass, family, lumpRoll, frequencyRoll, roughRoll, out double bound, out float lumpValue, out float frequency);
@@ -247,35 +356,39 @@ public sealed class AsteroidGenerator
                 double py = cell.Y * GalaxyRules.CellSize + GalaxyRules.CellSize * 0.5 - GalacticPosition.HalfSector + jy;
                 double pz = cell.Z * GalaxyRules.CellSize + GalaxyRules.CellSize * 0.5 - GalacticPosition.HalfSector + jz;
                 if (Math.Sqrt(px * px + py * py + pz * pz) - bound < GalaxyRules.HomeAreaReach &&
-                    !GalaxyRules.ClearOfHome(px, py, pz, bound)) return none;
+                    !GalaxyRules.ClearOfHome(px, py, pz, bound)) return false;
             }
 
-            return new Raw
+            raw = new Raw
             {
-                Present = true, Mass = mass, Bound = (float)bound, Lump = lumpValue, LumpFrequency = frequency,
+                Mass = mass, Bound = (float)bound, Lump = lumpValue, LumpFrequency = frequency,
                 Jx = jx, Jy = jy, Jz = jz, Priority = priority, Hash = hash, Family = family,
             };
+            return true;
         }
 
         /// <summary>Whether the cell's candidate stays: there is one, and no higher-priority candidate that stays is too close.</summary>
         public bool Stays(Long3 cell)
         {
-            if (stays.TryGetValue(cell, out bool known)) return known;
-            Raw mine = RawOf(cell);
-            bool result = mine.Present;
+            int slot = SlotOf(cell);
+            if (state[slot] >= Kept) return state[slot] == Kept;
+            if (!HasRaw(cell, slot)) return false;
+            Raw mine = raws[rawOf[slot]]; // a copy: raws can move while the neighbours are worked out
+            bool result = true;
             for (int dz = -1; dz <= 1 && result; dz++)
                 for (int dy = -1; dy <= 1 && result; dy++)
                     for (int dx = -1; dx <= 1 && result; dx++)
                     {
                         if (dx == 0 && dy == 0 && dz == 0) continue;
                         var other = new Long3(cell.X + dx, cell.Y + dy, cell.Z + dz);
-                        Raw theirs = RawOf(other);
-                        if (!theirs.Present) continue;
+                        int theirSlot = SlotOf(other);
+                        if (!HasRaw(other, theirSlot)) continue;
+                        ref Raw theirs = ref raws[rawOf[theirSlot]];
                         bool theyWin = theirs.Priority > mine.Priority || (theirs.Priority == mine.Priority && Compare(other, cell) > 0);
                         if (!theyWin || !TooClose(cell, mine, other, theirs)) continue;
                         if (Stays(other)) result = false;
                     }
-            stays[cell] = result;
+            state[slot] = result ? Kept : Dropped;
             return result;
         }
 
@@ -287,7 +400,7 @@ public sealed class AsteroidGenerator
             return c != 0 ? c : a.Z.CompareTo(b.Z);
         }
 
-        static bool TooClose(Long3 cellA, Raw a, Long3 cellB, Raw b)
+        static bool TooClose(Long3 cellA, in Raw a, Long3 cellB, in Raw b)
         {
             double dx = (cellA.X - cellB.X) * GalaxyRules.CellSize + (a.Jx - b.Jx);
             double dy = (cellA.Y - cellB.Y) * GalaxyRules.CellSize + (a.Jy - b.Jy);
@@ -296,10 +409,22 @@ public sealed class AsteroidGenerator
             return dx * dx + dy * dy + dz * dz < reach * reach;
         }
 
+        static GalacticPosition PositionOf(Long3 sector, Long3 cell, in Raw raw) =>
+            new GalacticPosition(sector, new Double3(CentreInSector(cell.X) + raw.Jx, CentreInSector(cell.Y) + raw.Jy, CentreInSector(cell.Z) + raw.Jz));
+
+        /// <summary>Where the asteroid of a cell is and how far it reaches. Only for a cell that Stays.</summary>
+        public GalacticPosition PlaceOf(Long3 cell, out float bound)
+        {
+            ref Raw raw = ref raws[rawOf[SlotOf(cell)]];
+            bound = raw.Bound;
+            return PositionOf(SectorOf(cell), cell, raw);
+        }
+
+        /// <summary>The asteroid of a cell. Only for a cell that Stays.</summary>
         public GeneratedAsteroid Build(Long3 sector, int index, Long3 cell)
         {
-            Raw raw = RawOf(cell);
-            var position = new GalacticPosition(sector, new Double3(CentreInSector(cell.X) + raw.Jx, CentreInSector(cell.Y) + raw.Jy, CentreInSector(cell.Z) + raw.Jz));
+            Raw raw = raws[rawOf[SlotOf(cell)]];
+            GalacticPosition position = PositionOf(sector, cell, raw);
 
             var rng = new Rng(SeedHash.Combine(raw.Hash, 0x4C4F4F4B));
             ulong shapeSeed = rng.NextULong();
@@ -315,7 +440,7 @@ public sealed class AsteroidGenerator
             Double3 axis = rng.Direction();
             if (spinRoll < GalaxyRules.SpinChance) spin = axis * rate;
 
-            raw.Family.MakeupFor(paletteSeed, out byte mask);
+            byte mask = raw.Family.MaskFor(paletteSeed);
             return new GeneratedAsteroid(new BodyId(sector, index), position, raw.Mass, raw.Bound, (float)BodyResolution.SpacingFor(raw.Mass), raw.Family, mask,
                                          shapeSeed, paletteSeed, raw.Lump, raw.LumpFrequency, rotation, spin);
         }

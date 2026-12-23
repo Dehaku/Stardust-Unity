@@ -73,6 +73,9 @@ public sealed class StationLayout
     readonly HashSet<Long3> rolledNone = new HashSet<Long3>();
     readonly Dictionary<Long3, GeneratedStation> exchangeCache = new Dictionary<Long3, GeneratedStation>();
     readonly HashSet<Long3> exchangeNone = new HashSet<Long3>();
+    // Place's points in a field's cell, and how far each is from that field.
+    readonly GalacticPosition[] spotAt = new GalacticPosition[Attempts];
+    readonly double[] spotScore = new double[Attempts];
 
     public StationLayout(long galaxySeed)
     {
@@ -115,6 +118,50 @@ public sealed class StationLayout
 
     /// <summary>Like Within, with the Exchange stations too.</summary>
     public void WithinAll(GalacticPosition centre, double range, List<GeneratedStation> into) => Gather(centre, range, into, true);
+
+    /// <summary>
+    /// WithinAll done a few cells at a time, for a range so big that working it all out at once would stop the game (the map at 600 km: about
+    /// 1,000 cells). Step until it returns true; Found is then what WithinAll gives, in the same order. Until then it holds what was found so far.
+    /// </summary>
+    public sealed class Sweep
+    {
+        readonly StationLayout layout;
+        readonly GalacticPosition centre;
+        readonly double range;
+        readonly Long3 lo, hi;
+        long x, y, z;
+        public readonly List<GeneratedStation> Found;
+        public bool Done { get; private set; }
+
+        /// <summary>The list is cleared and becomes Found.</summary>
+        public Sweep(StationLayout layout, GalacticPosition centre, double range, List<GeneratedStation> into)
+        {
+            this.layout = layout; this.centre = centre; this.range = range;
+            Found = into;
+            into.Clear();
+            lo = CellOf(centre - new Double3(range, range, range));
+            hi = CellOf(centre + new Double3(range, range, range));
+            x = lo.X; y = lo.Y; z = lo.Z;
+        }
+
+        /// <summary>Looks at up to this many more cells. True when all are done.</summary>
+        public bool Step(int cells)
+        {
+            while (!Done && cells-- > 0)
+            {
+                GeneratedStation s = layout.InCellAny(new Long3(x, y, z));
+                if (s != null && GalacticPosition.Distance(centre, s.Position) <= range) Found.Add(s);
+                if (++z <= hi.Z) continue;
+                z = lo.Z;
+                if (++y <= hi.Y) continue;
+                y = lo.Y;
+                if (++x <= hi.X) continue;
+                Found.Sort((a, b) => GalacticPosition.Distance(centre, a.Position).CompareTo(GalacticPosition.Distance(centre, b.Position)));
+                Done = true;
+            }
+            return Done;
+        }
+    }
 
     void Gather(GalacticPosition centre, double range, List<GeneratedStation> into, bool withExchange)
     {
@@ -171,22 +218,28 @@ public sealed class StationLayout
         GalacticPosition cellCentre = StarLayout.CellCentre(cell);
         double room = CellSize * 0.5 - EdgeMargin;
 
-        bool haveBest = false;
-        GalacticPosition best = cellCentre;
-        double bestScore = double.NegativeInfinity;
+        // The first clear point in empty space wins. Whether a point is clear of moons and planets is by far the slowest thing to ask (it works
+        // out whole regions), so points in a field's cell only note their score, and are asked about, best first, when no empty space was found.
+        int spots = 0;
         for (int i = 0; i < Attempts; i++)
         {
             GalacticPosition p = cellCentre + new Double3(rng.Range(-room, room), rng.Range(-room, room), rng.Range(-room, room));
             if (!ClearOfHomeAndStars(p)) continue;
             GalaxyField field = GalaxyLayout.FieldOfCell(seed, GalaxyLayout.CellOf(p.Sector));
-            if (!ClearOfBodies(p)) continue;
-            if (field == null) { best = p; haveBest = true; break; } // empty space: no asteroid is ever generated here
+            if (field == null) { if (ClearOfBodies(p)) return p; continue; } // empty space: no asteroid is ever generated here
             if (voidOnly) continue;
-            double score = FieldGap(field, p);
-            if (score > bestScore) { bestScore = score; best = p; haveBest = true; }
+            spotAt[spots] = p;
+            spotScore[spots++] = FieldGap(field, p);
         }
-        if (!haveBest) return null;
-        return best;
+        while (spots > 0)
+        {
+            int best = 0;
+            for (int i = 1; i < spots; i++) if (spotScore[i] > spotScore[best]) best = i; // the first of equals
+            if (ClearOfBodies(spotAt[best])) return spotAt[best];
+            spots--;
+            for (int i = best; i < spots; i++) { spotAt[i] = spotAt[i + 1]; spotScore[i] = spotScore[i + 1]; }
+        }
+        return null;
     }
 
     bool ClearOfHomeAndStars(GalacticPosition p)

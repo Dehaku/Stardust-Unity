@@ -126,6 +126,8 @@ Shader "Stardust/AsteroidOre"
                 return output;
             }
 
+            // Compile time matters here: the web build stops for as long as Windows' shader compiler takes the first time a rock is drawn (about 2.4 s
+            // before 2026-12-22, about 1.7 s since the noise is one loop and hashes four corners at a time). Check it before adding to this shader.
             half4 Triplanar(float3 position, float3 weights, float slice)
             {
                 half4 x = SAMPLE_TEXTURE2D_ARRAY(_MatterArray, sampler_MatterArray, position.zy, slice);
@@ -155,14 +157,13 @@ Shader "Stardust/AsteroidOre"
                 float3 f = frac(x);
                 float3 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
                 float3 du = 30.0 * f * f * (f * (f - 2.0) + 1.0);
-                float a = Hash13(i);
-                float b = Hash13(i + float3(1, 0, 0));
-                float c = Hash13(i + float3(0, 1, 0));
-                float d = Hash13(i + float3(1, 1, 0));
-                float e = Hash13(i + float3(0, 0, 1));
-                float g = Hash13(i + float3(1, 0, 1));
-                float h = Hash13(i + float3(0, 1, 1));
-                float k = Hash13(i + float3(1, 1, 1));
+                // The hash of the eight corners (Hash13 of i + 0 or 1 on each axis), four at a time.
+                float4 cx = frac((i.x + float4(0, 1, 0, 1)) * 0.1031), cy = frac((i.y + float4(0, 0, 1, 1)) * 0.1031);
+                float2 cz = frac((i.z + float2(0, 1)) * 0.1031);
+                float4 flat4 = cy * (cy + 31.32);
+                float4 d0 = cx * (cz.x + 31.32) + flat4 + cz.x * (cx + 31.32), d1 = cx * (cz.y + 31.32) + flat4 + cz.y * (cx + 31.32);
+                float4 h0 = frac((cx + cy + 2.0 * d0) * (cz.x + d0)), h1 = frac((cx + cy + 2.0 * d1) * (cz.y + d1));
+                float a = h0.x, b = h0.y, c = h0.z, d = h0.w, e = h1.x, g = h1.y, h = h1.z, k = h1.w;
                 float k1 = b - a, k2 = c - a, k3 = e - a;
                 float k4 = a - b - c + d, k5 = a - c - e + h, k6 = a - b - e + g;
                 float k7 = -a + b + c - d + e - g - h + k;
@@ -174,25 +175,19 @@ Shader "Stardust/AsteroidOre"
             }
 
             // Slope (object space gradient of a height field) of grain, pits and cracks at a point; crack = 0..1 how deep in a crack.
-            float3 BumpGradient(float3 p, float dist, out float crack)
+            float3 BumpGradient(float4 nA, float4 nB, float4 nC, float nKeep, float dist, out float crack)
             {
                 float fadeA = 1.0 - saturate((dist - 40.0) / 140.0);
                 float fadeB = 1.0 - saturate((dist - 10.0) / 40.0);
                 float fadeC = 1.0 - saturate((dist - 60.0) / 150.0);
                 float3 g = 0;
                 crack = 0;
-                float4 nA = Noised(p * 4.0 + 7.3);
                 g += nA.yzw * (0.06 * 4.0 * fadeA);
-                if (fadeB > 0.001)
-                {
-                    float4 nB = Noised(p * 11.0 + 19.1);
-                    g += nB.yzw * (0.026 * 11.0 * fadeB);
-                }
+                g += nB.yzw * (0.026 * 11.0 * fadeB);
                 // Cracks: where a smooth noise crosses its middle value, a groove with steep walls. The grain noise jitters the
                 // line so it's jagged, and a slow noise keeps only some stretches of it, so cracks read as broken fractures
                 // rather than the closed, even loops of a contour map.
-                float4 nC = Noised(p * 1.3 + 3.7 + (nA.x - 0.5) * 0.45);
-                float keep = smoothstep(0.42, 0.62, Noised(p * 0.35 + 29.1).x);
+                float keep = smoothstep(0.42, 0.62, nKeep);
                 float s = nC.x * 2.0 - 1.0;
                 float t = saturate(abs(s) / 0.035);
                 float slope = 0.03 * 6.0 * t * (1.0 - t) / 0.035;
@@ -202,6 +197,11 @@ Shader "Stardust/AsteroidOre"
                 if (len > 1.4) g *= 1.4 / len;
                 return g;
             }
+
+            // Where each noise is taken (x scale, y offset): grain, fine grain, cracks, which stretches of them show, three sizes of patches, the
+            // ragged edge of a fresh cut, the breathing of rare matter's glow.
+            static const float2 NoiseAt[9] = { float2(4.0, 7.3), float2(11.0, 19.1), float2(1.3, 3.7), float2(0.35, 29.1), float2(0.045, 11.7),
+                                               float2(0.17, 41.3), float2(0.8, 77.1), float2(3.1, 5.3), float2(0.6, 0.0) };
 
             half4 Frag(Varyings input, FRONT_FACE_TYPE facing : FRONT_FACE_SEMANTIC) : SV_Target
             {
@@ -249,13 +249,33 @@ Shader "Stardust/AsteroidOre"
                 if (!IS_FRONT_VFACE(facing, true, false) && !normalFacesViewer)
                     return half4(MixFog(albedo * _BackFaceTint.rgb, input.fogFactor), 1);
 
+                float3 positionOS = input.positionOS;
+                float viewDist = distance(_WorldSpaceCameraPos, input.positionWS);
+                float fresh = saturate(input.cavity.y);
+                float glowAmount = max(glow.x, max(glow.y, glow.z));
+
+                // All the noise the look needs, in one loop: only what is wanted here is worked out, and the shader holds one copy of the noise.
+                bool wantBumps = _BodyBumps > 0.5 && viewDist < 220.0, wantMacro = _BodyMacro > 0.5;
+                float4 noise[9];
+                bool want[9] = { wantBumps, wantBumps && viewDist < 49.95, wantBumps, wantBumps, wantMacro, wantMacro, wantMacro,
+                                 _BodyFreshCuts > 0.5 && fresh > 0.001 && fresh < 0.999, _BodyGlints > 0.5 && glowAmount > 0.01 };
+                [loop] for (int q = 0; q < 9; q++)
+                {
+                    noise[q] = 0;
+                    [branch] if (want[q])
+                    {
+                        float2 at = NoiseAt[q];
+                        noise[q] = Noised(positionOS * at.x + at.y + (q == 2 ? (noise[0].x - 0.5) * 0.45 : 0.0));
+                    }
+                }
+
                 // Fresh cuts: crust is a little duller, dustier and rougher than the plain look, fresh a little cleaner and brighter with the full metal
                 // shine. The mesh's freshness ramps across a voxel or two at a cut's edge; a slow noise roughens that edge so it isn't a clean line.
                 float freshAmt = 1.0;
                 if (_BodyFreshCuts > 0.5)
                 {
-                    float f = saturate(input.cavity.y);
-                    if (f > 0.001 && f < 0.999) f = saturate(f + (Noised(input.positionOS * 3.1 + 5.3).x - 0.5) * 0.35);
+                    float f = fresh;
+                    if (f > 0.001 && f < 0.999) f = saturate(f + (noise[7].x - 0.5) * 0.35);
                     freshAmt = smoothstep(0.1, 0.9, f);
                     half lum = Luminance(albedo);
                     half3 crustCol = lerp(half3(lum, lum, lum), albedo, 0.62) * half3(0.8, 0.76, 0.71);
@@ -266,26 +286,24 @@ Shader "Stardust/AsteroidOre"
                     glint *= lerp(0.12, 1.0, freshAmt);
                 }
 
-                float3 positionOS = input.positionOS;
-                float viewDist = distance(_WorldSpaceCameraPos, input.positionWS);
                 float3 normalWS = normalize(input.normalWS);
 
                 // Surface bumps: tilt the normal by the slope of grain, pits and cracks (object-space noise).
                 float crack = 0;
-                if (_BodyBumps > 0.5 && viewDist < 220.0)
+                if (wantBumps)
                 {
-                    float3 slope = BumpGradient(positionOS, viewDist, crack);
+                    float3 slope = BumpGradient(noise[0], noise[1], noise[2], noise[3].x, viewDist, crack);
                     slope -= dot(slope, normalOS) * normalOS;
                     normalWS = normalize(TransformObjectToWorldNormal(normalize(normalOS - slope)));
                     albedo *= 1.0 - 0.5 * crack;
                 }
 
                 // Large-scale variation: patches of dark and light, a slight warm/cool drift, and the main matter again at a much larger scale.
-                if (_BodyMacro > 0.5)
+                if (wantMacro)
                 {
-                    float m1 = Noised(positionOS * 0.045 + 11.7).x;
-                    float m2 = Noised(positionOS * 0.17 + 41.3).x;
-                    float m3 = Noised(positionOS * 0.8 + 77.1).x;
+                    float m1 = noise[4].x;
+                    float m2 = noise[5].x;
+                    float m3 = noise[6].x;
                     float patch = (m1 - 0.5) * 0.9 + (m2 - 0.5) * 0.6 + (m3 - 0.5) * 0.4;
                     albedo *= max(1.0 + patch * 0.6, 0.3);
                     albedo *= lerp(float3(1.05, 1.0, 0.93), float3(0.93, 0.99, 1.06), saturate(m1 * 1.6 - 0.3));
@@ -354,10 +372,9 @@ Shader "Stardust/AsteroidOre"
                         }
                     }
                     // Rare matter: a faint, slowly breathing glow in its own colour (stays well under 1: it must not read as a light).
-                    float glowAmount = max(glow.x, max(glow.y, glow.z));
                     if (glowAmount > 0.01)
                     {
-                        float breath = 0.85 + 0.15 * sin(_Time.y * 0.8 + Noised(positionOS * 0.6).x * 6.0);
+                        float breath = 0.85 + 0.15 * sin(_Time.y * 0.8 + noise[8].x * 6.0);
                         color.rgb += glow * (0.14 * breath);
                     }
                 }

@@ -18,6 +18,8 @@ public sealed partial class MapScreen
     const int BodyCacheCells = 70000;
     /// <summary>Milliseconds a frame may spend sweeping cells.</summary>
     const double BodyBudgetMs = 2.5;
+    /// <summary>Milliseconds a frame may spend searching for stations.</summary>
+    const double StationBudgetMs = 2.5;
     const int CellsPerStep = 2;
 
     public struct VesselMark { public int Id; public string Name; public GalacticPosition At; }
@@ -30,7 +32,9 @@ public sealed partial class MapScreen
     readonly List<GalacticPosition> stationAt = new List<GalacticPosition>();
 
     // Generated stations (the layout's, within the scan range), minus any that are loaded as a live Station.
-    readonly List<GeneratedStation> genAll = new List<GeneratedStation>();
+    List<GeneratedStation> genAll = new List<GeneratedStation>(), genNext = new List<GeneratedStation>();
+    /// <summary>The station search going on (into genNext), or null. A big one takes several frames; the last finished list stays drawn meanwhile.</summary>
+    StationLayout.Sweep genSweep;
     readonly List<GeneratedStation> genShown = new List<GeneratedStation>();
     StationLayout genLayout;
     // Derelict ships the player has seen or scanned, within the scan range (the streamer keeps the full list).
@@ -197,22 +201,31 @@ public sealed partial class MapScreen
     void RefreshGenStations()
     {
         StationLayout layout = StationStreamer.Layout;
-        if (layout == null) { genAll.Clear(); genShown.Clear(); genLayout = null; genStale = true; return; }
+        if (layout == null) { genAll.Clear(); genShown.Clear(); genSweep = null; genLayout = null; genStale = true; return; }
         double range = scanRangeKm * 1000.0 + StarMarginMetres;
         if (genStale || layout != genLayout || range != genRange || GalacticPosition.Distance(genAt, cam.Centre) > StarRelookMetres)
         {
+            if (layout != genLayout) genAll.Clear(); // another galaxy's
             genLayout = layout;
             genRange = range;
             genAt = cam.Centre;
             genStale = false;
-            layout.WithinAll(cam.Centre, range, genAll);
+            genSweep = new StationLayout.Sweep(layout, cam.Centre, range, genNext);
         }
+        if (genSweep != null)
+        {
+            var watch = Stopwatch.StartNew();
+            while (!genSweep.Step(1) && watch.Elapsed.TotalMilliseconds < StationBudgetMs) { }
+            if (genSweep.Done) { (genAll, genNext) = (genNext, genAll); genSweep = null; }
+        }
+        // The first search shows as it fills in.
+        List<GeneratedStation> known = genSweep != null && genAll.Count == 0 ? genNext : genAll;
         // A station that is loaded is drawn as the live one; the rest only while inside the scan range.
         genShown.Clear();
         double shown = scanRangeKm * 1000.0;
-        for (int i = 0; i < genAll.Count; i++)
+        for (int i = 0; i < known.Count; i++)
         {
-            GeneratedStation g = genAll[i];
+            GeneratedStation g = known[i];
             if (IsLive(stations, g.Id) || GalacticPosition.Distance(g.Position, cam.Centre) > shown) continue;
             genShown.Add(g);
         }
@@ -407,7 +420,7 @@ public sealed partial class MapScreen
         stars.Clear(); links.Clear();
         starLayout = null;
         starsStale = true;
-        genAll.Clear(); genShown.Clear(); genLayout = null; genStale = true;
+        genAll.Clear(); genNext.Clear(); genShown.Clear(); genSweep = null; genLayout = null; genStale = true;
         vessels.Clear(); stations.Clear(); stationAt.Clear();
     }
 }
