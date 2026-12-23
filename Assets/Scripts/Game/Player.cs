@@ -740,6 +740,7 @@ public class Player : MonoBehaviour
         }
         if (Station.Kind == StationKind.Trade) { CraftingWindow.OpenCargo(); return true; }
         if (Station is ExchangeStation exchange) { ExchangePanel.Open(exchange); return true; }
+        if (Station is EngineSite && Delivery.State != DeliveryState.Ready) { EnginePanel.Open(); return true; }
         return TryDeliver();
     }
 

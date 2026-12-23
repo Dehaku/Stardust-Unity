@@ -118,6 +118,10 @@ the main menu's background scenes in VIGNETTES.md, and the First Hour goal list 
   - F3 is the performance panel, on by default;
   - F4 is the memory census, and F5 the collector test with F3 up (PERFORMANCE.md).
 
+## The Celestial Engine's window (`Game/Engine/EnginePanel*.cs`; T while docked at the site)
+- Pages: Project (sections, and handing matter over), Contracts, Vault, Works. Built like the Exchange panel (canvas order 17, closes with Esc or on leaving).
+- Rows are pooled (`LineList`, `Line`) and refilled four times a second; a text or button is only touched when it changed. New pages use them too.
+
 ## Part panels and build mode
 - **Part panels** (`Game/Panels/`):
   - a quick right-click on any live ship's part opens its panel (holding the button still steers);

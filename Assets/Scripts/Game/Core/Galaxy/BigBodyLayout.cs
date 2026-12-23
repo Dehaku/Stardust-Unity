@@ -162,6 +162,22 @@ public sealed class BigBodyLayout
         return array;
     }
 
+    /// <summary>The home planet: the planet of the home cell (at galactic zero), the one with a home planet's Mass. False if the cell has none.</summary>
+    public bool HomePlanet(out GeneratedAsteroid planet)
+    {
+        planet = default;
+        bool found = false;
+        foreach (GeneratedAsteroid body in BodiesOfCell(Long3.Zero))
+        {
+            if (KindOf(body.Mass) != BigBodyKind.Planet) continue;
+            bool isHome = body.Mass >= HomePlanetMinMass * 0.999 && body.Mass <= HomePlanetMaxMass * 1.001;
+            if (found && !isHome) continue; // the first planet, unless a later one is in the home planet's Mass range
+            planet = body; found = true;
+            if (isHome) break;
+        }
+        return found;
+    }
+
     /// <summary>Every moon and planet in a region.</summary>
     public List<GeneratedAsteroid> BodiesOfRegion(Long3 region)
     {

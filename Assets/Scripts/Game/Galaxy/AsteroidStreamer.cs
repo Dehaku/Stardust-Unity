@@ -316,6 +316,7 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
         BodyLighting.Ensure(gameObject); // sky rim and gas-giant fill for the voxel bodies
         MapScreen.Ensure(gameObject); // the region map (M)
         StationStreamer.Ensure(gameObject); // the generated stations
+        EngineRunner.Ensure(gameObject); // the Celestial Engine's site on the home planet
         CometSpawner.Ensure(gameObject); // the comets passing by (transient, instanced)
         initialised = true;
         return true;

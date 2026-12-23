@@ -71,12 +71,24 @@ Finishing the engine isn't needed to gain from them. None of this is built yet.
   - The home planet's Mass is 300 million to 3 billion (`HomePlanetMinMass`, `HomePlanetMaxMass`).
   - The First Hour finds it the same way (`FirstHourRunner.HomeKm`): the body in cell (0,0,0) with a Mass in that range. In a test game it
     was 5.8 km away.
-  - It isn't named, marked on the HUD or given an engine site yet.
+  - Everything finds it with `BigBodyLayout.HomePlanet`.
 - **The First Hour's last chapter is "Our star is dying":**
   - visit the home planet (within 2 km);
   - save 10,000 credits "for the survey";
-  - when it ends: "THE FIRST HOUR IS DONE", "The Celestial Engine survey comes next."
-  - The survey itself doesn't exist yet, so it is the next thing to build.
+  - when it ends: "THE FIRST HOUR IS DONE", "Next: the Celestial Engine. Dock at its site on the home planet."
+  - The survey is the site's stage 1.
+- **The engine site and its rules** (2026-12-22):
+  - **Rules** (`Core/Engine/`, no UnityEngine, tested in `EngineProjectTests`): `EngineRules` (every section, what it takes and gives, pay, vault
+    sizes, where the site is), `EngineProject` (what has been given; contracts; what is done), `EngineVault`. To change a cost or a pay rate,
+    change `EngineRules`. Saved with the stations (`StationBook.Engine`).
+  - **In the game** (`Game/Engine/`): `EngineRunner` (added by the asteroid streamer) makes the site within 25 km and removes it past 30 km, ticks
+    contracts, and hands out what a finished section gives. `EngineSite` is a Station (`StationKind.Engine`), a deck on a pillar on the side of the
+    home planet that faces galactic zero; `EngineSite.Model.cs` builds its simple shapes in code, each section growing with its progress.
+    `EnginePanel` (T while docked) has the pages Project, Contracts, Vault and Works.
+  - **Small choices made while building** (change them if the user says so): the Survey camp's own 400 Mass is unpaid; three contracts at a time,
+    a new one 10 minutes after one is filled or turned down; the vault holds 100,000, then 500,000, 2.5 million and 12.5 million as stages 3, 4 and
+    5 are finished; Moovium blueprints come at every tier; the hold's reserves are kept back when handing over or storing; in Creative a section can
+    be finished for free from its row.
 - **Already in the game and useful here:**
   - planets are galactic positions (`GalacticPosition`), so moving one means moving its data and its far-away view;
   - gas giants are scooped (Hydrogen giants give natural Helium-3);

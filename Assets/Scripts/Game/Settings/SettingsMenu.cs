@@ -106,7 +106,7 @@ public sealed partial class SettingsMenu : MonoBehaviour
     void LateUpdate() => othersPrev = OthersWantEscape();
 
     static bool OthersWantEscape() =>
-        WaypointMenu.UsesEscape || MapScreen.IsOpen || ShipBuildMode.AnyActive || PartPanels.AnyOpen || ExchangePanel.IsOpen || SearchDropdown.AnyOpen || IsTyping();
+        WaypointMenu.UsesEscape || MapScreen.IsOpen || ShipBuildMode.AnyActive || PartPanels.AnyOpen || ExchangePanel.IsOpen || EnginePanel.IsOpen || SearchDropdown.AnyOpen || IsTyping();
 
     /// <summary>Escape closes the topmost open window (Crafting, then the Fleet menu, then the hold drawer) before it opens Settings; true if it closed one.</summary>
     static bool CloseTopmostWindow()

@@ -162,6 +162,7 @@ public sealed class WaypointMenu : MonoBehaviour
         if (FleetMenu.AnyOpen) bits |= 128;
         if (ExchangePanel.IsOpen) bits |= 256;
         if (HoldDrawer.IsOpen) bits |= 512;
+        if (EnginePanel.IsOpen) bits |= 1024;
         return bits;
     }
 

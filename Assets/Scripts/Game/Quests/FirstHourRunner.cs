@@ -131,7 +131,7 @@ public sealed class FirstHourRunner : MonoBehaviour
     {
         HudStrip strip = HudStrip.Instance;
         if (strip == null) return;
-        if (fh.Done) strip.Toast("THE FIRST HOUR IS DONE  ·  +" + reward.ToString("N0") + " cr", "The Celestial Engine survey comes next.", Ui.Amber, 8f);
+        if (fh.Done) strip.Toast("THE FIRST HOUR IS DONE  ·  +" + reward.ToString("N0") + " cr", "Next: the Celestial Engine. Dock at its site on the home planet.", Ui.Amber, 8f);
         else strip.Toast("GOAL DONE  ·  +" + reward.ToString("N0") + " cr", fh.Current.Title, Ui.Accent, 6f);
     }
 
@@ -211,18 +211,9 @@ public sealed class FirstHourRunner : MonoBehaviour
         if (layout == null) return -1.0;
         if (!homeKnown || homeSeed != layout.Seed)
         {
-            homeKnown = false;
-            bool found = false;
-            foreach (GeneratedAsteroid body in layout.BodiesOfCell(Long3.Zero))
-            {
-                if (BigBodyLayout.KindOf(body.Mass) != BigBodyKind.Planet) continue;
-                bool isHome = body.Mass >= BigBodyLayout.HomePlanetMinMass * 0.999 && body.Mass <= BigBodyLayout.HomePlanetMaxMass * 1.001;
-                if (found && !isHome) continue; // the first planet, unless a later one is in the home planet's mass range
-                home = body; found = true;
-                if (isHome) break;
-            }
-            if (!found) return -1.0;
-            homeKnown = true; homeSeed = layout.Seed;
+            homeKnown = layout.HomePlanet(out home);
+            if (!homeKnown) return -1.0;
+            homeSeed = layout.Seed;
         }
         GalacticPosition from = WorldOrigin.ToGalactic(flown.transform.position);
         double surface = (home.Position - from).Length - BodyResolution.RadiusOfMass(home.Mass);

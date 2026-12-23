@@ -5,7 +5,7 @@ using UnityEngine;
 public enum DockStatus { NoStation, Far, TooFast, Ready }
 
 /// <summary>What a station does for the player.</summary>
-public enum StationKind { Trade, Cargo, Quest, Exchange }
+public enum StationKind { Trade, Cargo, Quest, Exchange, Engine }
 
 /// <summary>Whether a body inside the dock radius can be delivered at the nearest station right now, and for how much.</summary>
 public enum DeliveryState
@@ -73,6 +73,8 @@ public abstract class Station : MonoBehaviour
     public float DockRadius { get => dockRadius; set => dockRadius = Mathf.Max(1f, value); }
     public float MaxDockSpeed => maxDockSpeed;
     public Color MarkerColor => markerColor;
+    /// <summary>For a station made in code, with no prefab to set it on.</summary>
+    public void SetMarkerColor(Color color) => markerColor = color;
     public Vector3 MarkerPosition => marker != null ? marker.position : transform.position;
     /// <summary>True for the stations that take whole bodies.</summary>
     public virtual bool BuysBodies => false;

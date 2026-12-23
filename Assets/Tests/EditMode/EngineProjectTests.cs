@@ -1,0 +1,215 @@
+using System;
+using System.Collections.Generic;
+using NUnit.Framework;
+using UnityEngine;
+
+/// <summary>The Celestial Engine's stages, pay, contracts and vault (EngineRules, EngineProject, EngineVault).</summary>
+public class EngineProjectTests
+{
+    DateTime now;
+
+    [SetUp]
+    public void SetClock() { now = new DateTime(2026, 12, 22, 12, 0, 0, DateTimeKind.Utc); StationBook.Now = () => now; }
+
+    [TearDown]
+    public void PutClockBack() => StationBook.Now = () => DateTime.UtcNow;
+
+    static void FinishStages(EngineProject p, int stages)
+    {
+        foreach (EngineSectionDef d in EngineRules.Sections) if (d.Stage <= stages) Assert.IsTrue(p.Finish(d.Section), d.Name);
+    }
+
+    [Test]
+    public void EachStageTakesTenTimesTheOneBefore()
+    {
+        double want = 1000.0;
+        for (int s = 1; s <= EngineRules.StageCount; s++, want *= 10.0)
+        {
+            double mass = 0.0;
+            foreach (EngineSectionDef d in EngineRules.Sections) if (d.Stage == s) mass += d.Mass;
+            Assert.AreEqual(want, mass, 1e-6, EngineRules.StageName(s));
+        }
+        for (int i = 0; i < EngineRules.Sections.Count; i++) Assert.AreEqual((EngineSection)i, EngineRules.Sections[i].Section, "in enum order");
+        // The foundations are mostly common rock.
+        foreach (EngineSection s in new[] { EngineSection.Vault, EngineSection.GroundGrinder })
+            Assert.Greater(EngineRules.Of(s).Needs[0].Mass, EngineRules.Of(s).Mass * 0.7);
+        Assert.IsTrue(EngineRules.Of(EngineSection.Vault).Needs[0].Takes(Matter.Basalt));
+        Assert.IsTrue(EngineRules.Of(EngineSection.Vault).Needs[0].Takes(Matter.Regolith));
+    }
+
+    [Test]
+    public void BeforeTheSurveyCampOnlyWhatItNeedsIsTakenAndNobodyPays()
+    {
+        var p = new EngineProject();
+        Assert.AreEqual(0.0, p.HandOver(Matter.Iron, 500).Taken);
+        EngineDelivery steel = p.HandOver(Matter.Steel, 1000);
+        Assert.AreEqual(300.0, steel.Taken);
+        Assert.AreEqual(0, steel.Credits);
+        EngineDelivery glass = p.HandOver(Matter.Glass, 1000);
+        Assert.AreEqual(100.0, glass.Taken);
+        CollectionAssert.AreEqual(new[] { EngineSection.SurveyCamp }, glass.Finished);
+        Assert.IsTrue(p.Done(EngineSection.SurveyCamp));
+        Assert.AreEqual(0, p.StagesDone, "the Observatory is still to come");
+    }
+
+    [Test]
+    public void TheSitePaysHalfForEverythingEvenWhatItDoesNotNeed()
+    {
+        var p = new EngineProject();
+        p.Finish(EngineSection.SurveyCamp);
+        EngineDelivery gold = p.HandOver(Matter.Gold, 100);
+        Assert.AreEqual(100.0, gold.Taken);
+        Assert.AreEqual(0.0, gold.Built);
+        Assert.AreEqual((int)Math.Floor(100 * Economy.BasePrice(Matter.Gold) * 0.5f + 1e-3), gold.Credits);
+        EngineDelivery quote = p.Quote(Matter.Glass, 1000);
+        Assert.AreEqual(400.0, quote.Built);
+        Assert.AreEqual(0.0, p.Given(EngineSection.Observatory, 1), "a quote changes nothing");
+        EngineDelivery glass = p.HandOver(Matter.Glass, 1000);
+        Assert.AreEqual(1000.0, glass.Taken);
+        Assert.AreEqual(400.0, glass.Built);
+        Assert.AreEqual(quote.Credits, glass.Credits);
+        Assert.Less(EngineRules.ContractRate, Economy.StationBuyRate, "stations always pay more");
+        Assert.AreEqual(0, p.HandOver(Matter.OrganicGoo, 10).Taken, "nobody trades Goo");
+    }
+
+    [Test]
+    public void SmallDeliveriesArePaidInTheEnd()
+    {
+        var p = new EngineProject();
+        p.Finish(EngineSection.SurveyCamp);
+        int paid = 0;
+        for (int i = 0; i < 100; i++) paid += p.HandOver(Matter.Iron, 1).Credits;
+        Assert.AreEqual(p.Quote(Matter.Iron, 100).Credits, paid, 1);
+    }
+
+    [Test]
+    public void AStageOpensWhenTheOneBeforeIsDoneAndThePickedSectionComesFirst()
+    {
+        var p = new EngineProject();
+        p.Finish(EngineSection.SurveyCamp);
+        Assert.IsFalse(p.Building(EngineSection.Vault));
+        Assert.AreEqual(0.0, p.HandOver(Matter.Basalt, 100).Built);
+        p.Finish(EngineSection.Observatory);
+        Assert.AreEqual(2, p.OpenStage);
+        p.Focus = EngineSection.GroundGrinder;
+        p.HandOver(Matter.Basalt, 5000);
+        Assert.AreEqual(4800.0, p.Given(EngineSection.GroundGrinder, 0), 1e-6);
+        Assert.AreEqual(200.0, p.Given(EngineSection.Vault, 0), 1e-6, "the rest goes to the stage's other section");
+        var done = new List<EngineSection>();
+        p.SectionDone += done.Add;
+        p.HandOver(Matter.Steel, 1200);
+        CollectionAssert.AreEqual(new[] { EngineSection.GroundGrinder }, done);
+        p.HandOver(Matter.Regolith, 3200);
+        p.HandOver(Matter.Steel, 600);
+        Assert.AreEqual(2, p.StagesDone);
+        Assert.AreEqual(100000.0, p.Vault.Room);
+    }
+
+    [Test]
+    public void TheVaultGrowsWithEachStage()
+    {
+        var p = new EngineProject();
+        Assert.AreEqual(0.0, p.Vault.Add(Matter.Iron, 10), "no vault yet");
+        double last = 0.0;
+        for (int s = 2; s <= EngineRules.StageCount; s++)
+        {
+            p = new EngineProject();
+            FinishStages(p, s);
+            Assert.Greater(p.Vault.Room, last);
+            last = p.Vault.Room;
+        }
+        Assert.AreEqual(last - 5.0, p.Vault.Add(Matter.Iron, last - 5.0));
+        Assert.AreEqual(5.0, p.Vault.Add(Matter.Gold, 100), 1e-3, "only what fits");
+        Assert.AreEqual(5.0, p.Vault.Remove(Matter.Gold, 100), 1e-3);
+    }
+
+    [Test]
+    public void ContractsPaySevenTenthsAndAFilledOneIsReplacedLater()
+    {
+        var p = new EngineProject();
+        p.TickContracts(5, now);
+        Assert.IsFalse(p.Contracts[0].Open, "no council before the camp");
+        p.Finish(EngineSection.SurveyCamp);
+        p.TickContracts(5, now);
+        var kinds = new HashSet<Matter>();
+        foreach (EngineContract c in p.Contracts) { Assert.IsTrue(c.Open); Assert.IsTrue(kinds.Add(c.Matter), "never the same twice at once"); }
+        EngineContract first = p.Contracts[0];
+        Matter m = first.Matter;
+        double mass = first.Mass;
+        EngineDelivery d = p.HandOver(m, mass);
+        Assert.IsTrue(d.ContractFilled);
+        Assert.AreEqual(mass * Economy.BasePrice(m) * 0.7, d.Credits, 1.01);
+        Assert.IsFalse(first.Open);
+        p.TickContracts(5, now);
+        Assert.IsFalse(first.Open, "not at once");
+        now = now.AddSeconds(EngineRules.ContractSeconds + 1);
+        p.TickContracts(5, now);
+        Assert.IsTrue(first.Open);
+        p.Decline(1);
+        Assert.IsFalse(p.Contracts[1].Open);
+    }
+
+    [Test]
+    public void ContractsAskForSensibleAmounts()
+    {
+        for (int stage = 1; stage <= EngineRules.StageCount + 1; stage++)
+            for (int n = 0; n < 200; n++)
+            {
+                EngineContract c = EngineRules.MakeContract(77, n, stage);
+                Assert.IsTrue(MatterInfo.Tradeable(c.Matter));
+                Assert.IsFalse(MatterInfo.IsGas(c.Matter));
+                if (stage < 4) Assert.IsFalse(MatterInfo.IsRare(c.Matter), c.Matter + " at stage " + stage);
+                Assert.GreaterOrEqual(c.Mass, 20.0);
+                Assert.LessOrEqual(c.Mass, 6000000.0);
+                Assert.AreEqual(c.Mass, EngineRules.MakeContract(77, n, stage).Mass);
+            }
+    }
+
+    [Test]
+    public void ItAllComesBackFromASave()
+    {
+        var book = new StationBook();
+        EngineProject p = book.Engine;
+        FinishStages(p, 2);
+        p.TickContracts(5, now);
+        p.Focus = EngineSection.HomeShipyard;
+        p.HandOver(Matter.Steel, 12345);
+        p.Vault.Add(Matter.Basalt, 54321.5);
+        p.Vault.DepositPart(new PartType(PartKind.Thruster, 3), 7, Vec3.Zero);
+        string json = JsonUtility.ToJson(book.ToData());
+        var back = new StationBook();
+        back.Apply(JsonUtility.FromJson<StationBookData>(json));
+        EngineProject q = back.Engine;
+        Assert.AreEqual(2, q.StagesDone);
+        Assert.AreEqual(EngineSection.HomeShipyard, q.Focus);
+        Assert.AreEqual(12345.0, q.Given(EngineSection.HomeShipyard, 0), 1e-6);
+        Assert.AreEqual(54321.5, q.Vault.Held(Matter.Basalt), 1e-6);
+        Assert.AreEqual(7, q.Vault.PartCount(new PartType(PartKind.Thruster, 3)));
+        for (int i = 0; i < EngineRules.ContractSlots; i++)
+        {
+            Assert.AreEqual(p.Contracts[i].Matter, q.Contracts[i].Matter);
+            Assert.AreEqual(p.Contracts[i].Left, q.Contracts[i].Left, 1e-6);
+        }
+        back.Clear();
+        Assert.IsFalse(q.Started);
+        Assert.IsTrue(q.Vault.IsEmpty);
+        back.Apply(JsonUtility.FromJson<StationBookData>("{}"));
+        Assert.AreEqual(0, q.StagesDone, "a save from before the engine");
+    }
+
+    [Test]
+    public void MovingBetweenAHoldAndTheVaultLosesNothing()
+    {
+        var p = new EngineProject();
+        FinishStages(p, 2);
+        var small = new EngineVault(() => 50.0);
+        p.Vault.Add(Matter.Iron, 80);
+        Assert.AreEqual(50.0, EngineVault.Move(p.Vault, small, Matter.Iron, 80, Vec3.Zero), 1e-3);
+        Assert.AreEqual(30.0, p.Vault.Held(Matter.Iron), 1e-3);
+        var hull = new PartType(PartKind.Hull, 1);
+        p.Vault.DepositPart(hull, 9, Vec3.Zero);
+        small.Clear();
+        Assert.AreEqual(5, EngineVault.MoveParts(p.Vault, small, hull, 9, Vec3.Zero), "10 Mass each, 50 fit");
+        Assert.AreEqual(4, p.Vault.PartCount(hull));
+    }
+}

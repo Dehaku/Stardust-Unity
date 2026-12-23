@@ -346,6 +346,10 @@ public partial class GameHud : MonoBehaviour
         if (!atWreck) color = accent;
         if (!atWreck) switch (player.Dock)
         {
+            case DockStatus.Ready when station is EngineSite site:
+                site.Prompt(player, out main, out sub);
+                color = good;
+                break;
             case DockStatus.Ready when station is ExchangeStation exchange:
                 main = "[T]  OPEN EXCHANGE";
                 sub = $"{exchange.StationName}: pay in matter from your hold for rare materials";

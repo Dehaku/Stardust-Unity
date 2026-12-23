@@ -22,6 +22,7 @@ public sealed partial class StationBook
         SaveCargo(data);
         SaveExchange(data);
         SaveDerelicts(data);
+        SaveEngine(data);
         return data;
     }
 
@@ -34,6 +35,7 @@ public sealed partial class StationBook
         LoadCargo(data);
         LoadExchange(data);
         LoadDerelicts(data);
+        LoadEngine(data);
     }
 
     /// <summary>Forgets everything (a new game).</summary>
@@ -43,6 +45,7 @@ public sealed partial class StationBook
         ClearCargo();
         ClearExchange();
         ClearDerelicts();
+        Engine.Clear();
     }
 
     partial void SaveTrade(StationBookData data);
