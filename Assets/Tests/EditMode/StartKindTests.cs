@@ -23,7 +23,7 @@ public class StartKindTests
         }
     }
 
-    static IEnumerable<ShipDesign> Designs() => new[] { StarterFleet.GrinderVessel(), StarterFleet.SmallDrillVessel(), StarterFleet.PathfinderVessel() };
+    static IEnumerable<ShipDesign> Designs() => new[] { StarterFleet.GrinderVessel(), StarterFleet.ClampVessel(), StarterFleet.SmallDrillVessel(), StarterFleet.PathfinderVessel() };
 
     [Test] public void EachNewDesignIsOnePieceFliesEveryWayAndBlocksNoThruster()
     {
@@ -44,6 +44,27 @@ public class StartKindTests
             Assert.NotNull(back, why);
             Assert.AreEqual(d.Parts.Count, back.Parts.Count);
         }
+    }
+
+    [Test] public void ClampOneCarriesATractorAtItsNoseForTheFetchOrder()
+    {
+        ShipDesign c = StarterFleet.ClampVessel();
+        Assert.AreEqual(1, c.CountOf(PartKind.TowingTether));
+        ShipPart tether = c.PartAt(new Int3(1, 1, 7));
+        Assert.AreEqual(PartKind.TowingTether, tether?.Kind);
+        Assert.AreEqual(new Int3(0, 0, 1), tether.Facing);
+        Assert.IsTrue(c.IsConnected());
+        Assert.AreEqual(0, ShipStats.Compute(c).BlockedThrusters);
+        Assert.AreEqual(2, c.CountOf(PartKind.MooringClamp));
+    }
+
+    [Test] public void ClampOneHasTheThrustToFetchTheRocksItIsTold()
+    {
+        ShipDesign c = StarterFleet.ClampVessel();
+        ShipStats s = ShipStats.Compute(c);
+        float weaker = System.Math.Min(s.ThrustCapacity[4], s.ThrustCapacity[5]); // forward and back, as FetchRunner reads them
+        Assert.GreaterOrEqual(FetchRules.TowLimit(weaker, 1e9f), 500f, "the First Hour marks rocks of up to 500 Mass");
+        Assert.GreaterOrEqual(s.StorageCapacity, StarterFleet.ClampPropellant, "a bay for the propellant");
     }
 
     [Test] public void GrinderOneHasATransportBayOnItsNetwork()

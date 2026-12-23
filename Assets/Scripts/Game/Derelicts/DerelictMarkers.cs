@@ -32,6 +32,7 @@ public class DerelictMarkers : MonoBehaviour
     }
 
     readonly List<Marker> markers = new List<Marker>();
+    readonly WaypointSource waypoints = new WaypointSource();
     Canvas canvas;
     RectTransform canvasRect;
     Camera cam;
@@ -46,11 +47,15 @@ public class DerelictMarkers : MonoBehaviour
         canvasRect = (RectTransform)go.transform;
     }
 
+    void OnEnable() => Waypoints.Register(waypoints);
+    void OnDisable() => Waypoints.Unregister(waypoints);
+
     void LateUpdate()
     {
         int used = 0;
+        waypoints.Begin();
         Ship ship = Pilot.Ship;
-        if (ship != null && !MapScreen.IsOpen)
+        if (ship != null)
         {
             if (cam == null) cam = Camera.main;
             if (cam != null) used = Draw(ship);
@@ -66,12 +71,18 @@ public class DerelictMarkers : MonoBehaviour
         Vector3 camPos = cam.transform.position;
         float width = Screen.width, height = Screen.height;
         int used = 0;
-        foreach (Derelict d in Derelict.All)
+        bool mapOpen = MapScreen.IsOpen; // the map covers the HUD, but lists the waypoints: they are reported and not drawn
+        IReadOnlyList<Derelict> all = Derelict.All;
+        for (int i = 0; i < all.Count; i++)
         {
+            Derelict d = all[i];
             if (d == null) continue;
             Vector3 to = d.transform.position - eye;
             float distance = to.magnitude;
             if (distance > Derelict.MarkerRange || d.Looted) continue;
+            Waypoint waypoint = waypoints.Add(new WaypointKey(WaypointKind.Derelict, 0, d.Key), d.WreckName, Derelict.MarkerColour, WorldOrigin.ToGalactic(d.transform.position));
+            waypoint.Thing = d.Data;
+            if (!waypoint.On || mapOpen) continue;
             Vector3 direction = (d.transform.position - camPos).normalized;
             Vector3 screen = cam.WorldToScreenPoint(camPos + direction * 1000f);
             bool behind = screen.z <= 0f;
@@ -87,6 +98,7 @@ public class DerelictMarkers : MonoBehaviour
             Marker m = markers[used++];
             if (!m.Root.gameObject.activeSelf) m.Root.gameObject.SetActive(true);
             m.Root.anchoredPosition = new Vector2(x, y) / scale;
+            waypoint.Drawn(m.Root, m.Label, 9f);
             int metres = Mathf.RoundToInt(distance);
             if (metres != m.Shown)
             {

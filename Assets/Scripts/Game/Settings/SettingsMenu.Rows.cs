@@ -158,10 +158,12 @@ public sealed partial class SettingsMenu
         conflict.rectTransform.Anchors(new Vector2(0.42f, 0f), new Vector2(0.8f, 1f));
         Button reset = Ui.Button(area, "Default", UiButton.Ghost, () => { key.ResetToDefault(); KeyBindings.Sync(); }, 16f);
         ((RectTransform)reset.transform).Anchors(new Vector2(0.82f, 0f), new Vector2(1f, 1f));
+        change.interactable = !key.Fixed;
         refresh.Add(() =>
         {
             bool waiting = KeyBindings.Capturing == key;
-            Ui.LabelOf(change).text = waiting ? "Press a key... (Esc cancels)" : key.Display;
+            Ui.LabelOf(change).text = waiting ? (key.ModifierIndex >= 0 ? key.Modifier + " + ... (Esc cancels)" : "Press a key... (Esc cancels)")
+                                      : key.Fixed ? key.Display + " (fixed)" : key.Display;
             Ui.Style(change, waiting ? UiButton.Primary : UiButton.Normal);
             List<KeyRow> same = KeyBindings.ConflictsOf(key);
             conflict.text = same.Count == 0 ? "" : "Also: " + string.Join(", ", same.ConvertAll(r => r.Label));

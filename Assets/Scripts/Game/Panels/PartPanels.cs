@@ -282,7 +282,7 @@ public sealed class PartPanels : MonoBehaviour
         bool typing = IsTyping();
         if (typing != inputBlocked) { inputBlocked = typing; ShipControls.PanelsBlock = typing; }
         Keyboard keys = Keyboard.current;
-        if (keys != null && keys.escapeKey.wasPressedThisFrame && !typing && stack.Count > 0) Close(stack.Top);
+        if (keys != null && keys.escapeKey.wasPressedThisFrame && !typing && stack.Count > 0 && !WaypointMenu.UsesEscape) Close(stack.Top);
 
         for (int i = 0; i < panels.Count; i++) panels[i].Tick(now);
     }
@@ -293,6 +293,7 @@ public sealed class PartPanels : MonoBehaviour
         if (HudArranger.Arranging || ShipControls.Blocked || CraftingWindow.PointerOver || SettingsMenu.IsOpen) return false;
         Ship piloted = Pilot.Ship;
         if (piloted != null && piloted.Build != null && piloted.Build.Active) return false;
+        if (WaypointMenu.Claims(pointer)) return false; // a waypoint's own right-click menu comes first
         return !GameHud.PointerOverHud(pointer);
     }
 

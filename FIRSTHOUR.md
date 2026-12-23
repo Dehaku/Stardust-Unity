@@ -22,10 +22,16 @@ selling, Fetch, anchoring, jobs, blueprints).
   - cargo has weight.
   - These are in AGENTS.md under "The grinder is fed, not flown". The user likes the emphasis on feeding it with clamps and keeping it still.
 
+## The three ships' roles (by the user, 2026-12-22)
+- **Clamp 1 moves bodies.** It goes out, takes small bodies and brings them to the grinder.
+- **Tug 1 moves ships, not bodies.** It is the big engine of the docked group: many thrusters to move the heavy grinder and its processed mass,
+  and the Hyperdrive. No goal or hint sends it to tow or fetch a rock.
+- **Grinder 1** stays put and is fed.
+
 ## Decided by Claude (2026-12-22), open to change
 These were my calls, made while the user was away. Change any of them freely.
 - **All three starts were built, not only Standard.**
-- **Ships:** in Standard and Fleet the player flies Tug 1. Every start gets 100 credits.
+- **Ships:** in Standard and Fleet the player starts flying Tug 1, docked to the group. Every start gets 100 credits.
 - **The Nomad and Tender** are no longer given to new games. Older saves keep their ships and have no First Hour.
 - **A goal list, not a forced tutorial:**
   - each goal pays a few credits;
@@ -33,12 +39,15 @@ These were my calls, made while the user was away. Change any of them freely.
   - hidden goals still count.
 - **Fleet reuses the Standard goals.** Nothing has its own shorter list.
 - **The tracker** uses the job tracker's spot at the top of the HUD.
-- **The marker:** an amber marker picks a nearby loose rock for the towing goals.
+- **The marker:** an amber marker picks a nearby small loose rock for the grabbing goals.
+- **Clamp 1 has a tractor beam** at its nose, because the Fetch order tows with one, chemical thrusters all round with 400
+  Propellant, and a second battery. On photon thrusters alone Fetch could only take rocks up to 40 Mass (`FetchRules.TowLimit`; now over
+  800), and they drained its battery on the first trip.
 
 ## The starts
 | Start | Ships | Made by |
 |---|---|---|
-| Standard (default) | Grinder 1 (with a Transport bay), Clamp 1 and Tug 1, docked together; you fly Tug 1 | `FleetManager.MakeStartPilotedShip`, `AddStartFleet` |
+| Standard (default) | Grinder 1 (with a Transport bay), Clamp 1 and Tug 1, docked together; you start flying Tug 1 | `FleetManager.MakeStartPilotedShip`, `AddStartFleet` |
 | (Almost) Nothing | One small drill ship, "Drill 1" (16 parts: Drill 1 without its Transport bay) | `StarterFleet.SmallDrillVessel` |
 | Fleet | Standard's three, plus Drill 1 and Drill 2 harvesting with their ore unloaded into Grinder 1, plus **Pathfinder** (the Tender with a T3 Warp Drive, a T2 battery, a T2 solar panel and a radiator) | `StarterFleet.PathfinderVessel` |
 
@@ -50,12 +59,12 @@ Standard and Fleet (12 goals, 3,350 credits in all):
 
 | # | Chapter | Goal | Reward |
 |---|---|---|---|
-| 1 | Bring it home | Undock Tug 1 from Grinder 1 | 50 |
-| 2 | | Latch onto a rock with the tractor beam | 100 |
-| 3 | | Bring the rock to Grinder 1's clamps | 150 |
+| 1 | Bring it home | Undock Clamp 1 from Grinder 1 (Fleet menu, Pilot, then the Dock key) | 50 |
+| 2 | | Grab a small rock with Clamp 1 | 100 |
+| 3 | | Bring the rock back to Grinder 1 (dock Clamp 1 on its right flank) | 150 |
 | 4 | | Grind 200 Mass | 200 |
 | 5 | | Sell your ore | 200 |
-| 6 | Let the machines work | Order Tug 1 to Fetch rocks | 150 |
+| 6 | Let the machines work | Order Clamp 1 to Fetch rocks | 150 |
 | 7 | | Anchor Grinder 1 | 100 |
 | 8 | | Grind 2,000 Mass | 400 |
 | 9 | | Take a job at a quest station | 200 |
@@ -70,7 +79,7 @@ Standard and Fleet (12 goals, 3,350 credits in all):
 - then the same last four: job, blueprint, home planet and 10,000 credits.
 
 ## How it works
-- **Rules** (Stardust.Core, no UnityEngine): `Core/Quests/FirstHour.cs`, tested in `Tests/EditMode/FirstHourTests.cs` (42 tests) and
+- **Rules** (Stardust.Core, no UnityEngine): `Core/Quests/FirstHour.cs`, tested in `Tests/EditMode/FirstHourTests.cs` and
   `StartKindTests.cs`.
   - `FirstHourPlan.For(start)` gives the goals.
   - `FirstHour.Advance(facts, completed)` moves on and adds the rewards paid. Several "state" goals (undocked, latched) can complete in one
@@ -83,8 +92,8 @@ Standard and Fleet (12 goals, 3,350 credits in all):
   - It saves on each goal, and progress at most every 10 s.
   - It shows the story card once (`IntroShown`).
   - **What it reads:**
-    - docking: `fleet.IsDocked`;
-    - the tether: `Tether.Latched`;
+    - docking: `fleet.IsDocked` (goal 1 is "the flown ship is not docked");
+    - grabbing: the flown ship's `Clamps.HeldBodies`, or its `Tether.Latched` (either meets goal 2);
     - clamps: `Clamps.HeldBodies` across the grinder's dock group;
     - Fetch: `OrderKind.FetchForGrinder`;
     - anchoring: `Anchor.Anchored`;
@@ -94,7 +103,8 @@ Standard and Fleet (12 goals, 3,350 credits in all):
     - the home planet: the cell (0,0,0) body in the home planet's Mass range.
 - **The rest of the UI:**
   - `FirstHourTracker`: the two HUD lines; hints show `{Action}` as the player's bound key;
-  - `FirstHourMarker`: the amber rock marker, during the tow and clamp goals, for loose rocks of 50-5,000 Mass within 2 km;
+  - `FirstHourMarker`: the amber rock marker, during goals 2 and 3 (hidden once the flown ship's clamps hold a rock), for loose rocks of
+    50-500 Mass within 2 km;
   - `StoryCard`: the opening card;
   - the start cards on `MainMenu`'s New Game page; `Profiles.CreateProfile(name, creative, start)` hands the start to the new game.
 
@@ -110,13 +120,19 @@ Standard and Fleet (12 goals, 3,350 credits in all):
   - the end message shows, and the save keeps the progress.
 
 ## Known gaps
-- **Fetch never hands a rock to the clamps.** The Fetch tug carried rocks to about 11 m from Grinder 1 and let go, but Clamp 1 (engaged)
-  never caught one. So goal 3 only completes when the rock is flown in by hand.
+- **Fetch with Clamp 1 away holds the rock with the tractor,** because the grinder's group then has no clamps. An earlier test (a Tug
+  fetching, Clamp 1 docked) never got a rock into Clamp 1's clamps.
+- **Games started before 2026-12-22's change have no tractor or chemical thrusters on Clamp 1,** so it can't carry out the Fetch order there (goal 6 still completes).
+- **A wide rock in the clamps may bump the grinder** while Clamp 1 docks again (one of 105 Mass went in cleanly).
+- **Fetch without clamps leaves most of a big rock:** Clamp 1 holds it still with the tractor, so the grinder takes what its zone reaches (62 of
+  323 Mass), then the rock is given up after 25 s and left by the face.
+- **Tested in Play on 2026-12-22 by script:** goals 1-3 (the rock was placed at the clamps and the ship near the dock, so not the flying itself), and a
+  Fetch order making three trips.
 - **Not yet tested by playing:**
   - the job goal and the home-planet visit;
   - the Fleet drills' ore reaching Grinder 1;
   - Pathfinder warping;
-  - the clamp goal through a real hand-off.
+  - goals 1-3 flown by hand, and goal 6 paying out.
 - **Flight keys still work behind the story card.**
 
 ## Proposed, not built

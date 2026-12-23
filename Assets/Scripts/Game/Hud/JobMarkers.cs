@@ -39,6 +39,9 @@ public class JobMarkers : MonoBehaviour
 
     readonly List<Marker> markers = new List<Marker>();
     readonly Dictionary<string, BodyId> ids = new Dictionary<string, BodyId>();
+    readonly WaypointSource waypoints = new WaypointSource();
+    // The jobs' titles (each is a new string whenever it is asked for).
+    readonly Dictionary<ActiveJob, string> titles = new Dictionary<ActiveJob, string>();
     Canvas canvas;
     RectTransform canvasRect;
     Camera cam;
@@ -60,12 +63,16 @@ public class JobMarkers : MonoBehaviour
         if (instance == this) instance = null;
     }
 
+    void OnEnable() => Waypoints.Register(waypoints);
+    void OnDisable() => Waypoints.Unregister(waypoints);
+
     void LateUpdate()
     {
         int used = 0;
+        waypoints.Begin();
         PlayerState state = Player.Active != null ? Player.Active.State : null;
         AsteroidStreamer streamer = AsteroidStreamer.Active;
-        if (state != null && streamer != null && streamer.Initialised && Pilot.Ship != null && !MapScreen.IsOpen && state.Jobs.Active.Count > 0)
+        if (state != null && streamer != null && streamer.Initialised && Pilot.Ship != null && state.Jobs.Active.Count > 0)
         {
             if (cam == null) cam = Camera.main;
             if (cam != null) used = Draw(state, streamer);
@@ -81,9 +88,15 @@ public class JobMarkers : MonoBehaviour
         Vector3 camPos = cam.transform.position;
         float width = Screen.width, height = Screen.height;
         int used = 0;
+        bool mapOpen = MapScreen.IsOpen; // the map covers the HUD, but lists the waypoints: they are reported and not drawn
         foreach (ActiveJob job in state.Jobs.Active)
         {
             if (job.Kind != JobKind.Clearing || !job.Shown) continue;
+            if (!titles.TryGetValue(job, out string title))
+            {
+                if (titles.Count > 32) titles.Clear();
+                titles[job] = title = JobLog.TitleOf(job);
+            }
             foreach (string key in job.Bodies)
             {
                 if (!ids.TryGetValue(key, out BodyId id))
@@ -92,6 +105,10 @@ public class JobMarkers : MonoBehaviour
                     ids[key] = id;
                 }
                 if (!streamer.TryGetBodyMarker(id, out GalacticPosition at, out float radius)) continue; // not surveyed, or gone
+
+                Waypoint waypoint = waypoints.Add(new WaypointKey(WaypointKind.Job, job.Id), "Asteroid", Green, at); // one switch for the job's bodies: its Show bodies
+                waypoint.ListName = title;
+                if (mapOpen) continue;
 
                 Double3 offset = at - eye;
                 double distance = offset.Length;
@@ -112,14 +129,16 @@ public class JobMarkers : MonoBehaviour
                 m.Root.anchoredPosition = new Vector2(x, y) / scale;
                 if (m.Square.gameObject.activeSelf == off) m.Square.gameObject.SetActive(!off);
                 if (m.Pin.gameObject.activeSelf != off) m.Pin.gameObject.SetActive(off);
+                float side = 22f;
                 if (off) m.Pin.localRotation = Quaternion.Euler(0f, 0f, angle - 90f); // the sprite points up
                 else
                 {
-                    float side = JobMarkerMath.SquareSide(JobMarkerMath.ApparentRadius(radius, distance, cam.fieldOfView, height)) / scale;
+                    side = JobMarkerMath.SquareSide(JobMarkerMath.ApparentRadius(radius, distance, cam.fieldOfView, height)) / scale;
                     m.Square.sizeDelta = new Vector2(side, side);
                     m.Label.rectTransform.anchoredPosition = new Vector2(0f, -side * 0.5f - 2f);
                 }
                 if (off) m.Label.rectTransform.anchoredPosition = new Vector2(0f, -22f);
+                waypoint.Drawn(m.Root, m.Label, side * 0.5f);
                 int shown = distance < 1000.0 ? (int)System.Math.Round(distance) : 100000 + (int)System.Math.Round(distance / 100.0); // text only when what it says changes
                 if (shown != m.ShownKey) { m.ShownKey = shown; m.Label.text = Dist(distance); }
             }

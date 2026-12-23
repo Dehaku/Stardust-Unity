@@ -393,6 +393,27 @@ public class Player : MonoBehaviour
         return true;
     }
 
+    /// <summary>
+    /// Scraps one part of the flown ship's cargo, anywhere: all the matter it is made of goes into the cargo (PartScrap). Says why (Notice,
+    /// Refused) when it can't, and then nothing has changed.
+    /// </summary>
+    public bool TryScrapPart(PartKind kind, int tier = 1)
+    {
+        Ship ship = Ship;
+        if (ship == null || ship.Hold == null) return Refuse("You are not flying a ship");
+        var part = new PartType(kind, tier);
+        switch (PartScrap.Scrap(part, ship.Hold, ship.Hold, CargoDoor(ship)))
+        {
+            case ScrapResult.Ok: break;
+            case ScrapResult.NoRecipe: return Refuse($"{part.Name} can't be scrapped: it has no recipe");
+            case ScrapResult.NoRoom: return Refuse($"No room for the matter in {part.Name}: the cargo is {PartScrap.Over(ship.Hold):0.#} Mass over its capacity");
+            default: return Refuse($"No {part.Name} in the cargo to scrap");
+        }
+        Notice?.Invoke($"Scrapped {part.Name}: +{PartScrap.ReturnsText(part)}");
+        Save();
+        return true;
+    }
+
     /// <summary>Why blueprints can't be bought now, or null when they can (docked at a Trade station; in Creative mode every blueprint is owned).</summary>
     public string BlueprintShopClosedReason => Creative ? "Creative mode: every blueprint is owned" : DockReason("buy blueprints");
 
@@ -455,6 +476,61 @@ public class Player : MonoBehaviour
         if (!(want > 0f)) return Refuse($"No {MatterInfo.DisplayName(matter)} to sell");
         var amounts = new float[ShipStorage.MatterCount];
         amounts[(int)matter] = want;
+        return SellAmounts(amounts, cargo);
+    }
+
+    readonly float[] spare = new float[ShipStorage.MatterCount], reserved = new float[ShipStorage.MatterCount];
+
+    /// <summary>The Mass of a matter kept in reserve in the flown ship's storage: its own reserve and those of the ships that share its storage.</summary>
+    public float Reserved(Matter matter)
+    {
+        ShipNet net = Ship != null ? Ship.Net : null;
+        if (net == null) return 0f;
+        float t = 0f;
+        foreach (Ship s in net.Ships) if (s != null && s.Record != null) t += s.Record.ReserveOf(matter);
+        return t;
+    }
+
+    /// <summary>Fills Spare with what "Sell all but reserves" may sell. Returns whether there is any.</summary>
+    bool FindSpare(IMatterStore cargo)
+    {
+        for (int i = 0; i < reserved.Length; i++) reserved[i] = Reserved((Matter)i);
+        return CargoSale.Spare(cargo, reserved, State.Jobs, spare);
+    }
+
+    /// <summary>What "Sell all but reserves" would pay at the docked Trade station now (0 when not docked at one, or nothing is spare).</summary>
+    public int QuoteSpare()
+    {
+        IMatterStore cargo = Ship != null ? Ship.Storage : null;
+        if (cargo == null || !CanBuyMatter || !FindSpare(cargo)) return 0;
+        return CargoSale.Quote(spare, ((TradeStation)Station).BuyRate, Ledger);
+    }
+
+    /// <summary>
+    /// Sells each matter in the flown ship's cargo down to the reserves of the ships that share it, and keeps what the accepted jobs still need as well. Says why (Notice,
+    /// Refused) when it can't.
+    /// </summary>
+    public bool TrySellSpare()
+    {
+        string closed = DockReason("sell matter");
+        if (closed != null) return Refuse(closed);
+        IMatterStore cargo = Ship != null ? Ship.Storage : null;
+        if (cargo == null) return Refuse("You are not flying a ship");
+        if (!FindSpare(cargo)) return Refuse("Nothing to sell: what you hold is kept in reserve or needed by a job");
+        return SellAmounts(spare, cargo);
+    }
+
+    /// <summary>Sets how much of a matter a ship keeps in reserve (saved with the fleet, soon).</summary>
+    public void SetReserve(VesselRecord ship, Matter matter, float mass)
+    {
+        if (ship == null) return;
+        ship.Reserves.Set(matter, mass);
+        FleetManager.Active?.NoteChanged();
+    }
+
+    /// <summary>Sells these amounts out of the cargo at the docked Trade station: the receipt, the notices and the save.</summary>
+    bool SellAmounts(float[] amounts, IMatterStore cargo)
+    {
         SaleReceipt receipt = CargoSale.Sell(amounts, State, ((TradeStation)Station).BuyRate, Ledger);   // limited by the station's credit pool: what it can't pay for stays in the cargo
         if (receipt.IsEmpty && receipt.PoolShort) return Refuse(receipt.ShortNote);
         foreach (SaleReceipt.Line line in receipt.Lines) cargo.Take(line.Matter, line.Mass);

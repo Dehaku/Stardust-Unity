@@ -114,6 +114,10 @@ public partial class GameHud : MonoBehaviour
         public Graphic[] graphics;
         public int shownDistance = -1;
         public Color shownColor;
+        // A station marker's waypoint key, and what it was made from (a station gets its layout id after it is made).
+        public string stationKey, keyName;
+        public long keyId;
+        public int frame;
     }
 
     Ship ship;
@@ -133,6 +137,7 @@ public partial class GameHud : MonoBehaviour
 
     void OnDestroy()
     {
+        Waypoints.Unregister(waypoints);
         if (strip != null) Destroy(strip.gameObject);
         strip = null;
     }
@@ -222,7 +227,7 @@ public partial class GameHud : MonoBehaviour
     {
         if (strip == null) return;
         // A refused delivery's reason is already under the prompt's title: don't say it twice.
-        if (ship != null && player.Delivery.State == DeliveryState.Refused && message == player.Delivery.Message) return;
+        if (ship != null && player.Delivery.State == DeliveryState.Refused && message == player.Delivery.Message) { MessageLog.Add(message, MessageKind.Warning); return; }
         strip.Toast(message, null, Color.white, Mathf.Max(noticeSeconds, 3f));
     }
 
@@ -314,6 +319,8 @@ public partial class GameHud : MonoBehaviour
         bool grinds = ship.Assembly == null || ship.Assembly.Stats == null || ship.Assembly.Stats.HasGrinder;
         bool full = grinds && ship.Storage.IsFull;
         string grindWarn = full ? null : GrinderWarning();
+        // Kept for F1's Messages tab too (once while it stays up).
+        MessageLog.Standing("grinder", full ? (ship.Storage.Capacity <= 0f ? "NO STORAGE BAY: GRINDER OFFLINE" : "STORAGE FULL: GRINDER OFFLINE") : grindWarn, MessageKind.Warning);
         if (warning != null)
         {
             warning.gameObject.SetActive(full || grindWarn != null);
@@ -438,6 +445,37 @@ public partial class GameHud : MonoBehaviour
 
     // ------------------------------------------------------------------ station markers
 
+    /// <summary>Half the marker template's icon (its diamond, corner to corner), in canvas units.</summary>
+    const float MarkerIconHalf = 16f;
+    /// <summary>What the right-click menu and the map's waypoint panel know of this HUD's markers: every one is reported each frame, also the ones switched off.</summary>
+    readonly WaypointSource waypoints = new WaypointSource();
+    readonly List<Station> goneStations = new List<Station>();
+
+    static string StationKeyOf(MarkerView view, Station station)
+    {
+        if (view.stationKey == null || view.keyId != station.GeneratedId || !ReferenceEquals(view.keyName, station.StationName))
+        {
+            view.keyId = station.GeneratedId;
+            view.keyName = station.StationName;
+            view.stationKey = station.StationKey;
+        }
+        return view.stationKey;
+    }
+
+    /// <summary>Takes away the markers of stations that are gone (unloaded far behind): they would stay where they last were on the screen.</summary>
+    void DropGoneStations()
+    {
+        goneStations.Clear();
+        foreach (KeyValuePair<Station, MarkerView> pair in markers)
+            if (pair.Value.frame != Time.frameCount) goneStations.Add(pair.Key);
+        for (int i = 0; i < goneStations.Count; i++)
+        {
+            MarkerView view = markers[goneStations[i]];
+            markers.Remove(goneStations[i]);
+            if (view.root != null) Destroy(view.root.gameObject);
+        }
+    }
+
     MarkerView ViewFor(Station station)
     {
         if (markers.TryGetValue(station, out MarkerView view)) return view;
@@ -452,16 +490,24 @@ public partial class GameHud : MonoBehaviour
         Camera cam = Camera.main;
         if (marker == null) return;
         BeginMarkerPass();
-        foreach (Station station in Station.All)
+        Waypoints.Register(waypoints);
+        waypoints.Begin();
+        IReadOnlyList<Station> stations = Station.All;
+        for (int i = 0; i < stations.Count; i++)
         {
+            Station station = stations[i];
             if (station == null) continue;
             MarkerView view = ViewFor(station);
             if (view == null) continue;
-            if (cam == null || canvas == null) { view.root.gameObject.SetActive(false); continue; }
+            view.frame = Time.frameCount;
+            Vector3 world = station.MarkerPosition;
+            Waypoint waypoint = waypoints.Add(new WaypointKey(WaypointKind.Station, 0, StationKeyOf(view, station)), station.StationName, station.MarkerColor, WorldOrigin.ToGalactic(world));
+            waypoint.Thing = station;
+            if (!waypoint.On || cam == null || canvas == null) { view.root.gameObject.SetActive(false); continue; }
             view.root.gameObject.SetActive(true);
 
-            Vector3 world = station.MarkerPosition;
             PlaceMarker(view, world, cam, out _);
+            waypoint.Drawn(view.root, view.label, MarkerIconHalf);
             TintMarker(view, station.MarkerColor);
 
             int metres = Mathf.RoundToInt(Vector3.Distance(ship.transform.position, world));
@@ -473,6 +519,7 @@ public partial class GameHud : MonoBehaviour
                 Put(view.label, sb);
             }
         }
+        DropGoneStations();
         UpdateFieldMarker(cam);
         UpdateBodyMarkers(cam);
         UpdateStarMarkers(cam);
@@ -580,6 +627,27 @@ public partial class GameHud : MonoBehaviour
     const float TargetBoxHeight = 340f; // the target readout's height in canvas units (the builder makes the box this tall)
     bool receiptVisible;
 
+    // The readout's key hints, with the keys the player bound; made again only when the bindings change.
+    int tetherKeysVersion = -1;
+    string latchedKeys, latchKey;
+
+    void RefreshTetherKeys()
+    {
+        if (latchKey != null && tetherKeysVersion == KeyBindings.Version) return;
+        tetherKeysVersion = KeyBindings.Version;
+        string tractor = KeyBindings.KeyText("Ship", "Tractor", "F");
+        latchedKeys = "\n[" + ReelKey("positive", "R") + "] reel in   [" + ReelKey("negative", "G") + "] reel out   [" + tractor + "] release</size>";
+        latchKey = "   [" + tractor + "] latch";
+    }
+
+    /// <summary>The key of one direction of the Reel axis (positive winds the tether in).</summary>
+    static string ReelKey(string part, string fallback)
+    {
+        foreach (KeyRow row in KeyBindings.Rows)
+            if (row.Map == "Ship" && row.ActionName == "Reel" && row.Action.bindings[row.BindingIndex].name == part) return row.Display;
+        return fallback;
+    }
+
     void UpdateTractor()
     {
         if (targetRoot == null) return;
@@ -624,6 +692,7 @@ public partial class GameHud : MonoBehaviour
         // The text changes slowly: a few times a second is plenty.
         if (Time.unscaledTime - shownTextStamp < 0.1f) return;
         shownTextStamp = Time.unscaledTime;
+        RefreshTetherKeys();
         // Mass, value and makeup need a Sensor Array that can read this body; sensorWhy says why not.
         string sensorWhy = SensorWhy(sensor, body, latched ? beam.Distance : bySensor ? sensor.TargetDistance : tetherOn ? Vector3.Distance(beam.EmitterPosition, beam.TargetPoint) : 0f);
         bool known = sensorWhy == null;
@@ -640,7 +709,7 @@ public partial class GameHud : MonoBehaviour
         {
             sb.Append("\n<size=70%>tether ").Append(beam.TetherLength.ToString("0", Culture)).Append(" m, ends ").Append(beam.Distance.ToString("0", Culture))
               .Append(" m, tension ").Append(Mathf.RoundToInt(beam.Tension * 100f)).Append("%");
-            sb.Append(beam.Held > 0.5f ? "  (held to the grinder)" : "").Append("\n[R] reel in   [G] reel out   [F] release</size>");
+            sb.Append(beam.Held > 0.5f ? "  (held to the grinder)" : "").Append(latchedKeys);
         }
         else
         {
@@ -649,7 +718,7 @@ public partial class GameHud : MonoBehaviour
             // What the sensor's aim is on (a reticle for the other tools): the element of the rock under it.
             if (known && sensorOn && sensor.Target == body && sensor.TargetMatterKnown)
                 sb.Append("   aim on <color=#").Append(Hex(AsteroidOres.UiColor(sensor.TargetMatter))).Append("><b>").Append(MatterInfo.DisplayName(sensor.TargetMatter)).Append("</b></color>");
-            sb.Append(tetherOn ? "   [F] latch" : "").Append("</size>");
+            sb.Append(tetherOn ? latchKey : "").Append("</size>");
         }
 
         // What it's made of: one compact table, the biggest kinds first.

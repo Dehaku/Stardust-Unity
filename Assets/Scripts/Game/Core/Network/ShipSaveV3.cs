@@ -32,6 +32,8 @@ public sealed class ShipSaveData
     public PartStateData[] parts;
     /// <summary>This ship's crafting machines' settings. Null: the defaults.</summary>
     public CraftingSaveData crafting;
+    /// <summary>How much of each matter the ship keeps in reserve (absent in a save from before reserves: the defaults).</summary>
+    public ReserveData[] reserves;
     public List<WeldSaveData> welds = new List<WeldSaveData>();
 }
 

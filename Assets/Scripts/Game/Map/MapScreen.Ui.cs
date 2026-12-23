@@ -8,7 +8,7 @@ using UnityEngine.UI;
 
 /// <summary>
 /// The region map's screen furniture, built in code in the Crafting window's style (Ui, the Shift kit): the bar along the top (map centre, Back to ship), the hint
-/// box, the panel on the right (selected card, Align, toggles, scan range), the scoop card beside it for a selected star, the gizmo, the hover card, and pooled labels and edge pins. Everything is placed from
+/// box, the Active waypoints panel on the left (MapScreen.Waypoints.cs), the panel on the right (selected card, Align, toggles, scan range), the scoop card beside it for a selected star, the gizmo, the hover card, and pooled labels and edge pins. Everything is placed from
 /// the map's projection each frame, so it follows the map and never holds a Unity world position.
 /// </summary>
 public sealed partial class MapScreen
@@ -74,6 +74,7 @@ public sealed partial class MapScreen
         BuildTopBar();
         BuildHint();
         BuildPanel();
+        BuildWaypointPanel();
         BuildGizmo();
         BuildHoverCard();
     }
@@ -439,7 +440,7 @@ public sealed partial class MapScreen
     void AddPin(GalacticPosition at, Color colour, string label)
     {
         Project(Rel(at), out float sx, out float sy, out bool behind);
-        float left = 24f * uiScale + 12f, right = screenW - (PanelWidth + PanelRight + 28f) * uiScale, top = 96f * uiScale, bottom = screenH - 136f * uiScale; // above the hint box
+        float left = (WaypointLeft + WaypointWidth + 12f) * uiScale + 12f, right = screenW - (PanelWidth + PanelRight + 28f) * uiScale, top = 96f * uiScale, bottom = screenH - 136f * uiScale; // above the hint box
         if (!MapPins.EdgePin(sx, screenH - sy, behind, (left + right) * 0.5f, (top + bottom) * 0.5f, left, top, right, bottom, out float px, out float py, out float angle)) return;
         PinItem pin = NextPin();
         pin.Rt.anchoredPosition = new Vector2(px / uiScale, (screenH - py) / uiScale);
@@ -519,6 +520,7 @@ public sealed partial class MapScreen
 
         RefreshGizmo();
         RefreshHoverCard();
+        RefreshWaypointPanel();
         if (Time.unscaledTime >= nextTextUpdate)
         {
             nextTextUpdate = Time.unscaledTime + 0.1f;

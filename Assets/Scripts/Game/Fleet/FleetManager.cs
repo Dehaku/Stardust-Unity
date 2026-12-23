@@ -296,7 +296,7 @@ public class FleetManager : MonoBehaviour
         else if (target == Roster.Resolve(record.Id)) why = "A ship can't fetch for itself";
         else if (!HasGrinder(target)) why = $"{NameOf(target)} has no grinder";
         if (why != null) return false;
-        if (IsDocked(record.Id)) Undock(record.Id); // a docked ship never flies its own order: the tug lets go of the grinder's group first
+        if (IsDocked(record.Id)) Undock(record.Id); // a docked ship never flies its own order: the fetching ship lets go of the grinder's group first
         Pose here = CurrentPose(record, out Vector3 centre);
         record.Order.SetFetch(targetId, WorldOrigin.ToGalactic(centre), ToQuat4(here.rotation));
         MarkDirty();
@@ -1018,6 +1018,7 @@ public class FleetManager : MonoBehaviour
         VesselRecord t = AddDocked(StarterFleet.TugName, tug, origin, rotation, tugLink);
         t.SoloBays().Deposit(Matter.Propellant, StarterFleet.TugPropellant, default); // its chemical thrusters' fuel
         VesselRecord c = AddDocked(StarterFleet.ClampName, clamp, origin, rotation, clampLink);
+        c.SoloBays().Deposit(Matter.Propellant, StarterFleet.ClampPropellant, default);
         docks.Graph.Add(g.Id, new Int3(tugLink.ax, tugLink.ay, tugLink.az), t.Id, new Int3(tugLink.bx, tugLink.by, tugLink.bz), PoseOf(tugLink));
         docks.Graph.Add(g.Id, new Int3(clampLink.ax, clampLink.ay, clampLink.az), c.Id, new Int3(clampLink.bx, clampLink.by, clampLink.bz), PoseOf(clampLink));
         dirty = true;
@@ -1063,6 +1064,7 @@ public class FleetManager : MonoBehaviour
         GalacticPosition origin = t.Position - new Double3(tugOffset.x, tugOffset.y, tugOffset.z);
         VesselRecord g = Roster.Add(StarterFleet.GrinderName, grinder, origin, Quat4.Identity);
         VesselRecord c = AddDocked(StarterFleet.ClampName, clamp, origin, Quaternion.identity, clampLink);
+        c.SoloBays().Deposit(Matter.Propellant, StarterFleet.ClampPropellant, default); // its chemical thrusters' fuel
         docks.Graph.Add(g.Id, new Int3(tugLink.ax, tugLink.ay, tugLink.az), t.Id, new Int3(tugLink.bx, tugLink.by, tugLink.bz), PoseOf(tugLink));
         docks.Graph.Add(g.Id, new Int3(clampLink.ax, clampLink.ay, clampLink.az), c.Id, new Int3(clampLink.bx, clampLink.by, clampLink.bz), PoseOf(clampLink));
         dirty = true;

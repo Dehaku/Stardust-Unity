@@ -30,6 +30,9 @@ data sweeps, its warp button, or anything it draws. Positions on the map follow 
   - gas giants, stations (live or generated), and derelicts you've seen or scanned;
   - the flown ship (with its facing arrow), fleet vessels, and the ship's trail;
   - grids, rulers, star links, a gizmo, edge pins, a hover cube and card.
+- **Active waypoints, on the left** (2026-12-22, `MapScreen.Waypoints.cs`): a line and a switch for every HUD marker there is. A "nearest X" stays in
+  the list while off (saved in PlayerPrefs, `Stardust.Waypoint.*`); a single thing leaves it, and "Show hidden" brings those back. Clicking a line
+  selects the thing and glides there. The markers themselves: MENUS.md.
 - **The panel on the right** has the selected thing, Align, Warp, the toggles, the scan range and a mass filter (a two-knob slider).
   A selected star also gets a scoop card (`ScoopTable`).
 - **Flying the map:**

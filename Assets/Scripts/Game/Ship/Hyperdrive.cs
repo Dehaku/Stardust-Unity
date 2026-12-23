@@ -357,6 +357,7 @@ public class Hyperdrive : MonoBehaviour, IPartPanelSource
     {
         message = text;
         messageAt = Time.unscaledTime;
+        if (player == null || player.IsPiloted) MessageLog.Add(text, MessageKind.Warning);
         Notice?.Invoke(text);
     }
 

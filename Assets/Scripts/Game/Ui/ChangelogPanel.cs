@@ -1,3 +1,6 @@
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -6,18 +9,33 @@ using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
 
 /// <summary>
-/// F1: a small window with the game's version (Player Settings' version, Application.version) and the changelog, newest version first, each with a
-/// line per change (Resources/Changelog.txt, read by Changelog.Parse). It scrolls; F1 or its X closes it. It makes itself when a scene loads, so no
+/// F1: a small window with the game's version (Player Settings' version, Application.version) and two tabs. Changelog: newest version first, each
+/// with a line per change (Resources/Changelog.txt, read by Changelog.Parse), lines added since the player last played marked NEW. Messages: the
+/// last messages the game showed (MessageLog). It scrolls; F1 or its X closes it. It makes itself when a scene loads, so no
 /// scene has to hold it. While the pointer is over it the game's actions are off (ShipControls.OverlayBlock), so the wheel scrolls the list instead of
 /// zooming the camera. F1 does nothing while a text field has focus.
 /// </summary>
 public class ChangelogPanel : MonoBehaviour
 {
-    const float Width = 640f, Height = 700f, Bar = 58f;
+    const float Width = 640f, Height = 700f, Bar = 58f, TabHeight = 34f, ListTop = Bar + TabHeight + 18f;
+    const string SeenPref = "Stardust.ChangelogSeen";
 
     GameObject root;
     RectTransform panel;
     bool open;
+
+    Button[] tabs;
+    GameObject changelogView, messageView;
+    RectTransform messageList;
+    readonly List<TMP_Text> messageRows = new List<TMP_Text>();
+    GameObject noMessages;
+    int tab, shownVersion = -1;
+
+    /// <summary>The changelog as the player last saw it before this session: read once, so lines stay marked until the game is closed.</summary>
+    static string seenBefore;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics() => seenBefore = null;
 
     public bool IsOpen => open;
 
@@ -60,7 +78,7 @@ public class ChangelogPanel : MonoBehaviour
         TMP_Text title = Ui.Label(bar, "STARDUST", 20f, Ui.Accent, UiWeight.Bold);
         title.characterSpacing = 10f;
         title.rectTransform.TopLeft(28f, 0f, 150f, Bar);
-        TMP_Text version = Ui.Label(bar, "v" + Application.version + Ui.Colored("   CHANGELOG", ColorUtility.ToHtmlStringRGB(Ui.Dim)), 20f, Ui.Text, UiWeight.SemiBold);
+        TMP_Text version = Ui.Label(bar, "v" + Application.version, 20f, Ui.Text, UiWeight.SemiBold);
         version.rectTransform.TopLeft(176f, 0f, 360f, Bar);
         Button close = Ui.Button(bar, "", UiButton.Ghost, () => SetOpen(false));
         ((RectTransform)close.transform).TopRight(14f, 11f, 36f, 36f);
@@ -76,31 +94,107 @@ public class ChangelogPanel : MonoBehaviour
         else Ui.Label(close.transform, "X", 18f, Ui.Dim, UiWeight.Bold, TextAlignmentOptions.Midline).rectTransform.Stretch();
         Ui.Flat(Ui.Node("Bar line", panel).TopBand(14f, 14f, Bar, 2f), new Color(Ui.Accent.r, Ui.Accent.g, Ui.Accent.b, 0.8f));
 
-        RectTransform list = Ui.Scroll(Ui.Node("List", panel).Stretch(24f, Bar + 14f, 12f, 44f), 18f);
+        tabs = new[]
+        {
+            Ui.Button(panel, "Changelog", UiButton.Tab, () => ShowTab(0), 17f),
+            Ui.Button(panel, "Messages", UiButton.Tab, () => ShowTab(1), 17f),
+        };
+        Ui.TabRow(tabs, 24f, Bar + 8f, TabHeight);
+
+        RectTransform changelog = Ui.Node("List", panel).Stretch(24f, ListTop, 12f, 44f);
+        changelogView = changelog.gameObject;
+        BuildChangelog(Ui.Scroll(changelog, 18f));
+        RectTransform messages = Ui.Node("Messages", panel).Stretch(24f, ListTop, 12f, 44f);
+        messageView = messages.gameObject;
+        messageList = Ui.Scroll(messages, 10f);
+        Ui.Label(panel, "F1 closes", 15f, Ui.Faint).rectTransform.BottomBand(28f, 28f, 12f, 24f);
+
+        ShowTab(0);
+        panel.gameObject.SetActive(false);
+    }
+
+    void BuildChangelog(RectTransform list)
+    {
         TextAsset file = Resources.Load<TextAsset>("Changelog");
         var entries = Changelog.Parse(file != null ? file.text : "");
-        string dim = ColorUtility.ToHtmlStringRGB(Ui.Dim), accent = ColorUtility.ToHtmlStringRGB(Ui.Accent);
-        foreach (ChangelogEntry e in entries)
+        if (seenBefore == null && entries.Count > 0)
         {
-            var text = new System.Text.StringBuilder();
+            string key = SaveRoot.Key(SeenPref);
+            seenBefore = PlayerPrefs.GetString(key, "");
+            PlayerPrefs.SetString(key, Changelog.Snapshot(entries));
+            PlayerPrefs.Save();
+        }
+        ChangelogNews news = Changelog.NewSince(entries, seenBefore);
+        string dim = ColorUtility.ToHtmlStringRGB(Ui.Dim), accent = ColorUtility.ToHtmlStringRGB(Ui.Accent), amber = ColorUtility.ToHtmlStringRGB(Ui.Amber);
+        string tag = "<size=13><b><color=#" + amber + ">NEW</color></b></size>";
+        for (int i = 0; i < entries.Count; i++)
+        {
+            ChangelogEntry e = entries[i];
+            var text = new StringBuilder();
             text.Append("<size=22><b>").Append(e.Version).Append("</b></size>");
             if (e.Date.Length > 0) text.Append("   ").Append(Ui.Colored(Changelog.DateLabel(e.Date), dim));
             if (e.Version == Application.version) text.Append("   ").Append(Ui.Colored("this version", accent));
-            foreach (string change in e.Changes) text.Append("\n  <color=#").Append(accent).Append(">•</color><indent=1.3em>").Append(change).Append("</indent>"); // wrapped lines line up under the text
+            if (news.Versions[i]) text.Append("   ").Append(tag);
+            for (int c = 0; c < e.Changes.Count; c++)
+            {
+                bool isNew = news.Lines[i][c];
+                text.Append("\n  <color=#").Append(isNew ? amber : accent).Append(">•</color><indent=1.3em>").Append(e.Changes[c]); // wrapped lines line up under the text
+                if (isNew) text.Append("  ").Append(tag);
+                text.Append("</indent>");
+            }
             TMP_Text block = Ui.Para(list, text.ToString(), 18f, Ui.Text);
             block.overflowMode = TextOverflowModes.Overflow;
             block.lineSpacing = 8f;
         }
         if (entries.Count == 0) Ui.Note(list, "No changelog found.");
-        Ui.Label(panel, "F1 closes", 15f, Ui.Faint).rectTransform.BottomBand(28f, 28f, 12f, 24f);
+    }
 
-        panel.gameObject.SetActive(false);
+    void ShowTab(int index)
+    {
+        tab = index;
+        for (int i = 0; i < tabs.Length; i++) Ui.Style(tabs[i], i == tab ? UiButton.TabOn : UiButton.Tab);
+        changelogView.SetActive(tab == 0);
+        messageView.SetActive(tab == 1);
+        if (tab == 1) ShowMessages();
+    }
+
+    /// <summary>Fills the Messages list, newest first. Called when it is opened and when a message arrives while it shows.</summary>
+    void ShowMessages()
+    {
+        MessageHistory history = MessageLog.History;
+        shownVersion = history.Version;
+        IReadOnlyList<MessageEntry> entries = history.Entries;
+        if (noMessages == null) noMessages = Ui.Note(messageList, "No messages yet.").transform.parent.gameObject;
+        noMessages.SetActive(entries.Count == 0);
+        string dim = ColorUtility.ToHtmlStringRGB(Ui.Dim);
+        var text = new StringBuilder();
+        for (int i = 0; i < entries.Count; i++)
+        {
+            if (i >= messageRows.Count)
+            {
+                TMP_Text made = Ui.Para(messageList, "", 17f, Ui.Text);
+                made.overflowMode = TextOverflowModes.Overflow;
+                messageRows.Add(made);
+            }
+            MessageEntry e = entries[i];
+            text.Clear();
+            text.Append("<size=14><color=#").Append(dim).Append('>').Append(e.At.ToString("HH:mm", CultureInfo.InvariantCulture)).Append("</color></size><indent=3.2em>").Append(e.Text);
+            if (e.Count > 1) text.Append("  <color=#").Append(dim).Append(">x").Append(e.Count).Append("</color>");
+            if (e.Detail.Length > 0) text.Append("\n<size=15><color=#").Append(dim).Append('>').Append(e.Detail).Append("</color></size>");
+            text.Append("</indent>");
+            TMP_Text row = messageRows[i];
+            row.color = e.Kind == MessageKind.Good ? Ui.Good : e.Kind == MessageKind.Warning ? Ui.Amber : Ui.Text;
+            row.text = text.ToString();
+            row.gameObject.SetActive(true);
+        }
+        for (int i = entries.Count; i < messageRows.Count; i++) messageRows[i].gameObject.SetActive(false);
     }
 
     void Update()
     {
         Keyboard keyboard = Keyboard.current;
         if (keyboard != null && keyboard.f1Key.wasPressedThisFrame && !IsTyping()) SetOpen(!open);
+        if (open && tab == 1 && MessageLog.History.Version != shownVersion) ShowMessages();
         Mouse mouse = Mouse.current;
         ShipControls.OverlayBlock = open && mouse != null && RectTransformUtility.RectangleContainsScreenPoint(panel, mouse.position.ReadValue(), null);
     }
@@ -109,6 +203,7 @@ public class ChangelogPanel : MonoBehaviour
     {
         open = on;
         panel.gameObject.SetActive(on);
+        if (on && tab == 1) ShowMessages();
         if (!on) ShipControls.OverlayBlock = false;
     }
 

@@ -214,7 +214,7 @@ public class LaserCutter : MonoBehaviour, IPartPanelSource
 
     void FixedUpdate()
     {
-        Matrix4x4 shipToPhysics = Matrix4x4.TRS(shipBody.position, shipBody.rotation, transform.lossyScale);
+        Matrix4x4 shipToPhysics = Matrix4x4.TRS(shipBody.position, shipBody.rotation.normalized, transform.lossyScale); // a docked ship's rotation drifts from length 1 by rounding, which logs an error
         foreach (LaserBeam beam in beams)
         {
             if (Active(beam)) Step(beam, shipToPhysics, Time.fixedDeltaTime);

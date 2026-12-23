@@ -62,7 +62,7 @@ public static class PartRecipes
         Set(PartKind.Battery, Matter.Lithium, Matter.CopperWire, Matter.Polymer);
         Set(PartKind.SolarGenerator, Matter.Glass, Matter.CircuitBoard, Matter.Silicon);
         Set(PartKind.Grinder, Matter.Steel, Matter.Bearing);
-        Set(PartKind.TowingTether, Matter.Steel, Matter.CarbonFiber, Matter.Actuator);
+        Set(PartKind.TowingTether, Matter.Steel, Matter.CarbonFiber, Matter.Actuator); // ordinary matter so it stays cheap, not PARTS.md's Moovium (the user, 2026-12-22)
         Set(PartKind.BuilderBay, Matter.Steel, Matter.Actuator, Matter.CircuitBoard);
         Set(PartKind.Cockpit, Matter.TitaniumAlloy, Matter.Glass, Matter.CircuitBoard);
         Set(PartKind.PhotonThruster, Matter.Glass, Matter.CircuitBoard);

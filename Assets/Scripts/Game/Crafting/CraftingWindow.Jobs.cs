@@ -287,7 +287,9 @@ public partial class CraftingWindow
 
         TMP_Text hint = Ui.Label(card, "", 17f, Ui.Dim, UiWeight.Medium);
         hint.rectTransform.TopBand(14f, 260f, 104f, 28f);
-        Button abandon = Ui.Button(card, "Abandon", UiButton.Ghost, () => AbandonJob(job), 17f);
+        ConfirmClick sure = null; // two clicks: an abandoned job is gone
+        Button abandon = Ui.Button(card, "Abandon", UiButton.Ghost, () => sure.Click(), 17f);
+        sure = new ConfirmClick(abandon, "Abandon", () => AbandonJob(job), null, 0f);
         ((RectTransform)abandon.transform).TopRight(14f, 102f, 110f, 30f);
         Button act = null;
         if (clearing)
@@ -312,6 +314,7 @@ public partial class CraftingWindow
 
         region.Refresh.Add(() =>
         {
+            sure.Tick();
             QuestStation station = FindJobStation(job.StationKey);
             where.text = job.StationName + Ui.Colored("  ·  " + (station != null ? StationDistance(station) : "too far to be loaded"), Ui.HexFaint);
             if (clearing)

@@ -46,6 +46,11 @@ public sealed class VesselRecord
     public PartStates Parts { get; } = new PartStates();
     /// <summary>This ship's crafting machines: the auto-production switches and stock targets.</summary>
     public CraftingSettings Crafting { get; } = new CraftingSettings();
+    /// <summary>What the player chose to keep in its bays. Read it with ReserveOf.</summary>
+    public CargoReserves Reserves { get; } = new CargoReserves();
+
+    /// <summary>The Mass of a matter this ship keeps in reserve: what the player chose, or else the default for its parts.</summary>
+    public float ReserveOf(Matter matter) => Reserves.IsSet(matter) ? Reserves.Of(matter) : CargoReserves.DefaultFor(matter, Design);
 
     public VesselRecord(int id, string name, ShipDesign design)
     {

@@ -139,7 +139,8 @@ public partial class CraftingWindow
             ((RectTransform)groupButtons[i].transform).TopLeft(gx, 10f, w, 30f);
             gx += w + 6f;
         }
-        Button sort = Ui.Button(list, "", UiButton.Ghost, () => cargoSort = (CargoSort)(((int)cargoSort + 1) % 3), 16f);
+        cargoSort = CraftingPrefs.LoadSort(CargoSort.Mass);
+        Button sort = Ui.Button(list, "", UiButton.Ghost, () => { cargoSort = (CargoSort)(((int)cargoSort + 1) % 3); CraftingPrefs.SaveSort(cargoSort); }, 16f);
         ((RectTransform)sort.transform).TopRight(12f, 10f, 140f, 30f);
         tabRefresh[(int)Tab.Cargo].Add(() =>
         {
@@ -149,19 +150,48 @@ public partial class CraftingWindow
 
         RectTransform head = Ui.Node("Columns", list).TopBand(14f, 22f, 52f, 22f);
         CargoColumns(head, true);
-        RectTransform rowsView = Ui.Node("Rows", list).Stretch(10f, 76f, 6f, 34f);
+        RectTransform rowsView = Ui.Node("Rows", list).Stretch(10f, 76f, 6f, 40f);
         RectTransform rows = Ui.Scroll(rowsView, 3f);
         AddRegion(Tab.Cargo, rows, CargoSig, r => BuildCargoRows(r));
         TMP_Text where = Ui.Label(list, "", 15f, Ui.Dim);
-        where.rectTransform.BottomBand(16f, 16f, 6f, 24f);
+        where.rectTransform.BottomBand(16f, 16f, 8f, 24f);
         tabRefresh[(int)Tab.Cargo].Add(() => where.text = WhereLegend());
+
+        // At a Trade station: sells every matter down to its reserve, and keeps what the jobs still need.
+        ConfirmClick spareSure = null;
+        Button spare = Ui.Button(list, "Sell all but reserves", UiButton.Primary, () => spareSure.Click(), 16f);
+        var spareRect = (RectTransform)spare.transform;
+        spareRect.anchorMin = spareRect.anchorMax = spareRect.pivot = new Vector2(1f, 0f);
+        spareRect.anchoredPosition = new Vector2(-14f, 5f);
+        spareRect.sizeDelta = new Vector2(190f, 30f);
+        spareSure = new ConfirmClick(spare, "Sell all but reserves", () => { if (Player.Active != null) Player.Active.TrySellSpare(); nextRefresh = 0f; }, () => where, 360f);
+        spare.gameObject.SetActive(false);
+        bool spareShown = false;
+        int sparePays = -1;
+        tabRefresh[(int)Tab.Cargo].Add(() =>
+        {
+            Player player = Player.Active;
+            bool docked = player != null && player.CanBuyMatter;
+            int pays = docked ? player.QuoteSpare() : 0;
+            if (pays != sparePays)
+            {
+                sparePays = pays;
+                spareSure.SureText = "Sure? (sells all but reserves for " + pays.ToString("N0", Ui.Culture) + " cr)";
+            }
+            spare.interactable = pays > 0;
+            spareSure.Tick();
+            if (docked == spareShown) return;
+            spareShown = docked;
+            spare.gameObject.SetActive(docked);
+            where.rectTransform.BottomBand(16f, docked ? 214f : 16f, 8f, 24f);
+        });
 
         // The chosen matter.
         RectTransform detailBox = Ui.Node("Detail", page).Anchors(new Vector2(0.68f, 0f), new Vector2(1f, 1f), new Vector2(8f, 0f), new Vector2(0f, -120f));
         RectTransform detail = Ui.Section(detailBox, "", "");
         // The detail scrolls when the window is too short for all of it.
         RectTransform detailList = Ui.Scroll(Ui.Node("Body", detail).Stretch(18f, 6f, 8f, 12f));
-        AddRegion(Tab.Cargo, detailList, () => unchecked(cargoPick * 31 + cargoPartPick * 7919 + (Player.Active != null && Player.Active.CanBuyMatter ? 1 : 0) + (Player.Active != null && Player.Active.CanGetMatterFree ? 2 : 0) + TransportSig(detailList) * 4099),
+        AddRegion(Tab.Cargo, detailList, () => unchecked(cargoPick * 31 + cargoPartPick * 7919 + (Player.Active != null && Player.Active.CanBuyMatter ? 1 : 0) + (Player.Active != null && Player.Active.CanGetMatterFree ? 2 : 0) + TransportSig(detailList) * 4099 + NetworkShipsSig() * 65537),
                   r => BuildCargoDetail(r));
         tabRefresh[(int)Tab.Cargo].Add(RefreshTargetList);
 
@@ -352,9 +382,11 @@ public partial class CraftingWindow
             float net = gained - spent;
             rate.text = Mathf.Abs(net) < 0.05f ? "" : (net > 0f ? "+" : "-") + Num(Mathf.Abs(net));
             rate.color = net > 0f ? Ui.Good : Ui.Amber;
-            aside.text = AsideText(m);
-            string stockText = ShopStockText(m);
-            if (stockText.Length > 0) aside.text = aside.text.Length > 0 ? stockText + "  ·  " + aside.text : stockText;
+            // What a job needs comes first: the column is narrow, and it is the one not to sell by mistake.
+            string asideText = AsideText(m), stockText = ShopStockText(m), jobText = JobNeedText(m);
+            if (stockText.Length > 0) asideText = asideText.Length > 0 ? stockText + "  ·  " + asideText : stockText;
+            if (jobText.Length > 0) asideText = Ui.Colored(jobText, Ui.HexAmber) + (asideText.Length > 0 ? "  ·  " + asideText : "");
+            aside.text = asideText;
             // Where: a bar split by ship, and the ships' names.
             List<(int ship, float amount)> by = HeldBy(m);
             while (segments.Count < by.Count) segments.Add(Ui.Flat(Ui.Node("Ship", whereBar), Color.white));
@@ -423,11 +455,22 @@ public partial class CraftingWindow
         return "WHERE:  " + string.Join("    ", parts);
     }
 
-    /// <summary>What a matter is kept for: its stock rules and the orders it is an ingredient of.</summary>
+    /// <summary>"a job needs 200": what the accepted Delivery jobs still want of a matter. Empty for none.</summary>
+    static string JobNeedText(Matter m)
+    {
+        PlayerState state = JobState;
+        if (state == null) return "";
+        float need = state.Jobs.StillWanted(m, out int jobs);
+        return jobs == 0 ? "" : (jobs == 1 ? "a job needs " : jobs + " jobs need ") + Num(need);
+    }
+
+    /// <summary>What a matter is kept for: its reserve, its stock rules and the orders it is an ingredient of.</summary>
     string AsideText(Matter m)
     {
         CraftingSettings settings = crafting.Settings;
         var parts = new List<string>();
+        float reserve = Player.Active != null ? Player.Active.Reserved(m) : 0f;
+        if (reserve > 0f) parts.Add(Ui.Colored("reserve " + Num(reserve), Ui.HexAccent));
         if (Recipes.For(m) != null && settings.IsOn(m)) parts.Add(Ui.Colored("keep " + Num(settings.Min(m)) + "–" + Num(settings.Max(m)), Ui.HexAccent));
         foreach (CraftingMachine machine in crafting.Bay.Machines)
             if (ManualMakes(machine, out MachineSetup s) && s.Subject == m) { parts.Add(Ui.Colored("Manual " + Num(s.Min) + "–" + Num(s.Max), Ui.HexAccent)); break; }
@@ -563,6 +606,7 @@ public partial class CraftingWindow
         y += 36f;
 
         Caption(box, "HELD IN").rectTransform.TopBand(0f, 0f, y, 22f);
+        ArchiveLink(box, y, (int)m);
         y += 24f;
         TMP_Text held = Ui.Para(box, "", 17f, Ui.Text);
         held.rectTransform.TopBand(0f, 0f, y, 72f);
@@ -630,6 +674,7 @@ public partial class CraftingWindow
         TMP_Text shopNote = Ui.Label(box, trade || (player != null && player.CanGetMatterFree) ? "" : (player != null ? player.MatterShopClosedReason : "") ?? "", 15f, Ui.Dim);
         shopNote.rectTransform.TopBand(0f, 0f, y, 22f);
         y += 34f;
+        if (tradeable) y = ReserveBlock(region, box, y, m);
 
         y = StationPanel(region, box, y);
 
@@ -689,6 +734,94 @@ public partial class CraftingWindow
         });
     }
 
+    /// <summary>
+    /// The KEEP IN RESERVE block of a matter's detail, from y down: for each ship that shares the storage a slider in steps of 10 and a field for any
+    /// amount, and what the reserves do. Returns the y below it.
+    /// </summary>
+    float ReserveBlock(Region region, RectTransform box, float y, Matter m)
+    {
+        PlayerState saved = JobState;
+        if (saved == null) return y;
+        Caption(box, "KEEP IN RESERVE").rectTransform.TopBand(0f, 0f, y, 22f);
+        y += 26f;
+        List<int> ships = NetworkShips();
+        for (int i = 0; i < ships.Count; i++)
+        {
+            VesselRecord record = Ship.Find(ships[i])?.Record;
+            if (record == null) continue;
+            if (ships.Count > 1)
+            {
+                TMP_Text name = Ui.Label(box, "", 16f, ShipColors[i % ShipColors.Length]);
+                name.rectTransform.TopBand(0f, 0f, y, 22f);
+                int id = ships[i];
+                region.Refresh.Add(() => name.text = ShipName(id) + Ui.Colored("  ·  holds " + Num(HeldOn(id, m)), Ui.HexDim));
+                y += 22f;
+            }
+            ReserveRow(region, box, y, m, record);
+            y += 38f;
+        }
+        TMP_Text note = Ui.Para(box, "", 15f, Ui.Dim);
+        float noteHeight = ships.Count > 1 ? 60f : 22f;
+        note.rectTransform.TopBand(0f, 0f, y, noteHeight);
+        y += noteHeight + 12f;
+        float shownReserve = -1f, shownNeed = -1f;
+        region.Refresh.Add(() =>
+        {
+            float reserve = Player.Active != null ? Player.Active.Reserved(m) : 0f, need = saved.Jobs.StillWanted(m, out _);
+            if (reserve == shownReserve && need == shownNeed) return;
+            shownReserve = reserve; shownNeed = need;
+            string kept = reserve + need > 0f ? "Sell all but reserves keeps " + Num(reserve + need) : "Sell all but reserves sells all of it";
+            if (ships.Count > 1) kept += ". Docked ships fill their reserves from each other's surplus while crossfeed is on";
+            note.text = need > 0f ? Ui.Colored(JobNeedText(m), Ui.HexAmber) + "  ·  " + kept : kept;
+        });
+        return y;
+    }
+
+    /// <summary>One ship's reserve of a matter: the slider and the number field.</summary>
+    void ReserveRow(Region region, RectTransform box, float y, Matter m, VesselRecord record)
+    {
+        void Set(float v)
+        {
+            if (Player.Active == null) return;
+            Player.Active.SetReserve(record, m, v);
+            nextRefresh = 0f;
+        }
+        float capacity = record.Capacity;
+        float Top() => CargoReserves.SliderTop(capacity, HeldOn(record.Id, m), record.ReserveOf(m));
+        float top = Top();
+        Ui.SliderControl slider = Ui.Slider(box, 0f, top, CargoReserves.Step, record.ReserveOf(m), Set);
+        ((RectTransform)slider.transform).TopBand(0f, 106f, y + 3f, 28f);
+        TMP_InputField field = Ui.Number(box, Set, CargoReserves.Max, 17f);
+        field.GetComponent<RectTransform>().TopRight(0f, y, 96f, 34f);
+        region.Refresh.Add(() =>
+        {
+            float reserve = record.ReserveOf(m);
+            if (!slider.Dragging)
+            {
+                float t = Top();
+                if (t != top) { top = t; slider.SetRange(0f, t); }
+                slider.SetWithoutNotify(reserve);
+            }
+            Ui.SetNumber(field, reserve);
+        });
+    }
+
+    /// <summary>How much of a matter one ship of the network holds.</summary>
+    float HeldOn(int ship, Matter m)
+    {
+        Ship own = crafting != null ? crafting.GetComponent<Ship>() : null;
+        BayNetwork bays = own != null && own.Hold != null ? own.Hold.Bays : null;
+        return bays != null ? ReserveRefill.Held(bays, ship, m) : 0f;
+    }
+
+    /// <summary>Changes when the ships that share the storage do (the detail has a reserve row for each).</summary>
+    int NetworkShipsSig()
+    {
+        int h = 17;
+        foreach (int id in NetworkShips()) h = unchecked(h * 31 + id);
+        return h;
+    }
+
     /// <summary>A part picked in the cargo list: how many, their Mass, selling and buying at a Trade station, and a way to the Parts tab. Returns its height.</summary>
     float CargoPartDetail(Region region, RectTransform box, PartType part)
     {
@@ -701,6 +834,7 @@ public partial class CraftingWindow
         sub.rectTransform.TopBand(0f, 0f, y, 24f);
         y += 36f;
         Caption(box, "SELL / BUY").rectTransform.TopBand(0f, 0f, y, 22f);
+        ArchiveLink(box, y, ArchivePartBase + (int)part.Kind);
         y += 26f;
         bool trade = player != null && player.CanBuyMatter && player.Station is TradeStation;
         float rate = trade ? ((TradeStation)player.Station).BuyRate : Economy.StationBuyRate;
@@ -773,57 +907,5 @@ public partial class CraftingWindow
                 text += "\n" + Ui.Colored("A " + r.Machine + " breaks it down into " + string.Join(", ", outs) + ".", Ui.HexDim);
             }
         return text;
-    }
-
-    /// <summary>A button that needs a second click within 3 seconds: the first turns it to a "Sure?" line (wider, hiding the label beside it), the second acts.</summary>
-    sealed class ConfirmClick
-    {
-        const float Seconds = 3f;
-        const float ArmedWidth = 300f;
-        readonly Button button;
-        readonly string idle;
-        readonly Action act;
-        readonly Func<TMP_Text> beside;
-        float until;
-        float idleWidth;
-
-        /// <summary>What the button says while it waits for the second click.</summary>
-        public string SureText = "Sure?";
-
-        public ConfirmClick(Button button, string idle, Action act, Func<TMP_Text> beside)
-        {
-            this.button = button; this.idle = idle; this.act = act; this.beside = beside;
-        }
-
-        /// <summary>A click: the first arms the button, a second inside the window acts.</summary>
-        public void Click()
-        {
-            if (until > 0f && Time.unscaledTime < until) { Disarm(); act(); return; }
-            until = Time.unscaledTime + Seconds;
-            var rt = (RectTransform)button.transform;
-            idleWidth = rt.sizeDelta.x;
-            rt.sizeDelta = new Vector2(ArmedWidth, rt.sizeDelta.y);
-            Ui.LabelOf(button).text = SureText;
-            TMP_Text other = beside();
-            if (other != null) other.gameObject.SetActive(false);
-        }
-
-        /// <summary>Keeps the "Sure?" line up to date, and puts the button back when the time is up.</summary>
-        public void Tick()
-        {
-            if (until <= 0f) return;
-            if (Time.unscaledTime >= until || !button.interactable) { Disarm(); return; }
-            Ui.LabelOf(button).text = SureText;
-        }
-
-        void Disarm()
-        {
-            until = 0f;
-            var rt = (RectTransform)button.transform;
-            rt.sizeDelta = new Vector2(idleWidth > 0f ? idleWidth : 96f, rt.sizeDelta.y);
-            Ui.LabelOf(button).text = idle;
-            TMP_Text other = beside();
-            if (other != null) other.gameObject.SetActive(true);
-        }
     }
 }

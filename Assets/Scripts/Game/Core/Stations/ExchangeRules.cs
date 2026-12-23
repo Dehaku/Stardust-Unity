@@ -9,7 +9,7 @@ using System.Collections.Generic;
 /// </summary>
 public static class ExchangeRules
 {
-    /// <summary>The station asks this many times a rare material's value in what it is paid with (placeholder: 1.25, the Trade station's markup).</summary>
+    /// <summary>The station asks this many times a rare material's value in what it is paid with (placeholder: 1.25, the same as selling to a Trade station at 0.8x).</summary>
     public const float Cut = 1.25f;
     /// <summary>The most of each offered rare material a station holds (Mass).</summary>
     public const float MaxStock = 40f;

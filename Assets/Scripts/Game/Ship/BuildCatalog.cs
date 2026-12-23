@@ -511,7 +511,7 @@ public class BuildCatalog : MonoBehaviour
             bool inStock = ledger == null || (sold && ledger.PartsInStock(kind, tier) > 0);
             buy.interactable = shop && !creative && inStock;
             Ui.LabelOf(buy).text = shop && !creative && !inStock ? (sold ? "Out of stock" : "Not sold here") : "Buy · " + PartShop.BuyPrice(kind, tier).ToString("N0", Ui.Culture) + " cr";
-            note.text = creative ? "Creative mode (I): every part is free to place."
+            note.text = creative ? "Creative mode (" + KeyBindings.KeyText("Build", "Creative", "I") + "): every part is free to place."
                       : !shop ? "Buy at a Trade station. Make needs a Factory and the blueprint."
                       : !inStock ? (sold ? "This station has run out: stock comes back slowly." : "This station doesn't sell it.")
                       : "Bought parts go into the cargo.";
@@ -582,7 +582,7 @@ public class BuildCatalog : MonoBehaviour
               .Append(MatterInfo.DisplayName(rp.Matter)).Append("</color> ")
               .Append(Ui.Colored(Ui.Num(have) + "/" + Ui.Num(need), have >= need - 0.001f ? Ui.HexGood : Ui.HexAmber));
         }
-        if (!ShipCrafting.CanBuild(part)) sb.Append('\n').Append(Ui.Colored("Needs the T" + part.Tier + " blueprint (Parts tab, J).", Ui.HexAmber));
+        if (!ShipCrafting.CanBuild(part)) sb.Append('\n').Append(Ui.Colored("Needs the T" + part.Tier + " blueprint (Parts tab, " + KeyBindings.KeyText("Hud", "Crafting", "J") + ").", Ui.HexAmber));
         else if (crafting == null || !HasFactory(crafting)) sb.Append('\n').Append(Ui.Colored("No Factory on this ship.", Ui.HexAmber));
         return sb.ToString();
     }

@@ -18,6 +18,20 @@
 - The map no longer freezes when it jumps out to 600 km, and gas giants stay smooth on it
 - Hyperdrive flights and loading a game stutter much less
 - Web: the first close look at an asteroid stops the game for less time
+- Fixed: the Sensor Array could call a body pure basalt (or another plain rock) and miss its ores until you dug into it
+- The First Hour: Clamp 1 goes out for the rocks and the Tug only moves ships; in new games Clamp 1 has a tractor beam and stronger engines for it
+- Build mode no longer slows your ship: it keeps drifting unless flight assist is on
+- F1 has a Messages tab with the last 50 sales, deliveries and warnings, and changelog lines are marked NEW until you have seen them
+- Build mode's keys can be changed on Settings' Controls page, which now warns only about keys that work at the same time
+- The Fleet menu and the Operations window open on the tab you last used; deleting a catalog design and abandoning a job ask first
+- Part prices always follow what they are made of: Fission and Fusion generators cost more, heaters, cockpits and Towing tethers less. Stations sell matter at its full price (it was 25% over)
+- Parts: Scrap a part, anywhere, to get all of its matter back
+- Fixed: a Fetch ship could keep hold of the last crumb of a rock and never fetch another
+- Docked ships refuel each other: each fills its reserves from what the others hold above theirs, while crossfeed is on
+- Cargo: Keep in Reserve for each matter and ship (ships that burn Propellant keep 100), and Sell all but reserves at a Trade station; matter your jobs still need is flagged and kept
+- Right-click a waypoint, on screen or at its edge, for a menu: Align, Show on map, Hide waypoint
+- The map has an Active waypoints panel to switch each one on or off
+- Archives links in the cargo and part details; Alt+click works on the Parts tab too
 
 # 0.16.0 | 2026-12-21
 - The map's planet and moon search uses far less memory

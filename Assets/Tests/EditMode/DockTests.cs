@@ -145,7 +145,8 @@ public class DockTests
         Assert.AreEqual(1, StarterFleet.ClampVessel().CountOf(PartKind.DockingArm));
         Assert.AreEqual(1, StarterFleet.TugVessel().CountOf(PartKind.DockingArm));
         Assert.AreEqual(1, StarterFleet.TugVessel().CountOf(PartKind.Hyperdrive));
-        Assert.AreEqual(1, StarterFleet.TugVessel().CountOf(PartKind.TowingTether), "the Tug fetches rocks for the grinder");
+        Assert.AreEqual(1, StarterFleet.TugVessel().CountOf(PartKind.TowingTether));
+        Assert.AreEqual(1, StarterFleet.ClampVessel().CountOf(PartKind.TowingTether), "the Clamp ship fetches rocks for the grinder");
         Assert.AreEqual(2, StarterFleet.ClampVessel().CountOf(PartKind.MooringClamp));
         Assert.AreEqual(1, StarterFleet.ClampVessel().CountOf(PartKind.Radiator), "the Clamp ship sheds its own heat");
     }

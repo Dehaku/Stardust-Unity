@@ -21,6 +21,7 @@ public sealed class CenterWarning : MonoBehaviour
     /// <summary>Shows Heading and Text for Seconds, replacing any warning showing now.</summary>
     public static void Show(string heading, string text, float seconds)
     {
+        MessageLog.Add(heading + ": " + text, MessageKind.Warning);
         if (instance == null)
         {
             var go = new GameObject("Center warning");

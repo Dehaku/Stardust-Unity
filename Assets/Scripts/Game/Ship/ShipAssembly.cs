@@ -319,7 +319,14 @@ public class ShipAssembly : MonoBehaviour, IPartPanelSource
     }
 
     /// <summary>Tells the player something about the building (it shows with the build mode's messages).</summary>
-    public void Announce(string message) => Notice?.Invoke(message);
+    public void Announce(string message)
+    {
+        if (OnFlownShip) MessageLog.Add(message);
+        Notice?.Invoke(message);
+    }
+
+    /// <summary>This is the ship the player flies: only its messages go into the message history (F1), not every fleet ship's.</summary>
+    bool OnFlownShip => Pilot.Ship != null && Pilot.Ship.gameObject == gameObject;
 
     /// <summary>A Builder bay's panel: its drones and the ship's queue (the On/Off switch pauses its drones).</summary>
     public void Describe(ShipPart part, PartPanel panel)
@@ -401,6 +408,7 @@ public class ShipAssembly : MonoBehaviour, IPartPanelSource
     void OnRefused(BuildJob job, string reason)
     {
         if (views.TryGetValue(job.Part.Id, out PartView view) && view != null) view.ShowBuilt();
+        if (OnFlownShip) MessageLog.Add(reason, MessageKind.Warning);
         Notice?.Invoke(reason);
     }
 

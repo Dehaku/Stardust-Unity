@@ -28,6 +28,9 @@ public partial class FleetMenu
     TMP_Text catalogSaveLabel;
     SearchDropdown catalogFrom;
     CatalogShipData catalogPicked;
+    // Delete: two clicks (ConfirmClick). The design the first click was on; the second deletes only that one.
+    ConfirmClick confirmDelete;
+    CatalogShipData deleteArmedFor;
     int catalogFirst, catalogRevision = -1, catalogFromId = -1;
     string saveableShown;
 
@@ -92,13 +95,12 @@ public partial class FleetMenu
         spawn.onClick.AddListener(SpawnCatalogShip);
         Button delete = Btn("Delete", catalogDetail, "Delete from the catalog", new Vector2(32f + 2f * w, -buttons), new Vector2(w, 46f), out TMP_Text deleteLabel, 19f);
         deleteLabel.alignment = TextAlignmentOptions.Center;
+        confirmDelete = new ConfirmClick(delete, "Delete from the catalog", DeleteArmedDesign, null, 0f);
         delete.onClick.AddListener(() =>
         {
             if (catalogPicked == null) return;
-            string gone = catalogPicked.name;
-            ShipCatalogStore.Delete(catalogPicked);
-            catalogPicked = null;
-            CatalogStatus($"{gone} is out of the catalog.", false);
+            if (!confirmDelete.Armed) deleteArmedFor = catalogPicked; // the first click names the design
+            confirmDelete.Click();
         });
 
         // Sharing: in the page, not the detail, so Import works with no ship picked.
@@ -132,6 +134,19 @@ public partial class FleetMenu
     {
         if (ShipCatalogStore.Revision != catalogRevision) ListCatalog();
         RefreshSaveable(fleet);
+        if (catalogPicked != deleteArmedFor) confirmDelete.Disarm(); // another design is picked: ask again for that one
+        confirmDelete.Tick();
+    }
+
+    /// <summary>The second click on Delete: removes the design the first click named, or nothing if another design is picked since.</summary>
+    void DeleteArmedDesign()
+    {
+        if (catalogPicked == null || catalogPicked != deleteArmedFor) return;
+        deleteArmedFor = null;
+        string gone = catalogPicked.name;
+        ShipCatalogStore.Delete(catalogPicked);
+        catalogPicked = null;
+        CatalogStatus($"{gone} is out of the catalog.", false);
     }
 
     void ListCatalog()

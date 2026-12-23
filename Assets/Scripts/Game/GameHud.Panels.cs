@@ -17,7 +17,7 @@ public partial class GameHud
     bool AnyPanelContains(Vector2 pointer)
     {
         if (avoidRects != null) foreach (RectTransform rect in avoidRects) if (PointerIn(rect, pointer)) return true;
-        return HudStrip.PointerOver(pointer) || PointerIn(heatPanel, pointer) || PointerIn(fuelPanel, pointer) || PointerIn(powerPanel, pointer) || PointerIn(toolsPanel, pointer)
+        return WaypointMenu.PointerOver(pointer) || HudStrip.PointerOver(pointer) || PointerIn(heatPanel, pointer) || PointerIn(fuelPanel, pointer) || PointerIn(powerPanel, pointer) || PointerIn(toolsPanel, pointer)
             || PointerIn(bayPanel, pointer) || PointerIn(buildersPanel, pointer) || PointerIn(shopPanel, pointer) || PointerIn(questPanel, pointer)
             || CraftingWindow.PointerOver || HoldDrawer.PointerOver || ExchangePanel.PointerOver(pointer) || FleetMenu.PointerOver(pointer) || PointerIn(buildPalette, pointer) || PointerIn(buildStats, pointer);
     }

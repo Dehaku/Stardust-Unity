@@ -13,14 +13,14 @@ using UnityEngine.InputSystem;
 public class ShipCrafting : MonoBehaviour, IPartPanelSource
 {
     [Header("Input")]
-    [Tooltip("Input Actions asset (StardustControls): the Hud map's Crafting action (J) opens the crafting panel.")]
+    [Tooltip("Input Actions asset (StardustControls): the Hud map's Crafting action (J) opens the crafting panel, and a tap of its Arrange action (Tab) does too.")]
     [SerializeField] InputActionAsset controls;
 
     readonly CraftingBay bay = new CraftingBay();
     ShipAssembly assembly;
     Ship player;
-    ShipControls hudActions;
-    InputAction toggle;
+    ShipControls hudActions, tabActions;
+    InputAction toggle, aTab;
 
     /// <summary>The ship's crafting machines and what each is doing.</summary>
     public CraftingBay Bay => bay;
@@ -103,14 +103,17 @@ public class ShipCrafting : MonoBehaviour, IPartPanelSource
         hudActions = ShipControls.Shared(controls, "Hud");
         toggle = hudActions["Crafting"];
         hudActions.Enable();
+        tabActions = ShipControls.Shared(controls, "Hud", true); // exempt, like the HUD arranger's: a tap still closes the window with a list open in it
+        aTab = tabActions["Arrange"];
     }
 
     void OnDisable()
     {
         assembly.Changed -= OnPartsChanged;
         hudActions?.Dispose();
-        hudActions = null;
-        toggle = null;
+        tabActions?.Dispose();
+        hudActions = tabActions = null;
+        toggle = aTab = null;
     }
 
     void OnPartsChanged()
@@ -128,16 +131,15 @@ public class ShipCrafting : MonoBehaviour, IPartPanelSource
     bool tabIsTap;
 
     /// <summary>
-    /// A tap of Tab also opens and closes the window: released within HudArrangement.TapSeconds, with no mouse button meanwhile and no text
+    /// A tap of Tab (the Hud map's Arrange action, whatever it is bound to) also opens and closes the window: released within HudArrangement.TapSeconds, with no mouse button meanwhile and no text
     /// field being typed in. Holding Tab is still the HUD arranger's (HudArranger), and the camera mode moved to Caps Lock to make room.
     /// </summary>
     void UpdateTabKey()
     {
-        Keyboard k = Keyboard.current;
-        if (k == null || player == null || !player.IsPiloted) { tabIsTap = false; return; }
-        if (k.tabKey.wasPressedThisFrame) { tabDownTime = Time.unscaledTime; tabIsTap = !TypingInField(); }
-        if (k.tabKey.isPressed && Mouse.current != null && (Mouse.current.leftButton.isPressed || Mouse.current.rightButton.isPressed)) tabIsTap = false;
-        if (!k.tabKey.wasReleasedThisFrame) return;
+        if (aTab == null || player == null || !player.IsPiloted) { tabIsTap = false; return; }
+        if (aTab.WasPressedThisFrame()) { tabDownTime = Time.unscaledTime; tabIsTap = !TypingInField(); }
+        if (aTab.IsPressed() && Mouse.current != null && (Mouse.current.leftButton.isPressed || Mouse.current.rightButton.isPressed)) tabIsTap = false;
+        if (!aTab.WasReleasedThisFrame()) return;
         if (tabIsTap && Time.unscaledTime - tabDownTime < HudArrangement.TapSeconds && !HudArranger.Arranging) PanelOpen = !PanelOpen;
         tabIsTap = false;
     }
@@ -223,7 +225,7 @@ public class ShipCrafting : MonoBehaviour, IPartPanelSource
             return (m.Job.Breaks ? "Breaking down " : "Making ") + MatterInfo.DisplayName(m.Job.Subject);
         });
         panel.Readout("Rate", () => (MachineOf(part) is CraftingMachine m ? m.Rate : 0f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " Mass/s");
-        panel.Button("Open crafting (J)", () => PanelOpen = true, null, () => player != null && player.IsPiloted);
+        panel.Button("Open crafting (" + KeyBindings.KeyText("Hud", "Crafting", "J") + ")", () => PanelOpen = true, null, () => player != null && player.IsPiloted);
     }
 
     static readonly string[] FactoryKindNames = System.Array.ConvertAll(FactoryKinds, k => PartDef.Of(k).Name);
@@ -276,7 +278,7 @@ public class ShipCrafting : MonoBehaviour, IPartPanelSource
             return "Making " + m.PartJob.Name + " · " + Mathf.RoundToInt(m.PartProgress * 100f) + "%";
         });
         panel.Readout("Rate", () => (MachineOf(part) is CraftingMachine m ? m.Rate : 0f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " Mass/s");
-        panel.Button("Open crafting (J)", () => PanelOpen = true, null, () => player != null && player.IsPiloted);
+        panel.Button("Open crafting (" + KeyBindings.KeyText("Hud", "Crafting", "J") + ")", () => PanelOpen = true, null, () => player != null && player.IsPiloted);
     }
 
     int RecipeIndex(ShipPart part, CraftMachine kind)

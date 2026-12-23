@@ -80,6 +80,8 @@ public static class StarterFleet
     public static readonly Int3 DrillCell = new Int3(0, 0, 3);
 
     // ---------------------------------------------------------------- milestone 17: the three docking ships
+    // Their roles (the user, 2026-12-22): Clamp 1 moves bodies (it goes out, takes small ones and brings them to the grinder). Tug 1 moves ships: it is
+    // the big engine of the docked group (thrust for the heavy grinder and its processed mass, and the Hyperdrive). The Tug does not move bodies.
 
     public const string GrinderName = "Grinder 1", ClampName = "Clamp 1", TugName = "Tug 1";
 
@@ -140,8 +142,12 @@ public static class StarterFleet
     });
 
     /// <summary>
-    /// Clamp 1: a small ship with two Mooring clamps and a docking arm on its left side (so docked on the Grinder's right flank, the clamps sit ahead of the
-    /// grinder's face and hold a rock there), a cockpit, gyroscope, battery, a solar roof, a radiator on its right side and photon thrusters for all six directions.
+    /// Clamp 1, the ship that moves bodies: it goes out for small rocks and brings them to the grinder. Two Mooring clamps and a docking arm on its left
+    /// side (so docked on the Grinder's right flank, the clamps sit ahead of the grinder's face and hold a rock there), a tractor beam at its nose (the
+    /// Fetch order tows with it), a cockpit, gyroscope, two batteries, a solar roof and a radiator on its right side.
+    /// It flies on chemical thrusters in all six directions (a bay under the battery holds their propellant), with a photon thruster ahead and back for when
+    /// that runs out. On photon thrusters alone the Fetch order could only take rocks up to 40 Mass (FetchRules.TowLimit; now over 800), and they and the
+    /// tractor beam together drained the battery on the first trip: the beam alone draws less than the solar roof makes.
     /// </summary>
     public static ShipDesign ClampVessel() => Build("Clamp 1", add =>
     {
@@ -152,25 +158,31 @@ public static class StarterFleet
         add(PartKind.MooringClamp, Face(-1, 0, 0), 0, 1, 5);
         add(PartKind.Hull, 0, 1, 1, 6);
         add(PartKind.MooringClamp, Face(-1, 0, 0), 0, 1, 6);
+        add(PartKind.TowingTether, Face(0, 0, 1), 1, 1, 7);       // at the nose, aimed ahead: what the Fetch order tows with
         add(PartKind.DockingArm, Face(-1, 0, 0), 0, 1, 2);
         add(PartKind.SolarGenerator, Flat, 0, 2, 1);
         add(PartKind.Radiator, Face(1, 0, 0), 2, 1, 2);          // on the right side, away from the Grinder it docks to
-        add(PartKind.PhotonThruster, Face(0, 0, 1), 1, 1, 1);    // forward
-        add(PartKind.PhotonThruster, Face(0, 0, -1), 1, 0, 5);   // back
-        add(PartKind.PhotonThruster, Face(0, 1, 0), 1, 0, 3);    // up
-        add(PartKind.PhotonThruster, Face(0, -1, 0), 1, 2, 5);   // down
-        add(PartKind.PhotonThruster, Face(1, 0, 0), 0, 1, 4);    // right
-        add(PartKind.PhotonThruster, Face(-1, 0, 0), 2, 1, 3);   // left
+        add(PartKind.StorageBay, 0, 1, 0, 2);                    // the propellant for its chemical thrusters
+        add(PartKind.Thruster, Face(0, 0, 1), 1, 1, 1);          // forward, on the centre line
+        add(PartKind.Thruster, Face(0, 0, -1), 1, 2, 6);         // back, over and under the nose so they don't turn the ship
+        add(PartKind.Thruster, Face(0, 0, -1), 1, 0, 6);
+        add(PartKind.PhotonThruster, Face(0, 0, 1), 1, 0, 1);    // forward
+        add(PartKind.PhotonThruster, Face(0, 0, -1), 2, 1, 5);   // back
+        add(PartKind.Thruster, Face(0, 1, 0), 1, 0, 3);          // up
+        add(PartKind.Thruster, Face(0, -1, 0), 1, 2, 5);         // down
+        add(PartKind.Thruster, Face(1, 0, 0), 0, 1, 4);          // right
+        add(PartKind.Thruster, Face(-1, 0, 0), 2, 1, 3);         // left
+        add(PartKind.Battery, 0, 1, 0, 4);                       // a second one, under the cockpit
     });
 
-    /// <summary>The propellant Tug 1 starts with in its storage bay (500 fit).</summary>
-    public const float TugPropellant = 400f;
+    /// <summary>The propellant Tug 1 and Clamp 1 start with in their storage bays (500 fit).</summary>
+    public const float TugPropellant = 400f, ClampPropellant = 400f;
 
-    /// <summary>Tug 1: nine forward chemical thrusters (their propellant in a storage bay), a tractor beam over its docking arm, a Hyperdrive, three batteries, a solar roof, four radiators and two gyroscopes, the cockpit, and a docking arm at the front. Reverse thrusters hang below so their exhaust clears the Grinder ship it pushes.</summary>
+    /// <summary>Tug 1, the docked group's big engine (it tugs ships, not bodies): nine forward chemical thrusters (their propellant in a storage bay), a tractor beam over its docking arm, a Hyperdrive, three batteries, a solar roof, four radiators and two gyroscopes, the cockpit, and a docking arm at the front. Reverse thrusters hang below so their exhaust clears the Grinder ship it pushes.</summary>
     public static ShipDesign TugVessel() => Build("Tug 1", add =>
     {
         add(PartKind.DockingArm, Face(0, 0, 1), 2, 2, 0);
-        add(PartKind.TowingTether, Face(0, 0, 1), 2, 3, 0); // the tractor beam over the arm, aimed ahead: the tug fetches rocks for the grinder
+        add(PartKind.TowingTether, Face(0, 0, 1), 2, 3, 0); // a spare tractor beam over the arm, aimed ahead (fetching bodies is Clamp 1's job)
         add(PartKind.Cockpit, 0, 2, 2, -1);
         add(PartKind.Gyroscope, 0, 2, 3, -1);
         add(PartKind.Gyroscope, 0, 2, 1, -1);

@@ -11,7 +11,7 @@ using UnityEngine.InputSystem;
 /// </summary>
 public partial class GameHud
 {
-    const int StarMarkerCount = 3;
+    const int StarMarkerCount = WaypointRules.StarSlots;
     /// <summary>How far in front of the camera a star's marker is placed (only its direction matters).</summary>
     const float StarMarkerDistance = 1000f;
 
@@ -40,7 +40,12 @@ public partial class GameHud
             Star star = list[i];
             Double3 toStar = star.Centre - from;
             double distance = toStar.Length;
-            if (distance < 1e-3) { if (view != null) view.root.gameObject.SetActive(false); continue; }
+            StarKindDef def = star.Def;
+            var tint = new Color(def.R, def.G, def.B, 1f);
+            Waypoint waypoint = waypoints.Add(new WaypointKey(WaypointKind.Star, i), star.Name, tint, star.Centre);
+            waypoint.Radius = star.Radius;
+            waypoint.Thing = star;
+            if (!waypoint.On || distance < 1e-3) { if (view != null) view.root.gameObject.SetActive(false); continue; }
             if (view == null)
             {
                 view = starViews[i] = NewMarkerView("Star " + i);
@@ -50,8 +55,8 @@ public partial class GameHud
 
             Vector3 world = cam.transform.position + WorldOrigin.ToVector3(toStar / distance) * StarMarkerDistance;
             Vector2 screen = PlaceMarker(view, world, cam, out bool offScreen);
-            StarKindDef def = star.Def;
-            TintMarker(view, new Color(def.R, def.G, def.B, 1f));
+            waypoint.Drawn(view.root, view.label, MarkerIconHalf);
+            TintMarker(view, tint);
 
             bool aimed = i == 0 || (!offScreen && ((screen - centre).sqrMagnitude <= reach * reach || (hasMouse && (screen - mouse).sqrMagnitude <= reach * reach)));
             if (view.label == null) continue;

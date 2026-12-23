@@ -31,7 +31,7 @@ using UnityEngine.InputSystem;
 public class TowingTether : MonoBehaviour, IPartPanelSource
 {
     [Header("Input")]
-    [Tooltip("Input Actions asset (StardustControls): Tractor latches and releases, Reel winds the tether in and out. Empty: F, R and G by raw polling.")]
+    [Tooltip("Input Actions asset (StardustControls): Tractor latches and releases, Reel winds the tether in and out. Empty: the settings' copy of the asset.")]
     [SerializeField] InputActionAsset controls;
     [SerializeField] string actionMap = ShipControls.DefaultMap;
 
@@ -199,8 +199,8 @@ public class TowingTether : MonoBehaviour, IPartPanelSource
     void OnEnable()
     {
         WorldOrigin.Shifted += OnOriginShifted;
-        if (controls == null) return;
-        actions = ShipControls.Shared(controls, actionMap);
+        actions = ShipControls.Shared(controls != null ? controls : GameSettings.Controls, actionMap);
+        if (actions == null) return;
         aTractor = actions["Tractor"];
         aReel = actions["Reel"];
         actions.Enable();
@@ -354,14 +354,8 @@ public class TowingTether : MonoBehaviour, IPartPanelSource
 
         bool pressed;
         bool piloted = ship == null || ship.IsPiloted; // only the ship the player flies reads the keys and looks for targets
-        if (!inputEnabled || !piloted) { pressed = false; reelInput = 0f; }
-        else if (aTractor != null) { pressed = aTractor.WasPressedThisFrame(); reelInput = aReel.ReadValue<float>(); }
-        else
-        {
-            Keyboard k = Keyboard.current;
-            pressed = k != null && k.fKey.wasPressedThisFrame;
-            reelInput = k == null ? 0f : (k.rKey.isPressed ? 1f : 0f) - (k.gKey.isPressed ? 1f : 0f);
-        }
+        if (!inputEnabled || !piloted || aTractor == null) { pressed = false; reelInput = 0f; }
+        else { pressed = aTractor.WasPressedThisFrame(); reelInput = aReel.ReadValue<float>(); }
         if (Time.time < panelReelUntil) reelInput = panelReelDirection; // the panel's Reel in / out button, a step of PanelReelSeconds
         if (pressed) { if (Latched) Release(); else TryLatch(); }
 

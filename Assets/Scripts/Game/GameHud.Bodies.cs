@@ -29,7 +29,7 @@ public partial class GameHud
         public bool Found;
         /// <summary>Metres from the ship to the body's surface (a sphere of its Mass), negative when inside.</summary>
         public double Surface;
-        /// <summary>The planet's name (BodyNames), built when the marker first shows this body and kept.</summary>
+        /// <summary>The planet's name (BodyNames), built when the marker first points at this body and kept.</summary>
         public string Name;
         public BodyId NamedId;
     }
@@ -72,6 +72,20 @@ public partial class GameHud
                 if (view != null) view.root.gameObject.SetActive(false);
                 continue;
             }
+            if (i == 1 && (mark.Name == null || !mark.NamedId.Equals(mark.Body.Id)))
+            {
+                mark.Name = BodyNames.Name(BodyNames.CodeFor(layout.Seed, mark.Body.Id));
+                mark.NamedId = mark.Body.Id;
+            }
+            double radius = BodyResolution.RadiusOfMass(mark.Body.Mass);
+            Waypoint waypoint = waypoints.Add(new WaypointKey(i == 0 ? WaypointKind.Moon : WaypointKind.Planet), i == 0 ? "Moon" : mark.Name, i == 0 ? MoonTint : PlanetTint, mark.Body.Position);
+            waypoint.Radius = radius;
+            waypoint.Body = mark.Body;
+            if (!waypoint.On)
+            {
+                if (view != null) view.root.gameObject.SetActive(false);
+                continue;
+            }
             if (view == null)
             {
                 view = bodyViews[i] = NewMarkerView(i == 0 ? "Moon" : "Planet");
@@ -79,8 +93,9 @@ public partial class GameHud
             }
             view.root.gameObject.SetActive(true);
             // The surface distance is kept up to date every frame from the galactic positions (the search only picks which body).
-            mark.Surface = (mark.Body.Position - from).Length - BodyResolution.RadiusOfMass(mark.Body.Mass);
+            mark.Surface = (mark.Body.Position - from).Length - radius;
             Vector2 screen = PlaceMarker(view, WorldOrigin.ToUnity(mark.Body.Position), cam, out bool offScreen);
+            waypoint.Drawn(view.root, view.label, MarkerIconHalf);
             TintMarker(view, i == 0 ? MoonTint : PlanetTint);
 
             bool aimed = !offScreen && ((screen - centre).sqrMagnitude <= reach * reach || (hasMouse && (screen - mouse).sqrMagnitude <= reach * reach));
@@ -96,11 +111,6 @@ public partial class GameHud
             if (stamp == view.shownDistance) continue;
             view.shownDistance = stamp;
             sb.Clear();
-            if (i == 1 && (mark.Name == null || !mark.NamedId.Equals(mark.Body.Id)))
-            {
-                mark.Name = BodyNames.Name(BodyNames.CodeFor(layout.Seed, mark.Body.Id));
-                mark.NamedId = mark.Body.Id;
-            }
             if (i == 0) sb.Append("MOON"); else sb.Append(mark.Name.ToUpperInvariant());
             sb.Append("\n<size=80%>").Append(i == 0 ? "" : "Planet   ").Append(MassText(mark.Body.Mass)).Append(" Mass   ");
             if (surface >= 1000.0) sb.Append((shown / 1000.0).ToString("0.0", Culture)).Append(" km");

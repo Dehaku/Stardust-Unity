@@ -56,6 +56,29 @@ public static class CargoSale
         return receipt;
     }
 
+    /// <summary>
+    /// How much of a matter "Sell all but reserves" may sell: what is held above the reserve and what the jobs still need, both kept (handing in
+    /// a job then leaves the reserve whole). A crumb too small to be worth anything is kept too.
+    /// </summary>
+    public static float Spare(float held, float reserve, float jobNeed)
+    {
+        float spare = held - Math.Max(0f, reserve) - Math.Max(0f, jobNeed);
+        return spare >= 0.01f ? spare : 0f;
+    }
+
+    /// <summary>Fills Into (Matter order) with what may be sold of each matter in the cargo, given the Mass of each to keep (Matter order; null: none) and the accepted jobs. Returns whether there is any.</summary>
+    public static bool Spare(IMatterStore cargo, float[] reserves, JobLog jobs, float[] into)
+    {
+        bool any = false;
+        for (int i = 0; i < into.Length; i++)
+        {
+            var m = (Matter)i;
+            into[i] = MatterInfo.Tradeable(m) ? Spare(cargo.Amount(m), reserves != null ? reserves[i] : 0f, jobs != null ? jobs.StillWanted(m, out _) : 0f) : 0f;
+            any |= into[i] > 0f;
+        }
+        return any;
+    }
+
     /// <summary>Sells every kind of matter in the amounts: pays the player and says what was sold. What was sold comes out of the amounts, so any left is unsold.</summary>
     public static SaleReceipt Sell(float[] amounts, PlayerState player, float buyRate = Economy.StationBuyRate, StationTrade trade = null)
     {

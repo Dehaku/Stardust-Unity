@@ -123,4 +123,87 @@ public class PartEconomyTests
         Assert.AreEqual(Economy.StartingCredits, state.Credits);
         Assert.AreEqual(0, state.Parts.Total);
     }
+
+    [Test]
+    public void EveryPartCostsItsMaterialsTimesOneStep_SoBuyingToScrapNeverPays()
+    {
+        foreach (PartDef def in PartDef.All)
+        {
+            if (!PartRecipes.CanMake(def.Kind)) continue;
+            for (int tier = 1; tier <= def.MaxTier; tier++)
+            {
+                var part = new PartType(def.Kind, tier);
+                float matter = 0f;
+                foreach (RecipePart p in PartRecipes.For(def.Kind)) matter += p.Share * part.Mass * Economy.BasePrice(p.Matter);
+                Assert.AreEqual(matter * 1.2f, def.PriceAt(tier), matter * 1e-3f, part.Name);
+                Assert.Less(matter * Economy.StationBuyRate, PartShop.BuyPrice(def.Kind, tier), part.Name + ": bought, scrapped and its matter sold");
+            }
+        }
+    }
+
+    /// <summary>The price of 1 Mass worked out from the elements up, apart from Economy: each step made is x 1.2, a rare material x 10 more.</summary>
+    static double FromElements(Matter m)
+    {
+        if (!MatterInfo.Tradeable(m)) return 0.0; // Organic Goo: worth nothing
+        Recipe r = MatterInfo.Group(m) == MatterGroup.Material ? Recipes.For(m) : null;
+        if (r == null) return Economy.BasePrice(m); // an element or a natural material (tested against ECONOMY.md's table)
+        double sum = 0.0;
+        foreach (RecipePart p in r.Parts) sum += p.Share * FromElements(p.Matter);
+        bool rare = m == Matter.Moovium || m == Matter.Gravitite || m == Matter.Helium3 || m == Matter.Cryonite;
+        return sum * 1.2 * (rare ? 10.0 : 1.0);
+    }
+
+    [Test]
+    public void EveryChainFromElementsToPartsFollowsTheFormulaAndTheTenTimesRarity()
+    {
+        for (int i = 0; i < MatterInfo.Count; i++)
+        {
+            double want = FromElements((Matter)i);
+            Assert.AreEqual(want, Economy.BasePrice((Matter)i), want * 1e-4 + 1e-6, ((Matter)i).ToString());
+        }
+        foreach (PartDef def in PartDef.All)
+        {
+            if (!PartRecipes.CanMake(def.Kind)) continue;
+            double perMass = 0.0, shares = 0.0;
+            foreach (RecipePart p in PartRecipes.For(def.Kind)) { perMass += p.Share * FromElements(p.Matter); shares += p.Share; }
+            Assert.AreEqual(1.0, shares, 1e-5, def.Name + ": its shares make up its whole Mass");
+            for (int tier = 1; tier <= def.MaxTier; tier++)
+            {
+                double want = perMass * 1.2 * def.MassAt(tier);
+                Assert.AreEqual(want, def.PriceAt(tier), want * 1e-3, def.NameAt(tier));
+            }
+        }
+    }
+
+    [Test]
+    public void SellingBackWhatYouBoughtLosesAFifth_AndOneStepOfMakingStillLoses()
+    {
+        foreach (PartDef def in PartDef.All)
+        {
+            if (!PartRecipes.CanMake(def.Kind)) continue;
+            for (int tier = 1; tier <= def.MaxTier; tier++)
+                Assert.AreEqual(def.PriceAt(tier) * 0.8f, PartShop.SellValue(def.Kind, tier: tier), 0.51f + def.PriceAt(tier) * 1e-4f, def.NameAt(tier));
+        }
+        foreach (Matter m in MatterShop.ForSale) Assert.Less(Economy.SellPrice(m), MatterShop.UnitPrice(m), m.ToString());
+        Assert.Less(Economy.MadeMarkup * Economy.StationBuyRate, 1f, "one step of making, then selling: 0.96");
+    }
+
+    [Test]
+    public void TheGeneratorsArePricedForTheirRealMass_AndTheTetherStaysCheap()
+    {
+        // Their blocks weigh 40 and 30, not 10; they were once priced as if 10, under what their matter is worth.
+        Assert.AreEqual(3110, PartShop.BuyPrice(PartKind.FissionGenerator)); // 1,080 Mass x 2.4 x 1.2
+        Assert.AreEqual(2131, PartShop.BuyPrice(PartKind.FusionGenerator));  // 810 Mass x 2.192 x 1.2
+        Assert.AreEqual(22, PartShop.BuyPrice(PartKind.TowingTether));      // ordinary matter, not ECONOMY.md's Moovium (336)
+    }
+
+    [Test]
+    public void AStationSellsAtTheFullPriceAndBuysAtEightTenths()
+    {
+        foreach (Matter m in MatterShop.ForSale)
+        {
+            Assert.AreEqual(Economy.BasePrice(m), MatterShop.UnitPrice(m), 1e-4f, m.ToString());
+            Assert.AreEqual(Economy.BasePrice(m) * 0.8f, Economy.SellPrice(m), 1e-4f, m.ToString());
+        }
+    }
 }

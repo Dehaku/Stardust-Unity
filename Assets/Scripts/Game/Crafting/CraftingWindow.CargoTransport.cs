@@ -10,7 +10,7 @@ using UnityEngine.UI;
 /// The Cargo tab's Transport block (the same strip as the hold drawer's: the flown ship's Transport bay, a target list with the nearest Trade station
 /// first, the quote, Send for the picked matter and Send all) and the small pop-ups the tab uses: the target list under the chip and the right-click
 /// menu on a matter row. Both are made on demand as children of the window's canvas root (over the panel, under nothing), behind a clear blocker that
-/// closes them when anything else is clicked; <see cref="CargoPopupWatch"/> closes them on Escape, on the wheel outside them and when the tab or the window closes.
+/// closes them when anything else is clicked; <see cref="CargoPopupWatch"/> closes them on the Close window key (Escape), on the wheel outside them and when the tab or the window closes.
 /// </summary>
 public partial class CraftingWindow
 {
@@ -297,7 +297,7 @@ public partial class CraftingWindow
         public void OnPointerClick(PointerEventData e) => On?.Invoke(e);
     }
 
-    /// <summary>Closes its pop-up on Escape, on the wheel while the pointer is outside it, and when its tab or window is no longer showing.</summary>
+    /// <summary>Closes its pop-up on the Close window key (Escape), on the wheel while the pointer is outside it, and when its tab or window is no longer showing.</summary>
     sealed class CargoPopupWatch : MonoBehaviour
     {
         public RectTransform Frame;
@@ -306,10 +306,9 @@ public partial class CraftingWindow
 
         void Update()
         {
-            Keyboard keys = Keyboard.current;
             Mouse mouse = Mouse.current;
             bool close = Alive != null && !Alive();
-            if (keys != null && keys.escapeKey.wasPressedThisFrame) close = true;
+            if (ClosePressed() && !IsTyping() && !WaypointMenu.UsesEscape) close = true; // in a text field the key only leaves the field
             if (mouse != null && Mathf.Abs(mouse.scroll.ReadValue().y) > 0.01f && !RectTransformUtility.RectangleContainsScreenPoint(Frame, mouse.position.ReadValue(), null)) close = true;
             if (close) Close?.Invoke();
         }

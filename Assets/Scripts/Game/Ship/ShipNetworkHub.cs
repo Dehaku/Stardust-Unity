@@ -27,7 +27,7 @@ public sealed class ShipNet
 /// The scene's owner of the ship networks (milestone 18 step 3). Ships tell it when they come and go or their parts change, the docking tells it when
 /// the links change, and it rebuilds the networks lazily (the next time anyone asks a ship for its network, or the next physics step). Each physics
 /// step, after every user has drawn (execution order 1000), it sets each network's generation and steps its PowerNetwork once. Batteries are listed again
-/// 10 times a second, so one that is shut down by heat drops out and comes back. Nothing here keeps a position: the bay centres are in the first ship's
+/// 10 times a second, so one that is shut down by heat drops out and comes back; as often, docked ships fill their reserves from each other (ReserveRefill). Nothing here keeps a position: the bay centres are in the first ship's
 /// local frame (DockGraph poses), so an origin shift changes nothing.
 /// </summary>
 [DefaultExecutionOrder(1000)]
@@ -51,8 +51,10 @@ public class ShipNetworkHub : MonoBehaviour
     bool dirty = true;
     int graphRevision = -1;
     float batteryTimer;
+    readonly ReserveRefill refill = new ReserveRefill();
+    readonly Func<int, Matter, float> reserveOf;
 
-    public ShipNetworkHub() { statesOf = StatesOf; }
+    public ShipNetworkHub() { statesOf = StatesOf; reserveOf = ReserveOf; }
 
     public static IReadOnlyList<ShipNet> Nets { get { Flush(); return Active != null ? Active.nets : NoNets; } }
 
@@ -91,6 +93,22 @@ public class ShipNetworkHub : MonoBehaviour
         if (s != null && s.Record != null) return s.Record.Parts;
         FleetManager fleet = FleetManager.Active;
         return fleet != null ? fleet.Roster.Find(fleet.Roster.Resolve(shipId))?.Parts : null;
+    }
+
+    static float ReserveOf(int shipId, Matter matter)
+    {
+        Ship s = Ship.Find(shipId);
+        return s != null && s.Record != null ? s.Record.ReserveOf(matter) : 0f;
+    }
+
+    /// <summary>
+    /// Ships that share storage fill their reserves from each other, as fast as a manual transfer. Not while a manual transfer runs: it could take the
+    /// same matter back out for ever.
+    /// </summary>
+    void FillReserves(ShipNet net, float seconds)
+    {
+        if (!net.Shared || (TransferRunner.Active != null && TransferRunner.Active.Book.Count > 0)) return;
+        if (refill.Step(net.Bays, reserveOf, Transfer.MatterRate * seconds) > 0f) FleetManager.Active?.NoteChanged();
     }
 
     void Refresh()
@@ -175,7 +193,7 @@ public class ShipNetworkHub : MonoBehaviour
         if (listBatteries) batteryTimer = 0.1f;
         foreach (ShipNet net in nets)
         {
-            if (listBatteries) RefreshBatteries(net);
+            if (listBatteries) { RefreshBatteries(net); FillReserves(net, 0.1f); }
             float generation = 0f;
             foreach (Ship m in net.Ships) if (m.Power != null) generation += m.Power.OwnGeneration;
             net.GenerationKW = generation;

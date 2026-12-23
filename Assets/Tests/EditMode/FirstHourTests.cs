@@ -76,6 +76,44 @@ public class FirstHourTests
         for (int i = 0; i < 3; i++) Assert.AreSame(plan[i], done[i]);
         Assert.AreEqual(FirstHourGoal.Grind, h.Current.Kind); // needs mass
     }
+    [Test] public void GrabbingIsMetByTheFlownShipsClampsOrItsTractor()
+    {
+        foreach (bool clamps in new[] { true, false })
+        {
+            var h = AtStep(1);
+            var f = Idle(); f.FlownDocked = false;
+            Assert.AreEqual(0, Adv(h, f));
+            if (clamps) f.FlownClamping = true; else f.FlownTowing = true;
+            Assert.AreEqual(1, Adv(h, f), clamps ? "clamps" : "tractor");
+            Assert.AreEqual(FirstHourGoal.ClampAtGrinder, h.Current.Kind);
+        }
+    }
+    [Test] public void FlownClampsAloneDoNotCountAsHeldAtTheGrinder()
+    {
+        var h = AtStep(2);
+        var f = Idle(); f.FlownDocked = false; f.FlownClamping = true;
+        Assert.AreEqual(0, Adv(h, f));
+    }
+    [Test] public void TheClampShipDoesTheFetchingInTheStandardGoals()
+    {
+        var plan = FirstHourPlan.For(StartKind.Standard);
+        foreach (int i in new[] { 0, 1, 5 })
+        {
+            StringAssert.Contains("Clamp 1", plan[i].Title);
+            StringAssert.DoesNotContain("tractor", plan[i].Title);
+        }
+    }
+    [Test] public void HintsNameOnlyRealActions()
+    {
+        var actions = new HashSet<string> { "Dock", "Clamp", "Tractor", "Fire", "Fleet", "Crafting", "Map" };
+        foreach (StartKind k in new[] { StartKind.Standard, StartKind.Nothing })
+            foreach (Goal g in FirstHourPlan.For(k))
+                for (int open = g.Hint.IndexOf('{'); open >= 0; open = g.Hint.IndexOf('{', open + 1))
+                {
+                    string name = g.Hint.Substring(open + 1, g.Hint.IndexOf('}', open) - open - 1);
+                    Assert.IsTrue(actions.Contains(name), g.Title + ": " + name);
+                }
+    }
     [Test] public void PaidAddsRewards()
     {
         var h = new FirstHour(StartKind.Standard);
@@ -138,6 +176,14 @@ public class FirstHourTests
         Assert.AreEqual(0, h.Counted);
         Assert.AreEqual(1, Adv(h, new FirstHourFacts { HomePlanetKm = -1, GrinderHolding = true, MassGroundDelta = 200, FlownDocked = true }));
         Assert.AreEqual(4, h.Step);
+    }
+    [Test] public void ARockGroundUpBeforeTheArmsLockStillCountsAsBrought()
+    {
+        var h = AtStep(2);
+        Assert.AreEqual(0, Adv(h, Idle()));
+        var f = Idle(); f.MassGroundDelta = 5;
+        Assert.AreEqual(1, Adv(h, f));
+        Assert.AreEqual(3, h.Step);
     }
     [Test] public void BadDeltasAreIgnored()
     {

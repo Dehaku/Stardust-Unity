@@ -1204,6 +1204,10 @@ namespace Fraktalia.VoxelGen
 			IsUpdatingVoxelTree = false;
 
 			updateRegions();
+
+			// Stardust edit: changes queued while the jobs above ran (world generation adds a layer at a time) are still waiting. With the flag
+			// off the body looked settled, so it was counted before its ore layers were in: its whole Mass then counted as its bulk rock.
+			VoxelTreeDirty = AnyTreeWork();
 		}
 
 		public IEnumerator updateVoxelTrees()

@@ -29,6 +29,30 @@ public class ChangelogTests
         Assert.AreEqual("soon", Changelog.DateLabel("soon"));
     }
 
+    [Test] public void AFirstRunMarksNothing()
+    {
+        var news = Changelog.NewSince(Changelog.Parse("# 0.2.0\n- Two\n# 0.1.0\n- One\n"), "");
+        CollectionAssert.AreEqual(new[] { false, false }, news.Versions);
+        CollectionAssert.AreEqual(new[] { false }, news.Lines[0]);
+    }
+
+    [Test] public void LinesAddedToASeenVersionAndNewVersionsAreMarked()
+    {
+        string seen = Changelog.Snapshot(Changelog.Parse("# 0.9.0\n- One\n# 0.8.0\n- Old\n# 0.7.0\n- Older\n"));
+        var news = Changelog.NewSince(Changelog.Parse("# 0.10.0\n- Big\n# 0.9.0\n- Added\n- One\n# 0.8.0\n- Old\n# 0.7.0\n- Older\n"), seen);
+        CollectionAssert.AreEqual(new[] { true, false, false, false }, news.Versions);
+        CollectionAssert.AreEqual(new[] { true }, news.Lines[0]);
+        CollectionAssert.AreEqual(new[] { true, false }, news.Lines[1]);
+        CollectionAssert.AreEqual(new[] { false }, news.Lines[2]);
+        CollectionAssert.AreEqual(new[] { false }, news.Lines[3]); // older than what a snapshot remembers
+    }
+
+    [Test] public void LineHashesDoNotChangeBetweenRuns()
+    {
+        Assert.AreEqual(0x811c9dc5u, Changelog.LineHash(""));
+        Assert.AreEqual(0xe40c292cu, Changelog.LineHash("a"));
+    }
+
     [Test] public void TheShippedChangelogHasEveryVersionNewestFirst()
     {
         string text = System.IO.File.ReadAllText("Assets/Resources/Changelog.txt");

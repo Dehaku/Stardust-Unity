@@ -311,6 +311,7 @@ public class ShipBuildMode : MonoBehaviour
     {
         using var profileUpdate = ProfileUpdate.Auto();
         if (shipActions == null) return;
+        RefreshKeyText();
         if (!active)
         {
             if ((ship == null || ship.IsPiloted) && aToggle.WasPressedThisFrame() && !(ship != null && ship.Warp != null && ship.Warp.Busy)) Enter();
@@ -464,6 +465,37 @@ public class ShipBuildMode : MonoBehaviour
         else fine.Unlock(); // placed: the ghost follows the mouse again
     }
 
+    // The keys named in build mode's messages, as bound now. Made again only after a rebind, so the hints cost nothing each frame.
+    int keyVersion = -1;
+    string copyKey, pasteKey, selectKey, removeKey, confirmKey, lockedMessage, lockedHint, lockedTail, growReason;
+
+    void RefreshKeyText()
+    {
+        if (keyVersion == KeyBindings.Version) return;
+        keyVersion = KeyBindings.Version;
+        copyKey = KeyFor("Copy", "Ctrl + C");
+        pasteKey = KeyFor("Paste", "Ctrl + V");
+        selectKey = KeyFor("SelectModifier", "Ctrl");
+        removeKey = KeyFor("Remove", "X");
+        confirmKey = KeyFor("Confirm", "Enter");
+        string flat = AllDefault("NudgeLeft", "NudgeRight", "NudgeForward", "NudgeBack") ? "arrows"
+            : KeyFor("NudgeForward", "Up") + " " + KeyFor("NudgeLeft", "Left") + " " + KeyFor("NudgeBack", "Down") + " " + KeyFor("NudgeRight", "Right");
+        string upDown = AllDefault("NudgeUp", "NudgeDown") ? "PgUp/PgDn" : KeyFor("NudgeUp", "PgUp") + "/" + KeyFor("NudgeDown", "PgDn");
+        lockedMessage = $"Placement locked: {flat} and {upDown} nudge it, {confirmKey} places, Esc unlocks";
+        lockedHint = $"[{confirmKey}] or click the ghost: place   {flat} {upDown}: nudge   {KeyFor("Rotate", "R")}/{KeyFor("Tip", "T")}: turn   click a face: move   [Esc] or right click: unlock";
+        lockedTail = $"   ({flat} nudge, Esc unlocks)";
+        growReason = $"{selectKey}+click a part: grow the selection box to take it in";
+    }
+
+    static string KeyFor(string action, string fallback) => KeyBindings.KeyText("Build", action, fallback);
+
+    static bool AllDefault(params string[] buildActionNames)
+    {
+        foreach (string name in buildActionNames)
+            if (KeyBindings.RowOf("Build", name) is KeyRow row && !row.IsDefault) return false;
+        return true;
+    }
+
     /// <summary>A nudge key pressed over a shown ghost locks it where it is (the press only locks).</summary>
     void TryLock()
     {
@@ -473,7 +505,7 @@ public class ShipBuildMode : MonoBehaviour
             if (!aNudge[i].WasPressedThisFrame()) continue;
             fine.Lock(ghostOrigin);
             nextNudge[i] = Time.unscaledTime + nudgeDelay;
-            Say("Placement locked: arrows and PgUp/PgDn nudge it, Enter places, Esc unlocks");
+            Say(lockedMessage);
             return;
         }
     }
@@ -591,7 +623,7 @@ public class ShipBuildMode : MonoBehaviour
         if (!aRemove.IsPressed())
         {
             StopRemoveHold();
-            Say(removeDependents ? "Hold X to remove the part and what hangs off it" : "Hold X to remove the selection");
+            Say($"Hold {removeKey} to remove " + (removeDependents ? "the part and what hangs off it" : "the selection"));
             return;
         }
         RemovalPlan plan = CurrentRemovePlan(); // the ship changes while a drone works: keep the preview true
@@ -675,7 +707,7 @@ public class ShipBuildMode : MonoBehaviour
         box = box.Including(hoverPart);
         selectionDirty = true;
         RefreshSelection();
-        Say($"Selected {selection.Count} part{(selection.Count == 1 ? "" : "s")} ({SizeText(box.Size)}): Ctrl+C copies them");
+        Say($"Selected {selection.Count} part{(selection.Count == 1 ? "" : "s")} ({SizeText(box.Size)}): {copyKey} copies them");
     }
 
     static string SizeText(Int3 size) => $"{size.X}\u00D7{size.Y}\u00D7{size.Z}";
@@ -694,16 +726,16 @@ public class ShipBuildMode : MonoBehaviour
 
     void Copy()
     {
-        if (selection.Count == 0) { Say("Nothing selected: Ctrl+click parts to select them"); return; }
+        if (selection.Count == 0) { Say($"Nothing selected: {selectKey}+click parts to select them"); return; }
         ShipPart anchor = ShipSelection.AnchorCandidate(selection, hoverPart, hasHit, ToVec3(hitPoint));
         clipboard = PartGroup.FromParts(selection, anchor, out copyOrigin);
-        Say($"Copied {clipboard.Count} part{(clipboard.Count == 1 ? "" : "s")}, held by the {anchor.Label.ToLowerInvariant()}: Ctrl+V to paste");
+        Say($"Copied {clipboard.Count} part{(clipboard.Count == 1 ? "" : "s")}, held by the {anchor.Label.ToLowerInvariant()}: {pasteKey} to paste");
     }
 
     /// <summary>Ctrl+V: the ghost goes beside the original parts, to the camera's right if it fits there, else left, else above.</summary>
     void StartPaste()
     {
-        if (clipboard == null) { Say("Nothing copied: Ctrl+click parts, then Ctrl+C"); return; }
+        if (clipboard == null) { Say($"Nothing copied: {selectKey}+click parts, then {copyKey}"); return; }
         fine.Unlock();
         pasting = true;
         pasteGroup = clipboard;
@@ -925,7 +957,7 @@ public class ShipBuildMode : MonoBehaviour
         if (aModifier.IsPressed())
         {
             HideGhost();
-            Reason = "Ctrl+click a part: grow the selection box to take it in";
+            Reason = growReason;
             return;
         }
 
@@ -939,7 +971,7 @@ public class ShipBuildMode : MonoBehaviour
     void UpdateLockedGhost()
     {
         ghostOrigin = fine.Origin;
-        EvaluateGhost(Rotation.Footprint(PartDef.Of(Selected).SizeAt(Tier)), "[Enter] or click the ghost: place   arrows PgUp/PgDn: nudge   R/T: turn   click a face: move   [Esc] or right click: unlock");
+        EvaluateGhost(Rotation.Footprint(PartDef.Of(Selected).SizeAt(Tier)), lockedHint);
     }
 
     /// <summary>Checks the ghost at ghostOrigin (CanPlace, then Warning), sets Reason and shows it.</summary>
@@ -952,9 +984,9 @@ public class ShipBuildMode : MonoBehaviour
             string warn = Warning();
             GhostWarning = warn != null;
             reason = warn ?? validHint;
-            if (warn != null && fine.Locked) reason += "   (arrows nudge, Esc unlocks)";
+            if (warn != null && fine.Locked) reason += lockedTail;
         }
-        else if (fine.Locked) reason += "   (arrows nudge, Esc unlocks)";
+        else if (fine.Locked) reason += lockedTail;
         Reason = reason;
         ShowGhost(footprint);
         GhostShown = true; // after: ShowGhost hides the old ghost (and clears this) when the part changes
@@ -965,7 +997,7 @@ public class ShipBuildMode : MonoBehaviour
     {
         GhostValid = assembly.CanPaste(pasteGroup, ghostOrigin, out string pasteReason);
         GhostWarning = false;
-        Reason = GhostValid ? $"[Enter] paste {pasteGroup.Count} part{(pasteGroup.Count == 1 ? "" : "s")}   click a face to move it   [Esc] cancel" : pasteReason;
+        Reason = GhostValid ? $"[{confirmKey}] paste {pasteGroup.Count} part{(pasteGroup.Count == 1 ? "" : "s")}   click a face to move it   [Esc] cancel" : pasteReason;
         GhostShown = true;
         ShowPasteGhost();
     }

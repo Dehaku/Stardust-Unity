@@ -4,19 +4,20 @@ using UnityEngine;
 
 /// <summary>
 /// Runs the First Hour in a game: a few times a second it reads what the game knows (FirstHourFacts), lets the plain-logic FirstHour advance, pays and
-/// announces each goal it completes, and saves. It also shows the opening story card once, and marks a rock for the towing goals. One object lives for the
+/// announces each goal it completes, and saves. It also shows the opening story card once, and marks a rock for the grabbing goals. One object lives for the
 /// whole run of the program and only works while the active Player has a First Hour and a ship is flown. Nothing here keeps a world position: the home
 /// planet is a galactic place and the marked rock is a body object.
 /// </summary>
 public sealed class FirstHourRunner : MonoBehaviour
 {
     const float Every = 0.25f, Grace = 2f, IntroDelay = 1.5f, SaveEvery = 10f;
-    const float RockMin = 50f, RockMax = 5000f, RockRange = 2000f;
+    // Small rocks only: Clamp 1 pushes with 150 N, so a heavy rock hardly moves (and a wide one bumps the grinder while docking).
+    const float RockMin = 50f, RockMax = 500f, RockRange = 2000f;
     const string IntroTitle = "Our star is dying";
     const string IntroBody =
         "Our sun has begun to fail. Its light thins a little every year, and the astronomers give our world a few generations at most.\n\n" +
         "The council has one plan left: build the Celestial Engine, and fly the home planet to a new star.\n\n" +
-        "It starts small. A grinder, a tug, a field of rocks, and a trade station in sight. Turn rock into credits, credits into ships, and ships into the engine that saves us.";
+        "It starts small. A grinder, a clamp ship to feed it, a tug to move them, a field of rocks, and a trade station in sight. Turn rock into credits, credits into ships, and ships into the engine that saves us.";
 
     static FirstHourRunner instance;
     static readonly PartKind[] partKinds = (PartKind[])Enum.GetValues(typeof(PartKind));
@@ -34,7 +35,6 @@ public sealed class FirstHourRunner : MonoBehaviour
     }
 
     readonly List<Goal> completed = new List<Goal>();
-    readonly List<int> group = new List<int>();
     FirstHourMarker marker;
 
     PlayerState attachedState;
@@ -146,6 +146,7 @@ public sealed class FirstHourRunner : MonoBehaviour
         {
             FlownDocked = fleet.IsDocked(fleet.Roster.PilotedId),
             FlownTowing = flown.Tether != null && flown.Tether.Latched,
+            FlownClamping = Holding(flown),
             GrinderHolding = GrinderHolding(fleet),
             AnyFetchOrder = AnyFetchOrder(fleet.Roster),
             AnyAnchored = AnyAnchored(),
@@ -190,19 +191,15 @@ public sealed class FirstHourRunner : MonoBehaviour
 
     static bool Holding(Ship s) => s != null && s.Clamps != null && s.Clamps.HeldBodies > 0;
 
-    /// <summary>Whether a body is held in the clamps of any ship with a grinder, or of a ship docked with one.</summary>
-    bool GrinderHolding(FleetManager fleet)
+    /// <summary>
+    /// Whether a body is held in the clamps of any ship with a grinder, or of a ship docked with one. Every ship has a Grinder component, fitted or not, so
+    /// this asks the fleet, which looks at the parts.
+    /// </summary>
+    static bool GrinderHolding(FleetManager fleet)
     {
         List<Ship> all = Ship.All;
         for (int i = 0; i < all.Count; i++)
-        {
-            Ship s = all[i];
-            if (s == null || !s.isActiveAndEnabled || s.Grinder == null) continue;
-            if (Holding(s)) return true;
-            if (DockGroups.Active == null) continue;
-            DockGroups.Active.GroupOf(s.Id, group);
-            for (int k = 0; k < group.Count; k++) if (Holding(fleet.LiveShip(group[k]))) return true;
-        }
+            if (all[i] != null && all[i].isActiveAndEnabled && Holding(all[i]) && fleet.HasGrinder(all[i].Id)) return true;
         return false;
     }
 
@@ -242,8 +239,12 @@ public sealed class FirstHourRunner : MonoBehaviour
         bool want = g != null && !fh.Hidden && (g.Kind == FirstHourGoal.Tow || g.Kind == FirstHourGoal.ClampAtGrinder);
         if (!want || flown.Body == null) { rock = null; marker.Target = null; return; }
         Vector3 at = flown.transform.position;
-        AsteroidBody towed = g != null && g.Kind == FirstHourGoal.ClampAtGrinder && flown.Tether != null ? flown.Tether.LatchedBody : null;
-        if (towed != null) { rock = towed; marker.Target = towed; return; } // the rock being brought to the clamps
+        if (g.Kind == FirstHourGoal.ClampAtGrinder)
+        {
+            if (Holding(flown)) { rock = null; marker.Target = null; return; } // it is in the clamps: nothing left to point at
+            AsteroidBody towed = flown.Tether != null ? flown.Tether.LatchedBody : null;
+            if (towed != null) { rock = towed; marker.Target = towed; return; } // the rock being brought to the grinder by tractor
+        }
         if (rock != null && Suits(rock, at)) { marker.Target = rock; return; }
         AsteroidBody best = null;
         float bestSq = RockRange * RockRange;

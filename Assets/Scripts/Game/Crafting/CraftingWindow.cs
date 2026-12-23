@@ -62,7 +62,7 @@ public partial class CraftingWindow : MonoBehaviour
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() { PointerOver = false; Showing = false; cargoAsked = false; }
+    static void ResetStatics() { PointerOver = false; Showing = false; cargoAsked = false; closeKey = null; }
 
     static bool cargoAsked;
 
@@ -75,7 +75,28 @@ public partial class CraftingWindow : MonoBehaviour
     {
         PointerOver = false;
         ShipControls.CraftingBlock = false;
+        windowKeys?.Dispose();
+        windowKeys = null;
+        closeKey = null;
     }
+
+    // ------------------------------------------------------------------ its keys
+
+    ShipControls windowKeys;
+    static InputAction closeKey;
+
+    /// <summary>The window's own copy of the Hud keys: exempt, so they work while one of its fields or lists has the focus.</summary>
+    void FindKeys()
+    {
+        if (windowKeys != null) return;
+        InputActionAsset source = Pilot.Controls != null ? Pilot.Controls.Source : GameSettings.Controls;
+        if (source == null) return;
+        windowKeys = ShipControls.Shared(source, "Hud", true);
+        closeKey = windowKeys.FindAction("CloseWindow");
+    }
+
+    /// <summary>The Close window key went down this frame (Escape when the controls have no such action).</summary>
+    static bool ClosePressed() => closeKey != null ? closeKey.WasPressedThisFrame() : Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame;
 
     // ------------------------------------------------------------------ the frame
 
@@ -102,6 +123,7 @@ public partial class CraftingWindow : MonoBehaviour
             ShipControls.CraftingBlock = false;
             return;
         }
+        FindKeys();
 
         foreach (Region r in regions[(int)tab])
         {
@@ -268,7 +290,7 @@ public partial class CraftingWindow : MonoBehaviour
         BuildScan(pages[(int)Tab.Scan]);
         BuildArchives(pages[(int)Tab.Archives]);
         BuildJobs(pages[(int)Tab.Jobs]);
-        ShowTab(Tab.Make);
+        ShowTab(CraftingPrefs.LoadTab(Tab.Make)); // the tab shown last; whoever opens the window on a tab (OpenCargo, Alt+click) shows theirs after
         panel.gameObject.SetActive(false);
         HudArranger.AddWindow(panel, canvas, new Vector2(MinW, MinH));
         WindowFrame.Attach(panel, canvas, bar).WithMinSize(new Vector2(MinW, MinH));
@@ -277,6 +299,7 @@ public partial class CraftingWindow : MonoBehaviour
     void ShowTab(Tab t)
     {
         tab = t;
+        CraftingPrefs.SaveTab(t);
         for (int i = 0; i < TabCount; i++)
         {
             pages[i].gameObject.SetActive(i == (int)t);

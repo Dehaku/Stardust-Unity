@@ -96,6 +96,20 @@ public sealed class JobLog
         return null;
     }
 
+    /// <summary>The Mass of a matter the accepted Delivery jobs still want, all together, and how many of them want it.</summary>
+    public float StillWanted(Matter matter, out int jobs)
+    {
+        float mass = 0f;
+        jobs = 0;
+        foreach (ActiveJob j in active)
+        {
+            if (j.Kind != JobKind.Delivery || j.Wanted != matter || !(j.Goal - j.Delivered > 0f)) continue;
+            mass += j.Goal - j.Delivered;
+            jobs++;
+        }
+        return mass;
+    }
+
     public bool IsFull => active.Count >= JobRules.MaxActive;
 
     /// <summary>Whether a body is already a target of an accepted Clearing job.</summary>

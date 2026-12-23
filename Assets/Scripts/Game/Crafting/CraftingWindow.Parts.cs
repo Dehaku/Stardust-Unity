@@ -149,7 +149,7 @@ public partial class CraftingWindow
         PartDef def = PartDef.Of(kind);
         bool picked = (int)kind == partPick && tier == partTier;
         RectTransform row = Ui.Row(region.Root, 52f, picked ? Ui.Selected : Ui.Card, picked ? Ui.Accent : Ui.CardEdge);
-        Clickable(row, () => { partPick = (int)kind; partTier = tier; });
+        Clickable(row, () => { if (AltHeld) OpenArchive(ArchivePartBase + (int)kind); else { partPick = (int)kind; partTier = tier; } });
         Ui.Cube(row, PartColor(kind)).rectTransform.TopLeft(10f, 8f, 34f, 36f);
         TMP_Text name = Ui.Label(row, def.Name, 20f, Ui.Text, UiWeight.SemiBold);
         name.rectTransform.TopBand(54f, 170f, 0f, 52f);
@@ -230,7 +230,7 @@ public partial class CraftingWindow
         var button = card.gameObject.AddComponent<Button>();
         button.targetGraphic = back;
         button.navigation = new Navigation { mode = Navigation.Mode.None };
-        button.onClick.AddListener(() => { UiSkin.Click(); if (partPick != (int)kind) partTier = 1; partPick = (int)kind; });
+        button.onClick.AddListener(() => { UiSkin.Click(); if (AltHeld) { OpenArchive(ArchivePartBase + (int)kind); return; } if (partPick != (int)kind) partTier = 1; partPick = (int)kind; });
         Image cube = Ui.Cube(card, PartColor(kind));
         cube.rectTransform.anchorMin = cube.rectTransform.anchorMax = new Vector2(0.5f, 1f);
         cube.rectTransform.pivot = new Vector2(0.5f, 1f);
@@ -292,6 +292,7 @@ public partial class CraftingWindow
         y += 84f;
 
         Caption(box, "WHAT IT DOES AT T" + partTier).rectTransform.TopBand(0f, 0f, y, 22f);
+        ArchiveLink(box, y, ArchivePartBase + (int)kind);
         y += 24f;
         string facts = PartFacts.Lines(kind, partTier, "<color=#" + Ui.HexDim + ">", "</color>");
         TMP_Text factsText = Ui.Para(box, facts, 17f, Ui.Text);
@@ -306,13 +307,24 @@ public partial class CraftingWindow
         bool shop = player != null && player.CanBuyMatter;
         Button buy = Ui.Button(box, "Buy T" + partTier + "  ·  " + PartShop.BuyPrice(kind, partTier).ToString("N0", Ui.Culture) + " cr",
                                shop ? UiButton.Primary : UiButton.Normal, () => player.TryBuyPart(kind, partTier), 18f);
-        ((RectTransform)buy.transform).TopLeft(0f, y, 220f, 38f);
+        ((RectTransform)buy.transform).TopLeft(0f, y, 204f, 38f);
         buy.interactable = shop;
         Button sell = Ui.Button(box, "Sell one", UiButton.Normal, () => player.TrySellPart(kind, partTier), 18f);
-        ((RectTransform)sell.transform).TopLeft(228f, y, 130f, 38f);
+        ((RectTransform)sell.transform).TopLeft(210f, y, 90f, 38f);
+        // Scrap: anywhere, all of the part's matter back into the cargo.
+        var part = new PartType(kind, partTier);
+        ConfirmClick scrapSure = null;
+        Button scrap = Ui.Button(box, "Scrap", UiButton.Normal, () => scrapSure.Click(), 18f);
+        ((RectTransform)scrap.transform).TopLeft(306f, y, 90f, 38f);
+        scrapSure = new ConfirmClick(scrap, "Scrap", () => player.TryScrapPart(part.Kind, part.Tier), null, 0f);
+        y += 44f;
         TMP_Text stockNote = Ui.Label(box, "", 15f, Ui.Dim);
-        stockNote.rectTransform.TopBand(366f, 0f, y, 38f);
-        y += 46f;
+        stockNote.rectTransform.TopBand(0f, 0f, y, 22f);
+        if (shop) y += 24f;
+        TMP_Text scrapNote = Ui.Para(box, "", 15f, Ui.Dim);
+        scrapNote.rectTransform.TopBand(0f, 0f, y, 40f);
+        string returns = "Scrapping one returns " + PartScrap.ReturnsText(part);
+        y += 42f;
         Ui.Label(box, shop ? "Bought parts go into the cargo, by Mass." : "Dock at a Trade station to buy or sell parts.", 15f, Ui.Dim).rectTransform.TopBand(0f, 0f, y, 22f);
         y += 32f;
         y = StationPanel(region, box, y);
@@ -329,6 +341,11 @@ public partial class CraftingWindow
             buy.interactable = shop && (ledger == null || note.Length == 0);
             if (ledger != null && note.Length == 0) note = Ui.Colored("in stock " + ledger.PartsInStock(kind, partTier), Ui.HexGood);
             stockNote.text = broke ? Ui.Colored("The station is out of credits to buy it back", Ui.HexAmber) : note;
+            ScrapResult can = PartScrap.Check(part, crafting.Parts, crafting.Storage);
+            scrap.interactable = player != null && can == ScrapResult.Ok;
+            scrapSure.Tick();
+            scrapNote.text = can == ScrapResult.NoRecipe ? "Can't be scrapped: it can't be made, so it has no recipe to take apart."
+                : can == ScrapResult.NoRoom ? Ui.Colored("No room to scrap it: the cargo is " + Num(PartScrap.Over(crafting.Storage)) + " Mass over its capacity", Ui.HexAmber) : returns;
         });
     }
 

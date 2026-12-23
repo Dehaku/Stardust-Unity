@@ -333,7 +333,7 @@ public class RemovalTests
         PartDef def = PartDef.Of(PartKind.Cockpit);
         Assert.AreEqual(1, def.Cells);
         Assert.IsTrue(def.Unique);
-        Assert.AreEqual(120f, def.Price);
+        Assert.AreEqual(37.5f, def.Price, 0.1f);
         Assert.AreEqual(10f, def.BuildSeconds);
         Assert.AreEqual(1, def.Drones);
         Assert.AreEqual(PartDef.Of(PartKind.BuilderBay).PowerUse / PartDef.Of(PartKind.BuilderBay).Drones * def.Drones, def.PowerUse, "pro rata with a bay's 100 kW for two drones");

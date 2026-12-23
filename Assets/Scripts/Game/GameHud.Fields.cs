@@ -14,7 +14,7 @@ using UnityEngine.InputSystem;
 /// </summary>
 public partial class GameHud
 {
-    const int FieldMarkers = 3;
+    const int FieldMarkers = WaypointRules.FieldSlots;
     /// <summary>Cells searched on each side of the ship's field cell (2: a 5x5x5 block, 70 km across).</summary>
     const int FieldSearchCells = 2;
     const float FieldSearchSeconds = 0.5f;
@@ -29,6 +29,11 @@ public partial class GameHud
         public GalaxyField Field;
         public GalacticPosition Target;
         public double Edge;
+        /// <summary>The radius of the lobe Target is the centre of.</summary>
+        public double LobeRadius;
+        /// <summary>The field's name, kept because the family builds a new string each time it is asked.</summary>
+        public string Name;
+        public GalaxyField NamedField;
     }
 
     readonly MarkerView[] fieldViews = new MarkerView[FieldMarkers];
@@ -75,14 +80,23 @@ public partial class GameHud
                 if (view != null) view.root.gameObject.SetActive(false);
                 continue;
             }
+            FieldMark mark = nearestFields[i];
+            if (mark.NamedField != mark.Field) { mark.NamedField = mark.Field; mark.Name = mark.Field.Family.Name; }
+            Waypoint waypoint = waypoints.Add(new WaypointKey(WaypointKind.Field, i), mark.Name, FieldTint, mark.Target);
+            waypoint.Radius = mark.LobeRadius;
+            if (!waypoint.On)
+            {
+                if (view != null) view.root.gameObject.SetActive(false);
+                continue;
+            }
             if (view == null)
             {
                 view = fieldViews[i] = NewMarkerView("Asteroid field " + (i + 1));
                 if (view == null) return;
             }
-            FieldMark mark = nearestFields[i];
             view.root.gameObject.SetActive(true);
             Vector2 screen = PlaceMarker(view, WorldOrigin.ToUnity(mark.Target), cam, out bool offScreen);
+            waypoint.Drawn(view.root, view.label, MarkerIconHalf);
             TintMarker(view, FieldTint);
 
             bool aimed = !offScreen && ((screen - centre).sqrMagnitude <= reach * reach || (hasMouse && (screen - mouse).sqrMagnitude <= reach * reach));
@@ -96,7 +110,7 @@ public partial class GameHud
             if (stamp == view.shownDistance) continue;
             view.shownDistance = stamp;
             sb.Clear();
-            sb.Append(mark.Field.Family.Name.ToUpperInvariant()).Append("\n<size=80%>");
+            sb.Append(mark.Name.ToUpperInvariant()).Append("\n<size=80%>");
             if (metres < 0) sb.Append("inside the field");
             else sb.Append(metres.ToString("N0", Culture)).Append(" m");
             sb.Append("</size>");
@@ -134,6 +148,7 @@ public partial class GameHud
                 if (edge >= mark.Edge) continue;
                 mark.Edge = edge;
                 mark.Target = lobeCentre;
+                mark.LobeRadius = lobe.Radius;
             }
             fieldCandidates.Add(mark);
         }

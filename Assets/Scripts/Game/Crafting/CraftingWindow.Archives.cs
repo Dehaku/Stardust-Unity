@@ -25,6 +25,13 @@ public partial class CraftingWindow
         ShowTab(Tab.Archives);
     }
 
+    /// <summary>A quiet link to an entry's page at the right end of a caption's line (Y down), which also tells of the Alt+click shortcut.</summary>
+    void ArchiveLink(RectTransform box, float y, int pick)
+    {
+        Button b = Ui.Button(box, "Archives (Alt+click)", UiButton.Ghost, () => OpenArchive(pick), 14f);
+        ((RectTransform)b.transform).TopRight(0f, y - 2f, 150f, 26f);
+    }
+
     void BuildArchives(RectTransform page)
     {
         RectTransform listBox = Ui.Node("Entries", page).Anchors(new Vector2(0f, 0f), new Vector2(0.4f, 1f), Vector2.zero, new Vector2(-8f, 0f));
@@ -46,7 +53,8 @@ public partial class CraftingWindow
             gx += w + 6f;
         }
         tabRefresh[(int)Tab.Archives].Add(() => { for (int i = 0; i < buttons.Length; i++) Ui.Style(buttons[i], archiveGroup == i ? UiButton.ChipOn : UiButton.Chip); });
-        RectTransform rows = Ui.Scroll(Ui.Node("Rows", list).Stretch(10f, 94f, 6f, 10f), 3f);
+        Ui.Label(list, "Alt+click a part on a ship, or a matter in the cargo, to open its page", 15f, Ui.Faint).rectTransform.TopBand(16f, 14f, 88f, 22f);
+        RectTransform rows = Ui.Scroll(Ui.Node("Rows", list).Stretch(10f, 116f, 6f, 10f), 3f);
         AddRegion(Tab.Archives, rows, () => unchecked(archiveGroup * 31 + archivePick * 7 + archiveFilter.ToLowerInvariant().GetHashCode() * 17), r => BuildArchiveRows(r));
 
         RectTransform detailBox = Ui.Node("Entry", page).Anchors(new Vector2(0.4f, 0f), new Vector2(1f, 1f), new Vector2(8f, 0f), Vector2.zero);

@@ -16,8 +16,8 @@ using UnityEngine.InputSystem;
 /// - Gyroscopes give the turning torque, up to their total (the ones not shut down by heat). With none the ship doesn't turn at all. They draw
 ///   electricity (10 kW each at full torque, in proportion to the torque used); with no power there is no torque.
 /// - Thrusters and gyroscopes at work make heat (PartHeat.WorkKW, scaled by the part's blocks, x their share of full output) in the ship's heat, when it has one.
-/// - Flight assist (or the brake, or build mode) uses the thrusters to null drift and the gyroscopes to null spin, including the spin
-///   the thrusters themselves cause.
+/// - Flight assist (or the brake) uses the thrusters to null drift and the gyroscopes to null spin, including the spin
+///   the thrusters themselves cause. Build mode by itself slows nothing: with assist off the ship keeps drifting while you build.
 /// Mass and centre of mass come from ShipAssembly. Also drives the chase camera (OrbitCamera takes over while it is on), carrying it
 /// along while the hyperdrive moves the ship.
 /// </summary>
@@ -71,7 +71,10 @@ public class ShipFlight : MonoBehaviour
     bool[] available = new bool[0], shutdown = new bool[0];
     readonly List<ShipPart> gyros = new List<ShipPart>();
 
-    /// <summary>False while the player isn't flying (build mode): input is ignored and the ship holds itself with flight assist.</summary>
+    /// <summary>
+    /// False while the player isn't flying: input is ignored and the ship holds itself, as with flight assist on. Build mode is the exception
+    /// (the user, 2026-12-22): it leaves the drift and the spin alone unless flight assist itself is on.
+    /// </summary>
     public bool InputEnabled { get => inputEnabled; set { inputEnabled = value; if (!value) { moveInput = turnInput = Vector3.zero; boosting = brake = false; } } }
     public bool Piloting => inputEnabled;
     /// <summary>Thrust input in the ship's axes (x right, y up, z forward), each -1 to 1.</summary>
@@ -216,7 +219,8 @@ public class ShipFlight : MonoBehaviour
         bool piloting = inputEnabled && Commander == null;
         float maxAccel = commandAcceleration * (piloting && boosting ? boost : 1f);
         AssistPaused = DockGroups.Active != null && ship != null && DockGroups.Active.IsPulling(ship.Id);
-        bool assist = (flightAssist || !piloting) && !AssistPaused;
+        bool building = Commander == null && ship != null && ship.Build != null && ship.Build.Active;
+        bool assist = (flightAssist || (!piloting && !building)) && !AssistPaused;
         bool auto = Commander != null;
 
         // Linear: the wanted acceleration (the input, or against drift for assist and brake) as a force, shared out among the thrusters.

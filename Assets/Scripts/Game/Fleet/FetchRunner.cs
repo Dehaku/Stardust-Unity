@@ -73,6 +73,7 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
     /// <summary>After that, a body by the zone that isn't being ground doesn't count as the grinder being busy until this time.</summary>
     float ignoreIdleZoneUntil;
     bool finalLeg, retreating;
+    bool retreated; // it has backed out since its last tow: the way to the wait spot may cross the space before the face again
 
     public string Status { get; private set; }
     public FetchStage Stage => brain.Stage;
@@ -163,7 +164,7 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
             brain.Reset();
             ClearRock();
             banned.Clear();
-            holding = false; retreating = false;
+            holding = false; retreating = false; retreated = false;
             v.FetchStatus = null;
         }
 
@@ -256,6 +257,8 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
         if (clamped) rockValid = true; // held by our clamps: that is the delivery, not someone else's hold
 
         bool latched = rockAst != null && tether != null && tether.LatchedBody == rockAst;
+        // Still on the crumbs of a rock that was ground up (or lost): let go, or the next rock can't be latched and the tractor drains the battery for ever.
+        if (weLatched && !latched && tether != null && tether.Latched) { tether.Release("rock used up"); weLatched = false; }
 
         // Geometry at the grinder's face (this step's transforms, used only within this step).
         Vector3 zonePos = tugPos, u = Vector3.forward, centreWanted = tugPos, post = tugPos, staging = tugPos;
@@ -390,8 +393,8 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
                 Vector3 off = tugPos - zonePos;
                 float s = Vector3.Dot(off, u);
                 float lateral = (off - u * s).magnitude;
-                if (!retreating && s > -5f && s < retreatS - 6f && lateral < 18f + lastRockRadius) retreating = true;
-                else if (retreating && (s >= retreatS - 3f || lateral > 30f + lastRockRadius)) retreating = false;
+                if (!retreating && !retreated && s > -5f && s < retreatS - 6f && lateral < 18f + lastRockRadius) retreating = true;
+                else if (retreating && (s >= retreatS - 3f || lateral > 30f + lastRockRadius)) { retreating = false; retreated = true; }
                 Vector3 point = retreating ? zonePos + u * retreatS : gShip.transform.TransformPoint(FetchRules.WaitOffset(v.Record.Id, Mathf.Max(10f, gShip.Radius)).ToVector3());
                 return Fly(point, retreating ? 5f : 0f, 1f, null, null);
             }
@@ -420,7 +423,7 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
             case FetchMove.Tow:
             case FetchMove.HoldPost:
             {
-                holding = false;
+                holding = false; retreated = false;
                 if (!finalLeg && (tugPos - staging).sqrMagnitude < 144f) finalLeg = true;
                 else if (finalLeg && (tugPos - post).magnitude > stagingMetres + 40f) finalLeg = false;
                 bool final = finalLeg || move == FetchMove.HoldPost;

@@ -80,7 +80,7 @@ public class WarpRulesTests
     {
         PartDef d = PartDef.Of(PartKind.WarpDrive);
         Assert.AreEqual(new Int3(5, 5, 5), d.Size);
-        Assert.AreEqual(23400f, d.Price);
+        Assert.AreEqual(23388f, d.Price, 1f);
         Assert.AreEqual(30f, d.BuildSeconds);
         Assert.AreEqual(PartDef.WarpDrivePowerUse, d.PowerUse);
         Assert.AreEqual(1000f, PartDef.WarpDrivePowerUse);

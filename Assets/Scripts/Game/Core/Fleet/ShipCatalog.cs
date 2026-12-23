@@ -55,7 +55,7 @@ public static class ShipCatalog
             hasHold = false, hold = new GalacticPositionData(), holdRotation = new[] { 0f, 0f, 0f, 1f },
             unloadKind = s.unloadKind, unloadVessel = -1, unloadStation = s.unloadStation,
             orderGiven = s.orderGiven, hideMarker = s.hideMarker, autopilot = s.autopilot, transportAbove = s.transportAbove,
-            crafting = s.crafting,
+            crafting = s.crafting, reserves = s.reserves,
         };
         if (s.design != null)
             foreach (ShipPartData p in s.design.parts)

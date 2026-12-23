@@ -48,7 +48,8 @@ the main menu's background scenes in VIGNETTES.md, and the First Hour goal list 
 - **Name:** it was the crafting window, renamed when Jobs joined (2026-12-19).
 - **Tabs:**
   - **Make:** orders (drag to reorder), stock rules, and recipes with what the cargo can make;
-  - **Parts:** every part by tier, with buy and sell at a Trade station, its blueprint, and making it;
+  - **Parts:** every part by tier, with buy and sell at a Trade station, its blueprint, and making it; Scrap (2026-12-22) returns all of the recipe's matter,
+    anywhere, all or nothing (`Core/Crafting/PartScrap.cs`);
   - **Machines:** Manual and Auto Factories and crafting machines;
   - **Cargo:**
     - the whole storage network, with rates, value, selling and buying (1/10/100/All), and ejecting as chips;
@@ -56,12 +57,17 @@ the main menu's background scenes in VIGNETTES.md, and the First Hour goal list 
     - the Transport block takes the place of Used By (2026-12-21), and Used By is listed under it for every matter (2026-12-22);
     - right-clicking a matter offers Archives;
     - Creative (I) buys for free;
+    - Keep in Reserve (2026-12-22): an amount per matter for each ship, saved with the ship (`CargoReserves`; ask `VesselRecord.ReserveOf`). A
+      ship that burns Propellant and has a bay keeps 100 of it until the player chooses. The page has a row for each ship that shares the
+      storage. "Sell all but reserves" obeys the sum, and also keeps what accepted jobs still need; the other sales, Transport drones and
+      harvest orders ignore reserves. Docked ships fill theirs from each other: FLEET.md, Docking;
   - **Scan:** the Sensor Array's pulse for one matter (1 MJ at 100 kW);
   - **Archives:** every matter and part, searchable, and how to get each; worked out from the game's tables, formulas rather than per-tier
     lists. Alt+click a part on a ship, or a matter, to open its page;
   - **Jobs:** Delivery and Clearing offers from Quest stations, the Body delivery request, and a jobs history (accepted and finished times,
     promised and paid reward);
   - **Settings:** a button that opens the settings menu.
+- **Remembered:** the last tab and the cargo sort (`CraftingPrefs`), and the Fleet menu's tab and ship per game (`FleetPrefs`), in PlayerPrefs.
 - **Tab looks (2026-12-14):** tabs have borders, are evenly spaced and are aligned.
 
 ## Settings (`Game/Settings/`; Esc, or the Operations window's Settings tab)
@@ -69,15 +75,19 @@ the main menu's background scenes in VIGNETTES.md, and the First Hour goal list 
   `GameSettings`, saved in PlayerPrefs. `SettingsMenu` draws them in the game's own uGUI.
 - **Pages:**
   - **General:** HUD bar at the bottom (on by default), First Hour goals (show and skip), Music every (2-30 min), Collect garbage early (web);
-  - **Keys:** every control from the live bindings, rebindable (`KeyBindings`; the "Ship" and "Windows and map" maps);
+  - **Keys:** a list of every control, read from the live bindings;
   - **Graphics:** quality, render scale, MSAA, shadows, the seven rock and ice switches (`BodyLook`), full screen;
   - **Audio:** master, ambience and music volume, and the audio history (NOISELIBRARY.md);
-  - **Controls:** mouse feel (`ControlPrefs`).
+  - **Controls:** mouse feel (`ControlPrefs`) and the rebindable keys (`KeyBindings`; the "Ship", "Windows and map" and "Build mode" maps).
+    A chord keeps its Ctrl and rebinds the other key. Two keys clash only when both work at the same time (`Core/Settings/KeyClash.cs`): a
+    new Ship action that does nothing in build mode goes in its `FlightOnly` list.
 - **Changes** apply and save at once, and each page has Reset to defaults.
 - **Esc:** the map, build mode, a part panel, an open dropdown or a text field get Esc first.
 - **Tests:** settings are PlayerPrefs, which Dev Saves doesn't move. Put back anything a test changes (AGENTS.md).
 
 ## HUD
+- **Keys named on screen** come from the live bindings (`KeyBindings.KeyText`), never written into the text.
+- **Anything hard to undo** takes two clicks on its button (`Ui/ConfirmClick.cs`): sell all, Abandon job, delete from the catalog.
 - **The strip** (`Hud/HudStrip.cs`, filled by `GameHud.Strip.cs`; chosen 2026-12-19):
   - one bar with credits, hold, power (a battery-shaped bar with a segment per battery), fuel, heat, speed and rank;
   - it sits at the bottom by default, or at the top (Settings > General);
@@ -96,9 +106,14 @@ the main menu's background scenes in VIGNETTES.md, and the First Hour goal list 
 - **Markers:**
   - station and fleet markers;
   - a Clearing job's green squares (`JobMarkers`);
-  - the First Hour marker.
+  - the First Hour marker;
+  - **every marker is a waypoint** (`Hud/Waypoints.cs`, 2026-12-22): a new kind of marker reports through a `WaypointSource` every frame (also
+    while the map is open) and draws only when its waypoint is `On`. A right-click tap on one opens `WaypointMenu` (canvas order 35).
 - **Other panels:**
-  - F1 is the changelog (`ChangelogPanel`);
+  - F1 is the changelog and the message history (`ChangelogPanel`, two tabs; 2026-12-22):
+    - lines added since the player last played are marked NEW (PlayerPrefs `Stardust.ChangelogSeen`);
+    - Messages keeps the last 50 in memory, for one game at a time (`MessageLog`). It is fed by the toasts, `ShipAssembly.Announce`, the
+      hyperdrive and the centre warnings; a new way of showing a short message records there too;
   - F3 is the performance panel, on by default;
   - F4 is the memory census, and F5 the collector test with F3 up (PERFORMANCE.md).
 

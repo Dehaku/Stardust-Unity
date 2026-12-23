@@ -111,6 +111,8 @@ More than one agent works in this project, sometimes at the same time.
 - **Part crafting:** parts are made by the Factory part and are cargo in a ship's storage. Blueprints cost 10x the part's price at that tier,
   and a tier's blueprint unlocks the lower tiers. Recipes follow PARTS.md in the design repo. Moovium is in the game (a Fabricator makes it; moons and planets hold it). New games start
   with the Hull blueprint up to T3. Buying finished parts never needs a blueprint.
+- **Prices** (2026-12-22): each step of making (material, then part) is 1.2x its inputs, a rare material 10x more; stations sell at 1x and buy at 0.8x. A part's price is worked out from its
+  recipe and Mass (`Economy.PartPrice`): never type one in. The Towing tether is made of ordinary matter so it stays cheap, not PARTS.md's Moovium.
 - **Comets** (2026-12-20): passing visitors, not tracked: data (galactic position and velocity) until near, never saved unless a ship touches
   one (mines, clamps, tows or hits it); then it becomes a normal saved body. They start 5-8 km out, pass within 1-2 km at 3-10 m/s, and are
   commonest near stars and at system edges, rarer in empty space. Ice, Ammonia, Carbon, rare Cryonite. Tails point away from the star.
@@ -126,7 +128,11 @@ More than one agent works in this project, sometimes at the same time.
   every sound the game plays). Anything that plays a clip multiplies by `SoundLevels.Of(clip)`; `WorldSound.Play` already does.
 - **The grinder is fed, not flown** (2026-12-21): it bites (no melting), its drum spins up, and a body held still by clamps or a tractor grinds at
   full rate (loose or sliding: 20%, with a HUD warning). Anchoring is part of the grinder (its panel, no separate part): 2x rate, heavy drag (not a fixed spot), no
-  flying. Tugs feed it with the Fetch asteroids order. Cargo has weight.
+  flying. Clamp ships feed it with the Fetch asteroids order. Cargo has weight.
+- **What the three docked ships are for** (2026-12-22): the **Tug** moves ships, not bodies: it is the big engine (and the hyperdrive) for the docked group,
+  strong enough to push the heavy grinder and all it has processed. The **Clamp** ship moves bodies: it goes out, takes small ones and brings them to the
+  **Grinder**. Never write a goal, hint, order or note that sends the Tug after rocks.
+- **Build mode doesn't slow the ship** (2026-12-22): it keeps its drift and spin while you build. Only flight assist, when it is on, brakes it.
 - **New-game starts and The First Hour** (2026-12-22): three starts on the New Game page (Standard, the default; (Almost) Nothing; Fleet), and a goal list for games started that way (older saves have none). **Read FIRSTHOUR.md** before changing a goal, a start, or anything a goal watches.
 - **The endgame is the Celestial Engine** (2026-12-21): "Our star is dying"; the home planet is flown to a new star. **Read ENDGAME.md** for what is decided, built and only proposed, and the megaprojects.
 - **Background audio** (2026-12-21, `BackgroundAudio`): in a game, ambient beds (`Resources/Audio/Ambience`) always play quietly, each crossfading into a random

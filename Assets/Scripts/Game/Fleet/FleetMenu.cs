@@ -169,7 +169,7 @@ public partial class FleetMenu : MonoBehaviour
         BuildTransport();
         BuildGroups();
         BuildCatalog();
-        ShowTab(Tab.Ships);
+        ShowTab(SavedTab());
         panel.gameObject.SetActive(false);
         Reflow();
         // Like the Crafting window: drag the title bar to move it, an edge or corner to make it bigger (never smaller than it was made).
@@ -314,9 +314,17 @@ public partial class FleetMenu : MonoBehaviour
         return page;
     }
 
+    /// <summary>The tab the player left open last time (the first one if the saved number is out of range).</summary>
+    Tab SavedTab()
+    {
+        int saved = FleetPrefs.LoadTab((int)Tab.Ships);
+        return saved >= 0 && saved < tabButtons.Length ? (Tab)saved : Tab.Ships;
+    }
+
     void ShowTab(Tab t)
     {
         tab = t;
+        FleetPrefs.SaveTab((int)t);
         shipsPage.gameObject.SetActive(t == Tab.Ships);
         transportPage.gameObject.SetActive(t == Tab.Transport);
         groupsPage.gameObject.SetActive(t == Tab.Groups);
@@ -730,9 +738,19 @@ public partial class FleetMenu : MonoBehaviour
     {
         if (picked == id) return;
         picked = id;
+        FleetPrefs.SaveShip(id);
         pending = null;
         sideFor = -1;
         EventSystem.current?.SetSelectedGameObject(null);
+    }
+
+    /// <summary>Picks the ship the player picked last time, if it is still in the roster (or is the flown one); otherwise nothing is picked here.</summary>
+    void RestoreShip(FleetManager fleet)
+    {
+        int saved = FleetPrefs.LoadShip();
+        if (saved < 0 || (fleet.Roster.Find(saved) == null && saved != fleet.Roster.PilotedId)) return;
+        picked = saved;
+        sideFor = -1;
     }
 
     // ------------------------------------------------------------------ the order panel
@@ -947,6 +965,7 @@ public partial class FleetMenu : MonoBehaviour
             {
                 int signature = BuildListing(fleet);
                 if (signature != builtSignature) { RebuildRows(fleet); builtSignature = signature; }
+                if (picked < 0) RestoreShip(fleet);
                 if (picked < 0 || (fleet.Roster.Find(picked) == null && picked != fleet.Roster.PilotedId)) Pick(fleet.Roster.PilotedId);
                 foreach (Row row in rows) UpdateRow(fleet, row, player);
                 if (sideFor != picked) RefreshSide(fleet);

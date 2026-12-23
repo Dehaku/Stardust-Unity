@@ -28,7 +28,7 @@ public static class ShipsSave
             unloadKind = o.Unload.Kind.ToString(), unloadVessel = o.Unload.VesselId, unloadStation = o.Unload.StationName,
             orderGiven = o.Given, hideMarker = !v.ShowMarker, autopilot = v.Autopilot,
             transportAbove = o.TransportAbove, anchored = v.Anchored,
-            parts = v.Parts.ToData(), crafting = v.Crafting.ToData(),
+            parts = v.Parts.ToData(), crafting = v.Crafting.ToData(), reserves = v.Reserves.ToData(),
         };
         foreach (WeldRecord w in v.Welds) d.welds.Add(WeldSave.ToData(w));
         return d;
@@ -78,6 +78,7 @@ public static class ShipsSave
             foreach (WeldSaveData w in d.welds) { WeldRecord r = WeldSave.FromData(w); if (r != null) v.Welds.Add(r); }
         v.Parts.FromData(d.parts);
         v.Crafting.Apply(d.crafting);
+        v.Reserves.Apply(d.reserves);
         UnloadTarget unload = UnloadTarget.None;
         if (Enum.TryParse(d.unloadKind, out UnloadKind uk))
             unload = uk == UnloadKind.Vessel ? UnloadTarget.Vessel(d.unloadVessel) : uk == UnloadKind.Station ? UnloadTarget.Station(d.unloadStation) : UnloadTarget.None;

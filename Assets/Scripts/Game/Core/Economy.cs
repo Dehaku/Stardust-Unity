@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 /// <summary>
 /// Prices (ECONOMY.md, per 1 Mass, mapped onto our Matter enum) and what stations pay.
@@ -30,12 +31,14 @@ public static class Economy
     /// <summary>What a Body delivery quest pays: 2 x the whole body's value (the caller checks the request is met).</summary>
     public static int QuestPayout(BodyContents contents) => Credits(BodyValue(contents) * QuestPayMultiplier);
 
-    /// <summary>Each step of making a material adds this much to its price (ECONOMY.md: the effort and electricity).</summary>
+    /// <summary>Each step of making something (a material, then the part made of it) multiplies its price by this: the effort and electricity (ECONOMY.md).</summary>
     public const float MadeMarkup = 1.2f;
-    /// <summary>A rare material's price is its recipe's (with the markup) times this (ECONOMY.md: Moovium 28, Gravitite 78).</summary>
+    /// <summary>A rare material's price is its recipe's (with the markup) times this (ECONOMY.md: Moovium 28). A rare input counts at its full price, so Gravitite, made with Moovium, is 164.</summary>
     public const float RarePremium = 10f;
-    /// <summary>The Trade station sells Propellant and elements at this many times their price (it buys back at 0.8x).</summary>
-    public const float MatterMarkup = 1.25f;
+    /// <summary>The Trade station sells Propellant and elements at this many times their price: the full price, as with parts (it buys back at 0.8x).</summary>
+    public const float MatterMarkup = 1f;
+    /// <summary>A Specialized producer (found, no recipe) is worth this much Mass of what it makes.</summary>
+    public const float ProducerWorthMass = 100f;
 
     static readonly float[] prices = BuildPrices();
 
@@ -77,6 +80,19 @@ public static class Economy
                 return 3f;
             default: return 1f; // common elements, Basalt, Water ice and Ammonia
         }
+    }
+
+    /// <summary>
+    /// A part's price for its Mass: the materials in its recipe, times the markup for making it. A found part (a Specialized producer) has no
+    /// recipe and is worth ProducerWorthMass of what it makes. Worked out, so it can't fall behind a change to a recipe or a part's Mass.
+    /// </summary>
+    public static float PartPrice(PartKind kind, float mass)
+    {
+        IReadOnlyList<RecipePart> recipe = PartRecipes.For(kind);
+        if (recipe == null) return SpecializedProducers.Is(kind) ? ProducerWorthMass * BasePrice(SpecializedProducers.MaterialOf(kind)) : 0f;
+        float perMass = 0f;
+        foreach (RecipePart part in recipe) perMass += part.Share * BasePrice(part.Matter);
+        return perMass * mass * MadeMarkup;
     }
 
     /// <summary>What a station pays for 1 Mass.</summary>

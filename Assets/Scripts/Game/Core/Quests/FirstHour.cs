@@ -4,7 +4,7 @@ using System.Collections.Generic;
 /// <summary>How a new game starts (the New Game page's three choices). Saves made before the choice existed have no First Hour at all.</summary>
 public enum StartKind
 {
-    /// <summary>Grinder 1, Clamp 1 and Tug 1 docked together: a parked grinder you bring rocks to. The player flies the Tug.</summary>
+    /// <summary>Grinder 1, Clamp 1 and Tug 1 docked together: a parked grinder that Clamp 1 brings rocks to; the Tug moves the group. The player starts flying the Tug.</summary>
     Standard = 0,
     /// <summary>One small drill ship and 100 credits.</summary>
     Nothing = 1,
@@ -28,7 +28,7 @@ public static class StartKinds
     {
         StartKind.Nothing => "One small drill ship and 100 credits. Everything else you earn.",
         StartKind.Fleet => "The Standard trio, two drill ships already harvesting for your grinder, and a big ship with a tier 3 Warp Drive.",
-        _ => "A grinder ship with a Clamp ship and a Tug docked to it. Park the grinder and bring the rocks to it. Recommended.",
+        _ => "A grinder ship, a Clamp ship to bring it rocks and a Tug to move them all, docked together. Recommended.",
     };
 
     /// <summary>A saved number back to a start (anything unknown is Standard).</summary>
@@ -40,7 +40,7 @@ public enum FirstHourGoal
 {
     /// <summary>The flown ship is not docked to another.</summary>
     Undock,
-    /// <summary>The flown ship's tractor beam or tether holds a body.</summary>
+    /// <summary>The flown ship holds a body, in its own clamps or with its tractor beam.</summary>
     Tow,
     /// <summary>A ship with a grinder (or one docked with it) holds a body in its clamps.</summary>
     ClampAtGrinder,
@@ -88,6 +88,8 @@ public sealed class Goal
 public struct FirstHourFacts
 {
     public bool FlownDocked, FlownTowing, GrinderHolding, AnyFetchOrder, AnyAnchored;
+    /// <summary>The flown ship's own mooring clamps hold a body.</summary>
+    public bool FlownClamping;
     public double MassGroundDelta, MassHarvestedDelta;
     public long SalesDelta;
     public int JobsTakenDelta;
@@ -105,22 +107,22 @@ public static class FirstHourPlan
 
     static readonly Goal[] standard =
     {
-        new Goal(ChapterHome, FirstHourGoal.Undock, 0, 50, "Undock Tug 1 from Grinder 1",
-            "Press {Dock} to let go of the grinder ship."),
-        new Goal(ChapterHome, FirstHourGoal.Tow, 0, 100, "Latch onto a rock with the tractor beam",
-            "Fly up to the marked rock and press {Tractor}. Rocks of a few hundred Mass tow easily."),
-        new Goal(ChapterHome, FirstHourGoal.ClampAtGrinder, 0, 150, "Bring the rock to Grinder 1's clamps",
-            "Tow it to the front of the grinder ship, then let go with {Tractor}. The clamps take it."),
+        new Goal(ChapterHome, FirstHourGoal.Undock, 0, 50, "Undock Clamp 1 from Grinder 1",
+            "Clamp 1 fetches the rocks. Open the Fleet menu ({Fleet}), pick Clamp 1, press Pilot, then press {Dock} to undock it."),
+        new Goal(ChapterHome, FirstHourGoal.Tow, 0, 100, "Grab a small rock with Clamp 1",
+            "The clamps are on its left side, by the nose. Press {Clamp}, then slide left until they take hold of the marked rock."),
+        new Goal(ChapterHome, FirstHourGoal.ClampAtGrinder, 0, 150, "Bring the rock back to Grinder 1",
+            "Return to the grinder's right side and press {Dock} to dock Clamp 1 where it was. Its clamps hold the rock at the grinder's face."),
         new Goal(ChapterHome, FirstHourGoal.Grind, 200, 200, "Grind 200 Mass",
             "A rock held still by the clamps grinds at full rate. The drum takes a few seconds to spin up."),
         new Goal(ChapterHome, FirstHourGoal.Sell, 1, 200, "Sell your ore",
             "Open the hold drawer and Send the cargo to the trade station through Grinder 1's Transport bay."),
-        new Goal(ChapterMachines, FirstHourGoal.FetchOrder, 0, 150, "Order Tug 1 to Fetch rocks",
-            "Open the Fleet menu ({Fleet}), pick Tug 1 and give it Fetch asteroids for Grinder 1. Pilot the grinder ship to watch it work."),
+        new Goal(ChapterMachines, FirstHourGoal.FetchOrder, 0, 150, "Order Clamp 1 to Fetch rocks",
+            "Open the Fleet menu ({Fleet}) and Pilot Tug 1 again, then give Clamp 1 the Fetch rocks order for Grinder 1."),
         new Goal(ChapterMachines, FirstHourGoal.Anchor, 0, 100, "Anchor Grinder 1",
             "In the grinder's panel, turn on Anchor. An anchored grinder works twice as fast, but can't fly."),
         new Goal(ChapterMachines, FirstHourGoal.Grind, 2000, 400, "Grind 2,000 Mass",
-            "Keep the clamps fed. Bigger rocks grind longer, so Fetch brings the best ones it finds."),
+            "Keep it fed: bring rocks in with Clamp 1's clamps, or leave it on Fetch for the small ones. Bigger rocks grind longer."),
         new Goal(ChapterMachines, FirstHourGoal.AcceptJob, 1, 200, "Take a job at a quest station",
             "Quest stations pay well for bodies and deliveries. Jobs are in the Crafting window's Jobs tab ({Crafting})."),
         new Goal(ChapterMachines, FirstHourGoal.BuyBlueprint, 0, 300, "Buy a blueprint",
@@ -286,8 +288,8 @@ public sealed class FirstHour
     bool Met(Goal g, in FirstHourFacts f) => g.Kind switch
     {
         FirstHourGoal.Undock => !f.FlownDocked,
-        FirstHourGoal.Tow => f.FlownTowing,
-        FirstHourGoal.ClampAtGrinder => f.GrinderHolding,
+        FirstHourGoal.Tow => f.FlownTowing || f.FlownClamping, // either: games in progress were told to use a tractor
+        FirstHourGoal.ClampAtGrinder => f.GrinderHolding || f.MassGroundDelta > 0.0, // a small rock can be ground up before the arms have locked
         FirstHourGoal.FetchOrder => f.AnyFetchOrder,
         FirstHourGoal.Anchor => f.AnyAnchored,
         FirstHourGoal.BuyBlueprint => blueprintBase >= 0 && f.BlueprintTiers > blueprintBase,

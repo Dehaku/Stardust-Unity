@@ -22,6 +22,7 @@ public sealed class FirstHourMarker : MonoBehaviour
     Camera cam;
     int shownKey = int.MinValue;
     static Sprite pinSprite;
+    readonly WaypointSource waypoints = new WaypointSource();
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics() => pinSprite = null;
@@ -61,10 +62,21 @@ public sealed class FirstHourMarker : MonoBehaviour
         root.gameObject.SetActive(false);
     }
 
+    void OnEnable() => Waypoints.Register(waypoints);
+    void OnDisable() => Waypoints.Unregister(waypoints);
+
     void LateUpdate()
     {
+        waypoints.Begin();
         AsteroidBody body = Target;
-        bool show = body != null && !MapScreen.IsOpen;
+        Waypoint waypoint = null;
+        if (body != null)
+        {
+            // One switch for the goal's rock, whichever rock it is now. Reported while the map is open too (its panel lists it), and not drawn then.
+            waypoint = waypoints.Add(new WaypointKey(WaypointKind.FirstHour), "Asteroid", Amber, WorldOrigin.ToGalactic(body.transform.position));
+            waypoint.ListName = "First Hour rock";
+        }
+        bool show = waypoint != null && waypoint.On && !MapScreen.IsOpen;
         if (show)
         {
             if (cam == null) cam = Camera.main;
@@ -90,14 +102,17 @@ public sealed class FirstHourMarker : MonoBehaviour
         root.anchoredPosition = new Vector2(x, y) / scale;
         if (square.gameObject.activeSelf == off) square.gameObject.SetActive(!off);
         if (pin.gameObject.activeSelf != off) pin.gameObject.SetActive(off);
+        float half = 11f;
         if (off) { pin.localRotation = Quaternion.Euler(0f, 0f, angle - 90f); label.rectTransform.anchoredPosition = new Vector2(0f, -22f); }
         else
         {
             float radius = Mathf.Max(1f, (float)BodyResolution.RadiusOfMass(body.VisibleMass));
             float side = JobMarkerMath.SquareSide(JobMarkerMath.ApparentRadius(radius, distance, cam.fieldOfView, height)) / scale;
+            half = side * 0.5f;
             square.sizeDelta = new Vector2(side, side);
-            label.rectTransform.anchoredPosition = new Vector2(0f, -side * 0.5f - 2f);
+            label.rectTransform.anchoredPosition = new Vector2(0f, -half - 2f);
         }
+        waypoint.Drawn(root, label, half);
         int key = distance < 1000f ? Mathf.RoundToInt(distance) : 100000 + Mathf.RoundToInt(distance / 100f);
         if (key != shownKey)
         {

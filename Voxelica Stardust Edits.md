@@ -268,6 +268,20 @@ VoxelTreeDirty = false;
 
 **Check after re-applying:** split the planet, then split one half again while it's still rebuilding. Within ~20 s no collider of one piece should overlap another (and the pieces stay asleep).
 
+### 1.10a The dirty flag stays on while changes are still queued (2026-12-22)
+
+**File:** `Assets/Fraktalia/VoxelGenerator/Scripts/VoxelGenerator.cs`, at the end of `applyPendingTreeChanges()`, after `updateRegions();`:
+```csharp
+VoxelTreeDirty = AnyTreeWork();
+```
+
+**Why:**
+- **The cause:** the method hands the queued changes to jobs, waits for them (over frames), then set `VoxelTreeDirty = false`. World generation queues one layer at a time, so later layers often arrived during that wait. They stayed queued, but the flag said there was nothing to do.
+- **The symptom:** `AsteroidBody.Settled` was true too early, so the body was counted before its ore layers were in the trees. Rock with no shares counts as slot 0, so the Sensor Array read "100% Basalt" (or whatever the bulk rock is) until the body was mined and counted again. In a test on 2026-12-22, 11 of 23 live bodies had a wrong count.
+- **After `updateRegions()`**, not before: that method does nothing while the flag is on, and steady edits would then hold the remeshing back.
+
+**Check after re-applying:** in Play, compare each live body's `SlotMass` with a fresh `CountNow()`; they should agree.
+
 ### 1.11 `ModularUniformVisualHull.BatchInFlight`
 
 **File:** `Assets/Fraktalia/VoxelGenerator/Scripts/Visualisation/Consolidated/ModularUniformVisualHull.cs`, above `IsWorking()`:

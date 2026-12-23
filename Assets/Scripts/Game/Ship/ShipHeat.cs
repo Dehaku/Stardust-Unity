@@ -19,7 +19,7 @@ using UnityEngine.InputSystem;
 public class ShipHeat : MonoBehaviour, IShipHeat, IPartPanelSource
 {
     [Header("Input")]
-    [Tooltip("Input Actions asset (StardustControls): the Ship map's Radiators action (N) switches the radiators on and off, and its HeatOverlay action (O) the heat overlay. Empty: those keys by raw polling.")]
+    [Tooltip("Input Actions asset (StardustControls): the Ship map's Radiators action (N) switches the radiators on and off, and its HeatOverlay action (O) the heat overlay. Empty: the settings' copy of the asset.")]
     [SerializeField] InputActionAsset controls;
     [SerializeField] string actionMap = ShipControls.DefaultMap;
     [Tooltip("Off for a fleet vessel: N and M belong to the player's ship, so a vessel never reads them. Its radiators are on.")]
@@ -102,8 +102,8 @@ public class ShipHeat : MonoBehaviour, IShipHeat, IPartPanelSource
         assembly.Changed += OnPartsChanged;
         assembly.WasReset += OnShipReset;
         dirty = true;
-        if (controls == null) return;
-        actions = ShipControls.Shared(controls, actionMap);
+        actions = ShipControls.Shared(controls != null ? controls : GameSettings.Controls, actionMap);
+        if (actions == null) return;
         aRadiators = actions["Radiators"];
         aOverlay = actions.FindAction("HeatOverlay");
         actions.Enable();
@@ -214,14 +214,8 @@ public class ShipHeat : MonoBehaviour, IShipHeat, IPartPanelSource
     {
         if (!readKeys) return;
         if (ship != null && !ship.IsPiloted) { if (overlayOn) SetOverlay(false); return; } // only the flown ship reads the keys and shows the overlay
-        bool pressed;
-        if (aRadiators != null) pressed = aRadiators.WasPressedThisFrame();
-        else { Keyboard k = Keyboard.current; pressed = k != null && k.nKey.wasPressedThisFrame; }
-        if (pressed) ToggleRadiators();
-
-        if (aOverlay != null) pressed = aOverlay.WasPressedThisFrame();
-        else { Keyboard k = Keyboard.current; pressed = k != null && k.oKey.wasPressedThisFrame; }
-        if (pressed) CycleView();
+        if (aRadiators != null && aRadiators.WasPressedThisFrame()) ToggleRadiators();
+        if (aOverlay != null && aOverlay.WasPressedThisFrame()) CycleView();
         bool detailed = HeatViews.IsOverlay(View);
         if (detailed != overlayOn) SetOverlay(detailed);
     }

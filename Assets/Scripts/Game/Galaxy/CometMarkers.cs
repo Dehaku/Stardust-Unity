@@ -34,6 +34,7 @@ public class CometMarkers : MonoBehaviour
     }
 
     readonly List<Marker> markers = new List<Marker>();
+    readonly WaypointSource waypoints = new WaypointSource();
     Canvas canvas;
     RectTransform canvasRect;
     Camera cam;
@@ -48,11 +49,15 @@ public class CometMarkers : MonoBehaviour
         canvasRect = (RectTransform)go.transform;
     }
 
+    void OnEnable() => Waypoints.Register(waypoints);
+    void OnDisable() => Waypoints.Unregister(waypoints);
+
     void LateUpdate()
     {
         int used = 0;
+        waypoints.Begin();
         Ship ship = Pilot.Ship;
-        if (ship != null && !MapScreen.IsOpen && CometSpawner.All.Count > 0)
+        if (ship != null && CometSpawner.All.Count > 0)
         {
             if (cam == null) cam = Camera.main;
             if (cam != null) used = Draw(ship);
@@ -68,6 +73,7 @@ public class CometMarkers : MonoBehaviour
         Vector3 camPos = cam.transform.position;
         float width = Screen.width, height = Screen.height;
         int used = 0;
+        bool mapOpen = MapScreen.IsOpen; // the map covers the HUD, but lists the waypoints: they are reported and not drawn
         var comets = CometSpawner.All;
         for (int k = 0; k < comets.Count; k++)
         {
@@ -75,6 +81,8 @@ public class CometMarkers : MonoBehaviour
             if (c.Touched || c.Visibility <= 0.05) continue;
             double distance = (c.Position - shipAt).Length;
             if (!CometRules.Seen(distance)) continue;
+            Waypoint waypoint = waypoints.Add(new WaypointKey(WaypointKind.Comet), "Comet", MarkerColour, c.Position); // one switch for all of them
+            if (!waypoint.On || mapOpen) continue;
             Vector3 world = WorldOrigin.ToUnity(c.Position); // converted now, not kept: the origin may move between frames
             Vector3 direction = (world - camPos).normalized;
             Vector3 screen = cam.WorldToScreenPoint(camPos + direction * 1000f);
@@ -91,6 +99,7 @@ public class CometMarkers : MonoBehaviour
             Marker m = markers[used++];
             if (!m.Root.gameObject.activeSelf) m.Root.gameObject.SetActive(true);
             m.Root.anchoredPosition = new Vector2(x, y) / scale;
+            waypoint.Drawn(m.Root, m.Label, 9f);
             // Metres under a kilometre, tenths of a kilometre above: the label only changes when what it shows does.
             int shown = distance < 1000.0 ? (int)distance : 10000 + (int)(distance / 100.0);
             if (shown != m.Shown)

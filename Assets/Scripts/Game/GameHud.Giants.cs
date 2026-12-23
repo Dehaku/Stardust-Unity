@@ -10,7 +10,7 @@ using UnityEngine.InputSystem;
 /// </summary>
 public partial class GameHud
 {
-    const int GiantMarkerCount = 2;
+    const int GiantMarkerCount = WaypointRules.GiantSlots;
 
     readonly MarkerView[] giantViews = new MarkerView[GiantMarkerCount];
 
@@ -35,7 +35,11 @@ public partial class GameHud
             GasGiant giant = list[i];
             Double3 toGiant = giant.Centre - from;
             double distance = toGiant.Length;
-            if (distance < 1e-3) { if (view != null) view.root.gameObject.SetActive(false); continue; }
+            Color tint = GasGiantView.MarkerColour(giant);
+            Waypoint waypoint = waypoints.Add(new WaypointKey(WaypointKind.Giant, i), giant.Name, tint, giant.Centre);
+            waypoint.Radius = giant.Radius;
+            waypoint.Thing = giant;
+            if (!waypoint.On || distance < 1e-3) { if (view != null) view.root.gameObject.SetActive(false); continue; }
             if (view == null)
             {
                 view = giantViews[i] = NewMarkerView("Gas giant " + i);
@@ -45,7 +49,8 @@ public partial class GameHud
 
             Vector3 world = cam.transform.position + WorldOrigin.ToVector3(toGiant / distance) * StarMarkerDistance;
             Vector2 screen = PlaceMarker(view, world, cam, out bool offScreen);
-            TintMarker(view, GasGiantView.MarkerColour(giant));
+            waypoint.Drawn(view.root, view.label, MarkerIconHalf);
+            TintMarker(view, tint);
 
             bool aimed = i == 0 || (!offScreen && ((screen - centre).sqrMagnitude <= reach * reach || (hasMouse && (screen - mouse).sqrMagnitude <= reach * reach)));
             if (view.label == null) continue;

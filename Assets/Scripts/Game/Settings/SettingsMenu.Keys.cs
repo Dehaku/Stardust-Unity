@@ -41,16 +41,15 @@ public sealed partial class SettingsMenu
             "Use the tool|Ship.Fire" },
         new[] { "WINDOWS",
             "Build mode|Ship.BuildMode",
-            "Operations window|Hud.Crafting",
+            "Operations window|Hud.Crafting ~or_tap Hud.Arrange",
+            "Close a window|Hud.CloseWindow",
             "Fleet window|Hud.Fleet",
             "Hold drawer|Hud.Hold",
             "Region map|Hud.Map",
             "Settings and keys (this menu)|=Esc",
-            "Changelog|=F1",
+            "Changelog and messages|=F1",
             "Arrange the HUD panels|~Hold Hud.Arrange ~then_drag_/_scroll_to_scale" },
         new[] { "BUILD MODE",
-            "Pick a part|Build.Select1 ~to Build.Select10",
-            "Part page|Build.PalettePrev Build.PaletteNext",
             "Tier|Build.TierPrev Build.TierNext",
             "Place|Build.Place",
             "Remove (hold: selection, or part and attached)|Build.Remove",
@@ -76,11 +75,11 @@ public sealed partial class SettingsMenu
             "Close|Map.Close" },
     };
 
-    // Actions that need no line of their own: pointers, scrolls, the pieces named above, and the number keys of Build.
+    // Actions that need no line of their own: pointers, scrolls, the pieces named above, and Build's part and page keys, which do nothing now.
     static readonly HashSet<string> KeysCovered = new HashSet<string>
     {
         "Hud.Point", "Hud.Drag", "Hud.Scale", "Map.Point", "Map.Look", "Map.Zoom", "Map.RollKey", "Map.OrbitMiddle", "Build.Point",
-        "Ship.Look", "Ship.Zoom", "Build.Select2", "Build.Select3", "Build.Select4", "Build.Select5", "Build.Select6", "Build.Select7", "Build.Select8", "Build.Select9",
+        "Ship.Look", "Ship.Zoom", "Build.Select1", "Build.Select10", "Build.PalettePrev", "Build.PaletteNext", "Build.Select2", "Build.Select3", "Build.Select4", "Build.Select5", "Build.Select6", "Build.Select7", "Build.Select8", "Build.Select9",
         "Ship.Tool2", "Ship.Tool3", "Ship.Tool4", "Ship.Tool5",
     };
 

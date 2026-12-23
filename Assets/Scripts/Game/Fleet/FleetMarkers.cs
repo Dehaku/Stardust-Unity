@@ -7,7 +7,8 @@ using UnityEngine.UI;
 /// <summary>
 /// A HUD marker for each owned vessel: a small diamond with its name and distance, like the station markers (on screen where the vessel is;
 /// at the screen's edge pointing its way when it is off screen or behind). The direction and distance come from galactic doubles, so far
-/// vessels (frozen, kilometres away) are placed as exactly as near ones.
+/// vessels (frozen, kilometres away) are placed as exactly as near ones. The Fleet menu's Marker box, the right-click menu and the map's
+/// waypoint panel all switch the same thing (VesselRecord.ShowMarker).
 /// </summary>
 public class FleetMarkers : MonoBehaviour
 {
@@ -18,6 +19,7 @@ public class FleetMarkers : MonoBehaviour
 
     readonly List<Marker> markers = new List<Marker>();
     readonly List<int> dockedWithMe = new List<int>();
+    readonly WaypointSource waypoints = new WaypointSource();
     RectTransform canvasRect;
     Canvas canvas;
     Camera cam;
@@ -32,8 +34,12 @@ public class FleetMarkers : MonoBehaviour
         canvasRect = (RectTransform)go.transform;
     }
 
+    void OnEnable() => Waypoints.Register(waypoints);
+    void OnDisable() => Waypoints.Unregister(waypoints);
+
     void LateUpdate()
     {
+        waypoints.Begin();
         FleetManager fleet = FleetManager.Active;
         Ship player = Pilot.Ship;
         if (fleet == null || player == null) return;
@@ -51,9 +57,11 @@ public class FleetMarkers : MonoBehaviour
             Marker m = markers[i];
             if (i >= vessels.Count) { m.Root.gameObject.SetActive(false); continue; }
             VesselRecord r = vessels[i];
-            if (!r.ShowMarker || dockedWithMe.Contains(r.Id)) { m.Root.gameObject.SetActive(false); continue; }
+            if (dockedWithMe.Contains(r.Id)) { m.Root.gameObject.SetActive(false); continue; }
             Ship live = fleet.LiveShip(r.Id);
             GalacticPosition at = live != null ? WorldOrigin.ToGalactic(live.Body.worldCenterOfMass) : r.Position;
+            Waypoint waypoint = waypoints.Add(new WaypointKey(WaypointKind.Ship, r.Id), r.Name, color, at);
+            if (!waypoint.On || MapScreen.IsOpen) { m.Root.gameObject.SetActive(false); continue; }
             Double3 offset = at - eye;
             double distance = offset.Length;
             Vector3 direction = distance > 1e-3 ? WorldOrigin.ToVector3(offset / distance) : cam.transform.forward;
@@ -71,6 +79,7 @@ public class FleetMarkers : MonoBehaviour
             }
             m.Root.gameObject.SetActive(true);
             m.Root.anchoredPosition = new Vector2(screen.x, screen.y) / scale;
+            waypoint.Drawn(m.Root, m.Label, 12f);
             // The text only when what it says changes: building it every frame was garbage every frame.
             int key = distance < 1000.0 ? (int)Math.Round(distance) : 100000 + (int)Math.Round(distance / 100.0);
             if (key != m.ShownKey || !ReferenceEquals(r.Name, m.ShownName))

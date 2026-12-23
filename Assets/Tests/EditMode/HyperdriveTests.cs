@@ -15,7 +15,7 @@ public class HyperdriveTests
     {
         PartDef def = PartDef.Of(PartKind.Hyperdrive);
         Assert.AreEqual(new Int3(1, 1, 1), def.Size);
-        Assert.AreEqual(196.9f, def.Price, 1e-3f);
+        Assert.AreEqual(196.9f, def.Price, 0.1f);
         Assert.AreEqual(1000f, def.PowerUse);
         Assert.AreEqual(HeatGroup.Electronics, PartHeat.Group(PartKind.Hyperdrive));
         Assert.AreEqual(150f, PartHeat.ShutdownC(PartKind.Hyperdrive));

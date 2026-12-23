@@ -433,15 +433,15 @@ public class CraftingTests
     }
 
     [Test]
-    public void BuyingPaysBasePriceTimesTheMarkupAndStoresTheMatter()
+    public void BuyingPaysTheFullPriceAndStoresTheMatter()
     {
         var state = new PlayerState(credits: 1000);
         var hold = new ShipStorage();
         Assert.AreEqual(ShopResult.Ok, MatterShop.Buy(state, hold, Matter.Gold, 10f, out float bought));
         Assert.AreEqual(10f, bought);
         Assert.AreEqual(10f, hold.Amount(Matter.Gold));
-        Assert.AreEqual(1000 - 375, state.Credits, "10 x 30 x 1.25");
-        Assert.AreEqual(15, MatterShop.Cost(Matter.Propellant, 10f, 1.25f), "10 x 1.2 x 1.25");
+        Assert.AreEqual(1000 - 300, state.Credits, "10 x 30");
+        Assert.AreEqual(12, MatterShop.Cost(Matter.Propellant, 10f), "10 x 1.2");
     }
 
     [Test]
@@ -598,14 +598,14 @@ public class CraftingTests
     [Test]
     public void BuyingIsCappedByTheCredits()
     {
-        var state = new PlayerState(credits: 60);
-        Assert.AreEqual(ShopResult.Ok, MatterShop.Buy(state, new ShipStorage(), Matter.Gold, 100f, out float bought)); // 37.5 cr each
+        var state = new PlayerState(credits: 50);
+        Assert.AreEqual(ShopResult.Ok, MatterShop.Buy(state, new ShipStorage(), Matter.Gold, 100f, out float bought)); // 30 cr each
         Assert.AreEqual(1f, bought);
-        Assert.AreEqual(60 - 38, state.Credits);
+        Assert.AreEqual(50 - 30, state.Credits);
 
         var hydrogen = new PlayerState(credits: 10);
-        Assert.AreEqual(ShopResult.Ok, MatterShop.Buy(hydrogen, new ShipStorage(), Matter.Hydrogen, 100f, out bought)); // 1.25 cr each
-        Assert.AreEqual(8f, bought);
+        Assert.AreEqual(ShopResult.Ok, MatterShop.Buy(hydrogen, new ShipStorage(), Matter.Hydrogen, 100f, out bought)); // 1 cr each
+        Assert.AreEqual(10f, bought);
         Assert.GreaterOrEqual(hydrogen.Credits, 0);
         Assert.AreEqual(MatterShop.Affordable(Matter.Hydrogen, 10), bought);
     }

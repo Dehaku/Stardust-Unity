@@ -472,6 +472,8 @@ public sealed class HudStrip : MonoBehaviour
     /// <summary>Shows a toast just under the bar (above it at the bottom), replacing the one showing. Detail is a smaller second line (may be empty).</summary>
     public void Toast(string head, string detail, Color color, float seconds)
     {
+        // Every toast is kept for F1's Messages tab. A tinted one is a receipt or a goal; a white one is a notice, read by its words.
+        MessageLog.Add(head, detail, color == Color.white ? MessageHistory.Classify(head) : MessageKind.Good);
         toastHead.text = head;
         toastHead.color = color;
         bool two = !string.IsNullOrEmpty(detail);

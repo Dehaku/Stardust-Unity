@@ -36,6 +36,9 @@ positions follow FLOATING-ORIGIN.md.
   - the three starts (FIRSTHOUR.md): Standard's grinder ship has a Transport bay, and the Fleet start adds drills set to harvest and a big
     ship with a tier 3 Warp Drive.
 - **2026-12-22:**
+  - **the roles of the three starting ships:** **Clamp 1 moves bodies** (it goes out, takes small ones and brings them to the grinder).
+    **Tug 1 moves ships, not bodies:** it is the big engine of the docked group (thrusters for the heavy grinder and its processed mass,
+    and the Hyperdrive);
   - **Scuttle** sits to the right of Pilot (dull red, with a confirm) and blows up every block of the ship;
   - ships on Harvest that fly themselves take **no collision damage**;
   - "Send all" queues launches of one matter until it is gone, and turns into Cancel;
@@ -71,6 +74,7 @@ positions follow FLOATING-ORIGIN.md.
 - **Dock with:** line a free arm up with the target's free arm, approach slowly, and lock.
 - **Fetch asteroids for a grinder:**
   - `FetchBrain` and `FetchRunner` run it;
+  - any ship with a tractor beam can run it ("tug" below and in the code means that ship, not Tug 1); in the starting fleet it is Clamp 1's job;
   - the tug finds a loose asteroid within 2 km of the grinder that it can tow, latches the tractor, reels it to the nose, and tows it to a
     staging point 45 m out, then slowly up to the face;
   - the grinder group's clamps weld the rock, the tug lets go and waits at a holding spot off the flank;
@@ -91,6 +95,11 @@ positions follow FLOATING-ORIGIN.md.
 - **Arm power:** each arm draws 10 kW per tier block while engaged or linked.
 - **Building off an arm:** "Build a new ship here" on a free arm starts a new ship of one docking arm, docked face to face.
 - **Welds:** bodies welded in cargo bays save on the ship (`WeldRecord`) and are welded back after a load (`WeldRestorer`).
+- **Docked ships fill their reserves from each other** (2026-12-22, `Core/Network/ReserveRefill.cs`, stepped by `ShipNetworkHub`): a ship below
+  its reserve of a matter pulls it, at 25 Mass a second, from ships holding more than theirs, so a ship leaves its dock refuelled.
+  - Only within a crossfeed network: a link with either arm's crossfeed off lets nothing through.
+  - Nobody drops below their reserve. A ship with full bays swaps something it holds above its own reserve.
+  - It waits while a manual transfer runs. Ships that are only data (frozen) don't take part.
 
 ## Transport bays and drones
 - **What a launch is** (`TransportRules`): a launch is a drone (data with a GalacticPosition) flying at 40 m/s that delivers into a ship's
@@ -123,8 +132,9 @@ positions follow FLOATING-ORIGIN.md.
 - **Scuttle:** `ShipScuttler` destroys every part through the damage path, over about a second; pieces that break off blow up too.
 
 ## Starting ships (`Core/Fleet/StarterFleet.cs`)
-- **Standard:** Grinder 1 (a 5x5x5 grinder, a Transport bay and three arms) with Clamp 1 on its right flank and Tug 1 on its rear arm (nine
-  chemical thrusters, a tractor and a Hyperdrive), all docked.
+- **Standard:** Grinder 1 (a 5x5x5 grinder, a Transport bay and three arms) with Clamp 1 on its right flank (two mooring clamps and a
+  tractor; it moves bodies) and Tug 1 on its rear arm (nine forward chemical thrusters, a Hyperdrive and a spare tractor; it moves the
+  group), all docked.
 - **(Almost) Nothing:** a small drill ship with no Transport bay.
 - **Fleet:** Standard plus drill ships on Harvest and Pathfinder (a tier 3 Warp Drive, 625 km a warp).
 - **Drill 1:** the user's own design from 2026-12-09.

@@ -15,7 +15,7 @@ Read this before building anything for the endgame, the home planet or the megap
   (`IntroBody`):
   - the sun is failing, and our world has a few generations at most;
   - the council's last plan is to build the Celestial Engine and fly the home planet to a new star;
-  - "It starts small": a grinder, a tug, rocks and a trade station.
+  - "It starts small": a grinder, a clamp ship, a tug, rocks and a trade station.
 - **The home planet:** the galaxy's home cell, at galactic zero, always has a planet and a moon 3 to 7 km from zero (`BigBodyLayout`).
   - The home planet's Mass is 300 million to 3 billion (`HomePlanetMinMass`, `HomePlanetMaxMass`).
   - The First Hour finds it the same way (`FirstHourRunner.HomeKm`): the body in cell (0,0,0) with a Mass in that range. In a test game it
