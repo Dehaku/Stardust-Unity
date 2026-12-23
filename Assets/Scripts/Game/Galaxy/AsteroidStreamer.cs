@@ -313,6 +313,7 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
         HomeParking.Ensure(gameObject); // the hand-placed bodies parked while the ship is far from them
         SunView.Ensure(gameObject); // draws the stars and steers the sun light
         GasGiantView.Ensure(gameObject); // draws the gas giants (and their weather)
+        ShaderWarmUp.Ensure(gameObject, bodyPrefab); // compiles the shaders met later (ore, warp bubble, Goo) while still loading
         BodyLighting.Ensure(gameObject); // sky rim and gas-giant fill for the voxel bodies
         MapScreen.Ensure(gameObject); // the region map (M)
         StationStreamer.Ensure(gameObject); // the generated stations

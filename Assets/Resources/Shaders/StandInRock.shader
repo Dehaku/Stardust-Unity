@@ -29,6 +29,9 @@ Shader "Stardust/StandInRock"
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile_instancing
+            // One batch size, the same as the streamer's InstancesPerCall. Without this the web compiles the shader again for every batch size it
+            // meets (2, 32, 448, 480...), each a freeze and the big ones over a second.
+            #pragma instancing_options forcemaxcount:64
             #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #pragma multi_compile_fog

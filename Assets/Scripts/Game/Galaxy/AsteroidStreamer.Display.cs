@@ -14,8 +14,9 @@ public sealed partial class AsteroidStreamer
 {
     /// <summary>The stand-in mesh's average radius is a bit under 1; this scales a bounding radius to about the real body's size.</summary>
     const float StandInScale = 0.95f;
-    /// <summary>Instances in one instanced draw call (kept under what a web build's uniform buffers hold, with the colour array too).</summary>
-    const int InstancesPerCall = 500;
+    /// <summary>Instances in one instanced draw call: the same as forcemaxcount in StandInRock.shader (a sector holds about 50 rocks in 4 shapes, the
+    /// densest a few hundred, so it adds few calls; a bigger number makes the web's shader compile slower).</summary>
+    const int InstancesPerCall = 64;
     /// <summary>How long a stand-in takes to dither out once its real body shows.</summary>
     const float StandInFadeSeconds = 0.5f;
     /// <summary>Most rocks whose colour is worked out in one batch build (the rest use their field's colour until the next frame's rebuild).</summary>

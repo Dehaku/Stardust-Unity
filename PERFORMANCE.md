@@ -56,8 +56,8 @@ Settings (Player Settings > Web), as of 2026-12-21:
   still don't exist on the web; use `Background.Run`, which does the work at once there (so hand it over a little at a time).
 - **WebAssembly 2023: on** (SIMD, native exceptions; needs a 2023 or newer browser).
 - **Native web plugins (.a, .bc) must be built with atomics and bulk memory**, or the threaded link fails ("wasm-ld: --shared-memory is
-  disallowed by X.o"). App UI's (a dependency of com.unity.ai.inference, editor-only here) is left out of builds by
-  `Editor/AppUIPluginFilter.cs`. Check any new package with a web `.a` before a long build.
+  disallowed by X.o"). Check any new package with a web `.a` before a long build. (App UI's broke it once; it came with
+  com.unity.ai.inference (Sentis), which nothing used and which was removed on 2026-12-23. Bringing Sentis back brings App UI back.)
 - **Memory:** starts at 1024 MB, grows to at most 4096 MB. It never shrinks, and growing can fail late in a session (`abortOnCannotGrowMemory`).
 - **Compression:** Gzip, no decompression fallback, so the server must send `Content-Encoding`.
 - **Server:** `SS.py` in the build folder (double-click `Start Server.bat`) sends `Content-Encoding` plus `Cross-Origin-Opener-Policy:
@@ -250,6 +250,12 @@ How memory behaves there:
     the rock shaders were not in that test; in the 09:47 build the slowest of the rest were 2.2 s (probably asteroid ore) and 1.5 s (stand-in rock).
   - **To look for the next one:** a single frame of many seconds that happens once, when something is first seen, is likely a shader. Time the
     WebGL calls, then remove parts of the shader until the time drops.
+- **2026-12-23, web start-up.** Not measured in a web build yet.
+  - Far rocks (`StandInRock.shader`): `forcemaxcount:64`, the same as `InstancesPerCall`. Unity compiled the shader once per batch size it met (2, 32,
+    448, 480: 0.17 to 1.2 s each); now there is one size, about 0.2 s. Keep the two numbers equal. The home field draws them in 19 calls instead of 8.
+  - `ShaderWarmUp` draws the ore, warp bubble and Goo shaders in a game's first frame, as `GasGiantView.WarmUp` does. A warm-up only helps when the
+    keywords (lights, shadows) are those of the real draw: checked at the web's quality level, the same as when the first rocks show.
+  - The Unity splash is off (2.0 s a start) and Sentis is gone (about 1.4 MB of the download).
 - **2026-12-22, laser splits of moons and planets.** Before and after, editor, 60 fps cap (moon: radius 35 m, 8 chunks; planet: radius 199 m, 1 chunk):
   - Freeze at the cut: moon 118-128 ms to 78-82, planet 130-145 to 52-55. Both halves drawn: moon 0.68-0.78 s to 0.30-0.32, planet 0.35-0.46 to 0.27.
     Cells rebuilt: moon 296 to 175, planet 256 to 128. How: Voxelica Stardust Edits.md 1.15 and 2.15.
