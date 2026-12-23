@@ -24,7 +24,7 @@ using UnityEngine;
 /// across frames (CLAUDE.md, Floating origin): hits, planes and cuts are in the body's space.
 /// </summary>
 [RequireComponent(typeof(ShipTools))]
-public class LaserCutter : MonoBehaviour, IPartPanelSource
+public partial class LaserCutter : MonoBehaviour, IPartPanelSource
 {
     [Header("Beam")]
     [Tooltip("How far the beam reaches, in metres.")]
@@ -186,6 +186,7 @@ public class LaserCutter : MonoBehaviour, IPartPanelSource
         beams.Clear();
         foreach (LaserPlaneView view in storedViews) view.Destroy();
         storedViews.Clear();
+        DestroyDice();
         if (tools != null && tools.Selected == ToolKind.LaserCutter) tools.Status = "";
     }
 
@@ -226,7 +227,7 @@ public class LaserCutter : MonoBehaviour, IPartPanelSource
     bool Active(LaserBeam beam) => Selected || Time.time < beam.PanelUntil;
 
     /// <summary>The beam is burning: the fire button is held with the laser in hand, or the panel's burst is on.</summary>
-    bool Firing(LaserBeam beam) => (Selected && tools.FireHeld) || Time.time < beam.PanelUntil;
+    bool Firing(LaserBeam beam) => !IsBeacon && ((Selected && tools.FireHeld) || Time.time < beam.PanelUntil);
 
     /// <summary>How long the panel's Fire burns a beam, in seconds.</summary>
     public const float PanelBurstSeconds = 1f;
@@ -237,6 +238,7 @@ public class LaserCutter : MonoBehaviour, IPartPanelSource
         LaserBeam beam = BeamOf(part);
         if (beam == null || !part.Built) return "Not built yet";
         if (assembly != null && assembly.Heat != null && assembly.Heat.IsShutdown(part)) return "Too hot";
+        if (IsBeacon) return "Calling the planet laser";
         if (Time.time < beam.PanelUntil) return "Burning";
         return null;
     }
@@ -268,6 +270,7 @@ public class LaserCutter : MonoBehaviour, IPartPanelSource
             return b.State.ToString();
         });
         panel.Readout("Needs", () => (PartDef.LaserCutterPowerUse * Mathf.Max(1, part.Footprint.Volume)).ToString("0") + " kW while cutting");
+        DescribeBeacon(panel);
         panel.Button(() => FireRefusal(part) ?? "Fire (1 s burst)", () => FireFromPanel(part), () => FireRefusal(part) == null);
     }
 
@@ -296,9 +299,9 @@ public class LaserCutter : MonoBehaviour, IPartPanelSource
 
         // Aim from where physics has the ship, not where it is drawn.
         var ray = new Ray(shipToPhysics.MultiplyPoint3x4(b.LocalOrigin), shipToPhysics.MultiplyVector(b.LocalDirection).normalized);
-        if (!BodyRaycast.Raycast(ray, range, shipBody, out BodyHit hit))
+        if (!BodyRaycast.Raycast(ray, AimRange, shipBody, out BodyHit hit))
         {
-            b.State = LaserBeamState.NoTarget; b.Body = null; b.Cut = null; b.HitDistance = range;
+            b.State = LaserBeamState.NoTarget; b.Body = null; b.Cut = null; b.HitDistance = AimRange;
             return;
         }
         b.HitDistance = hit.distance;
@@ -314,7 +317,7 @@ public class LaserCutter : MonoBehaviour, IPartPanelSource
         // The old cut this aim snaps to, if any.
         LaserCutMemory memory = LaserCutMemory.Of(body);
         int current = memory != null && b.Cut != null ? memory.IndexOf(b.Cut) : -1;
-        int index = memory != null ? LaserCutting.Match(memory.Cuts, V(b.HitLocal), V(aimNormal), matchAngle, OffsetTolerance(body), current) : -1;
+        int index = memory != null && !IsBeacon ? LaserCutting.Match(memory.Cuts, V(b.HitLocal), V(aimNormal), matchAngle, OffsetTolerance(body), current) : -1;
         LaserCut cut = index >= 0 ? memory.Cuts[index] : null;
         b.Cut = cut;
         bool firing = Firing(b);
@@ -375,6 +378,7 @@ public class LaserCutter : MonoBehaviour, IPartPanelSource
 
     void Update()
     {
+        UpdateBeacon();
         if (Time.unscaledTime >= nextRestore)
         {
             nextRestore = Time.unscaledTime + 0.5f;
@@ -497,7 +501,7 @@ public class LaserCutter : MonoBehaviour, IPartPanelSource
 
         foreach (LaserBeam beam in beams)
         {
-            bool show = beam.Body != null && beam.Cut == null && beam.AimBody == beam.Body && beam.AimSection != null && !beam.Working &&
+            bool show = beam.Body != null && beam.Cut == null && beam.AimBody == beam.Body && beam.AimSection != null && !beam.Working && mode != Mode.Dice &&
                         beam.State != LaserBeamState.Blocked && beam.State != LaserBeamState.NoTarget;
             if (!show) { beam.Preview.Hide(); continue; }
             var look = new LaserPlaneView.Look { Disc = previewColor, Burned = scarColor, Rest = outlineColor, Pin = Color.clear };
@@ -577,6 +581,7 @@ public class LaserCutter : MonoBehaviour, IPartPanelSource
     string BuildStatus()
     {
         if (beams.Count == 0) return "";
+        if (IsBeacon) return BeaconStatus();
         LaserBeam p = PrimaryBeam();
         string first, second = "";
         switch (p.State)

@@ -45,6 +45,10 @@ Finishing the engine isn't needed to gain from them. What is built says so.
     - **To solve:** each cut freezes the game for a moment (PERFORMANCE.md, laser splits), so make the four one after another; and nine pieces
       are nine live bodies, against a cap of 25 on the web.
   - The user first asked for it as a right-click action on the map; the beacon replaces the need to cut a body that isn't loaded.
+  - **Built 2026-12-23** (`PlanetLaser.cs`, `LaserCutter.Beacon.cs`, rules in `PlanetLaserRules.cs`): the tool's key goes beam, planet laser, dicing, put
+    away. The beacon marks up to 1.5 km and costs the ship nothing. Recharge 8 s after a cut, 30 s after dicing. It never fires on the home planet, and
+    planets can be cut but not diced. Each cut is an ordinary laser cut, one at a time, on planes kept in the body's own space. The map's right-click
+    menu has "Planet laser: cut in two" for a moon or planet that is loaded. Not measured in a web build yet.
 - **Observatory:** at **any range**, a right-click action on the map scans a moon, planet or any other body and shows what matter it holds. The map doesn't show
   that now. The generator knows it without loading the body (`GeneratedAsteroid.Makeup`, a gas giant's mix).
   - **Field search** (the user's idea, 2026-12-22): pick a matter and the map shows the asteroid fields rich in it, nearest first, each with its top

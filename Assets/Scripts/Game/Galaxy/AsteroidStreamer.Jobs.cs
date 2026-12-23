@@ -63,6 +63,15 @@ public sealed partial class AsteroidStreamer
         return true;
     }
 
+    /// <summary>The body of a known asteroid, moon or planet while it is loaded, else null.</summary>
+    public AsteroidBody LiveBodyOf(BodyId id)
+    {
+        if (!initialised) return null;
+        if (rocks.TryGetValue(id, out Rock rock)) return rock.IsLive ? rock.Body : null;
+        foreach (Rock big in bigRocks) if (big.IsLive && big.Id.Equals(id)) return big.Body;
+        return null;
+    }
+
     /// <summary>Draws a rock the way the far asteroids are drawn, for this frame: one that isn't in the world but is still seen (TakeRock).</summary>
     public void DrawRock(GalacticPosition at, Quaternion rotation, float radius, int variant, AsteroidMakeup makeup)
     {

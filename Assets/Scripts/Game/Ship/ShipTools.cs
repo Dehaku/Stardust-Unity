@@ -55,6 +55,7 @@ public class ShipTools : MonoBehaviour
     Ship ship;
     ShipBuildMode build;
     ShipCrafting crafting;
+    LaserCutter laser;
     bool wasHeld;
 
     /// <summary>The part kind each tool is made of.</summary>
@@ -86,6 +87,7 @@ public class ShipTools : MonoBehaviour
         build = GetComponent<ShipBuildMode>();
         crafting = GetComponent<ShipCrafting>();
         ship = GetComponent<Ship>();
+        laser = GetComponent<LaserCutter>();
     }
 
     void OnEnable()
@@ -131,7 +133,7 @@ public class ShipTools : MonoBehaviour
         if (!building && piloted)
         {
             if (Pressed(aTool1)) Select(Selected == ToolKind.MassCannon ? ToolKind.None : ToolKind.MassCannon);
-            if (Pressed(aTool2)) Select(Selected == ToolKind.LaserCutter ? ToolKind.None : ToolKind.LaserCutter);
+            if (Pressed(aTool2) && !(Selected == ToolKind.LaserCutter && laser != null && laser.NextMode())) Select(Selected == ToolKind.LaserCutter ? ToolKind.None : ToolKind.LaserCutter); // the cutter has more to do once the planet's laser is built
             if (Pressed(aTool3)) Select(Selected == ToolKind.ChargeLauncher ? ToolKind.None : ToolKind.ChargeLauncher);
             if (Pressed(aTool4)) Select(Selected == ToolKind.OozeBeam ? ToolKind.None : ToolKind.OozeBeam);
             if (Pressed(aTool5)) Select(Selected == ToolKind.VeinCharge ? ToolKind.None : ToolKind.VeinCharge);

@@ -15,6 +15,7 @@ public partial class GameHud
 
     ShipTools tools;
     int shownToolKey = -1, shownToolCount = -1;
+    string shownToolNext;
     string shownToolDetail;
 
     partial void UpdateTools(PlayerState state)
@@ -30,11 +31,12 @@ public partial class GameHud
         int key = (int)tool; // 1, 2, 3 in ToolKind order
         string name = ShipTools.NameOf(tool);
         // Set the text only when it changed: TMP rebuilds its mesh on every assignment, even of the same string.
-        if (toolsTitle != null && (key != shownToolKey || count != shownToolCount))
+        string next = tool == ToolKind.LaserCutter ? LaserCutter.KeyHintOf(tools) : "put away";
+        if (toolsTitle != null && (key != shownToolKey || count != shownToolCount || next != shownToolNext))
         {
-            shownToolKey = key; shownToolCount = count;
+            shownToolKey = key; shownToolCount = count; shownToolNext = next;
             toolsTitle.text = $"<size=70%><color=#7B8794>TOOL {key}</color></size>  <b>{name}</b>" +
-                              (count > 1 ? $"  <size=75%>x{count}</size>" : "") + "   <size=65%><color=#7B8794>Left mouse use   " + key + " put away</color></size>";
+                              (count > 1 ? $"  <size=75%>x{count}</size>" : "") + "   <size=65%><color=#7B8794>Left mouse use   " + key + " " + next + "</color></size>";
         }
         if (toolsDetail != null)
         {

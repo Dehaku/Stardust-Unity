@@ -114,5 +114,25 @@ public sealed partial class MapScreen
     void MenuExtras(MapPick pick)
     {
         if (pick.Kind == MapPickKind.Body && !scannedBodies.Contains(pick.Body.Id)) MenuLine("Scan matter", () => ScanMatter(menuPick), HasObservatory ? null : "needs the Observatory");
+        if (pick.Kind == MapPickKind.Body && PlanetLaser.Built)
+        {
+            AsteroidBody body = AsteroidStreamer.Active != null ? AsteroidStreamer.Active.LiveBodyOf(pick.Body.Id) : null;
+            string why = body == null ? "fly nearer first" : PlanetLaser.Active != null ? PlanetLaser.Active.Refusal(body, false) : "not ready";
+            MenuLine("Planet laser: cut in two", () => FirePlanetLaser(pick.Body.Id), why);
+        }
+    }
+
+    /// <summary>Cuts a loaded moon or planet in two through its middle, on a plane that holds the line from the home planet.</summary>
+    static void FirePlanetLaser(BodyId id)
+    {
+        AsteroidBody body = AsteroidStreamer.Active != null ? AsteroidStreamer.Active.LiveBodyOf(id) : null;
+        PlanetLaser laser = PlanetLaser.Active;
+        if (body == null || laser == null || EngineRunner.Active == null) return;
+        Double3 line = WorldOrigin.ToGalactic(body.transform.position) - EngineRunner.Active.SiteAt;
+        Vector3 along = body.transform.InverseTransformDirection(new Vector3((float)line.X, (float)line.Y, (float)line.Z).normalized);
+        Vector3 normal = Vector3.Cross(along, Mathf.Abs(along.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
+        LaserCutter look = Pilot.Ship != null ? Pilot.Ship.GetComponent<LaserCutter>() : null;
+        string why = laser.Fire(body, Vector3.zero, normal, along, false, look != null ? look.Glow : null, look != null ? look.Hum : null);
+        if (Player.Active != null) Player.Active.Say(why ?? "Planet laser: firing");
     }
 }

@@ -6,6 +6,24 @@ using UnityEngine;
 /// <summary>The Celestial Engine's stages, pay, contracts and vault (EngineRules, EngineProject, EngineVault).</summary>
 public class EngineProjectTests
 {
+    [Test] public void DicingCutsAtTheThirdsOfTheRock()
+    {
+        // An L of rock: 6 cells wide at the bottom, 2 wide above, cells of 2 metres, the corner at (-4, -2).
+        const int w = 8, h = 6;
+        var rock = new bool[w * h];
+        for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) rock[j * w + i] = i >= 1 && (j < 2 ? i < 7 : i < 3);
+        var s = new LaserSection(rock, w, h, 2f, -4f, -2f);
+        Assert.IsTrue(PlanetLaserRules.Spread(s, 1f, 0f, out float least, out float most));
+        Assert.AreEqual(-1f, least, 1e-4f); Assert.AreEqual(9f, most, 1e-4f);
+        (float a, float b) = PlanetLaserRules.Thirds(-3f, 6f);
+        Assert.AreEqual(0f, a, 1e-4f); Assert.AreEqual(3f, b, 1e-4f);
+        Assert.IsTrue(PlanetLaserRules.Spread(s, 0f, -1f, out least, out most));
+        Assert.AreEqual(-9f, least, 1e-4f); Assert.AreEqual(1f, most, 1e-4f);
+        Assert.IsFalse(PlanetLaserRules.Spread(LaserSection.Empty, 1f, 0f, out _, out _));
+        Assert.AreEqual(PlanetLaserRules.LeastSeconds, PlanetLaserRules.SecondsFor(1f));
+        Assert.AreEqual(PlanetLaserRules.MostSeconds, PlanetLaserRules.SecondsFor(1e7f));
+    }
+
     static readonly GalacticPosition PlanetAt = GalacticPosition.FromMetres(new Double3(3000, 500, -900));
 
     static GeneratedAsteroid Rock(GalacticPosition at, double mass)

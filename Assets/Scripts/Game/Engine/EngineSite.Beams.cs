@@ -12,6 +12,9 @@ public sealed partial class EngineSite
     /// <summary>The array drops something in the mouth: the grinder works for a moment.</summary>
     public void Feed() => feedUntil = Time.time + 1f;
 
+    /// <summary>The top of the Planet laser's tower, where its beam leaves.</summary>
+    public Vector3 LaserTop => sectionRoots[(int)EngineSection.PlanetLaser].TransformPoint(new Vector3(0f, 41f, 0f));
+
     public void DrawBeams(IReadOnlyList<EngineHaul> hauls)
     {
         for (int i = beamLines.Count; i < hauls.Count; i++)
