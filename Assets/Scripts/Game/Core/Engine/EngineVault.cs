@@ -28,7 +28,7 @@ public sealed class EngineVault : IMatterStore, IPartStore
             return sum;
         }
     }
-    double FreeRoom => Math.Max(0.0, Room - Total);
+    public double FreeRoom => Math.Max(0.0, Room - Total);
 
     public float Capacity => (float)Room;
     public float Used => (float)Total;

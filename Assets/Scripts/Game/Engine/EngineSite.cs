@@ -45,7 +45,7 @@ public sealed partial class EngineSite : Station
         if (TryGetComponent(out Rigidbody rb)) rb.position = exact;
     }
 
-    void Update() => UpdateModel(Time.deltaTime);
+    void Update() { UpdateModel(Time.deltaTime); UpdateGrinder(Time.deltaTime); }
 
     /// <summary>What the HUD's prompt says while docked here.</summary>
     public void Prompt(Player player, out string main, out string sub)
@@ -53,6 +53,8 @@ public sealed partial class EngineSite : Station
         EngineProject p = EngineRunner.Project;
         main = "[T]  CELESTIAL ENGINE";
         if (p == null) { sub = null; return; }
+        sub = null;
+        if (GrinderPrompt(player.Delivery, ref main, ref sub)) return;
         int stage = p.OpenStage;
         double have = 0.0, all = 0.0;
         foreach (EngineSectionDef d in EngineRules.Sections) if (d.Stage == stage) { all += d.Mass; have += d.Mass * p.Progress(d.Section); }

@@ -107,7 +107,7 @@ public class ShipAudio : MonoBehaviour
     }
 
     void OnSold(SaleReceipt receipt) => PlayOnce(sellChime);
-    void OnBodyDelivered(BodyReceipt receipt) => PlayOnce(receipt.Kind == DeliveryKind.Quest ? questChime : sellChime);
+    void OnBodyDelivered(BodyReceipt receipt) { if (receipt.Kind != DeliveryKind.Ground) PlayOnce(receipt.Kind == DeliveryKind.Quest ? questChime : sellChime); }
     void OnQuestCompleted(BodyReceipt receipt) { } // BodyDelivered already played the quest chime
     void OnStorageFilled() => PlayOnce(storageFullBlip);
     void OnDockReady() => PlayOnce(dockBlip);

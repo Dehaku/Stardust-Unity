@@ -6,6 +6,26 @@ using UnityEngine;
 /// <summary>The Celestial Engine's stages, pay, contracts and vault (EngineRules, EngineProject, EngineVault).</summary>
 public class EngineProjectTests
 {
+    static BodyContents Rock(float iron, float basalt) { var c = new BodyContents(); c.Add(Matter.Iron, iron); c.Add(Matter.Basalt, basalt); return c; }
+
+    [Test] public void TheGroundGrinderFillsTheVaultWithWholeBodiesOnly()
+    {
+        var p = new EngineProject();
+        Assert.IsNotNull(p.WhyNotGrind(10));
+        Assert.AreEqual(0.0, p.Grind(Rock(10, 20)));
+        foreach (EngineSection s in new[] { EngineSection.SurveyCamp, EngineSection.Observatory, EngineSection.Vault, EngineSection.GroundGrinder }) p.Finish(s);
+        double need = p.Needed(Matter.Steel);
+        Assert.AreEqual(30.0, p.Grind(Rock(10, 20)), 1e-3);
+        Assert.AreEqual(10.0, p.Vault.Held(Matter.Iron), 1e-3);
+        Assert.AreEqual(need, p.Needed(Matter.Steel), "nothing goes to the project by itself");
+        Assert.IsNotNull(p.WhyNotGrind(p.Vault.Room));
+        Assert.AreEqual(0.0, p.Grind(Rock((float)p.Vault.Room, 0)), "a body that doesn't fit isn't taken in part");
+        Assert.AreEqual(30.0, p.Vault.Total, 1e-3);
+        var makeup = new AsteroidMakeup(Matter.Basalt, new[] { Matter.Gold }, new[] { 1f });
+        Assert.AreEqual(1000.0, p.Grind(makeup, 1000.0), 0.01);
+        Assert.Greater(p.Vault.Held(Matter.Gold), 0.0);
+    }
+
     DateTime now;
 
     [SetUp]

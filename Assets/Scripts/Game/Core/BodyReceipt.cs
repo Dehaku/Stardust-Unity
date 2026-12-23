@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-public enum DeliveryKind { Cargo, Quest }
+public enum DeliveryKind { Cargo, Quest, Ground }
 
 /// <summary>What a delivered body paid, with the lines of what it was made of (largest value first).</summary>
 public sealed class BodyReceipt
@@ -41,6 +41,9 @@ public static class BodyDelivery
         if (request == null || !request.Matches(contents)) return null;
         return Make(bodyName, contents, DeliveryKind.Quest, Economy.QuestPayMultiplier, request);
     }
+
+    /// <summary>A body fed to the Celestial Engine's ground grinder: no pay, what was in it goes to the vault.</summary>
+    public static BodyReceipt Ground(string bodyName, BodyContents contents) => Make(bodyName, contents, DeliveryKind.Ground, 0f, null);
 
     static BodyReceipt Make(string bodyName, BodyContents contents, DeliveryKind kind, float multiplier, BodyRequest request)
     {

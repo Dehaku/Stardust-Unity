@@ -193,42 +193,9 @@ public sealed class CargoIntakeBox : MonoBehaviour
     {
         if (body == null) return;
         if (dust != null) dust.Emit(40);
-        try
-        {
-            MeshFilter[] filters = body.GetComponentsInChildren<MeshFilter>();
-            int vertices = 0;
-            foreach (MeshFilter f in filters) if (f.sharedMesh != null) vertices += f.sharedMesh.vertexCount;
-            if (filters.Length == 0 || vertices == 0 || vertices > 400000) return;
-
-            Transform source = body.transform;
-            var root = new GameObject("DissolvingBody").transform;
-            root.SetParent(transform, true);
-            root.position = source.position;
-            root.rotation = source.rotation;
-            Vector3 sourceScale = source.lossyScale;
-            foreach (MeshFilter f in filters)
-            {
-                MeshRenderer r = f.GetComponent<MeshRenderer>();
-                if (f.sharedMesh == null || r == null || !r.enabled) continue;
-                var part = new GameObject(f.name);
-                part.transform.SetParent(root, false);
-                part.transform.position = f.transform.position;
-                part.transform.rotation = f.transform.rotation;
-                Vector3 s = f.transform.lossyScale;
-                part.transform.localScale = new Vector3(Safe(s.x, sourceScale.x), Safe(s.y, sourceScale.y), Safe(s.z, sourceScale.z));
-                part.AddComponent<MeshFilter>().sharedMesh = Instantiate(f.sharedMesh); // the body's own mesh dies with it
-                part.AddComponent<MeshRenderer>().sharedMaterials = r.sharedMaterials;
-            }
-            if (root.childCount == 0) { Destroy(root.gameObject); return; }
-            ghosts.Add(new Ghost { Root = root, Start = root.localPosition, Scale = root.localScale, Rotation = root.localRotation });
-        }
-        catch (Exception e)
-        {
-            Debug.LogWarning("[Stardust] The intake could not copy the body to take it in: " + e.Message);
-        }
+        Transform root = BodyCopy.Make(body, transform);
+        if (root != null) ghosts.Add(new Ghost { Root = root, Start = root.localPosition, Scale = root.localScale, Rotation = root.localRotation });
     }
-
-    static float Safe(float value, float divisor) => Mathf.Abs(divisor) > 1e-4f ? value / divisor : 1f;
 
     // ------------------------------------------------------------------ frame
 
@@ -245,7 +212,7 @@ public sealed class CargoIntakeBox : MonoBehaviour
             g.Age += dt;
             if (g.Root == null || g.Age >= CargoIntake.DissolveSeconds)
             {
-                if (g.Root != null) DestroyGhost(g.Root);
+                if (g.Root != null) BodyCopy.Destroy(g.Root);
                 ghosts.RemoveAt(i);
                 continue;
             }
@@ -282,11 +249,5 @@ public sealed class CargoIntakeBox : MonoBehaviour
             if (humLevel > 0f && !hum.isPlaying) hum.Play();
             else if (humLevel <= 0f && hum.isPlaying) hum.Stop();
         }
-    }
-
-    static void DestroyGhost(Transform root)
-    {
-        foreach (MeshFilter f in root.GetComponentsInChildren<MeshFilter>()) if (f.sharedMesh != null) Destroy(f.sharedMesh);
-        Destroy(root.gameObject);
     }
 }

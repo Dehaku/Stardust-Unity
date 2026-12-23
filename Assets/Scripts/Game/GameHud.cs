@@ -212,7 +212,9 @@ public partial class GameHud : MonoBehaviour
         bool quest = receipt.Kind == DeliveryKind.Quest;
         Color head = quest ? questColor : receipt.Kind == DeliveryKind.Cargo ? new Color(1f, 0.78f, 0.35f) : accent;
         sb.Clear();
-        sb.Append(receipt.BodyName).Append(" delivered, ").Append(receipt.Multiplier.ToString("0.0#", Culture)).Append("x its value of ").Append(receipt.BaseValue.ToString("N0", Culture));
+        bool ground = receipt.Kind == DeliveryKind.Ground;
+        if (ground) sb.Append(receipt.BodyName).Append(": ").Append(receipt.TotalMass.ToString("N0", Culture)).Append(" Mass into the vault");
+        else sb.Append(receipt.BodyName).Append(" delivered, ").Append(receipt.Multiplier.ToString("0.0#", Culture)).Append("x its value of ").Append(receipt.BaseValue.ToString("N0", Culture));
         int shown = 0;
         foreach (BodyReceipt.Line line in receipt.Lines)
         {
@@ -220,7 +222,8 @@ public partial class GameHud : MonoBehaviour
             sb.Append(shown == 1 ? "   " : "  ").Append("<color=#").Append(Hex(AsteroidOres.UiColor(line.Matter))).Append('>').Append(MatterInfo.DisplayName(line.Matter)).Append("</color> ").Append(line.Mass.ToString("0", Culture));
         }
         if (receipt.Lines.Count > 3) sb.Append("  +").Append(receipt.Lines.Count - 3).Append(" more");
-        strip.Toast((quest ? "QUEST COMPLETE" : "BODY SOLD") + "   <color=#" + Hex(good) + ">+" + receipt.TotalCredits.ToString("N0", Culture) + " CR</color>", sb.ToString(), head, saleSeconds * 0.7f);
+        if (ground) strip.Toast("SWALLOWED", sb.ToString(), EngineSite.Marker, saleSeconds * 0.7f);
+        else strip.Toast((quest ? "QUEST COMPLETE" : "BODY SOLD") + "   <color=#" + Hex(good) + ">+" + receipt.TotalCredits.ToString("N0", Culture) + " CR</color>", sb.ToString(), head, saleSeconds * 0.7f);
     }
 
     void OnNotice(string message)

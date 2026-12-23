@@ -244,6 +244,7 @@ public sealed partial class EngineSite
 
     void OnDestroy()
     {
+        foreach (Meal m in meals) BodyCopy.Destroy(m.Look);
         foreach (Material m in materials) Destroy(m);
         foreach (Mesh m in meshes) Destroy(m);
     }

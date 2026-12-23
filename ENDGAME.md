@@ -11,10 +11,12 @@ Read this before building anything for the endgame, the home planet or the megap
   megaprojects or other special parts should be nearly impossible. The sun is built so its mechanics carry over to gas giants and scooping.
 
 ### The engine site's early stages pay off on their own (2026-12-22)
-Finishing the engine isn't needed to gain from them. None of this is built yet.
+Finishing the engine isn't needed to gain from them. What is built says so.
 - **Planet vault:** the foundations double as a large store for the player's matter. Matter can be taken out again as well as put in.
 - **Ground grinder:** a planet-sized grinder on the site. Bring it a whole body and it grinds it. What it makes goes **into the vault first, never
   straight to the project**, so the player keeps what they want and hands over the rest.
+  Built 2026-12-22 (`EngineSite.Grinder.cs`, `EngineProject.Grind`): a loose body in its mouth is swallowed by itself, a held one on T, and a body the
+  vault has no room for is refused whole.
 - **Paid deliveries:** matter handed to the project pays credits at **0.5x** its price, under a Trade station's 0.8x, so trading with stations stays worth it.
 - **Council contracts:** the council's jobs at the site. They include a wanted list: now and then it asks for one material and pays more for it (0.7x
   was the figure proposed), still under the stations.
