@@ -48,6 +48,7 @@ public static class PartHeat
                 return HeatGroup.Machinery;
             case PartKind.Thruster: case PartKind.ReinforcedHull: case PartKind.CombustionHeater: case PartKind.PropellantOmniThruster:
             case PartKind.ThermalGenerator: case PartKind.FissionGenerator: case PartKind.FusionGenerator: case PartKind.CoolantPump: case PartKind.CryoniteCoolantPump:
+            case PartKind.FusionConverter: case PartKind.FissionConverter:
                 return HeatGroup.HotParts;
             default:
                 return HeatGroup.Structure;
@@ -105,6 +106,7 @@ public static class PartHeat
             case PartKind.MassCannon: case PartKind.ChargeLauncher: return LowKW;
             case PartKind.PhotonThruster: case PartKind.Fabricator: case PartKind.Assembler: case PartKind.Refinery: case PartKind.Drill: case PartKind.Factory: return MediumKW;
             case PartKind.MooviumThruster: return MediumKW;
+            case PartKind.FusionConverter: case PartKind.FissionConverter: return ConverterRules.FullHeatKW;
             // An omni-thruster, each way it pushes: its share of its normal thruster's heat.
             case PartKind.PropellantOmniThruster: return HighKW * PartDef.OmniShare;
             case PartKind.MooviumOmniThruster: case PartKind.PhotonOmniThruster: return MediumKW * PartDef.OmniShare;

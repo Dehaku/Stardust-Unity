@@ -121,6 +121,13 @@ public static class Archive
         Recipe made = Recipes.For(m);
         if (made != null) lines.Add($"{Article(made.Machine)} {made.Machine} makes it from {Inputs(made.Parts)}.");
 
+        // Said, never planned with: only a converter runs these, on the recipe picked on its panel.
+        foreach (Conversion c in Conversions.Fusion) if (c.Main == m) lines.Add($"A Fusion converter makes it from {Conversions.Names(c.Inputs)}.");
+        var splits = new List<string>();
+        foreach (Conversion c in Conversions.Fission)
+            foreach (RecipePart p in c.Outputs) if (p.Matter == m && !splits.Contains(MatterInfo.DisplayName(c.Inputs[0].Matter))) splits.Add(MatterInfo.DisplayName(c.Inputs[0].Matter));
+        if (splits.Count > 0) lines.Add($"A Fission converter gets it out of {string.Join(", ", splits)}.");
+
         if (MatterShop.IsForSale(m)) lines.Add($"Trade stations sell it: {MatterShop.UnitPrice(m):0.0#} cr a Mass.");
 
         if (m == Matter.OrganicGoo)
@@ -161,6 +168,11 @@ public static class Archive
                 lines.Add($"{Article(r.Machine)} {r.Machine} breaks it down into {string.Join(", ", outs)}.");
             }
 
+        var fused = new List<string>();
+        foreach (Conversion c in Conversions.Fusion) foreach (RecipePart p in c.Inputs) if (p.Matter == m) { fused.Add(MatterInfo.DisplayName(c.Main)); break; }
+        if (fused.Count > 0) lines.Add("A Fusion converter turns it into " + string.Join(", ", fused) + ".");
+        foreach (Conversion c in Conversions.Fission) if (c.Inputs[0].Matter == m) lines.Add($"A Fission converter splits it into {Conversions.Names(c.Outputs)}.");
+
         if (m == Matter.Propellant) lines.Add("Thrusters burn it.");
         if (m == Matter.OrganicGoo)
         {
@@ -191,7 +203,9 @@ public static class Archive
             lines.Add($"Trade stations don't sell it, but buy it for {PartShop.SellValue(kind):N0} cr at tier 1.");
             return lines;
         }
-        if (kind == PartKind.WarpDrive)
+        if (Conversions.IsConverter(kind))
+            lines.Add($"About 1 Trade station in 4 sells it (tiers 1 to 3, {PartShop.BuyPrice(kind, 1):N0} cr at tier 1).");
+        else if (kind == PartKind.WarpDrive)
             lines.Add($"Only about 1 Trade station in 4 sells it (tiers 1 to 3, {PartShop.BuyPrice(kind, 1):N0} cr at tier 1), and its tier 1 blueprint.");
         else
             lines.Add($"Trade stations sell it: {PartShop.BuyPrice(kind, 1):N0} cr at tier 1" + (def.MaxTier > 1 ? $", up to tier {def.MaxTier}." : "."));

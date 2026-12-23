@@ -71,6 +71,8 @@ public sealed class PartState
     public float[] Matter;
     /// <summary>A crafting machine's recipe, Manual or Auto. Null: never set (Auto).</summary>
     public MachineSetup Machine;
+    /// <summary>A Fusion or Fission converter's recipe, power and stock limits. Null: never set (it does nothing).</summary>
+    public ConverterSetup Converter;
     /// <summary>A storage bay's parts, a count per PartType.Slot. Null until a part is stored. Each weighs its Mass (see PartsMass).</summary>
     public int[] Stock;
     /// <summary>A Factory's part in progress (its PartType.Slot, -1: none) and the Mass of work done on it.</summary>
@@ -164,6 +166,10 @@ public sealed class PartStateData
     public string jobPart;
     public int jobTier;
     public float jobDone;
+    /// <summary>A converter's setup (ConverterSetup); the recipe is its Conversion.Id, empty when none is picked.</summary>
+    public bool hasConverter;
+    public string conversion;
+    public float convertPower, convertStopAt = ConverterSetup.DefaultStopAt, convertKeep = ConverterSetup.DefaultKeep;
 }
 
 /// <summary>A count of one part at one tier, saved by the kind's name.</summary>
@@ -258,6 +264,10 @@ public sealed class PartStates
                 }
                 else d.recipe = s.Machine.HasRecipe ? ((Matter)s.Machine.Recipe).ToString() : null;
             }
+            if (s.Converter != null)
+            {
+                d.hasConverter = true; d.conversion = s.Converter.Recipe; d.convertPower = s.Converter.Power; d.convertStopAt = s.Converter.StopAt; d.convertKeep = s.Converter.Keep;
+            }
             if (s.Stock != null)
             {
                 var p = new List<PartCountData>();
@@ -299,6 +309,14 @@ public sealed class PartStates
                 setup.Min = Fine(d.min) ? Math.Max(0f, Math.Min(d.min, setup.Max)) : Math.Min(MachineSetup.DefaultMin, setup.Max);
                 s.Machine = setup;
             }
+            if (d.hasConverter)
+                s.Converter = new ConverterSetup
+                {
+                    Recipe = Conversions.Find(kind, d.conversion)?.Id, // an unknown recipe: none
+                    Power = Fine(d.convertPower) ? Math.Max(0f, Math.Min(1f, d.convertPower)) : 0f,
+                    StopAt = Fine(d.convertStopAt) ? Math.Max(0f, d.convertStopAt) : ConverterSetup.DefaultStopAt,
+                    Keep = Fine(d.convertKeep) ? Math.Max(0f, d.convertKeep) : ConverterSetup.DefaultKeep,
+                };
             if (d.parts != null)
                 foreach (PartCountData p in d.parts)
                     if (PartKindNames.TryParse(p.kind, out PartKind pk) && p.count > 0) s.AddParts(new PartType(pk, p.tier), p.count);

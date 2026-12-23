@@ -67,6 +67,10 @@ public enum PartKind
     PhotonOmniThruster,
     /// <summary>Pushes with three times a Thruster's push, on electricity. An unlock of the Celestial Engine: stations never sell it.</summary>
     MooviumThruster,
+    /// <summary>Fuses lighter elements from the hold into a heavier one (Conversions, ConverterRules), for a lot of electricity.</summary>
+    FusionConverter,
+    /// <summary>Splits an element from the hold into lighter ones (Conversions, ConverterRules), for a lot of electricity.</summary>
+    FissionConverter,
 }
 
 /// <summary>
@@ -317,6 +321,8 @@ public sealed class PartDef
         new PartDef(PartKind.WarpDrive, "Warp Drive", "Folds space to move the ship in an instant. Pick a target on the map and press Warp, or right-click the drive to warp 25, 125 or 625 km straight ahead. Warp 0 km is the Warp Brake: it stops the ship dead. Every warp turns 1% of the cargo in every storage bay into Organic Goo. Range: 25 km at tier 1, five times further each tier.", new Int3(5, 5, 5), buildSeconds: 30f, powerUse: WarpDrivePowerUse),
         new PartDef(PartKind.PhotonOmniThruster, "Photon omni-thruster", "Pushes the ship in every direction with light, on electricity: no propellant, but only a sixth of a Photon thruster's push. Needs no clear line to space: for small craft.", new Int3(1, 1, 1), thrust: PhotonThrust * OmniShare, powerUse: PhotonPowerUse * OmniShare, omni: true),
         new PartDef(PartKind.MooviumThruster, "Moovium thruster", "Pushes with three times a Thruster's push, on electricity: no propellant. Its back needs a clear line to space. Comes from the Celestial Engine.", new Int3(1, 1, 1), thrust: MooviumThrust, powerUse: MooviumPowerUse),
+        new PartDef(PartKind.FusionConverter, "Fusion converter", "Fuses lighter elements from the hold into a heavier one. Pick the recipe on its panel. Its speed follows the power you give it: a gigawatt for full speed, a trickle on a small ship. Runs hot when it runs hard.", new Int3(3, 3, 3), buildSeconds: 30f, powerUse: ConverterRules.FullPowerKW),
+        new PartDef(PartKind.FissionConverter, "Fission converter", "Splits an element from the hold into lighter ones. Pick the recipe on its panel. Its speed follows the power you give it: a gigawatt for full speed, a trickle on a small ship. Runs hot when it runs hard.", new Int3(3, 3, 3), buildSeconds: 30f, powerUse: ConverterRules.FullPowerKW),
     };
 
     /// <summary>Every part, in palette order.</summary>

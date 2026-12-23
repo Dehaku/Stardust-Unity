@@ -544,6 +544,7 @@ public class BuildCatalog : MonoBehaviour
     {
         float o = def.OutputScaleAt(tier), u = def.UseScaleAt(tier);
         if (def.PowerOutput > 0f) return Ui.Colored("+" + Kw(def.PowerOutput * o), Ui.HexGood);
+        if (Conversions.IsConverter(def.Kind)) return Ui.Colored("up to " + ConverterRules.PowerText(def.PowerUse * u), Ui.HexAmber);
         if (def.PowerUse > 0f) return Ui.Colored(Kw(def.PowerUse * u) + " in use", Ui.HexAmber);
         if (def.EnergyCapacity > 0f) return "stores " + Ui.Num(def.EnergyCapacity * o) + " kJ";
         return Ui.Colored("none", Ui.HexFaint);

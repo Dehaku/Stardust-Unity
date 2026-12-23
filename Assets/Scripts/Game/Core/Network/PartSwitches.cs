@@ -36,6 +36,8 @@ public static class PartSwitches
             case PartKind.GravititeProducer:
             case PartKind.Helium3Producer:
             case PartKind.CryoniteProducer:
+            case PartKind.FusionConverter:
+            case PartKind.FissionConverter:
                 return true;
             default:
                 return false;
@@ -71,6 +73,8 @@ public static class PartSwitches
             case PartKind.GravititeProducer: return "Gravitite producers";
             case PartKind.Helium3Producer: return "Helium-3 producers";
             case PartKind.CryoniteProducer: return "Cryonite producers";
+            case PartKind.FusionConverter: return "fusion converters";
+            case PartKind.FissionConverter: return "fission converters";
             default: return kind.ToString().ToLowerInvariant() + "s";
         }
     }

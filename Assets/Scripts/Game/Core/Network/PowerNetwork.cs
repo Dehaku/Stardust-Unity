@@ -18,7 +18,16 @@ public sealed class PowerNetwork
 
     static readonly int UserCount = Enum.GetValues(typeof(PowerUser)).Length;
 
-    struct Request { public int User, Id; public float Asked; public bool Granted; }
+    struct Request
+    {
+        public int User, Id;
+        /// <summary>What it asked for; a flexible draw's: what it got.</summary>
+        public float Asked;
+        public bool Granted;
+        /// <summary>A flexible draw (DrawUpTo), what it would have taken, and whether it lives on spare power only.</summary>
+        public bool Flexible, Spare;
+        public float Wanted;
+    }
     struct Battery { public PartState State; public float Capacity; }
 
     Request[] now = new Request[16], last = new Request[16];
@@ -148,7 +157,7 @@ public sealed class PowerNetwork
         float committed = usedThisStep;
         for (int i = 0; i < lastCount; i++)
         {
-            if (last[i].User >= u) continue;
+            if (last[i].User >= u || last[i].Flexible) continue; // a flexible draw makes way
             if (Find(now, nowCount, last[i].User, last[i].Id) < 0) committed += last[i].Asked; // a higher priority that hasn't called yet
         }
         bool ok = kW <= available - committed + 1e-3f;
@@ -156,6 +165,49 @@ public sealed class PowerNetwork
         now[nowCount++] = new Request { User = u, Id = id, Asked = kW, Granted = ok };
         if (ok) usedThisStep += kW;
         return ok;
+    }
+
+    /// <summary>A flexible draw leaves this share of the batteries' charge to everything else.</summary>
+    public const float FlexibleReserve = 0.25f;
+    /// <summary>Spare power is what is made while the batteries are this full: none under the first, all of it from the second.</summary>
+    public const float SpareFromFraction = 0.9f, SpareFullFraction = 0.98f;
+
+    /// <summary>
+    /// A draw that takes less when there is less, for a user whose work simply follows its power (the converters): returns the kW it got, 0 to
+    /// most, after everything else had its own. It never empties the batteries: it stops drawing on them at FlexibleReserve. spareOnly: it leaves
+    /// them alone altogether, and takes only what the generators make beyond every other request once they are about full. Several flexible draws share
+    /// what is too little for all of them. Call once per step; a second call by the same (user, id) returns the first answer.
+    /// </summary>
+    public float DrawUpTo(PowerUser user, int id, float most, bool spareOnly)
+    {
+        if (!(most > 0f)) return 0f;
+        int u = (int)user;
+        int existing = Find(now, nowCount, u, id);
+        if (existing >= 0) return now[existing].Granted ? now[existing].Asked : 0f;
+
+        // Spoken for: every fixed request, and before a spare draw the set ones too. Rivals: what the other draws of its own sort want, to share with.
+        float spokenFor = 0f, waiting = 0f, rivals = 0f;
+        void Count(in Request r, bool called)
+        {
+            if (r.User == u && r.Id == id) return;
+            if (r.Flexible && r.Spare == spareOnly) rivals += r.Wanted;
+            else if (r.Flexible) { if (spareOnly) spokenFor += r.Wanted; } // a spare draw makes way for a set one
+            else if (!called) { spokenFor += r.Asked; waiting += r.Asked; } // refused or not last step: it may need it
+            else if (r.Granted) spokenFor += r.Asked;
+        }
+        for (int i = 0; i < nowCount; i++) Count(now[i], true);
+        for (int i = 0; i < lastCount; i++) if (Find(now, nowCount, last[i].User, last[i].Id) < 0) Count(last[i], false); // hasn't called yet this step
+        float free = Generation;
+        if (!spareOnly) free += Math.Max(0f, Stored - Capacity * FlexibleReserve) / RestartSeconds;
+        float left = free - usedThisStep - waiting; // never more than there is, whoever came first
+        free -= spokenFor;
+        if (spareOnly && Capacity > 0f) free *= Math.Max(0f, Math.Min(1f, (Fraction - SpareFromFraction) / (SpareFullFraction - SpareFromFraction)));
+        float share = most + rivals <= free ? most : free * (most / (most + rivals)); // too little for all: each gets its part of it
+        float got = Math.Max(0f, Math.Min(share, left));
+        if (nowCount == now.Length) Array.Resize(ref now, nowCount * 2);
+        now[nowCount++] = new Request { User = u, Id = id, Asked = got, Granted = got > 0f, Flexible = true, Spare = spareOnly, Wanted = most };
+        usedThisStep += got;
+        return got;
     }
 
     /// <summary>Takes a lump of energy from the included batteries (proportionally). False, and nothing taken, when they hold less.</summary>

@@ -179,6 +179,12 @@ public static class PartFacts
                     Num(ProducerRules.MassPerBlockPerSecond) + " Mass a second × blocks (the material's recipe inputs from the hold)");
                 Add("Found", "derelict ships and Quest jobs", "it can't be built or bought");
                 break;
+            case PartKind.FusionConverter:
+            case PartKind.FissionConverter:
+                Add("Converts", "up to " + Num(ConverterRules.RateAt(kind, tier)) + " Mass a second", Num(ConverterRules.FullRate) + " Mass a second" + Out + " × its share of full power");
+                Add("Heavy results", Num(Conversions.HeavySpeed * 100f) + "% speed above Iron, " + Num(Conversions.PreciousSpeed * 100f) + "% for Platinum, Gold and Uranium", "always: they take more energy a Mass");
+                Add("Recipes", Conversions.For(kind).Count + ", picked on its panel", "only the converters run them: no order or other machine does");
+                break;
             case PartKind.WarpDrive:
                 Add("Range", WarpRules.Describe(WarpRules.RangeMetres(tier)) + " (tier " + tier + "); each tier reaches " + Num(WarpRules.RangeFactor) + "x further",
                     Num(WarpRules.BaseRangeMetres / 1000.0) + " km × " + Num(WarpRules.RangeFactor) + " to the power of (tier - 1)");
@@ -198,7 +204,7 @@ public static class PartFacts
         // What it costs to run.
         float power = d.HoldsDrones ? PartDef.PowerPerDrone * d.DronesAt(tier) : d.PowerUse * u;
         if (power > 0f)
-            Add("Power", Num(power) + " kW " + PowerWhen(kind),
+            Add("Power", (Conversions.IsConverter(kind) ? "up to " + ConverterRules.PowerText(power) + ", or as little as you give it" : Num(power) + " kW " + PowerWhen(kind)),
                 d.HoldsDrones ? Num(PartDef.PowerPerDrone) + " kW × drones" : kind == PartKind.Hyperdrive || kind == PartKind.WarpDrive ? Num(d.PowerUse) + " kW × tier" : Num(d.PowerUse) + " kW" + Use);
         float heat = PartHeat.WorkKW(kind) * u;
         if (heat > 0f) Add("Heat made", Num(heat) + " kW while working", Num(PartHeat.WorkKW(kind)) + " kW" + (kind == PartKind.Hyperdrive || kind == PartKind.WarpDrive ? " × tier" : Use));

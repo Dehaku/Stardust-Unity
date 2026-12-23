@@ -100,6 +100,8 @@ public static class PartRecipes
         Set(PartKind.CoolantPump, Matter.Actuator, Matter.CopperWire, Matter.Ammonia);
         Set(PartKind.CryoniteCoolantPump, Matter.Actuator, Matter.CopperWire, Matter.Cryonite);
         Set(PartKind.WarpDrive, Matter.Moovium, Matter.SuperconductorCoil);
+        Set(PartKind.FusionConverter, Matter.SuperconductorCoil, Matter.CircuitBoard, Matter.Tungsten);
+        Set(PartKind.FissionConverter, Matter.SuperconductorCoil, Matter.Boron, Matter.Lead);
         return t;
     }
 

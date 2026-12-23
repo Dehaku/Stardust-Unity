@@ -120,6 +120,9 @@ public static class TradeRules
     /// <summary>The share of trade stations (not the home station) that sell the Warp Drive.</summary>
     public const double WarpDriveStationChance = 0.25;
 
+    /// <summary>The share of trade stations (not the home station) that sell each of the Fusion and Fission converters.</summary>
+    public const double ConverterStationChance = 0.25;
+
     /// <summary>
     /// The part kinds that existed before the Warp Drive. The random rolls pick among them only, so adding the Warp Drive (rolled apart, in
     /// its own stream) and the kinds after it leaves every existing station's stock as it was.
@@ -251,6 +254,17 @@ public static class TradeRules
                 Blueprint(PartKind.WarpDrive, 1);
             }
         }
+
+        // The converters: each at about 1 trade station in 4, tiers 1 to 3, in its own stream after everything else for the same reason.
+        if (!home)
+            foreach (PartKind converter in new[] { PartKind.FusionConverter, PartKind.FissionConverter })
+            {
+                var converterRng = new TradeRng(Seed(generatedId, key) ^ (0x5C6E91B7A3D8204FL + (int)converter * 7919L));
+                if (converterRng.Next01() >= ConverterStationChance) continue;
+                Part(converter, 1, converterRng.Range(1, 3));
+                Part(converter, 2, converterRng.Range(1, 2));
+                Part(converter, 3, 1);
+            }
         return offers;
     }
 

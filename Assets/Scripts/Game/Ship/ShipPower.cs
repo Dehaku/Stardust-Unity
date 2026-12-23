@@ -108,6 +108,13 @@ public class ShipPower : MonoBehaviour, IPowerRequester, IPartPanelSource
         return n == null || n.Draw(user, RequesterId(ShipId, partId), kW);
     }
 
+    /// <summary>As one part of this ship, takes up to most kW this step: what is left after everything else, so it never starves the ship (PowerNetwork.DrawUpTo). Returns the kW it got.</summary>
+    public float DrawUpTo(PowerUser user, int partId, float most, bool spareOnly)
+    {
+        PowerNetwork n = Network;
+        return n == null ? most : n.DrawUpTo(user, RequesterId(ShipId, partId), most, spareOnly);
+    }
+
     /// <summary>Takes a lump of energy from the network's batteries (a Transport bay launch). False, and nothing taken, when they hold less.</summary>
     public bool TrySpend(float kJ)
     {

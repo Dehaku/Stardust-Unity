@@ -132,7 +132,7 @@ public sealed class ShipStats
             s.EnergyCapacity += p.EnergyCapacity;
             if (p.Kind == PartKind.SolarGenerator) s.SolarOutput += p.PowerOutput;
             else if (p.Kind == PartKind.ThermalGenerator) s.ThermalOutput += p.PowerOutput;
-            s.PeakPowerUse += p.PowerUse;
+            if (!Conversions.IsConverter(p.Kind)) s.PeakPowerUse += p.PowerUse; // a converter takes only the power it is set to, or what is spare
             min = Int3.Min(min, p.Origin);
             max = Int3.Max(max, p.End);
 

@@ -130,7 +130,9 @@ public class M17ThermalTests
         Assert.AreEqual((int)PartKind.Scoop + 1, (int)PartKind.MooviumProducer); // then the Specialized producers
         Assert.AreEqual((int)PartKind.CryoniteProducer + 1, (int)PartKind.WarpDrive); // then the Warp Drive
         Assert.AreEqual((int)PartKind.WarpDrive + 1, (int)PartKind.PhotonOmniThruster); // then the last two thrusters
-        Assert.AreEqual(PartDef.All.Count - 1, (int)PartKind.MooviumThruster);
+        Assert.AreEqual((int)PartKind.PhotonOmniThruster + 1, (int)PartKind.MooviumThruster);
+        Assert.AreEqual((int)PartKind.MooviumThruster + 1, (int)PartKind.FusionConverter); // then the converters
+        Assert.AreEqual(PartDef.All.Count - 1, (int)PartKind.FissionConverter);
         Assert.AreEqual(HeatGroup.HotParts, PartHeat.Group(PartKind.PropellantOmniThruster));
         Assert.AreEqual(HeatGroup.Electronics, PartHeat.Group(PartKind.MooviumOmniThruster));
     }

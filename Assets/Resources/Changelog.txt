@@ -3,6 +3,10 @@
 // Lines starting with // are notes for us and are not shown. Keep the top version the same as Player Settings' version.
 
 # 0.18.0 | 2026-12-23
+- Fusion converter: a new part that fuses lighter elements into heavier ones, 29 recipes from Beryllium to Uranium. Pick one on its panel (right-click it)
+- Fission converter: splits elements into lighter ones, 14 recipes
+- Converters take a gigawatt for full speed but run on whatever you give them, or on spare power only, and stop at the stock limits you set
+- About 1 Trade station in 4 sells each converter
 - The Planet laser, a section of the engine site: with the Laser cutter in hand press its key again, mark a body up to 1.5 km away, and the home world cuts it in two, at any range
 - Dicing, the section after it, cuts a body 3 x 3 into up to nine long pieces
 - The map's right-click menu can call the Planet laser on a moon or planet you are near

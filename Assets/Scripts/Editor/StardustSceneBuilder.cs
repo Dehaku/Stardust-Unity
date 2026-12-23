@@ -738,6 +738,8 @@ public static partial class StardustSceneBuilder
         m.ByKind[(int)PartKind.GravititeProducer] = LitMaterial("PartGravititeProducer", new Color(0.55f, 0.5f, 0.8f), "floortile09.png", "floortile09_n.png", 0.7f, 0.55f);
         m.ByKind[(int)PartKind.Helium3Producer] = LitMaterial("PartHelium3Producer", new Color(0.95f, 0.8f, 0.45f), "floortile09.png", "floortile09_n.png", 0.7f, 0.55f);
         m.ByKind[(int)PartKind.CryoniteProducer] = LitMaterial("PartCryoniteProducer", new Color(0.6f, 0.85f, 0.95f), "floortile09.png", "floortile09_n.png", 0.7f, 0.55f);
+        m.ByKind[(int)PartKind.FusionConverter] = LitMaterial("PartFusionConverter", new Color(0.4f, 0.38f, 0.5f), "floortile09.png", "floortile09_n.png", 0.7f, 0.55f);
+        m.ByKind[(int)PartKind.FissionConverter] = LitMaterial("PartFissionConverter", new Color(0.34f, 0.38f, 0.33f), "floortile4.png", "floortile4_n.png", 0.7f, 0.5f);
         m.ByKind[(int)PartKind.TransportBay] = LitMaterial("PartTransportBay", new Color(0.5f, 0.62f, 0.7f), "floortile4.png", "floortile4_n.png", 0.6f, 0.5f);
         m.Nozzle = LitMaterial("PartNozzle", new Color(1f, 0.55f, 0.2f), null, null, 0.2f, 0.4f, new Color(1f, 0.4f, 0.1f) * 1.5f);
         m.NozzleBlocked = LitMaterial("PartNozzleBlocked", new Color(0.9f, 0.1f, 0.08f), null, null, 0.2f, 0.4f, new Color(1f, 0.05f, 0.03f) * 2f);
@@ -796,6 +798,7 @@ public static partial class StardustSceneBuilder
             PartLookReactor(def, t, view, m, ref drawn);
             PartLookScoop(def, t, view, m, ref drawn);
             PartLookProducers(def, t, view, m, ref drawn);
+            PartLookConverters(def, t, view, m, ref drawn);
             if (!drawn) Prim(PrimitiveType.Cube, t, "Body", Vector3.zero, Quaternion.identity, size, body);
             if (!drawn) switch (def.Kind)
             {
