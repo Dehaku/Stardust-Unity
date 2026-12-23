@@ -289,7 +289,7 @@ public class WarpRulesTests
             {
                 bool warp = o.Kind != StockKind.Matter && o.Part == PartKind.WarpDrive;
                 if (warp) seenWarp = true;
-                else if (o.Kind == StockKind.Part && Conversions.IsConverter(o.Part)) continue; // added after it, in their own streams
+                else if (o.Kind == StockKind.Part && (Conversions.IsConverter(o.Part) || o.Part == PartKind.TractorProjector)) continue; // added after it, in their own streams
                 else Assert.IsFalse(seenWarp, "an ordinary line after a Warp Drive line");
             }
         }

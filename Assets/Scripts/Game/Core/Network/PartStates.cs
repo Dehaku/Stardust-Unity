@@ -57,6 +57,8 @@ public sealed class PartState
     public bool On = true;
     /// <summary>A drill's dampener field is on (default). The drill's own On switch also has to be on.</summary>
     public bool DampenerOn = true;
+    /// <summary>A Tractor beam turns the rock it feeds to a grinder (default: off).</summary>
+    public bool Lathe;
     /// <summary>A docking arm lets power and storage flow through its link (default). Off splits the two ships into separate networks.</summary>
     public bool Crossfeed = true;
     /// <summary>A cargo bay's door is open.</summary>
@@ -147,7 +149,7 @@ public sealed class PartStateData
 {
     public int x, y, z;
     public string kind;
-    public bool on = true, crossfeed = true, doorOpen, dampenerOn = true;
+    public bool on = true, crossfeed = true, doorOpen, dampenerOn = true, lathe;
     public float chargeKJ = -1f;
     /// <summary>A reactor's Max power (PartState.MaxPower); 1 when missing.</summary>
     public float maxPower = 1f;
@@ -246,7 +248,7 @@ public sealed class PartStates
             var d = new PartStateData
             {
                 x = kv.Key.Origin.X, y = kv.Key.Origin.Y, z = kv.Key.Origin.Z, kind = kv.Key.Kind.ToString(),
-                on = s.On, dampenerOn = s.DampenerOn, crossfeed = s.Crossfeed, doorOpen = s.DoorOpen, chargeKJ = s.ChargeKJ, maxPower = s.MaxPower, overrideOn = s.Override,
+                on = s.On, dampenerOn = s.DampenerOn, crossfeed = s.Crossfeed, doorOpen = s.DoorOpen, chargeKJ = s.ChargeKJ, maxPower = s.MaxPower, overrideOn = s.Override, lathe = s.Lathe,
             };
             if (s.Matter != null)
             {
@@ -293,6 +295,7 @@ public sealed class PartStates
             s.ChargeKJ = Fine(d.chargeKJ) && d.chargeKJ >= 0f ? d.chargeKJ : -1f;
             s.MaxPower = Fine(d.maxPower) ? Math.Max(0f, Math.Min(1f, d.maxPower)) : 1f;
             s.Override = d.overrideOn;
+            s.Lathe = d.lathe;
             if (d.matter != null)
                 foreach (MatterAmountData m in d.matter)
                     if (Enum.TryParse(m.matter, out Matter mk) && Enum.IsDefined(typeof(Matter), mk) && Fine(m.amount) && m.amount > 0f)

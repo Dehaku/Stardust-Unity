@@ -78,7 +78,7 @@ public sealed partial class EngineSite
     /// <summary>Whether a ship holds the body (a tractor or clamps): then it waits for Interact, so nothing is torn out of anyone's grip.</summary>
     static bool Held(AsteroidBody body)
     {
-        if (BodyWeld.IsHeld(body)) return true;
+        if (BodyWeld.IsHeld(body) || TractorGrip.Holds(body)) return true;
         foreach (Ship s in Ship.All) if (s != null && s.Tether != null && s.Tether.LatchedBody == body) return true;
         return false;
     }

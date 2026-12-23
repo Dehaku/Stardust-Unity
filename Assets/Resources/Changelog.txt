@@ -7,6 +7,10 @@
 - Fission converter: splits elements into lighter ones, 14 recipes
 - Converters take a gigawatt for full speed but run on whatever you give them, or on spare power only, and stop at the stock limits you set
 - About 1 Trade station in 4 sells each converter
+- Tractor beam: a new part that grips asteroids and ships and moves them without tugging your ship. F grips and lets go, R and G pull and push, hold F to steer the target with your flight keys
+- Its readout on the target shows how fast it moves, down to fractions of a millimetre a second
+- Press R twice and the beam feeds the rock to your grinder. The lathe switch on its panel (right-click it) turns the rock slowly as it is eaten
+- Fixed: the grinder paid too little for a rock that turns
 - The Planet laser, a section of the engine site: with the Laser cutter in hand press its key again, mark a body up to 1.5 km away, and the home world cuts it in two, at any range
 - Dicing, the section after it, cuts a body 3 x 3 into up to nine long pieces
 - The map's right-click menu can call the Planet laser on a moon or planet you are near

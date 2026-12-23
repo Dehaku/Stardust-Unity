@@ -46,6 +46,7 @@ public class ShipDamage : MonoBehaviour
         }
         AsteroidBody hitBody = collision.collider.GetComponentInParent<AsteroidBody>();
         if (ignoreTowedBody && tractor != null && tractor.Latched && hitBody == tractor.LatchedBody) return;
+        if (ignoreTowedBody && hitBody != null && TryGetComponent(out Ship me) && me.Beam != null && me.Beam.HeldBody == hitBody) return;
         if (BodyWeld.ReleasedWithin(hitBody, looseGraceSeconds)) return;
         PlayCrash(collision, hitBody != null);
 

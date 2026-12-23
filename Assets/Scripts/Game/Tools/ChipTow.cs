@@ -127,7 +127,7 @@ public class ChipTow : MonoBehaviour
                 Release();
                 if (tractor.Latched && !wasLatched) tractor.Release(); // that press latched the tractor onto a body behind it: not wanted
             }
-            else TryGrab();
+            else if (!tractor.BeamHasKey) TryGrab();
         }
     }
 

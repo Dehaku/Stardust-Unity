@@ -237,6 +237,7 @@ public partial class GameHud
         else if (hyper != null && hyper.Installed && hyper.State == HyperState.Engaged) strip.ModeChip.Set("HYPERDRIVE", accent);
         else if (hyper != null && hyper.Installed && hyper.State == HyperState.Spooling) strip.ModeChip.Set("SPOOLING", Amber);
         else if (hyper != null && hyper.Installed && hyper.State == HyperState.Dropping) strip.ModeChip.Set("DROPPING", Amber);
+        else if (ship.Beam != null && ship.Beam.Holding) strip.ModeChip.Set(ship.Beam.Feeding ? "FEEDING" : ship.Beam.Steering ? "STEERING" : "GRIPPING", new Color(0.45f, 0.95f, 1f));
         else if (ship.Tether != null && ship.Tether.Latched) strip.ModeChip.Set("TOWING", new Color(1f, 0.78f, 0.35f));
         else strip.ModeChip.Show(false);
     }

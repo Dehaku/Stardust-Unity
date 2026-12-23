@@ -33,6 +33,12 @@ public static class ToolIconShapes
                 float legs = Box(Math.Abs(x), y, 0.48f, -0.04f, 0.17f, 0.22f), tips = Box(Math.Abs(x), y, 0.48f, -0.54f, 0.17f, 0.16f);
                 return Min(arch, legs, tips);
             }
+            case ToolSlot.Tractor: // a beam widening down onto a body, with two rings of it showing
+            {
+                float beam = Math.Max(Math.Abs(Math.Abs(x) - (0.2f + 0.24f * (0.72f - y))) - 0.05f, Math.Max(y - 0.62f, -0.12f - y));
+                float rings = Math.Min(Box(x, y, 0f, 0.38f, 0.17f, 0.045f), Box(x, y, 0f, 0.12f, 0.24f, 0.045f));
+                return Min(Math.Min(beam, rings), Box(x, y, 0f, 0.74f, 0.32f, 0.12f), Circle(x, y, 0f, -0.48f, 0.34f));
+            }
             case ToolSlot.Clamps: // two jaws round a body
             {
                 float jaws = Math.Max(Math.Abs(Length(x, y) - 0.7f) - 0.12f, 0.24f - Math.Abs(x));

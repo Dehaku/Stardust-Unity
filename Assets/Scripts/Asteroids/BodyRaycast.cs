@@ -84,6 +84,24 @@ public static class BodyRaycast
         return found;
     }
 
+    /// <summary>The nearest surface of one body along the ray (only it, whatever else is in the way), entered from outside. Chunks being rewritten are skipped.</summary>
+    public static bool RaycastBody(AsteroidBody b, Ray ray, float range, out float distance)
+    {
+        distance = range;
+        if (b == null) return false;
+        bool found = false;
+        ray.direction = ray.direction.normalized;
+        IReadOnlyList<VoxelGenerator> chunks = b.Chunks;
+        for (int i = 0; i < chunks.Count; i++)
+        {
+            VoxelGenerator g = chunks[i];
+            if (g == null || !Readable(g) || !March(b, g, ray, distance, out float t, out _)) continue;
+            distance = t;
+            found = true;
+        }
+        return found;
+    }
+
     /// <summary>Whether this chunk's voxels can be read now (generated, and no Voxelica job writing them).</summary>
     public static bool Readable(VoxelGenerator g) => g != null && g.IsInitialized && g.Data != null && !g.IsUpdatingVoxelTree;
 

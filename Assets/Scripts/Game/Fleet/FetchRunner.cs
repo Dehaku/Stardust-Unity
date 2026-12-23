@@ -369,6 +369,7 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
 
     static bool HeldByAnother(AsteroidBody rock, Ship self)
     {
+        if (TractorGrip.Holds(rock)) return true;
         for (int i = 0; i < Ship.All.Count; i++)
         {
             Ship s = Ship.All[i];

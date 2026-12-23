@@ -145,7 +145,7 @@ public sealed class FirstHourRunner : MonoBehaviour
         var f = new FirstHourFacts
         {
             FlownDocked = fleet.IsDocked(fleet.Roster.PilotedId),
-            FlownTowing = flown.Tether != null && flown.Tether.Latched,
+            FlownTowing = (flown.Tether != null && flown.Tether.Latched) || (flown.Beam != null && flown.Beam.HeldBody != null),
             FlownClamping = Holding(flown),
             GrinderHolding = GrinderHolding(fleet),
             AnyFetchOrder = AnyFetchOrder(fleet.Roster),
@@ -234,6 +234,7 @@ public sealed class FirstHourRunner : MonoBehaviour
         {
             if (Holding(flown)) { rock = null; marker.Target = null; return; } // it is in the clamps: nothing left to point at
             AsteroidBody towed = flown.Tether != null ? flown.Tether.LatchedBody : null;
+            if (towed == null && flown.Beam != null) towed = flown.Beam.HeldBody;
             if (towed != null) { rock = towed; marker.Target = towed; return; } // the rock being brought to the grinder by tractor
         }
         if (rock != null && Suits(rock, at)) { marker.Target = rock; return; }

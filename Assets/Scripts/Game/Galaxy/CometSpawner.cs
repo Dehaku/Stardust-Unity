@@ -355,6 +355,7 @@ public sealed class CometSpawner : MonoBehaviour
         AsteroidBody body = c.Body;
         if (body.Edited || body.EditCount > 0) return true;
         if (c.Contact != null && c.Contact.Hit) return true;
+        if (TractorGrip.Holds(body)) return true;
         IReadOnlyList<Ship> ships = Ship.All;
         for (int i = 0; i < ships.Count; i++)
         {

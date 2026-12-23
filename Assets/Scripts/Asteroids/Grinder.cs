@@ -89,6 +89,8 @@ public class Grinder : MonoBehaviour, IPartPanelSource
     readonly List<float> zoneShares = new List<float>();
     readonly List<(float distance, Vector3 centre)> nearest = new List<(float, Vector3)>();
     readonly List<(VoxelGenerator generator, float time)> fallbackChunks = new List<(VoxelGenerator, float)>();
+    readonly Dictionary<Object, float> unpaid = new Dictionary<Object, float>(); // body -> visible Mass melted off it less what its sample points were worth (see MeltZone)
+    readonly float[] goneScratch = new float[AsteroidOres.MaxSlots];
     readonly Dictionary<Object, float> rockSeen = new Dictionary<Object, float>(); // body (or loose chunk) -> when rock last showed in the zone
     readonly List<Object> staleKeys = new List<Object>();
     const int MaxPointsPerAxis = 32;          // most sample points along each zone axis (see MeltZone)
@@ -804,6 +806,9 @@ public class Grinder : MonoBehaviour, IPartPanelSource
             }
         }
 
+        float gone = 0f, voxelMass = AsteroidOres.MassPerCubicMetre * metres * metres * metres;
+        System.Array.Clear(goneScratch, 0, goneScratch.Length);
+
         // Melt this chunk's corners. Density below the surface level melts too, so the hull shrinks smoothly; stochastic
         // rounding keeps the average rate exact when a step melts less than one unit.
         for (int ax = Mathf.Max(0, cMin.x); ax <= Mathf.Min(width - 1, cMax.x); ax++)
@@ -821,6 +826,15 @@ public class Grinder : MonoBehaviour, IPartPanelSource
             if (Random.value < want - remove) remove++;
             remove = Mathf.Min(remove, density);
             if (remove <= 0) continue;
+            float visible = (Mathf.Min(density, 255) - Mathf.Max(density - remove, SurfaceLevel)) / AsteroidBody.VisibleRange * voxelMass;
+            if (visible > 0f)
+            {
+                gone += visible;
+                float ores = 0f;
+                for (int s = 0; s < slots; s++) { float ore = ReadVoxel(ax, ay, az, AsteroidOres.Dimension(s)); shareScratch[s] = float.IsNaN(ore) ? 0f : ore; ores += shareScratch[s]; }
+                if (ores <= 0f) goneScratch[0] += visible;
+                else for (int s = 0; s < slots; s++) goneScratch[s] += visible * shareScratch[s] / ores;
+            }
 
             Vector3 centre = new Vector3((ax + 0.5f) * voxelSize, (ay + 0.5f) * voxelSize, (az + 0.5f) * voxelSize);
             generator._SetVoxelAdditive(centre, (byte)depth, -remove, 0);
@@ -828,6 +842,40 @@ public class Grinder : MonoBehaviour, IPartPanelSource
             meltChanged = true;
             meltMin = Vector3.Min(meltMin, centre);
             meltMax = Vector3.Max(meltMax, centre);
+        }
+
+        // Points just outside the hull melt solid corners and pay nothing. A still rock pays that back as it goes deeper, but one that turns (the Tractor
+        // beam's lathe) keeps showing new faces and lost a fifth of its Mass. So the total paid for a body is the points' or the rock taken off it, whichever is
+        // more: what is paid ahead of the points here comes off what they pay later.
+        Object body = BodyKey(generator);
+        unpaid.TryGetValue(body, out float before);
+        float after = before + gone - mass, extra = Mathf.Max(0f, after) - Mathf.Max(0f, before);
+        unpaid[body] = after;
+        if (extra > 0f && gone > 0f)
+        {
+            for (int s = 0; s < slots; s++)
+            {
+                float part = extra * goneScratch[s] / gone;
+                harvested[(int)palette[s]] += part;
+                takenPerSlot[s] += part;
+            }
+            mass += extra;
+        }
+        else if (extra < 0f && mass > 0f)
+        {
+            float less = Mathf.Min(1f, -extra / mass);
+            for (int s = 0; s < slots; s++)
+            {
+                harvested[(int)palette[s]] -= takenPerSlot[s] * less;
+                takenPerSlot[s] *= 1f - less;
+            }
+            mass *= 1f - less;
+        }
+        if (unpaid.Count > 32)
+        {
+            foreach (var entry in unpaid) if (entry.Key == null) staleKeys.Add(entry.Key);
+            foreach (Object key in staleKeys) unpaid.Remove(key);
+            staleKeys.Clear();
         }
         return mass;
     }

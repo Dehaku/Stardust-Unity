@@ -28,7 +28,7 @@ public class ToolsBarTests
     public void AFullBarLeavesTheTrackerRoomOnTheLeft()
     {
         float width = ToolsBarRules.Width((1 << ToolsBarRules.Slots) - 1);
-        Assert.Less(width, 640f);
+        Assert.Less(width, 660f);
         Assert.Greater(960f - width * 0.5f, 600f);
     }
 

@@ -449,7 +449,7 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
     {
         AsteroidBody body = rock.Body;
         if (body.transform.parent != container) return true;
-        if (BodyWeld.IsHeld(body)) return true;
+        if (BodyWeld.IsHeld(body) || TractorGrip.Holds(body)) return true;
         foreach (Ship ship in Ship.All) if (ship != null && ship.Tether != null && ship.Tether.LatchedBody == body) return true;
         return false;
     }

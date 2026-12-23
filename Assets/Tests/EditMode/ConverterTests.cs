@@ -377,6 +377,7 @@ public class ConverterTests
                 {
                     bool converter = o.Kind == StockKind.Part && Conversions.IsConverter(o.Part);
                     if (converter && o.Part == kind) has = true;
+                    if (o.Kind == StockKind.Part && o.Part == PartKind.TractorProjector) continue; // added after them, in its own stream
                     if (converter) seen = true; else Assert.IsFalse(seen, "an older line after a converter's");
                 }
                 if (has) stocking++;

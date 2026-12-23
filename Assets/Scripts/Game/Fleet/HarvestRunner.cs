@@ -434,7 +434,7 @@ public class HarvestRunner : MonoBehaviour, IStreamTarget
             streamer.RocksNear(here, AsteroidPicker.SearchMetres + radius, found);
             foreach (StreamRock r in found)
             {
-                bool held = r.Body != null && (BodyWeld.IsHeld(r.Body) || (player != null && player.Tether != null && player.Tether.LatchedBody == r.Body));
+                bool held = r.Body != null && (BodyWeld.IsHeld(r.Body) || TractorGrip.Holds(r.Body) || (player != null && player.Tether != null && player.Tether.LatchedBody == r.Body));
                 candidates.Add(new RockCandidate
                 {
                     Key = sources.Count, Kind = r.Piece ? RockKind.Piece : RockKind.Asteroid,
@@ -495,7 +495,7 @@ public class HarvestRunner : MonoBehaviour, IStreamTarget
         rockRadius = r.Radius;
         if (r.Body != null)
         {
-            if (BodyWeld.IsHeld(r.Body) || (player != null && player.Tether != null && player.Tether.LatchedBody == r.Body)) return; // the player has it
+            if (BodyWeld.IsHeld(r.Body) || TractorGrip.Holds(r.Body) || (player != null && player.Tether != null && player.Tether.LatchedBody == r.Body)) return; // the player has it
             if (r.Mass >= 0f && r.Mass < AsteroidPicker.UsedUpMass) return;               // used up
             body = r.Body.GetComponentInParent<Rigidbody>() ?? r.Body.GetComponent<Rigidbody>();
         }

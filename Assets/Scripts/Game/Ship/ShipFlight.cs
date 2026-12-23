@@ -85,6 +85,15 @@ public class ShipFlight : MonoBehaviour
     public void ToggleAssist() => flightAssist = !flightAssist;
     /// <summary>Docking arms are pulling this ship in: flight assist holds off so it doesn't fight them, and comes back (if it was on) once docked.</summary>
     public bool AssistPaused { get; private set; }
+    /// <summary>
+    /// Set while the Tractor beam steers what it holds: the flight keys are read into the Lent values for it, this ship holds itself (as with flight assist
+    /// on), and the chase camera looks along the rotation this gives instead of the ship's. Null: the keys fly the ship.
+    /// </summary>
+    public System.Func<Quaternion> LendKeys { get; set; }
+    public Vector3 LentMove { get; private set; }
+    public Vector3 LentTurn { get; private set; }
+    public bool LentBoost { get; private set; }
+    public bool LentBrake { get; private set; }
     /// <summary>True while another script (OrbitCamera) drives the camera: the chase camera and mouse steering stand down.</summary>
     public bool ExternalCamera { get => externalCamera; set => externalCamera = value; }
 
@@ -161,6 +170,8 @@ public class ShipFlight : MonoBehaviour
     {
         using var profileUpdate = ProfileUpdate.Auto();
         if (actions == null) return;
+        LentMove = LentTurn = Vector3.zero;
+        LentBoost = LentBrake = false;
         if (!inputEnabled || (ship != null && !ship.IsPiloted)) { moveInput = turnInput = Vector3.zero; boosting = brake = false; return; } // only the ship the player flies reads the keys
 
         if (aAssist.WasPressedThisFrame()) ToggleAssist();
@@ -184,6 +195,12 @@ public class ShipFlight : MonoBehaviour
         turn.y += arrows.x;
         turn.z = aRoll.ReadValue<float>();
         turnInput = Vector3.ClampMagnitude(turn, 1.5f);
+        if (LendKeys != null)
+        {
+            LentMove = moveInput; LentTurn = turnInput; LentBoost = boosting; LentBrake = brake;
+            moveInput = turnInput = Vector3.zero;
+            boosting = brake = false;
+        }
 
         // Chase camera: scroll to zoom, middle-drag to look around the ship.
         if (externalCamera) return;
@@ -203,9 +220,9 @@ public class ShipFlight : MonoBehaviour
         using var profileFixedUpdate = ProfileFixedUpdate.Auto();
         ShipStats stats = assembly != null ? assembly.Stats : null;
         if (stats == null || stats.PartCount == 0) { ThrustDelivered = 0f; return; }
-        if (ship != null && ship.Anchor != null && ship.Anchor.Anchored)
+        if (ship != null && ((ship.Anchor != null && ship.Anchor.Anchored) || TractorGrip.HoldsShip(ship)))
         {
-            // anchored (the grinder's anchor holds it): no thrusters, no gyroscopes, nothing burned
+            // anchored (the grinder's anchor holds it), or gripped by a Tractor beam, which it doesn't fight: no thrusters, no gyroscopes, nothing burned
             ThrustDelivered = 0f;
             if (assembly.Throttles != null) System.Array.Clear(assembly.Throttles, 0, assembly.Throttles.Length);
             return;
@@ -220,7 +237,7 @@ public class ShipFlight : MonoBehaviour
         float maxAccel = commandAcceleration * (piloting && boosting ? boost : 1f);
         AssistPaused = DockGroups.Active != null && ship != null && DockGroups.Active.IsPulling(ship.Id);
         bool building = Commander == null && ship != null && ship.Build != null && ship.Build.Active;
-        bool assist = (flightAssist || (!piloting && !building)) && !AssistPaused;
+        bool assist = (flightAssist || LendKeys != null || (!piloting && !building)) && !AssistPaused;
         bool auto = Commander != null;
 
         // Linear: the wanted acceleration (the input, or against drift for assist and brake) as a force, shared out among the thrusters.
@@ -382,7 +399,7 @@ public class ShipFlight : MonoBehaviour
         // swings round after a turn), never the position itself: at any speed, hyperdrive included, the camera keeps its distance. It always
         // looks at the ship (a little above its centre), so zooming in or looking around never leaves the ship off to one side.
         float w = Width;
-        Quaternion look = transform.rotation * Quaternion.Euler(orbitPitch, orbitYaw, 0f);
+        Quaternion look = (LendKeys != null ? LendKeys() : transform.rotation) * Quaternion.Euler(orbitPitch, orbitYaw, 0f);
         Vector3 centre = FocusPoint;
         Vector3 wantedOffset = look * new Vector3(0f, height * w, -distance * w) * zoom;
         Vector3 wantedUp = look * Vector3.up;

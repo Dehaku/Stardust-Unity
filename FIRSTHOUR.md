@@ -93,7 +93,7 @@ Standard and Fleet (12 goals, 3,350 credits in all):
   - It shows the story card once (`IntroShown`).
   - **What it reads:**
     - docking: `fleet.IsDocked` (goal 1 is "the flown ship is not docked");
-    - grabbing: the flown ship's `Clamps.HeldBodies`, or its `Tether.Latched` (either meets goal 2);
+    - grabbing: the flown ship's `Clamps.HeldBodies`, its `Tether.Latched`, or a body in its `Beam` (any meets goal 2);
     - clamps: `Clamps.HeldBodies` across the grinder's dock group;
     - Fetch: `OrderKind.FetchForGrinder`;
     - anchoring: `Anchor.Anchored`;

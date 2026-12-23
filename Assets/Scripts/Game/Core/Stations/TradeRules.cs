@@ -117,6 +117,8 @@ public static class TradeRules
     /// </summary>
     static PartKind SoldAs(PartKind kind) => kind == PartKind.MooviumOmniThruster ? PartKind.PhotonOmniThruster : kind;
 
+    /// <summary>The share of trade stations (not the home station) that sell the Tractor beam.</summary>
+    public const double TractorStationChance = 0.25;
     /// <summary>The share of trade stations (not the home station) that sell the Warp Drive.</summary>
     public const double WarpDriveStationChance = 0.25;
 
@@ -273,6 +275,18 @@ public static class TradeRules
                 Part(converter, 2, converterRng.Range(1, 2));
                 Part(converter, 3, 1);
             }
+
+        // The Tractor beam: the same again, last.
+        if (!home)
+        {
+            var beamRng = new TradeRng(Seed(generatedId, key) ^ 0x2D47C9E1586AB30BL);
+            if (beamRng.Next01() < TractorStationChance)
+            {
+                Part(PartKind.TractorProjector, 1, beamRng.Range(1, 3));
+                Part(PartKind.TractorProjector, 2, beamRng.Range(1, 2));
+                Part(PartKind.TractorProjector, 3, 1);
+            }
+        }
         return offers;
     }
 

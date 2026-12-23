@@ -685,7 +685,7 @@ public class Player : MonoBehaviour
     }
 
     /// <summary>The ship holds this body: the tractor has it latched, a clamp holds it, or it is welded in a cargo bay.</summary>
-    bool Holds(AsteroidBody body) => (Ship.Tether != null && Ship.Tether.LatchedBody == body) || BodyWeld.IsHeld(body);
+    bool Holds(AsteroidBody body) => (Ship.Tether != null && Ship.Tether.LatchedBody == body) || (Ship.Beam != null && body != null && Ship.Beam.HeldBody == body) || BodyWeld.IsHeld(body);
 
     /// <summary>Lists the bodies whose centre of mass is inside the station's dock radius, and the nearest held body that isn't.</summary>
     void FindBodiesInRange()
@@ -717,6 +717,7 @@ public class Player : MonoBehaviour
     {
         Ship ship = Ship;
         if (ship.Tether != null && ship.Tether.LatchedBody == body) ship.Tether.Release("delivered");
+        if (ship.Beam != null && ship.Beam.HeldBody == body) ship.Beam.Release("delivered");
         if (ship.Clamps != null) ship.Clamps.LetGo(body);
         if (ship.Bays != null) ship.Bays.LetGo(body);
     }

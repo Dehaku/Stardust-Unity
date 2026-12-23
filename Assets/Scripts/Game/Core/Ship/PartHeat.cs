@@ -36,7 +36,7 @@ public static class PartHeat
     {
         switch (kind)
         {
-            case PartKind.Gyroscope: case PartKind.Battery: case PartKind.TowingTether: case PartKind.BuilderBay: case PartKind.Cockpit:
+            case PartKind.Gyroscope: case PartKind.Battery: case PartKind.TowingTether: case PartKind.TractorProjector: case PartKind.BuilderBay: case PartKind.Cockpit:
             case PartKind.PhotonThruster: case PartKind.Fabricator: case PartKind.Assembler: case PartKind.Electrolysis: case PartKind.Factory:
             case PartKind.MooviumOmniThruster: case PartKind.PhotonOmniThruster: case PartKind.MooviumThruster:
             case PartKind.MooviumProducer: case PartKind.GravititeProducer: case PartKind.Helium3Producer: case PartKind.CryoniteProducer:
@@ -110,7 +110,7 @@ public static class PartHeat
             // An omni-thruster, each way it pushes: its share of its normal thruster's heat.
             case PartKind.PropellantOmniThruster: return HighKW * PartDef.OmniShare;
             case PartKind.MooviumOmniThruster: case PartKind.PhotonOmniThruster: return MediumKW * PartDef.OmniShare;
-            case PartKind.TowingTether: case PartKind.BuilderBay: case PartKind.Cockpit: case PartKind.Electrolysis: case PartKind.Battery: case PartKind.SensorArray:
+            case PartKind.TowingTether: case PartKind.TractorProjector: case PartKind.BuilderBay: case PartKind.Cockpit: case PartKind.Electrolysis: case PartKind.Battery: case PartKind.SensorArray:
             case PartKind.SolarGenerator: case PartKind.Gyroscope:
             case PartKind.MooviumProducer: case PartKind.GravititeProducer: case PartKind.Helium3Producer: case PartKind.CryoniteProducer:
                 return LowKW;

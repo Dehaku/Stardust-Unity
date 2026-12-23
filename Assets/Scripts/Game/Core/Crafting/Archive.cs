@@ -203,7 +203,7 @@ public static class Archive
             lines.Add($"Trade stations don't sell it, but buy it for {PartShop.SellValue(kind):N0} cr at tier 1.");
             return lines;
         }
-        if (Conversions.IsConverter(kind))
+        if (Conversions.IsConverter(kind) || kind == PartKind.TractorProjector)
             lines.Add($"About 1 Trade station in 4 sells it (tiers 1 to 3, {PartShop.BuyPrice(kind, 1):N0} cr at tier 1).");
         else if (kind == PartKind.WarpDrive)
             lines.Add($"Only about 1 Trade station in 4 sells it (tiers 1 to 3, {PartShop.BuyPrice(kind, 1):N0} cr at tier 1), and about 1 Quest station in 4 its tier 1 blueprint.");

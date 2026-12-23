@@ -49,6 +49,8 @@ public class Ship : MonoBehaviour, IFlightCommander, IPartPanelSource
     /// <summary>The grinder's anchor (set from the Grinder part's panel).</summary>
     public GrinderAnchor Anchor { get; private set; }
     public TowingTether Tether { get; private set; }
+    /// <summary>The Tractor beam (does nothing without its part).</summary>
+    public TractorGrip Beam { get; private set; }
     public ShipBuildMode Build { get; private set; }
     public SensorArray Sensor { get; private set; }
     public MooringClamps Clamps { get; private set; }
@@ -113,6 +115,8 @@ public class Ship : MonoBehaviour, IFlightCommander, IPartPanelSource
         Anchor = GetComponent<GrinderAnchor>();
         if (Anchor == null) Anchor = gameObject.AddComponent<GrinderAnchor>(); // the grinder's anchor (does nothing without a grinder)
         Orbit = GetComponent<OrbitCamera>();
+        Beam = GetComponent<TractorGrip>();
+        if (Beam == null) Beam = gameObject.AddComponent<TractorGrip>();
     }
 
     void OnEnable()
@@ -120,6 +124,7 @@ public class Ship : MonoBehaviour, IFlightCommander, IPartPanelSource
         if (!All.Contains(this)) All.Add(this);
         ShipNetworkHub.Ensure();
         PartPanels.Ensure();
+        TractorReadout.Ensure();
         TransferRunner.Ensure();
         ShipNetworkHub.MarkDirty();
         Pilot.Changed += OnPilotChanged;

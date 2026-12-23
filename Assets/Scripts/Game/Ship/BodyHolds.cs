@@ -1,7 +1,7 @@
 using UnityEngine;
 
 /// <summary>
-/// Whether a body is held still: welded by any ship's mooring clamps, or latched by any ship's tractor tether. Reads each ship's own
+/// Whether a body is held still: welded by any ship's mooring clamps, latched by any ship's tether, or gripped by a Tractor beam. Reads each ship's own
 /// components (Ship.All, no scene searches) and keeps the answer per body for the frame it was asked in, so any number of grinders asking
 /// about the same body cost one pass. Allocation free.
 /// </summary>
@@ -14,12 +14,12 @@ public static class BodyHolds
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics() { cachedBody = null; cachedFrame = -1; }
 
-    /// <summary>True while a clamp holds this body or a tether is latched to it.</summary>
+    /// <summary>True while a clamp holds this body, a tether is latched to it or a Tractor beam grips it.</summary>
     public static bool IsHeld(AsteroidBody body)
     {
         if (body == null) return false;
         if (cachedFrame == Time.frameCount && cachedBody == body) return cachedHeld;
-        bool held = false;
+        bool held = TractorGrip.Holds(body);
         var ships = Ship.All;
         for (int i = 0; i < ships.Count && !held; i++)
         {

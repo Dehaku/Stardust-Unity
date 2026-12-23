@@ -8,6 +8,7 @@ public enum ToolSlot
     VeinCharge,
     SeamCharge,
     Tether,
+    Tractor,
     Clamps,
     BayDoors,
     Drills,
@@ -17,7 +18,7 @@ public enum ToolSlot
 /// <summary>The tools bar's layout and small decisions (ToolsBar draws it, GameHud.Tools.cs fills it in). Plain C#, tested in EditMode.</summary>
 public static class ToolsBarRules
 {
-    public const int Slots = 11, HandTools = 6;
+    public const int Slots = 12, HandTools = 6;
     /// <summary>A button's side, the gap between two, the wider gap between the hand tools and the switches, and the bar's margin, in canvas units.</summary>
     public const float Button = 48f, Gap = 5f, GroupGap = 14f, Pad = 5f;
     public const float Height = Button + 2f * Pad;

@@ -71,6 +71,8 @@ public enum PartKind
     FusionConverter,
     /// <summary>Splits an element from the hold into lighter ones (Conversions, ConverterRules), for a lot of electricity.</summary>
     FissionConverter,
+    /// <summary>The Tractor beam: grips a body or a ship and moves it, pushing only the target (TractorRules, TractorGrip). Not called TractorBeam: that is the Towing Tether's old name in saves.</summary>
+    TractorProjector,
 }
 
 /// <summary>
@@ -323,6 +325,7 @@ public sealed class PartDef
         new PartDef(PartKind.MooviumThruster, "Moovium thruster", "Pushes with three times a Thruster's push, on electricity: no propellant. Its back needs a clear line to space. Comes from the Celestial Engine.", new Int3(1, 1, 1), thrust: MooviumThrust, powerUse: MooviumPowerUse),
         new PartDef(PartKind.FusionConverter, "Fusion converter", "Fuses lighter elements from the hold into a heavier one. Pick the recipe on its panel. Its speed follows the power you give it: a gigawatt for full speed, a trickle on a small ship. Runs hot when it runs hard.", new Int3(3, 3, 3), buildSeconds: 30f, powerUse: ConverterRules.FullPowerKW),
         new PartDef(PartKind.FissionConverter, "Fission converter", "Splits an element from the hold into lighter ones. Pick the recipe on its panel. Its speed follows the power you give it: a gigawatt for full speed, a trickle on a small ship. Runs hot when it runs hard.", new Int3(3, 3, 3), buildSeconds: 30f, powerUse: ConverterRules.FullPowerKW),
+        new PartDef(PartKind.TractorProjector, "Tractor beam", "Grips a body or a ship and holds it in place beside yours: swing it round, push it off, pull it in or steer it with your flight keys. It pushes only the target, never your ship. It can feed what it holds to a grinder, turning it slowly if you like (right-click it).", new Int3(1, 1, 1), unique: true, powerUse: 100f),
     };
 
     /// <summary>Every part, in palette order.</summary>

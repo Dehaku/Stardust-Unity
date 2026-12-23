@@ -31,10 +31,11 @@ public partial class GameHud
     readonly string[] toolWhy = new string[ToolsBarRules.Slots];
     readonly ToolsBar.Look[] toolLooks = new ToolsBar.Look[ToolsBarRules.Slots];
     readonly string[] toolKeys = new string[ToolsBarRules.Slots];
-    readonly int[] toolAmounts = { -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 };
+    readonly int[] toolAmounts = { -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 };
     readonly StringBuilder toolSb = new StringBuilder(160);
     readonly Vector3[] toolCorners = new Vector3[4];
     int toolKeysVersion = -1, toolMask;
+    bool toolBeamHasKey;
     float toolStamp = -1f;
     ToolKind shownTool;
     int shownToolCount = -1;
@@ -61,7 +62,7 @@ public partial class GameHud
         if (Time.unscaledTime - toolStamp >= ToolsPoll || inHand != shownTool)
         {
             toolStamp = Time.unscaledTime;
-            if (toolKeysVersion != KeyBindings.Version) ReadToolKeys();
+            if (toolKeysVersion != KeyBindings.Version || toolBeamHasKey != (ship.Tether != null && ship.Tether.BeamHasKey)) ReadToolKeys();
             ReadTools(inHand);
             toolsBar.Place(toolMask, HudStrip.AtBottom);
             MakeRoomForTools();
@@ -96,7 +97,9 @@ public partial class GameHud
     {
         toolKeysVersion = KeyBindings.Version;
         for (int i = 0; i < ToolsBarRules.HandTools; i++) toolKeys[i] = KeyBindings.KeyText("Ship", "Tool" + (i + 1), (i + 1).ToString(Culture));
-        toolKeys[(int)ToolSlot.Tether] = KeyBindings.KeyText("Ship", "Tractor", "F");
+        toolBeamHasKey = ship.Tether != null && ship.Tether.BeamHasKey;
+        toolKeys[(int)ToolSlot.Tractor] = KeyBindings.KeyText("Ship", "Tractor", "F");
+        toolKeys[(int)ToolSlot.Tether] = toolBeamHasKey ? null : toolKeys[(int)ToolSlot.Tractor]; // with both, the key is the beam's
         toolKeys[(int)ToolSlot.Clamps] = KeyBindings.KeyText("Ship", "Clamp", "L");
         toolKeys[(int)ToolSlot.BayDoors] = KeyBindings.KeyText("Ship", "CargoDoors", "K");
         for (int i = 0; i < toolKeys.Length; i++) toolsBar.SetKey((ToolSlot)i, toolKeys[i] ?? "");
@@ -115,6 +118,7 @@ public partial class GameHud
             case PartKind.ChargeLauncher: return (int)ToolSlot.ChargeLauncher;
             case PartKind.OozeBeam: return (int)ToolSlot.OozeBeam;
             case PartKind.TowingTether: return (int)ToolSlot.Tether;
+            case PartKind.TractorProjector: return (int)ToolSlot.Tractor;
             case PartKind.MooringClamp: return (int)ToolSlot.Clamps;
             case PartKind.Drill: return (int)ToolSlot.Drills;
             case PartKind.Grinder: return (int)ToolSlot.Grinder;
@@ -194,6 +198,14 @@ public partial class GameHud
         pull.On = pull.Active || (tether != null && tether.Target != null);
         if (pull.Active) { pull.Dim = false; toolWhy[(int)ToolSlot.Tether] = null; }
         else if (toolWhy[(int)ToolSlot.Tether] == null && tether != null && tether.Target == null) { pull.Dim = true; toolWhy[(int)ToolSlot.Tether] = "Nothing in reach"; }
+
+        TractorGrip beam = ship.Beam;
+        ref ToolsBar.Look hold = ref toolLooks[(int)ToolSlot.Tractor];
+        hold.Active = beam != null && beam.Holding;
+        hold.On = hold.Active || (beam != null && beam.HasAim);
+        if (hold.Active) { hold.Dim = !beam.Powered; toolWhy[(int)ToolSlot.Tractor] = beam.Powered ? null : "No power"; }
+        else if (toolWhy[(int)ToolSlot.Tractor] == null && beam != null && !beam.HasAim) { hold.Dim = true; toolWhy[(int)ToolSlot.Tractor] = "Nothing in reach"; }
+        SetToolAmount(ToolSlot.Tractor, hold.Active ? Mathf.RoundToInt(beam.HeldMass) : -1);
 
         ref ToolsBar.Look grip = ref toolLooks[(int)ToolSlot.Clamps];
         grip.On = clampSet != null && clampSet.Engaged;
@@ -284,6 +296,10 @@ public partial class GameHud
                 if (ship.Tether == null) break;
                 if (ship.Tether.Latched) ship.Tether.Release(); else ship.Tether.TryLatch();
                 break;
+            case ToolSlot.Tractor:
+                if (ship.Beam == null) break;
+                if (ship.Beam.Holding) ship.Beam.Release(); else ship.Beam.TryGrip();
+                break;
             case ToolSlot.Clamps: if (clampSet != null) clampSet.Toggle(); break;
             case ToolSlot.BayDoors: if (cargoBays != null) cargoBays.Toggle(); break;
             case ToolSlot.Drills: SwitchAll(PartKind.Drill); break;
@@ -351,6 +367,7 @@ public partial class GameHud
         switch (slot)
         {
             case ToolSlot.Tether: return PartDef.Of(PartKind.TowingTether).Name;
+            case ToolSlot.Tractor: return PartDef.Of(PartKind.TractorProjector).Name;
             case ToolSlot.Clamps: return "Mooring clamps";
             case ToolSlot.BayDoors: return "Bay doors";
             case ToolSlot.Drills: return "Drills";
@@ -364,6 +381,7 @@ public partial class GameHud
         switch (slot)
         {
             case ToolSlot.Tether: return look.Active ? "Towing. Click to let go" : "Click to latch on to what you aim at";
+            case ToolSlot.Tractor: return look.Active ? "Gripping " + look.Tag + " Mass. Click to let go" : "Click to grip the body or ship you aim at";
             case ToolSlot.Clamps: return look.Active ? "Holding " + look.Tag + " Mass. Click to let go" : look.On ? "Engaged, nothing touching. Click to switch off" : "Off. Click to grip what touches them";
             case ToolSlot.BayDoors: return (look.Active ? "Moving. " : look.On ? "Open. " : "Closed. ") + (look.Tag != null ? "Carrying " + look.Tag + " Mass. " : "") + (look.On ? "Click to close" : "Click to open");
             case ToolSlot.Drills:

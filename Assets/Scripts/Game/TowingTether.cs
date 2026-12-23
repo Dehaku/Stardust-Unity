@@ -114,6 +114,10 @@ public class TowingTether : MonoBehaviour, IPartPanelSource
     /// <summary>The force the tether applied in the last physics step, in newtons.</summary>
     public float Force => lastForce;
     public float Range => range;
+    /// <summary>The ship has a Tractor beam as well: the tractor key is the beam's, and the tether latches from its panel or the tools bar (the key still lets it go).</summary>
+    public bool BeamHasKey => ship != null && ship.Beam != null && ship.Beam.Installed;
+    /// <summary>The unlit, additive material beams are drawn with.</summary>
+    public Material BeamMaterial => beamMaterial;
     /// <summary>What the tractor part's tier multiplies the pull by (its blocks times the size bonus; 1 at tier 1): a bigger beam pulls harder and so tows more Mass. Its range stays.</summary>
     public float Strength => tractorPart != null ? tractorPart.OutputScale : 1f;
     /// <summary>The strongest pull the beam gives, in newtons (its force cap times its tier's strength): what a tug works out the Mass it can tow from.</summary>
@@ -357,7 +361,7 @@ public class TowingTether : MonoBehaviour, IPartPanelSource
         if (!inputEnabled || !piloted || aTractor == null) { pressed = false; reelInput = 0f; }
         else { pressed = aTractor.WasPressedThisFrame(); reelInput = aReel.ReadValue<float>(); }
         if (Time.time < panelReelUntil) reelInput = panelReelDirection; // the panel's Reel in / out button, a step of PanelReelSeconds
-        if (pressed) { if (Latched) Release(); else TryLatch(); }
+        if (pressed) { if (Latched) Release(); else if (!BeamHasKey) TryLatch(); }
 
         if (latchedRb != null && latchedBody == null) { Release("body removed"); }
         if (!Installed) { Target = null; return; }

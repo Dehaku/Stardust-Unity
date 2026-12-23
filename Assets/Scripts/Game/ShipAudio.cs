@@ -48,6 +48,7 @@ public class ShipAudio : MonoBehaviour
     TowingTether tractor;
     AudioSource grindSource, thrusterSource, tractorSource, reelSource, effectSource, uiSource;
     float grinderLevel, thrusterLevel, tractorLevel, reelLevel;
+    bool gripped;
 
     void Awake()
     {
@@ -172,6 +173,9 @@ public class ShipAudio : MonoBehaviour
 
         bool latched = tractor != null && tractor.Latched;
         float humTarget = latched ? 0.3f + 0.7f * tractor.Tension : 0f;
+        bool grips = ship.Beam != null && ship.Beam.Holding;
+        if (grips != gripped) { gripped = grips; PlayWorld(grips ? latchClick : releaseHiss); }
+        if (grips && ship.Beam.Powered) humTarget = Mathf.Max(humTarget, 0.35f + 0.65f * ship.Beam.Effort); // the tether's hum, until the beam gets its own
         tractorLevel = Mathf.Lerp(tractorLevel, humTarget, t);
         Drive(tractorSource, tractorHum, tractorLevel, tractorVolume, tractorPitch);
 

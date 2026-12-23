@@ -128,7 +128,7 @@ public sealed class ShipStats
             s.StorageCapacity += p.Storage;
             if (def.Torque > 0f) { s.GyroTorque += p.Torque; s.GyroCount++; }
             if (p.Kind == PartKind.Grinder) s.HasGrinder = true;
-            if (p.Kind == PartKind.TowingTether) s.HasTether = true;
+            if (p.Kind == PartKind.TowingTether || p.Kind == PartKind.TractorProjector) s.HasTether = true; // something to move bodies with
             s.EnergyCapacity += p.EnergyCapacity;
             if (p.Kind == PartKind.SolarGenerator) s.SolarOutput += p.PowerOutput;
             else if (p.Kind == PartKind.ThermalGenerator) s.ThermalOutput += p.PowerOutput;

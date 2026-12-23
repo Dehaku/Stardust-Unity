@@ -147,6 +147,11 @@ More than one agent works in this project, sometimes at the same time.
   runs one, and only the one picked on its panel: never add them to `Recipes`, and never let orders, stock rules, other machines, prices or the
   Celestial Engine read them. Speed follows power (1 GW is full speed at tier 1, 10 MW is 1%), and they never empty the batteries
   (`PowerNetwork.DrawUpTo`). They are not the Fission and Fusion generators. Models: `Blender/converter_parts.py`.
+- **Tractor beam** (2026-12-23, `PartKind.TractorProjector`, `TractorGrip`, rules in `TractorRules`): grips bodies and ships and pushes **only the target**;
+  this ship never feels it. The Towing tether stays as the cheap cable. F grips or lets go, holding F steers the target with the flight keys, R twice feeds it
+  to a grinder in the docked group. Its panel's lathe switch turns the rock slowly while it is eaten. The speed readout on the target must show even
+  mm/s. Anything that asks "is this body held" must ask `TractorGrip.Holds` too. For later only: a marked queue, self-feeding, throw and catch.
+- **The grinder's pay** (2026-12-23): in total never less than the rock it took off a body (`Grinder.MeltZone`, `unpaid`), or a turning rock loses a fifth.
 - **Omni-thrusters** (2026-12-22): every one has 1/6 of the push of the normal thruster of its kind (`PartDef.OmniShare`; power, fuel and heat too) and needs no clear line
   to space. The Moovium thruster and Moovium omni-thruster come only from the Celestial Engine (`PartDef.EngineUnlock`); stations never sell them.
 - **The endgame is the Celestial Engine** (2026-12-21): "Our star is dying"; the home planet is flown to a new star. **Read ENDGAME.md** for what is decided, built and only proposed, and the megaprojects.

@@ -21,7 +21,7 @@ public static class PalettePages
         new Page("Flight and power", PartKind.Thruster, PartKind.PhotonThruster, PartKind.MooviumThruster, PartKind.PropellantOmniThruster,
             PartKind.PhotonOmniThruster, PartKind.MooviumOmniThruster,
             PartKind.Gyroscope, PartKind.Battery, PartKind.SolarGenerator, PartKind.Hyperdrive, PartKind.WarpDrive),
-        new Page("Mining", PartKind.Grinder, PartKind.TowingTether, PartKind.MassCannon, PartKind.LaserCutter, PartKind.ChargeLauncher,
+        new Page("Mining", PartKind.Grinder, PartKind.TowingTether, PartKind.TractorProjector, PartKind.MassCannon, PartKind.LaserCutter, PartKind.ChargeLauncher,
             PartKind.Drill, PartKind.OozeBeam, PartKind.Scoop),
         new Page("Industry", PartKind.Fabricator, PartKind.Assembler, PartKind.Refinery, PartKind.Electrolysis, PartKind.Factory,
             PartKind.MooviumProducer, PartKind.GravititeProducer, PartKind.Helium3Producer, PartKind.CryoniteProducer,

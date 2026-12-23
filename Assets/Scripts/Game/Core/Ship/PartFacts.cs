@@ -104,6 +104,10 @@ public static class PartFacts
             case PartKind.Refinery:
                 Add("Works at", Num(CraftingMachine.RateOf(CraftMachine.Refinery, blocks, tier)) + " Mass a second", "an Assembler of the same tier's speed");
                 break;
+            case PartKind.TractorProjector:
+                Add("Pushes", "with " + Num(TractorRules.Force(o)) + " N, on the target only", Num(TractorRules.BaseForce) + " N" + Out + "; no weight limit, heavy things just move slowly");
+                Add("Range", Num(TractorRules.Range(tier)) + " m", Num(TractorRules.BaseRange) + " m + " + Num(TractorRules.RangePerTier) + " m per tier above 1");
+                break;
             case PartKind.CargoBay:
                 Add("Holds a body up to", Grid(PartDef.Inner(d.SizeAt(tier))), "its size less one block each side (hollow inside)");
                 break;
@@ -242,6 +246,7 @@ public static class PartFacts
             case PartKind.BuilderBay: case PartKind.Cockpit: return "while its drones are out";
             case PartKind.Grinder: return "while grinding";
             case PartKind.TowingTether: return "while latched";
+            case PartKind.TractorProjector: return "while gripping";
             case PartKind.MooringClamp: return "while clamped";
             case PartKind.CargoBay: return "";
             case PartKind.LaserCutter: return "while cutting";

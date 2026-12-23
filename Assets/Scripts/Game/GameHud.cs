@@ -666,7 +666,8 @@ public partial class GameHud : MonoBehaviour
         TowingTether beam = ship.Tether;
         SensorArray sensor = ship.Sensor;
         Camera cam = Camera.main;
-        bool tetherOn = beam != null && beam.Installed, sensorOn = sensor != null && sensor.Installed;
+        bool tetherOn = beam != null && beam.Installed && (beam.Latched || !beam.BeamHasKey), // a Tractor beam marks its own aim (TractorReadout)
+            sensorOn = sensor != null && sensor.Installed;
         if ((!tetherOn && !sensorOn) || cam == null || canvas == null || (build != null && build.Active)) { targetRoot.gameObject.SetActive(false); return; }
 
         // The body: on the tether, else under the tether's aim, else under the Sensor Array's.
