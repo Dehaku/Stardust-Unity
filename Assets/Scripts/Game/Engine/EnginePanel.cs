@@ -16,7 +16,7 @@ public sealed partial class EnginePanel : MonoBehaviour
 {
     const float Width = 1180f, Height = 780f, Pad = 18f, TopBar = 58f, RefreshSeconds = 0.25f;
 
-    enum Page { Project, Contracts, Vault, Works }
+    enum Page { Project, Contracts, Vault, Works, Array }
 
     static EnginePanel instance;
 
@@ -144,8 +144,8 @@ public sealed partial class EnginePanel : MonoBehaviour
     Canvas canvas;
     RectTransform root, panel;
     TMP_Text status;
-    readonly Button[] tabs = new Button[4];
-    readonly RectTransform[] pages = new RectTransform[4];
+    readonly Button[] tabs = new Button[5];
+    readonly RectTransform[] pages = new RectTransform[5];
     float nextRefresh;
 
     static void Put(TMP_Text t, string text) { text ??= ""; if (t.text != text) t.text = text; }
@@ -180,7 +180,7 @@ public sealed partial class EnginePanel : MonoBehaviour
         TMP_Text title = Ui.Label(bar, "CELESTIAL ENGINE", 22f, Ui.Accent, UiWeight.Bold);
         title.characterSpacing = 4f;
         title.rectTransform.TopLeft(Pad, 14f, 290f, 32f);
-        string[] names = { "Project", "Contracts", "Vault", "Works" };
+        string[] names = { "Project", "Contracts", "Vault", "Works", "Array" };
         for (int i = 0; i < tabs.Length; i++)
         {
             int at = i;
@@ -194,6 +194,7 @@ public sealed partial class EnginePanel : MonoBehaviour
         BuildContracts(pages[1]);
         BuildVault(pages[2]);
         BuildWorks(pages[3]);
+        BuildArray(pages[4]);
         status = Ui.Label(panel, "", 15f, Ui.Dim);
         status.rectTransform.BottomBand(Pad, Pad, 10f, 28f);
         WindowFrame.Attach(panel, canvas, bar);
@@ -233,7 +234,8 @@ public sealed partial class EnginePanel : MonoBehaviour
             case Page.Project: RefreshProject(player, project); break;
             case Page.Contracts: RefreshContracts(player, project); break;
             case Page.Vault: RefreshVault(player, project); break;
-            default: RefreshWorks(player, project); break;
+            case Page.Works: RefreshWorks(player, project); break;
+            default: RefreshArray(project); break;
         }
     }
 

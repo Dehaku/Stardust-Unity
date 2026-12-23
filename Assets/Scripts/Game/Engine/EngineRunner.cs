@@ -82,6 +82,7 @@ public sealed partial class EngineRunner : MonoBehaviour
     /// <summary>The site works wherever the player is, as long as the game runs.</summary>
     void TickWorks(EngineProject project, float dt)
     {
+        TickArray(project, dt);
         worksFor += dt;
         if (worksFor < WorksSeconds) return;
         project.StepWorks(worksFor, HasBlueprint);

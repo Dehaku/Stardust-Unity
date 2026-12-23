@@ -551,7 +551,7 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
         Record = record, Radius = record.Spec.BoundingRadius, Family = GalaxyLayout.FieldOfSector(seed, record.Id.Sector)?.Family, Variant = VariantOf(record.Id),
     };
 
-    int VariantOf(BodyId id) => (int)(SeedHash.Hash(seed, id.Sector.X, id.Sector.Y, id.Sector.Z, id.Index) % StandInSet.Variants);
+    public int VariantOf(BodyId id) => (int)(SeedHash.Hash(seed, id.Sector.X, id.Sector.Y, id.Sector.Z, id.Index) % StandInSet.Variants);
 
     /// <summary>The rock moved to another sector (a record was kept for it where it ended up).</summary>
     void Rehome(Rock rock)

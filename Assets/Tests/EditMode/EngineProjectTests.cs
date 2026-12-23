@@ -6,6 +6,108 @@ using UnityEngine;
 /// <summary>The Celestial Engine's stages, pay, contracts and vault (EngineRules, EngineProject, EngineVault).</summary>
 public class EngineProjectTests
 {
+    static readonly GalacticPosition PlanetAt = GalacticPosition.FromMetres(new Double3(3000, 500, -900));
+
+    static GeneratedAsteroid Rock(GalacticPosition at, double mass)
+    {
+        var generator = new AsteroidGenerator(12345);
+        foreach (GeneratedAsteroid a in generator.Generate(Long3.Zero))
+            return new GeneratedAsteroid(a.Id, at, mass, a.BoundingRadius, a.Spacing, a.Family, a.ElementMask, a.ShapeSeed, a.PaletteSeed, a.LumpFraction, a.LumpFrequency, a.Rotation, a.Spin);
+        throw new System.InvalidOperationException("the home sector has asteroids");
+    }
+
+    [Test] public void TheArrayBringsAnAsteroidRoundThePlanetIntoTheVault()
+    {
+        const double radius = 600;
+        EngineProject p = Works();
+        var up = new Double3(0, 1, 0);
+        GalacticPosition mouth = PlanetAt + up * radius;
+        // From the side, straight over the far side, and nearly so.
+        foreach (Double3 from in new[] { new Double3(4000, 200, 0), new Double3(0, -5000, 0), new Double3(30, -900, 10) })
+        {
+            EngineHaul h = p.Haul(Rock(PlanetAt + from, 1000), 0);
+            double before = p.Vault.Total, lowest = double.MaxValue;
+            int steps = 0;
+            while (p.Hauls.Count > 0 && steps++ < 20000)
+            {
+                p.StepArray(0.05, PlanetAt, mouth, up);
+                if (h.Sunk <= 0f) lowest = System.Math.Min(lowest, (h.Position - PlanetAt).Length);
+            }
+            Assert.AreEqual(0, p.Hauls.Count, "it arrives");
+            Assert.Greater(lowest, radius + 40, "never through the planet");
+            Assert.AreEqual(1000, p.Vault.Total - before, 0.01);
+        }
+        Assert.AreEqual(3000, p.ArrayMass, 1e-6);
+        p.Haul(Rock(PlanetAt + new Double3(4000, 0, 0), 500), 0);
+        p.StepArray(3600, PlanetAt, mouth, up);
+        Assert.AreEqual(0, p.Hauls.Count, "one long step does it too");
+    }
+
+    [Test] public void AnAsteroidWaitsOverTheMouthWhileTheVaultIsFull()
+    {
+        EngineProject p = Works(1, 1);
+        var up = new Double3(0, 1, 0);
+        GalacticPosition mouth = PlanetAt + up * 600;
+        p.Vault.Add(Matter.Iron, p.Vault.FreeRoom - 200);
+        EngineHaul h = p.Haul(Rock(mouth + up * 300, 1000), 0);
+        for (int i = 0; i < 400; i++) p.StepArray(0.1, PlanetAt, mouth, up);
+        Assert.IsTrue(h.Waiting);
+        Assert.AreEqual(1, p.Hauls.Count);
+        p.Vault.Remove(Matter.Iron, 5000);
+        for (int i = 0; i < 400; i++) p.StepArray(0.1, PlanetAt, mouth, up);
+        Assert.AreEqual(0, p.Hauls.Count);
+    }
+
+    [Test] public void TheArraySearchHandsOutEveryAsteroidOnceNearestSectorsFirst()
+    {
+        var generator = new AsteroidGenerator(12345);
+        var search = new ArraySearch(12345, GalacticPosition.Zero);
+        var seen = new System.Collections.Generic.HashSet<BodyId>();
+        int gold = 0, asked = 0;
+        while (!search.Finished && asked++ < 9000)
+        {
+            while (search.NextRock(null, r => seen.Add(r.Id), out GeneratedAsteroid a))
+            {
+                if (seen.Count == 1) Assert.GreaterOrEqual(a.Mass, 5000, "the big ones first");
+                Assert.Less((a.Position - GalacticPosition.Zero).Length, ArraySearch.Reach + 2000);
+            }
+            if (search.NextSector(out Long3 sector)) search.Supply(generator.Generate(sector));
+        }
+        Assert.IsTrue(search.Finished);
+        Assert.Greater(seen.Count, 100);
+        int inReach = seen.Count;
+        search.Restart();
+        for (int i = 0; i < 9000 && !search.Finished; i++)
+        {
+            while (search.NextRock(null, r => !seen.Contains(r.Id), out _)) inReach++;
+            if (search.NextSector(out Long3 sector)) search.Supply(generator.Generate(sector));
+        }
+        Assert.AreEqual(seen.Count, inReach, "nothing was missed");
+        search.Restart();
+        Matter wanted = Matter.Iron;
+        for (int i = 0; i < 300 && gold < 20; i++)
+        {
+            while (search.NextRock(wanted, _ => true, out GeneratedAsteroid a)) { gold++; CollectionAssert.Contains(a.Makeup().Palette(), wanted); }
+            if (search.NextSector(out Long3 sector)) search.Supply(generator.Generate(sector));
+        }
+    }
+
+    [Test] public void TheArraysHaulsAreSaved()
+    {
+        EngineProject p = Works();
+        p.ArrayOn = true; p.ArrayWants = Matter.Gold;
+        EngineHaul h = p.Haul(Rock(PlanetAt, 777), 2);
+        var q = new EngineProject();
+        q.Apply(p.ToData());
+        Assert.IsTrue(q.ArrayOn);
+        Assert.AreEqual(Matter.Gold, q.ArrayWants);
+        Assert.AreEqual(1, q.Hauls.Count);
+        Assert.AreEqual(777, q.Hauls[0].Mass);
+        Assert.AreEqual(h.Position, q.Hauls[0].Position);
+        CollectionAssert.AreEqual(h.Makeup.Shares(), q.Hauls[0].Makeup.Shares());
+        Assert.AreEqual(h.Name, q.Hauls[0].Name);
+    }
+
     static EngineProject Works(double iron = 0, double carbon = 0, double copper = 0)
     {
         var p = new EngineProject();

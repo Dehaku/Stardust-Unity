@@ -59,8 +59,8 @@ public sealed partial class EnginePanel
         orderLines = new LineList(Ui.Node("List", body).Stretch(10f, 114f, 6f, 10f), 78f, 1, 96f);
     }
 
-    void CloseDropdowns() { productPick?.Close(); designPick?.Close(); }
-    bool DropdownOpen => (productPick != null && productPick.IsOpen) || (designPick != null && designPick.IsOpen);
+    void CloseDropdowns() { productPick?.Close(); designPick?.Close(); wantsPick?.Close(); }
+    bool DropdownOpen => (productPick != null && productPick.IsOpen) || (designPick != null && designPick.IsOpen) || (wantsPick != null && wantsPick.IsOpen);
 
     /// <summary>What can be ordered: every material, then every part with a blueprint. Made again when the blueprints change.</summary>
     void FillProducts(Player player)

@@ -9,7 +9,7 @@ public sealed partial class EngineSite
 {
     const float DeckRadius = 70f;
     /// <summary>Where the grinder's mouth is, in the site's own frame, and how wide it opens.</summary>
-    static readonly Vector3 MouthAt = new Vector3(0f, 4f, 118f);
+    public static readonly Vector3 MouthAt = new Vector3(0f, 4f, 118f);
     const float MouthRadius = 34f;
 
     readonly Transform[] sectionRoots = new Transform[EngineRules.Sections.Count];
@@ -110,6 +110,7 @@ public sealed partial class EngineSite
                 {
                     Transform dish = Shape(PrimitiveType.Sphere, t, new Vector3(-9f + i * 9f, 9f, 0f), new Vector3(8f, 2f, 8f), glass);
                     dish.localRotation = Quaternion.Euler(25f, 0f, (i - 1) * -20f);
+                    dishes.Add(dish);
                     Shape(PrimitiveType.Cylinder, t, new Vector3(-9f + i * 9f, 4.5f, 0f), new Vector3(1.4f, 4.5f, 1.4f), steel);
                 }
                 break;

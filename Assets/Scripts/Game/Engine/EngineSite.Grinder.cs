@@ -90,7 +90,9 @@ public sealed partial class EngineSite
             m.Look.localRotation = Quaternion.AngleAxis(m.Age * 35f, Vector3.up) * m.Turn;
             m.Look.localScale = m.Scale * Mathf.Lerp(1f, 0.12f, t * t);
         }
-        Chew(meals.Count > 0);
+        bool fed = Time.time < feedUntil;
+        if (fed) chewing = 1f;
+        Chew(fed || meals.Count > 0);
     }
 
     /// <summary>The noise and the crumbs while it eats.</summary>

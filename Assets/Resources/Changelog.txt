@@ -43,6 +43,7 @@
 - The Planet vault, a section of the engine site, stores matter and parts in bulk
 - The Ground grinder, a section of the engine site, swallows any body you drop in its mouth (T lets go of a held one) and puts all of its matter in the vault
 - The engine site's Works page: a Refinery and Electrolysis for the vault's rock and ice, three vault factories for materials and parts, and a home shipyard that builds a Ship catalog design
+- The Tractor array, a section of the engine site, reels asteroids within 12 km into the ground grinder by itself, big ones first, wherever you are
 - The Observatory, a section of the engine site, adds Find fields to the map (the nearest asteroid fields with a matter you pick, and their top three matters) and scans any planet or moon from afar
 - Right-click anything on the map for a menu: Align, Warp, Centre the map here, Scan matter
 

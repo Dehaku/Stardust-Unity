@@ -26,6 +26,9 @@ Finishing the engine isn't needed to gain from them. What is built says so.
     recipe of matter (`GeneratedAsteroid.Mass`, `Makeup`) in the vault and `Consume` it. No voxels are needed.
   - **To solve:** a body near a ship (200 m) loads as a real one, so the array must let go of it or keep it a stand-in; and a body already mined
     keeps its voxels in a file while its record has only the Mass it started with, so what is left in it must be saved or counted.
+  - **Built 2026-12-22** (`EngineProject.Array.cs`, `EngineRunner.Array.cs`): four beams, 12 km, 80 m/s, round the planet and never through it. A body is
+    used up in the world the moment it is picked and is only data after that, so ships pass through it. Left alone: bodies loaded or within 400 m of a ship,
+    named by a job, or changed in any way (mined, moved), which settles both points above. Big ones first: about 22 million Mass is in reach of the site.
 - **Vault factories:** Factories and crafting machines at the site work straight from the vault.
   Built 2026-12-22 (`EngineProject.Factories.cs`): three factories, one order each, 400 Mass a second; what goes into a product is made on the way. Parts need
   their blueprints. They run wherever the player is, while the game runs.
