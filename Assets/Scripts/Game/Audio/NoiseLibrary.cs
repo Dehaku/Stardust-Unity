@@ -5,7 +5,7 @@ using System.IO;
 using UnityEngine;
 
 /// <summary>The libraries in the Noise Library scene, one per game sound being chosen.</summary>
-public enum NoiseShelfKind { GrinderBite, BeamSplit, Music, AmbientSounds, GasGiant }
+public enum NoiseShelfKind { GrinderBite, BeamSplit, Music, AmbientSounds, GasGiant, FusionConverter, FissionConverter }
 
 /// <summary>One candidate sound in a library: an imported clip, or a synthesized one by ProceduralSounds.Library name.</summary>
 [Serializable]
@@ -27,6 +27,8 @@ public class NoiseOption
     public AudioClip LayerClip => Layer != null ? Layer : ProceduralSounds.Library(LayerProcedural);
     [Tooltip("The \"no sound\" choice.")]
     public bool Silent;
+    [Tooltip("Evens out how loud the candidates of one library are, so none wins by being louder. A pick takes it along as its SoundLevels volume.")]
+    public float Gain = 1f;
 }
 
 [Serializable]
@@ -41,7 +43,8 @@ public class NoiseShelf
 /// <summary>
 /// The Noise Library (Assets/Scenes/NoiseLibrary.unity, built by Stardust/Noise Library): candidate sounds for one game sound at a time, each
 /// played the way the game would play it, around the game's own sounds (SoundBank): the grinder's bite as the grinder loop starts and goes
-/// deeper; the beam's own split sounds as the laser's crack comes from the rock; music and ambient beds looped, crossfading as you cycle.
+/// deeper; the beam's own split sounds as the laser's crack comes from the rock; music and ambient beds looped, crossfading as you cycle; a
+/// converter running at the ship, following its power.
 /// Cycle with the arrows, repeat, and pick one per library; the picks go to Assets/ThirdParty/NoiseLibrary/Picks.txt (older picks for
 /// libraries that are gone stay in the file). Music and ambient tracks show a scrub bar. The grinder-bite and beam-split players stay for
 /// when those sounds are chosen again (add their shelves back in NoiseLibraryBuilder).
@@ -72,6 +75,9 @@ public class NoiseLibrary : MonoBehaviour
     // music and ambient beds
     float musicVolume = 0.6f, bedVolume = 0.5f, giantDepth = 0.5f;
     AudioSource ambience, ambienceOld;
+    // converters: where the Power slider is, 0 (100 kW) to 1 (1 GW), each step along it ten times the power
+    bool autoPower = true;
+    float powerAt = 0.75f, powerClock;
 
     struct Shot { public AudioSource Source; public float FadeFrom, FadeEnd; public float Volume; }
     readonly List<Shot> shots = new List<Shot>();
@@ -163,7 +169,9 @@ public class NoiseLibrary : MonoBehaviour
         }
     }
 
-    static bool Looped(NoiseShelfKind kind) => kind == NoiseShelfKind.Music || kind == NoiseShelfKind.AmbientSounds || kind == NoiseShelfKind.GasGiant;
+    static bool Looped(NoiseShelfKind kind) => kind == NoiseShelfKind.Music || kind == NoiseShelfKind.AmbientSounds || kind == NoiseShelfKind.GasGiant || Converter(kind);
+
+    static bool Converter(NoiseShelfKind kind) => kind == NoiseShelfKind.FusionConverter || kind == NoiseShelfKind.FissionConverter;
 
     // ---- grinder: the bite as it starts, then the game's grinder loop following how hard it eats (deeper = harder), a rest, again ----
 
@@ -236,7 +244,7 @@ public class NoiseLibrary : MonoBehaviour
         FadeAmbienceOut();
         if (o == null || o.Main == null) { status = o != null && o.Silent ? "Silence" : "Nothing to play (file missing)"; return; }
         ambience = MakeSource("Ambience", repeat);
-        ambience.spatialBlend = 0f;
+        ambience.spatialBlend = Converter(Shelf.Kind) ? 1f : 0f; // a converter is heard at the ship, the beds everywhere
         ambience.clip = o.Main;
         ambience.volume = 0f;
         ambience.Play();
@@ -255,6 +263,17 @@ public class NoiseLibrary : MonoBehaviour
         float k = dt / 1.5f;
         float want = (Shelf.Kind == NoiseShelfKind.Music ? musicVolume : bedVolume) * master;
         if (Shelf.Kind == NoiseShelfKind.GasGiant) want *= GiantLevel(giantDepth);
+        if (Converter(Shelf.Kind))
+        {
+            if (autoPower && playing)
+            {
+                powerClock += dt;
+                powerAt = 0.5f - 0.5f * Mathf.Cos(powerClock * Mathf.PI * 2f / PowerSweep);
+            }
+            float share = PowerShare(powerAt);
+            want = ConverterVolume * ConverterLevel(share) * Shelf.Options[index[shelf]].Gain * master;
+            if (ambience != null) ambience.pitch = ConverterPitch(share);
+        }
         if (ambience != null)
         {
             ambience.volume = Mathf.MoveTowards(ambience.volume, want * SoundLevels.Of(ambience.clip), k);
@@ -450,6 +469,16 @@ public class NoiseLibrary : MonoBehaviour
                 crackDistance = GUILayout.HorizontalSlider(crackDistance, 20f, 700f);
                 GUILayout.Label("Around it: the beam's hum, then the game's crack at the rock (" + (SoundBank.SliceCrack != null ? SoundBank.SliceCrack.name : "none") + ").", dim);
                 break;
+            case NoiseShelfKind.FusionConverter:
+            case NoiseShelfKind.FissionConverter:
+                float share = PowerShare(powerAt);
+                autoPower = GUILayout.Toggle(autoPower, " Power up and down on its own", toggle);
+                GUILayout.Label($"Power: {ConverterRules.PowerText(share * ConverterRules.FullPowerKW)}, converting {ConverterRules.RateText(share * ConverterRules.FullRate)}", body);
+                GUI.enabled = !autoPower;
+                powerAt = GUILayout.HorizontalSlider(powerAt, 0f, 1f);
+                GUI.enabled = true;
+                GUILayout.Label($"Played at the ship, 20 m from the camera: a soft, low murmur on a trickle, loud and higher at a gigawatt (volume {Mathf.RoundToInt(ConverterLevel(share) * 100f)}%, pitch {ConverterPitch(share):0.00}). The candidates are evened out in loudness.", dim);
+                break;
             case NoiseShelfKind.Music:
                 GUILayout.Label($"Music volume {Mathf.RoundToInt(musicVolume * 100f)}%", body);
                 musicVolume = GUILayout.HorizontalSlider(musicVolume, 0f, 1f);
@@ -473,6 +502,17 @@ public class NoiseLibrary : MonoBehaviour
         GUILayout.EndHorizontal();
         GUILayout.EndArea();
     }
+
+    const float ConverterVolume = 1f; // the candidates are evened out downwards
+    const float PowerSweep = 16f; // seconds from a trickle to full power and back
+
+    /// <summary>A converter's share of full power at a place on the slider: 0.01% (100 kW) to all of it (1 GW).</summary>
+    static float PowerShare(float at) => Mathf.Pow(10f, 4f * (Mathf.Clamp01(at) - 1f));
+
+    /// <summary>How loud a converter runs by its share of full power: always just heard, and most of the way there by a few hundred MW.</summary>
+    static float ConverterLevel(float share) => Mathf.Lerp(0.2f, 1f, Mathf.Pow(share, 0.4f));
+
+    static float ConverterPitch(float share) => Mathf.Lerp(0.85f, 1.12f, Mathf.Pow(share, 0.4f));
 
     /// <summary>A gas giant bed's level by depth (0 the atmosphere's edge, 1 the soft floor).</summary>
     static float GiantLevel(float depth) => Mathf.Lerp(0.2f, 1f, depth);

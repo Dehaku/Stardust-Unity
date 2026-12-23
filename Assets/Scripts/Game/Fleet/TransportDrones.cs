@@ -5,7 +5,8 @@ using UnityEngine;
 /// The Transport bay drones in flight. A drone is data (TransportDrone: a GalacticPosition, its cargo and where it is going): this steps them
 /// every physics step in doubles, so a shift of the floating origin or the sender freezing far away changes nothing, and they keep flying and
 /// deliver whether their vessel is live or stored. A small glowing box per drone is drawn at WorldOrigin.ToUnity of its position each frame.
-/// On arrival it hands the cargo over: into a vessel's hold (the player's too), or sold at a Trade station (the credits go to the player).
+/// On arrival it hands the cargo over: into a vessel's hold (the player's too), sold at a Trade station, or to the Celestial Engine (EngineDropOff: into
+/// the planet vault, or handed over to the projects); credits go to the player.
 /// What doesn't fit, or a target that is gone, sends it back to the sender; with no sender left the cargo is lost. Saved in fleet.json.
 /// </summary>
 [DefaultExecutionOrder(110)]
@@ -97,7 +98,8 @@ public class TransportDrones : MonoBehaviour
             TransportDrone d = drones[i];
             if (!Where(d.Destination, out GalacticPosition goal))
             {
-                if (!d.Returning) d.Returning = true; // the target is gone: home
+                if (d.Destination.Kind == UnloadKind.Engine) { } // the site never goes away: just after a load its place isn't known yet, so wait
+                else if (!d.Returning) d.Returning = true; // the target is gone: home
                 else if (!SenderExists(d)) { Remove(i); continue; } // nowhere to go
                 d.Age += dt;
                 continue;
@@ -116,12 +118,13 @@ public class TransportDrones : MonoBehaviour
         drones.RemoveAt(i);
     }
 
-    /// <summary>A vessel's place (live or stored) or a station's, as a galactic position.</summary>
+    /// <summary>A vessel's place (live or stored), a station's or the Celestial Engine's, as a galactic position.</summary>
     public static bool PlaceOf(UnloadTarget target, out GalacticPosition at) => Where(target, out at);
 
     static bool Where(UnloadTarget target, out GalacticPosition at)
     {
         at = GalacticPosition.Zero;
+        if (target.Kind == UnloadKind.Engine) return TransportTargets.EngineAt(out at);
         if (target.Kind == UnloadKind.Station)
         {
             foreach (Station s in Station.All)
@@ -149,6 +152,7 @@ public class TransportDrones : MonoBehaviour
     {
         FleetManager fleet = FleetManager.Active;
         UnloadTarget dest = d.Destination;
+        if (dest.Kind == UnloadKind.Engine) return ArriveAtEngine(d, fleet);
         if (dest.Kind == UnloadKind.Station)
         {
             Player p = Player.Active;
@@ -184,6 +188,29 @@ public class TransportDrones : MonoBehaviour
         if (left < 0.01f) return true;
         if (!d.Returning) { d.Returning = true; Note($"{NameOf(d.FromId)}'s drone found no room for {left:0.#} Mass at {NameOf(dest.VesselId)}: flying it back"); } // carry the rest home
         return false;
+    }
+
+    /// <summary>The drone is at the Celestial Engine's site: into the vault or handed over. What the site won't take (Organic Goo with the vault full) flies home.</summary>
+    bool ArriveAtEngine(TransportDrone d, FleetManager fleet)
+    {
+        Player p = Player.Active;
+        EngineProject project = EngineRunner.Project;
+        if (p == null || project == null) return false; // the game is being left: it waits
+        EngineDrop drop = EngineDropOff.Deliver(project, d.Cargo);
+        if (drop.Credits > 0) p.State.AddCredits(drop.Credits);
+        Delivered++;
+        string sender = NameOf(d.FromId);
+        if (drop.Taken > 0.01)
+        {
+            string did = EngineDropOff.Describe(drop);
+            Note($"{sender}'s drone {did} at the {EngineDropOff.SiteName}");
+            if (fleet != null && fleet.Roster.Resolve(d.FromId) == fleet.Roster.PilotedId) p.Say($"Transport drone {did}");
+            if (drop.ContractFilled) p.Say("Council contract filled by a Transport drone");
+        }
+        if (d.Mass < 0.01f) return true;
+        Note($"{sender}'s drone: the {EngineDropOff.SiteName} won't take {d.Mass:0.#} Mass (the vault is full), flying it back");
+        d.Returning = true;
+        return !SenderExists(d);
     }
 
     static readonly Unity.Profiling.ProfilerMarker ProfileLateUpdate = new Unity.Profiling.ProfilerMarker("Stardust.TransportDrones.LateUpdate");

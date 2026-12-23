@@ -82,7 +82,7 @@ public class DerelictMarkers : MonoBehaviour
             if (distance > Derelict.MarkerRange || d.Looted) continue;
             Waypoint waypoint = waypoints.Add(new WaypointKey(WaypointKind.Derelict, 0, d.Key), d.WreckName, Derelict.MarkerColour, WorldOrigin.ToGalactic(d.transform.position));
             waypoint.Thing = d.Data;
-            if (!waypoint.On || mapOpen) continue;
+            if (!waypoint.Drawable || mapOpen) continue;
             Vector3 direction = (d.transform.position - camPos).normalized;
             Vector3 screen = cam.WorldToScreenPoint(camPos + direction * 1000f);
             bool behind = screen.z <= 0f;

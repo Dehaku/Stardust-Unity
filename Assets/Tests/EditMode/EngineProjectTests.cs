@@ -76,49 +76,179 @@ public class EngineProjectTests
         Assert.AreEqual(0, p.Hauls.Count);
     }
 
-    [Test] public void TheArraySearchHandsOutEveryAsteroidOnceNearestSectorsFirst()
+    /// <summary>Goes through the whole search, handing every asteroid to Each.</summary>
+    static void Sweep(ArraySearch search, AsteroidGenerator generator, Matter? wants, Action<GeneratedAsteroid> each)
+    {
+        for (int guard = 0; !search.Finished; guard++)
+        {
+            Assert.Less(guard, 100000, "it ends");
+            if (!search.Ready) { search.Build(5); continue; }
+            while (search.NextRock(wants, _ => true, out GeneratedAsteroid a)) each(a);
+            if (search.NextSector(out Long3 sector)) search.Supply(generator.Generate(sector));
+        }
+        while (search.NextRock(wants, _ => true, out GeneratedAsteroid a)) each(a);
+    }
+
+    [Test] public void TheArraySearchHandsOutEveryAsteroidInReachOnce()
+    {
+        const double reach = 12000.0;
+        var generator = new AsteroidGenerator(12345);
+        // Every asteroid there is, from every sector in reach.
+        var all = new HashSet<BodyId>();
+        for (long x = -6; x <= 6; x++) for (long y = -6; y <= 6; y++) for (long z = -6; z <= 6; z++)
+        {
+            var sector = new Long3(x, y, z);
+            if ((GalacticPosition.CentreOf(sector) - GalacticPosition.Zero).Length > reach) continue;
+            foreach (GeneratedAsteroid a in generator.Generate(sector)) all.Add(a.Id);
+        }
+        Assert.Greater(all.Count, 100);
+        foreach (bool smallest in new[] { false, true })
+        {
+            var search = new ArraySearch(12345, GalacticPosition.Zero, reach, smallest, generator.SatellitesOfCell);
+            for (int round = 0; round < 2; round++) // the second time it knows which sectors to pass over
+            {
+                var seen = new HashSet<BodyId>();
+                int size = -1;
+                Sweep(search, generator, null, a =>
+                {
+                    Assert.IsTrue(seen.Add(a.Id), "once only");
+                    int s = a.Mass >= 5000 ? 2 : a.Mass >= 500 ? 1 : 0;
+                    if (smallest) s = 2 - s;
+                    if (size >= 0) Assert.LessOrEqual(s, size, "all of one size before the next");
+                    size = s;
+                });
+                Assert.IsTrue(all.SetEquals(seen), $"{seen.Count} of {all.Count}");
+                Assert.AreEqual(1.0, search.Progress, 1e-9);
+                search.Restart();
+                Assert.AreEqual(0.0, search.Progress, 1e-9);
+            }
+            int iron = 0;
+            Sweep(search, generator, Matter.Iron, a => { iron++; CollectionAssert.Contains(a.Makeup().Palette(), Matter.Iron); });
+            Assert.Greater(iron, 10);
+            Assert.Less(iron, all.Count);
+        }
+    }
+
+    [Test] public void TheArraySearchIsMadeALittleAtATimeAndGrowsWithItsReach()
     {
         var generator = new AsteroidGenerator(12345);
-        var search = new ArraySearch(12345, GalacticPosition.Zero);
-        var seen = new System.Collections.Generic.HashSet<BodyId>();
-        int gold = 0, asked = 0;
-        while (!search.Finished && asked++ < 9000)
+        int last = 0;
+        foreach (double reach in new[] { 12000.0, 32000.0 })
         {
-            while (search.NextRock(null, r => seen.Add(r.Id), out GeneratedAsteroid a))
+            var search = new ArraySearch(12345, GalacticPosition.Zero, reach, false, generator.SatellitesOfCell);
+            Assert.IsFalse(search.Ready);
+            Assert.IsFalse(search.NextSector(out _));
+            Assert.IsFalse(search.Finished);
+            int steps = 0;
+            while (!search.Ready) { search.Build(2); steps++; }
+            Assert.Greater(steps, 1);
+            Assert.Less(steps, 200, "a few seconds of frames");
+            Assert.Greater(search.SectorCount, last);
+            Assert.Less(search.SectorCount, 4000, "only the sectors worth a look, of the 17,000 in reach");
+            last = search.SectorCount;
+        }
+    }
+
+    [Test] public void TheArrayKeepsSayingThereIsNoneUntilItFindsOne()
+    {
+        var generator = new AsteroidGenerator(12345);
+        var search = new ArraySearch(12345, GalacticPosition.Zero, 12000, false, generator.SatellitesOfCell);
+        while (!search.Ready) search.Build(10);
+        string Now(Matter? wants, ArrayState state = ArrayState.Looking) => ArrayWords.Say(state, wants, 12000, search.Progress, search.NothingFound, 41.2);
+        Assert.AreEqual("Looking for Phosphorus: 0% of its range", Now(Matter.Phosphorus));
+        Assert.AreEqual("Looking for asteroids and comets: 0% of its range", Now(null));
+        search.Note(true);
+        Assert.AreEqual("No asteroid or comet with Phosphorus within 12 km. Looks again in 42 s", Now(Matter.Phosphorus, ArrayState.NoneLeft));
+        search.Restart();
+        Assert.AreEqual("No asteroid or comet with Phosphorus within 12 km. Looking again: 0%", Now(Matter.Phosphorus));
+        while (search.NextSector(out Long3 sector)) { search.Supply(generator.Generate(sector)); if (search.NextRock(null, _ => true, out _)) break; }
+        Assert.IsFalse(search.NothingFound);
+        StringAssert.StartsWith("Looking for Phosphorus: ", Now(Matter.Phosphorus));
+        search.Note(true);
+        search.Restart(true);
+        Assert.IsFalse(search.NothingFound, "something else is looked for");
+        foreach (ArrayState state in Enum.GetValues(typeof(ArrayState))) Assert.IsNotEmpty(ArrayWords.Say(state, null, 32000, 0.4, true, 5));
+    }
+
+    [Test] public void TheArrayReachesBehindThePlanetWithoutTouchingIt()
+    {
+        const double radius = 900;
+        EngineProject p = Works();
+        Double3 up = new Double3(0.3, 0.8, -0.5).Normalized;
+        GalacticPosition mouth = PlanetAt + up * radius;
+        foreach (double height in new[] { 30.0, 200.0, 3000.0, 11000.0 }) // the exact far side, from just over the ground to as far as it reaches
+            foreach (double step in new[] { 0.016, 0.3 })
             {
-                if (seen.Count == 1) Assert.GreaterOrEqual(a.Mass, 5000, "the big ones first");
-                Assert.Less((a.Position - GalacticPosition.Zero).Length, ArraySearch.Reach + 2000);
+                EngineHaul h = p.Haul(Rock(PlanetAt - up * (radius + height), 100), 0);
+                double lowest = double.MaxValue;
+                int steps = 0;
+                while (p.Hauls.Count > 0 && steps++ < 60000)
+                {
+                    p.StepArray(step, PlanetAt, mouth, up);
+                    if (h.Sunk <= 0f) lowest = Math.Min(lowest, (h.Position - PlanetAt).Length);
+                }
+                Assert.AreEqual(0, p.Hauls.Count, $"it arrives from {height} m over the far side");
+                Assert.Greater(lowest, radius, "never in the planet");
             }
-            if (search.NextSector(out Long3 sector)) search.Supply(generator.Generate(sector));
-        }
-        Assert.IsTrue(search.Finished);
-        Assert.Greater(seen.Count, 100);
-        int inReach = seen.Count;
-        search.Restart();
-        for (int i = 0; i < 9000 && !search.Finished; i++)
+    }
+
+    [Test] public void AProjectAfterTheArrayAddsABeamAndReach()
+    {
+        var p = new EngineProject();
+        FinishStages(p, 3);
+        p.Finish(EngineSection.TractorArray);
+        Assert.AreEqual(8, p.ProjectsDone);
+        Assert.AreEqual(4, p.ArrayBeams);
+        Assert.AreEqual(12000.0, p.ArrayReach);
+        p.Finish(EngineSection.MooviumThruster);
+        Assert.AreEqual(5, p.ArrayBeams);
+        Assert.AreEqual(17000.0, p.ArrayReach);
+        FinishStages(p = new EngineProject(), 5);
+        Assert.IsTrue(p.AllDone);
+        Assert.AreEqual(8, p.ArrayBeams);
+        Assert.AreEqual(32000.0, p.ArrayReach);
+        p.ArrayOn = true;
+        for (int i = 0; i < 8; i++) { Assert.IsTrue(p.ArrayReady); p.Haul(Rock(PlanetAt, 100 + i), 0); }
+        Assert.IsFalse(p.ArrayReady);
+        var q = new EngineProject();
+        q.Apply(p.ToData());
+        Assert.AreEqual(8, q.Hauls.Count);
+    }
+
+    [Test] public void ACometBecomesAHaulWithItsOwnMassAndMatter()
+    {
+        for (ulong seed = 1; seed < 40; seed++)
         {
-            while (search.NextRock(null, r => !seen.Contains(r.Id), out _)) inReach++;
-            if (search.NextSector(out Long3 sector)) search.Supply(generator.Generate(sector));
+            CometPlan comet = CometRules.Plan(seed);
+            EngineHaul h = EngineHaul.OfComet(comet, PlanetAt);
+            Assert.IsTrue(h.IsComet);
+            StringAssert.StartsWith("Comet: Water Ice with ", h.Name);
+            Assert.AreEqual(comet.Mass, h.Mass);
+            double[] want = CometRules.SharesOf(comet.Spec);
+            float[] got = h.Makeup.Shares();
+            Assert.AreEqual(want.Length, got.Length);
+            for (int i = 0; i < want.Length; i++) Assert.AreEqual(want[i], got[i], 1e-3, h.Makeup.Palette()[i].ToString());
+            Assert.IsTrue(ArraySearch.Holds(h.Makeup, Matter.Ammonia));
+            Assert.IsFalse(ArraySearch.Holds(h.Makeup, Matter.Gold));
         }
-        Assert.AreEqual(seen.Count, inReach, "nothing was missed");
-        search.Restart();
-        Matter wanted = Matter.Iron;
-        for (int i = 0; i < 300 && gold < 20; i++)
-        {
-            while (search.NextRock(wanted, _ => true, out GeneratedAsteroid a)) { gold++; CollectionAssert.Contains(a.Makeup().Palette(), wanted); }
-            if (search.NextSector(out Long3 sector)) search.Supply(generator.Generate(sector));
-        }
+        EngineProject p = Works();
+        p.Haul(EngineHaul.OfComet(CometRules.Plan(7), PlanetAt));
+        var q = new EngineProject();
+        q.Apply(p.ToData());
+        Assert.IsTrue(q.Hauls[0].IsComet);
+        Assert.IsFalse(q.Haul(Rock(PlanetAt, 10), 0).IsComet);
     }
 
     [Test] public void TheArraysHaulsAreSaved()
     {
         EngineProject p = Works();
-        p.ArrayOn = true; p.ArrayWants = Matter.Gold;
+        p.ArrayOn = true; p.ArrayWants = Matter.Gold; p.ArraySmallestFirst = true;
         EngineHaul h = p.Haul(Rock(PlanetAt, 777), 2);
         var q = new EngineProject();
         q.Apply(p.ToData());
         Assert.IsTrue(q.ArrayOn);
         Assert.AreEqual(Matter.Gold, q.ArrayWants);
+        Assert.IsTrue(q.ArraySmallestFirst);
         Assert.AreEqual(1, q.Hauls.Count);
         Assert.AreEqual(777, q.Hauls[0].Mass);
         Assert.AreEqual(h.Position, q.Hauls[0].Position);
@@ -329,25 +459,192 @@ public class EngineProjectTests
         p.HandOver(Matter.Regolith, 3200);
         p.HandOver(Matter.Steel, 600);
         Assert.AreEqual(2, p.StagesDone);
-        Assert.AreEqual(100000.0, p.Vault.Room);
+        Assert.AreEqual(170000.0, p.Vault.Room);
     }
 
+    /// <summary>What the vault held when it grew by whole stages (until 2026-12-23).</summary>
+    static double RoomByStage(EngineProject p) => p.Done(EngineSection.Vault) ? 100000.0 * Math.Pow(5.0, Math.Max(0, p.StagesDone - 2)) : 0.0;
+
     [Test]
-    public void TheVaultGrowsWithEachStage()
+    public void TheVaultGrowsWithEachProjectAndIsNeverSmallerThanItWas()
     {
         var p = new EngineProject();
         Assert.AreEqual(0.0, p.Vault.Add(Matter.Iron, 10), "no vault yet");
         double last = 0.0;
-        for (int s = 2; s <= EngineRules.StageCount; s++)
+        foreach (EngineSectionDef d in EngineRules.Sections)
         {
-            p = new EngineProject();
-            FinishStages(p, s);
-            Assert.Greater(p.Vault.Room, last);
+            Assert.IsTrue(p.Finish(d.Section));
+            Assert.GreaterOrEqual(p.Vault.Room, RoomByStage(p), d.Name);
+            if (p.Done(EngineSection.Vault)) Assert.Greater(p.Vault.Room, last, d.Name);
             last = p.Vault.Room;
+        }
+        Assert.AreEqual(12500000.0, last);
+        Assert.AreEqual(last, EngineRules.VaultCapacity(true, 99));
+        // Within a stage the order is free: the last section of each stage first.
+        p = new EngineProject();
+        while (!p.AllDone)
+        {
+            for (int i = EngineRules.Sections.Count - 1; i >= 0; i--) if (p.Finish(EngineRules.Sections[i].Section)) break;
+            Assert.GreaterOrEqual(p.Vault.Room, RoomByStage(p));
         }
         Assert.AreEqual(last - 5.0, p.Vault.Add(Matter.Iron, last - 5.0));
         Assert.AreEqual(5.0, p.Vault.Add(Matter.Gold, 100), 1e-3, "only what fits");
         Assert.AreEqual(5.0, p.Vault.Remove(Matter.Gold, 100), 1e-3);
+    }
+
+    [Test]
+    public void EachProjectOpensAContractThatIsPostedAtOnce()
+    {
+        var p = new EngineProject();
+        int want = 3;
+        foreach (EngineSectionDef d in EngineRules.Sections)
+        {
+            p.Finish(d.Section);
+            p.TickContracts(5, now);
+            Assert.AreEqual(want++, p.Contracts.Count, d.Name);
+            var kinds = new HashSet<Matter>();
+            foreach (EngineContract c in p.Contracts) { Assert.IsTrue(c.Open); Assert.IsTrue(kinds.Add(c.Matter), "never the same twice at once"); }
+        }
+        Assert.AreEqual(14, p.Contracts.Count);
+        var q = new EngineProject();
+        q.Apply(p.ToData());
+        Assert.AreEqual(14, q.Contracts.Count);
+        for (int i = 0; i < 14; i++) { Assert.AreEqual(p.Contracts[i].Matter, q.Contracts[i].Matter); Assert.AreEqual(p.Contracts[i].Left, q.Contracts[i].Left, 1e-6); }
+        q.Clear();
+        Assert.AreEqual(3, q.Contracts.Count);
+    }
+
+    [Test]
+    public void ASaveWithThreeContractsGetsItsNewSlotsAndKeepsWhatItHeld()
+    {
+        var p = new EngineProject();
+        FinishStages(p, 3);
+        p.TickContracts(5, now);
+        EngineSave old = p.ToData();
+        Array.Resize(ref old.contracts, 3); // as saved before the slots grew
+        old.contracts[1].nextTicks = now.AddSeconds(300).Ticks;
+        var q = new EngineProject();
+        q.Apply(old);
+        Assert.AreEqual(9, q.Contracts.Count);
+        Assert.AreEqual(p.Contracts[0].Matter, q.Contracts[0].Matter);
+        q.TickContracts(5, now);
+        Assert.IsFalse(q.Contracts[1].Open, "it still waits");
+        for (int i = 3; i < 9; i++) Assert.IsTrue(q.Contracts[i].Open);
+        old.contracts = null;
+        q.Apply(old);
+        Assert.AreEqual(9, q.Contracts.Count);
+        // More than the progress opens are kept too.
+        EngineSave more = p.ToData();
+        foreach (EngineSectionSave s in more.sections) if (s.section != EngineSection.SurveyCamp.ToString()) s.done = false;
+        q.Apply(more);
+        Assert.AreEqual(9, q.Contracts.Count);
+    }
+
+    static EngineProject GrinderOnly()
+    {
+        var p = new EngineProject();
+        FinishStages(p, 1);
+        p.Finish(EngineSection.GroundGrinder);
+        return p;
+    }
+
+    [Test]
+    public void WithNoVaultTheGrinderUsesWhatIsNeededAndWastesTheRest()
+    {
+        EngineProject p = GrinderOnly();
+        Assert.IsTrue(p.GrindsToWaste);
+        Assert.AreEqual(0.0, p.Grind(Rock(10, 20)), "nothing goes in the usual way");
+        Assert.IsNotNull(p.WhyNotGrind(10), "the array still needs the vault");
+        // The vault needs 3,400 Planetcrete and 600 Steel: Basalt is Planetcrete, Iron is nothing to it.
+        EngineWaste quote = p.QuoteWaste(Rock(4563, 1200));
+        Assert.AreEqual(1200.0, quote.Used, 1e-3);
+        Assert.AreEqual("No vault yet: 1,200 of 5,763 Mass is used, the rest is wasted", quote.Warning);
+        Assert.AreEqual(0.0, p.Given(EngineSection.Vault, 0), "asking changes nothing");
+        int pays = p.Quote(Matter.Basalt, 1200).Credits;
+        EngineWaste done = p.GrindToWaste(Rock(4563, 1200));
+        Assert.AreEqual(quote.Used, done.Used);
+        Assert.AreEqual(pays, done.Credits);
+        Assert.AreEqual(quote.Credits, done.Credits);
+        Assert.AreEqual("1,200 Mass used, 4,563 wasted", done.Report);
+        Assert.AreEqual(1200.0, p.Given(EngineSection.Vault, 0), 1e-3);
+        Assert.IsTrue(p.Vault.IsEmpty);
+        StringAssert.Contains("all of it is wasted", p.QuoteWaste(Rock(50, 0)).Warning);
+        StringAssert.Contains("all of its 50 Mass is used", p.QuoteWaste(Rock(0, 50)).Warning);
+        // Basalt and Regolith fill the same need: together no more than it takes.
+        var both = new BodyContents();
+        both.Add(Matter.Basalt, 2000); both.Add(Matter.Regolith, 2000);
+        Assert.AreEqual(2200.0, p.QuoteWaste(both).Used, 1e-3);
+    }
+
+    [Test]
+    public void AContractCountsForAGrinderWithNoVaultAndTryingItTellsNobody()
+    {
+        EngineProject p = GrinderOnly();
+        p.TickContracts(5, now);
+        int told = 0;
+        p.SectionDone += _ => told++;
+        EngineContract asked = null;
+        foreach (EngineContract c in p.Contracts) if (p.Needed(c.Matter) <= 0.0) asked = c;
+        Assert.IsNotNull(asked, "one of them asks for something no project needs");
+        var body = new BodyContents();
+        body.Add(asked.Matter, (float)asked.Mass + 500f);
+        body.Add(Matter.Steel, 600);
+        if (asked.Matter != Matter.Basalt) body.Add(Matter.Basalt, 3400);
+        double left = asked.Left;
+        EngineWaste quote = p.QuoteWaste(body);
+        Assert.AreEqual(500.0, quote.Wasted, 1.0);
+        Assert.IsTrue(quote.ContractFilled);
+        Assert.AreEqual(0, told);
+        Assert.IsTrue(p.GrindsToWaste, "the vault isn't done by asking");
+        Assert.IsTrue(asked.Open);
+        Assert.AreEqual(left, asked.Left);
+        EngineWaste done = p.GrindToWaste(body);
+        Assert.AreEqual(quote.Used, done.Used, 1e-6);
+        Assert.AreEqual(quote.Credits, done.Credits);
+        Assert.AreEqual(1, told, "it finished the vault");
+        Assert.IsFalse(p.GrindsToWaste);
+        Assert.AreEqual(0.0, p.QuoteWaste(body).Mass, "with a vault a body goes into it");
+        Assert.IsFalse(asked.Open);
+    }
+
+    [Test]
+    public void TheVaultKnowsItsWorthAndTrashingIsNeverMoreThanThereIs()
+    {
+        EngineProject p = Works();
+        var hull = new PartType(PartKind.Hull, 1);
+        p.Vault.Add(Matter.Gold, 1000); p.Vault.Add(Matter.OrganicGoo, 50);
+        p.Vault.DepositPart(hull, 4, Vec3.Zero);
+        Assert.AreEqual(Economy.SaleValue(Matter.Gold, 1000), p.Vault.Worth(Matter.Gold), 0.5);
+        Assert.AreEqual(0.0, p.Vault.Worth(Matter.OrganicGoo));
+        Assert.AreEqual(p.Vault.Worth(Matter.Gold) + 4 * PartShop.SellValue(PartKind.Hull), p.Vault.WorthOfAll, 1e-6);
+        Assert.AreEqual(300.0, p.Vault.Trash(Matter.Gold, 300));
+        Assert.AreEqual(700.0, p.Vault.Trash(Matter.Gold, double.MaxValue));
+        Assert.AreEqual(0.0, p.Vault.Trash(Matter.Gold, 10));
+        Assert.AreEqual(3, p.Vault.TrashParts(hull, 3));
+        Assert.AreEqual(1, p.Vault.TrashParts(hull, 100));
+        Assert.AreEqual(0, p.Vault.TrashParts(hull, 1));
+        var guard = new TrashGuard();
+        Assert.IsTrue(guard.Asks(0.0));
+        guard.Confirmed(5.0);
+        Assert.IsFalse(guard.Asks(64.9));
+        Assert.IsTrue(guard.Asks(65.0));
+    }
+
+    [Test]
+    public void TheLastMinuteCountsRisesAndFalls()
+    {
+        var h = new MinuteHistory(2);
+        h.LastMinute(0, out double gained, out double used);
+        Assert.AreEqual(0.0, gained + used, "nothing is known yet");
+        for (int i = 0; i <= 200; i++) { double[] row = h.Next(); row[0] = i * 2.0; row[1] = i % 2 == 0 ? 100.0 : 97.0; }
+        h.LastMinute(0, out gained, out used);
+        Assert.AreEqual(120.0, gained, 1e-6); Assert.AreEqual(0.0, used);
+        h.LastMinute(-1, out gained, out used);
+        Assert.AreEqual(210.0, gained, 1e-6); Assert.AreEqual(90.0, used, 1e-6);
+        h.Clear();
+        for (int i = 0; i <= 10; i++) { double[] row = h.Next(); row[0] = i; row[1] = 0.0; }
+        h.LastMinute(0, out gained, out used);
+        Assert.AreEqual(60.0, gained, 1e-6, "ten seconds scaled up");
     }
 
     [Test]
@@ -412,7 +709,8 @@ public class EngineProjectTests
         Assert.AreEqual(12345.0, q.Given(EngineSection.HomeShipyard, 0), 1e-6);
         Assert.AreEqual(54321.5, q.Vault.Held(Matter.Basalt), 1e-6);
         Assert.AreEqual(7, q.Vault.PartCount(new PartType(PartKind.Thruster, 3)));
-        for (int i = 0; i < EngineRules.ContractSlots; i++)
+        Assert.AreEqual(p.Contracts.Count, q.Contracts.Count);
+        for (int i = 0; i < p.Contracts.Count; i++)
         {
             Assert.AreEqual(p.Contracts[i].Matter, q.Contracts[i].Matter);
             Assert.AreEqual(p.Contracts[i].Left, q.Contracts[i].Left, 1e-6);
@@ -422,6 +720,7 @@ public class EngineProjectTests
         Assert.IsTrue(q.Vault.IsEmpty);
         back.Apply(JsonUtility.FromJson<StationBookData>("{}"));
         Assert.AreEqual(0, q.StagesDone, "a save from before the engine");
+        Assert.IsFalse(q.ArraySmallestFirst);
     }
 
     [Test]

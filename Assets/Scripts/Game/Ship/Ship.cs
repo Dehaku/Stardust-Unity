@@ -476,11 +476,11 @@ public class Ship : MonoBehaviour, IFlightCommander, IPartPanelSource
     void DescribeTransport(ShipPart part, PartPanel panel)
     {
         panel.Section("Transport bay");
-        // Every other vessel, then every Trade station: a drone sent to a station sells the cargo there.
+        // The Celestial Engine, the nearest Trade station (a drone sent to a station sells the cargo there), every other vessel, the other stations.
         var names = new List<string>();
         var dests = new List<UnloadTarget>();
         UnloadTarget chosen = UnloadTarget.None;
-        UnloadTarget Chosen() => dests.Contains(chosen) ? chosen : dests.Count > 0 ? dests[0] : UnloadTarget.None;
+        UnloadTarget Chosen() => dests.Contains(chosen) ? chosen : TransportTargets.Default(Fleet, dests);
         panel.Choice("Send to", () =>
         {
             if (Fleet != null) Fleet.ManualTargets(dests, names); else { dests.Clear(); names.Clear(); }

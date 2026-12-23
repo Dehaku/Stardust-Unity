@@ -1,12 +1,14 @@
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 /// <summary>
 /// The map's Active waypoints panel (left side): a line for every HUD marker there is now (Waypoints), each with its colour, name, distance and an on / off
 /// switch. A single thing that is switched off leaves the list (the button at the bottom shows those again); a "nearest X" stays, dimmed, so it can be switched
-/// on again. Clicking a line selects the thing on the map and glides there. The marker scripts go on reporting while the map covers the HUD.
+/// on again. Clicking a line selects the thing on the map and glides there; a right-click on it opens
+/// the map's menu for it (Rename, Remove, Align...). The marker scripts go on reporting while the map covers the HUD.
 /// </summary>
 public sealed partial class MapScreen
 {
@@ -37,7 +39,7 @@ public sealed partial class MapScreen
     void BuildWaypointPanel()
     {
         waypointPanel = Ui.Node("Active waypoints", uiRoot.transform).TopLeft(WaypointLeft, WaypointTop, WaypointWidth, 120f);
-        Ui.WindowBack(waypointPanel);
+        Ui.MakeWindow(waypointPanel, "Active waypoints", 42f);
         TMP_Text title = Ui.Label(waypointPanel, "ACTIVE WAYPOINTS", 19f, Ui.Accent, UiWeight.Bold);
         title.characterSpacing = 6f;
         title.rectTransform.TopBand(20f, 16f, 10f, 30f);
@@ -102,7 +104,7 @@ public sealed partial class MapScreen
         }
         // Below the F3 readout while that is up (it is drawn over everything, 230 pixels tall).
         float top = DebugReadout.Visible ? Mathf.Max(WaypointTop, 240f / uiScale) : WaypointTop;
-        if (!Mathf.Approximately(waypointPanel.anchoredPosition.y, -top)) waypointPanel.anchoredPosition = new Vector2(WaypointLeft, -top);
+        HudArranger.SetHome(waypointPanel, new Vector2(WaypointLeft, -top));
         // As tall as its lines, up to the room between the top bar and the hint box; then the list scrolls.
         float rows = empty ? 30f : waypointRows.Count * (WaypointRowHeight + WaypointRowGap) - WaypointRowGap;
         float height = Mathf.Min(WaypointHead + rows + (hidden > 0 ? WaypointFoot : 12f), Mathf.Max(160f, screenH / uiScale - top - WaypointBottom));
@@ -136,28 +138,37 @@ public sealed partial class MapScreen
         if (w != null) SelectWaypoint(w);
     }
 
-    /// <summary>Selects a waypoint's thing (when the map can select that kind of thing and its filters show it) and glides to it.</summary>
+    /// <summary>Selects a waypoint's thing and glides to it.</summary>
     void SelectWaypoint(Waypoint w)
     {
-        MapPick pick = PickOf(w);
-        if (pick.Valid) { selected = pick; lastClick = default; }
-        cam.GlideTo(w.At);
+        if (stations.Count == 0) GatherLive(); // the map has only just opened
+        selected = PickFor(w);
+        lastClick = default;
+        cam.GlideTo(w.ThingAt);
     }
 
-    static MapPick PickOf(Waypoint w)
+    readonly List<RaycastResult> under = new List<RaycastResult>();
+
+    /// <summary>What a line of the open list on the left (the waypoints, or the found fields) under the pointer stands for, or nothing.</summary>
+    MapPick ListPickAt(Vector2 pointer)
     {
-        switch (w.Key.Kind)
+        if (EventSystem.current == null) return default;
+        EventSystem.current.RaycastAll(new PointerEventData(EventSystem.current) { position = pointer }, under); // the topmost thing: a window or the menu may lie over the list
+        Transform hit = under.Count > 0 && under[0].gameObject != null ? under[0].gameObject.transform : null;
+        under.Clear();
+        if (hit == null) return default;
+        if (fieldsOpen)
         {
-            case WaypointKind.Station: return w.Thing is Station station && station != null ? new MapPick { Kind = MapPickKind.Station, Station = station, At = w.At } : default;
-            case WaypointKind.Ship: return new MapPick { Kind = MapPickKind.Vessel, VesselId = w.Key.Slot, VesselName = w.Name, At = w.At };
-            case WaypointKind.Derelict: return w.Thing is GeneratedDerelict wreck ? new MapPick { Kind = MapPickKind.Derelict, Wreck = wreck, At = w.At } : default;
-            case WaypointKind.Star: return w.Thing is Star star ? new MapPick { Kind = MapPickKind.Star, Star = star, At = w.At } : default;
-            case WaypointKind.Giant: return w.Thing is GasGiant giant ? new MapPick { Kind = MapPickKind.Giant, Giant = giant, At = w.At } : default;
-            case WaypointKind.Planet:
-            case WaypointKind.Moon: return new MapPick { Kind = MapPickKind.Body, Body = w.Body, BodyKind = BodySweep.KindOf(w.Body), At = w.At };
-            case WaypointKind.Field: return w.Thing is GalaxyField field ? PickOfField(field) : default;
-            default: return default; // a comet or a rock: the map has nothing to select for it
+            foreach (FieldLine line in fieldLines) if (line.Field != null && hit.IsChildOf(line.Root)) return PickOfField(line.Field);
+            return default;
         }
+        foreach (WaypointLine line in waypointLines)
+        {
+            if (!hit.IsChildOf(line.Root)) continue;
+            Waypoint w = Waypoints.Find(line.Key, haveShip ? shipAt : cam.Centre);
+            return w != null ? PickFor(w) : default;
+        }
+        return default;
     }
 
     /// <summary>Opens the map on a waypoint (its right-click menu's Show on map). False, with why, when the map can't open now.</summary>

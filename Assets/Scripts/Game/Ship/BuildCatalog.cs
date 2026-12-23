@@ -198,15 +198,12 @@ public class BuildCatalog : MonoBehaviour
         scaler.referenceResolution = new Vector2(1920f, 1080f);
         scaler.matchWidthOrHeight = 0.5f;
 
-        panel = Ui.Node("Build catalog", root.transform); // its name keys its place and size in the HUD layout
+        panel = Ui.Node("Build catalog", root.transform);
         panel.anchorMin = panel.anchorMax = new Vector2(0f, 1f);
         panel.pivot = new Vector2(0f, 1f);
         panel.anchoredPosition = new Vector2(16f, -112f); // under the credits panel
         panel.sizeDelta = new Vector2(DefaultW, DefaultH);
-        Ui.WindowBack(panel);
-
-        RectTransform bar = Ui.Node("Title bar", panel).TopBand(0f, 0f, 0f, Bar);
-        Ui.Flat(bar, new Color(0f, 0f, 0f, 0f), true);
+        RectTransform bar = Ui.MakeWindow(panel, "Build catalog", Bar, new Vector2(MinW, MinH));
         title = Ui.Label(bar, "BUILD", 20f, Ui.Accent, UiWeight.Bold);
         title.characterSpacing = 10f;
         title.rectTransform.TopBand(24f, 70f, 0f, Bar);
@@ -243,8 +240,6 @@ public class BuildCatalog : MonoBehaviour
         Ui.Flat(Ui.Node("Line", detail).TopBand(0f, 0f, 0f, 1f), new Color(1f, 1f, 1f, 0.1f));
 
         panel.gameObject.SetActive(false);
-        HudArranger.AddWindow(panel, canvas, new Vector2(MinW, MinH));
-        WindowFrame.Attach(panel, canvas, bar).WithMinSize(new Vector2(MinW, MinH));
     }
 
     /// <summary>The ship's class (Asteroid, Moon, Planet, Star) and its Mass to the next one: a small box on the catalog's top edge, so it moves with the window.</summary>
@@ -512,7 +507,7 @@ public class BuildCatalog : MonoBehaviour
             buy.interactable = shop && !creative && inStock;
             Ui.LabelOf(buy).text = shop && !creative && !inStock ? (sold ? "Out of stock" : "Not sold here") : "Buy · " + PartShop.BuyPrice(kind, tier).ToString("N0", Ui.Culture) + " cr";
             note.text = creative ? "Creative mode (" + KeyBindings.KeyText("Build", "Creative", "I") + "): every part is free to place."
-                      : !shop ? "Buy at a Trade station. Make needs a Factory and the blueprint."
+                      : !shop ? "Buy at a Trade station. Make needs a Factory and the blueprint, from a Quest station."
                       : !inStock ? (sold ? "This station has run out: stock comes back slowly." : "This station doesn't sell it.")
                       : "Bought parts go into the cargo.";
         });
@@ -583,7 +578,7 @@ public class BuildCatalog : MonoBehaviour
               .Append(MatterInfo.DisplayName(rp.Matter)).Append("</color> ")
               .Append(Ui.Colored(Ui.Num(have) + "/" + Ui.Num(need), have >= need - 0.001f ? Ui.HexGood : Ui.HexAmber));
         }
-        if (!ShipCrafting.CanBuild(part)) sb.Append('\n').Append(Ui.Colored("Needs the T" + part.Tier + " blueprint (Parts tab, " + KeyBindings.KeyText("Hud", "Crafting", "J") + ").", Ui.HexAmber));
+        if (!ShipCrafting.CanBuild(part)) sb.Append('\n').Append(Ui.Colored("Needs the T" + part.Tier + " blueprint, from a Quest station (Jobs tab, " + KeyBindings.KeyText("Hud", "Crafting", "J") + ").", Ui.HexAmber));
         else if (crafting == null || !HasFactory(crafting)) sb.Append('\n').Append(Ui.Colored("No Factory on this ship.", Ui.HexAmber));
         return sb.ToString();
     }

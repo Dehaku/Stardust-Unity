@@ -7,7 +7,7 @@ public partial class GameHud
 
     void OnEnable() => current = this;
 
-    /// <summary>The screen point is over a HUD panel (the strip, tools, builders, shop, crafting, the build palette and stats).</summary>
+    /// <summary>The screen point is over a HUD panel (any window (WindowFrame), the strip, the tools bar, builders, shop, crafting, the build palette and stats).</summary>
     public static bool PointerOverHud(Vector2 pointer)
     {
         GameHud hud = current;
@@ -17,7 +17,7 @@ public partial class GameHud
     bool AnyPanelContains(Vector2 pointer)
     {
         if (avoidRects != null) foreach (RectTransform rect in avoidRects) if (PointerIn(rect, pointer)) return true;
-        return WaypointMenu.PointerOver(pointer) || HudStrip.PointerOver(pointer) || PointerIn(heatPanel, pointer) || PointerIn(fuelPanel, pointer) || PointerIn(powerPanel, pointer) || PointerIn(toolsPanel, pointer)
+        return WindowFrame.Over(pointer) || (toolsBar != null && toolsBar.PointerOver(pointer)) || WaypointMenu.PointerOver(pointer) || EngineSiteMenu.PointerOver(pointer) || HudStrip.PointerOver(pointer) || PointerIn(heatPanel, pointer) || PointerIn(fuelPanel, pointer) || PointerIn(powerPanel, pointer)
             || PointerIn(bayPanel, pointer) || PointerIn(buildersPanel, pointer) || PointerIn(shopPanel, pointer) || PointerIn(questPanel, pointer)
             || CraftingWindow.PointerOver || HoldDrawer.PointerOver || ExchangePanel.PointerOver(pointer) || EnginePanel.PointerOver(pointer) || FleetMenu.PointerOver(pointer) || PointerIn(buildPalette, pointer) || PointerIn(buildStats, pointer);
     }

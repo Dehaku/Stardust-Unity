@@ -13,9 +13,11 @@ using UnityEngine.UI;
 /// Panels stay on the screen. Each panel's placement is an offset from where the scene builder put it and a scale, saved by
 /// the panel's GameObject name to hud_layout.json (a per-player setting: a new game leaves it alone). While arranging, the
 /// ship's input is switched off (no steering, no camera zoom, no building clicks) and the mouse cursor is shown.
-/// The scene builder adds this to the HUD canvas and fills in the references below. Panels made in code on a canvas of their own (the Fleet menu)
-/// join with AddPanel; their buttons ignore clicks while arranging. The arrange key works with the pointer over the Fleet menu too (its actions
-/// are exempt from ShipControls.Blocked), but not while a text field has focus.
+/// The scene builder adds this to the HUD canvas and fills in the references below. Panels made in code join with AddPanel; every window made with
+/// Ui.MakeWindow joins by itself (WindowFrame) and is also moved by its title bar. A canvas's own buttons ignore clicks while arranging. The arrange
+/// key works with the pointer over the Fleet menu too (its actions are exempt from ShipControls.Blocked), but not while a text field has focus.
+/// The list of panels and the layout are shared (static), so windows can be moved where there is no HUD (the main menu), and the ones that live
+/// on between scenes stay known.
 /// </summary>
 public class HudArranger : MonoBehaviour
 {
@@ -23,60 +25,69 @@ public class HudArranger : MonoBehaviour
     public static bool Arranging { get; private set; }
 
     static HudArranger active;
-    static readonly List<(RectTransform rect, Canvas canvas, Vector2 minSize)> waiting = new List<(RectTransform, Canvas, Vector2)>();
+    static readonly HudArrangement layout = new HudArrangement();
+    static readonly List<PanelView> views = new List<PanelView>();
+    static readonly Vector3[] corners = new Vector3[4];
+    static bool loaded;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() { Arranging = false; active = null; waiting.Clear(); }
+    static void ResetStatics() { Arranging = false; active = null; views.Clear(); layout.Clear(); loaded = false; }
 
     /// <summary>
     /// Makes a panel built in code movable and scalable like the scene's HUD panels, saved by its GameObject name (which must differ from the
     /// others). Its canvas is a screen-space overlay of its own; its raycaster is switched off while arranging so a drag presses none of its buttons.
     /// </summary>
-    public static void AddPanel(RectTransform rect, Canvas canvas) => AddWindow(rect, canvas, Vector2.zero);
+    public static void AddPanel(RectTransform rect, Canvas canvas) => Add(rect, canvas, canvas != null ? canvas.GetComponent<GraphicRaycaster>() : null, Vector2.zero, false, false);
 
     /// <summary>
-    /// Like AddPanel, for a window the player can also move by its title bar and resize from its edges (WindowFrame): its size is saved with
-    /// its place. MinSize is the smallest it may be made (zero: not resizable). Its contents must follow its size (anchors).
+    /// Like AddPanel, for WindowFrame (make a window with Ui.MakeWindow, not with this): its size is saved with its place. MinSize is the smallest it may
+    /// be made (zero: not resizable; it is then drawn smaller where the screen is smaller than it). UpDownOnly: it hangs on the screen's side and only
+    /// slides along it. A newer window of the same name takes the name over (a confirm that opens another).
     /// </summary>
-    public static void AddWindow(RectTransform rect, Canvas canvas, Vector2 minSize)
+    internal static PanelView AddWindow(RectTransform rect, Canvas canvas, Vector2 minSize, bool upDownOnly) =>
+        Add(rect, canvas, canvas != null ? canvas.GetComponent<GraphicRaycaster>() : null, minSize, true, upDownOnly);
+
+    /// <summary>
+    /// Where a panel or window stands when the player hasn't moved it, for one whose code places it anew (a drawer sliding, a list under another): use
+    /// this, not anchoredPosition, so the player's own move is kept on top of it.
+    /// </summary>
+    public static void SetHome(RectTransform rect, Vector2 home)
     {
-        if (rect == null) return;
-        if (active != null) active.Add(rect, canvas, minSize);
-        else waiting.Add((rect, canvas, minSize));
+        PanelView view = Find(rect);
+        if (view == null) { if (rect.anchoredPosition != home) rect.anchoredPosition = home; return; }
+        if (view.home == home) return;
+        view.home = home;
+        Place(view);
     }
 
     /// <summary>Moves a window by Delta (canvas units, as dragged by its title bar); Done saves where it ended.</summary>
-    public static void MoveWindow(RectTransform rect, Vector2 delta, bool done)
+    internal static void MoveWindow(PanelView view, Vector2 delta, bool done)
     {
-        if (active == null || active.Find(rect) is not PanelView view) return;
-        HudPlacement p = active.layout.Get(view.name);
-        active.layout.Set(view.name, p.WithOffset(p.X + delta.x, p.Y + delta.y));
-        active.Place(view);
-        if (done) { active.Commit(view); active.Save(); }
+        if (view == null || view.rect == null) return;
+        HudPlacement p = layout.Get(view.name);
+        layout.Set(view.name, p.WithOffset(p.X + delta.x, p.Y + delta.y));
+        Place(view);
+        if (done) { Commit(view); Save(); }
     }
 
     /// <summary>
     /// Gives a window a new size (canvas units, kept between its smallest and the screen) and moves it by Shift, so the edge the player
-    /// didn't drag stays where it is; Done saves it. Returns the size it got.
+    /// didn't drag stays where it is; Done saves it.
     /// </summary>
-    public static Vector2 ResizeWindow(RectTransform rect, Vector2 size, Vector2 shift, bool done)
+    internal static void ResizeWindow(PanelView view, Vector2 size, Vector2 shift, bool done)
     {
-        if (active == null || active.Find(rect) is not PanelView view || view.minSize == Vector2.zero) return rect.rect.size;
-        HudPlacement p = active.layout.Get(view.name);
-        active.layout.Set(view.name, p.WithOffset(p.X + shift.x, p.Y + shift.y).WithSize(size.x, size.y));
-        active.Place(view);
-        if (done) { active.Commit(view); active.Save(); }
-        return rect.rect.size;
+        if (view == null || view.rect == null || view.minSize == Vector2.zero) return;
+        HudPlacement p = layout.Get(view.name);
+        layout.Set(view.name, p.WithOffset(p.X + shift.x, p.Y + shift.y).WithSize(size.x, size.y));
+        Place(view);
+        if (done) { Commit(view); Save(); }
     }
 
     /// <summary>The largest a window may be: the screen, in its canvas's units.</summary>
-    public static Vector2 MaxWindowSize(RectTransform rect)
-    {
-        if (active == null || active.Find(rect) is not PanelView view) return new Vector2(Screen.width, Screen.height);
-        return new Vector2(Screen.width, Screen.height) / active.ScaleOf(view) / Mathf.Max(0.01f, rect.localScale.x);
-    }
+    internal static Vector2 MaxWindowSize(PanelView view) =>
+        new Vector2(Screen.width, Screen.height) / ScaleOf(view) / Mathf.Max(0.01f, view.rect.localScale.x);
 
-    PanelView Find(RectTransform rect)
+    static PanelView Find(RectTransform rect)
     {
         foreach (PanelView v in views) if (v.rect == rect) return v;
         return null;
@@ -92,7 +103,6 @@ public class HudArranger : MonoBehaviour
     [SerializeField] GameObject hint;
 
     [Header("Arrange")]
-    [SerializeField] string saveFile = "hud_layout.json";
     [Tooltip("Outline of a movable panel.")]
     [SerializeField] Color outlineColor = new Color(0.5f, 0.89f, 1f, 0.35f);
     [Tooltip("Outline of the panel under the pointer, or being dragged.")]
@@ -100,45 +110,40 @@ public class HudArranger : MonoBehaviour
     [Tooltip("Thickness of the outline, in canvas units.")]
     [SerializeField, Range(1f, 8f)] float outlineWidth = 3f;
 
-    public string SavePath => Path.Combine(SaveRoot.Path, saveFile);
+    public static string SavePath => Path.Combine(SaveRoot.Path, "hud_layout.json");
 
-    sealed class PanelView
+    /// <summary>One panel or window the player can move.</summary>
+    internal sealed class PanelView
     {
         public string name;
         public RectTransform rect;
-        public Vector2 defaultPosition;
+        public Vector2 home;          // where it stands with no move of the player's
         public Vector3 defaultScale;
         public Vector2 defaultSize;   // a window's size as built
         public Vector2 minSize;       // zero: not resizable
-        public Vector2 lastSize;
+        public bool window, upDownOnly;
+        public Vector2 lastSize, lastScreen;
         public GameObject outline;
         public Image[] edges;
-        public Canvas canvas;       // null: the HUD canvas
-        public GraphicRaycaster raycaster; // of a panel's own canvas: off while arranging
+        public Canvas canvas;
+        public GraphicRaycaster raycaster; // of a panel made in code: off while arranging
         public float lastScale;
     }
 
-    readonly HudArrangement layout = new HudArrangement();
-    readonly List<PanelView> views = new List<PanelView>();
-    readonly Vector3[] corners = new Vector3[4];
     ShipControls hudActions, shipActions;
     InputAction aArrange, aPoint, aDrag, aScale, aReset;
     float holdStart;
-    Vector3 lastView; // screen width, height and the canvas scale of the last time the panels were placed
     CursorLockMode savedLock;
     bool savedVisible;
     PanelView dragging;
     Vector2 dragStartPointer, dragStartOffset;
 
-    float ScaleOf(PanelView view) => Mathf.Max(0.01f, (view.canvas != null ? view.canvas : canvas).scaleFactor);
+    static float ScaleOf(PanelView view) => view.canvas != null ? Mathf.Max(0.01f, view.canvas.scaleFactor) : 1f;
 
     void Awake()
     {
         active = this;
-        foreach (RectTransform rect in panels) Add(rect, null, Vector2.zero);
-        foreach ((RectTransform rect, Canvas own, Vector2 minSize) in waiting) Add(rect, own, minSize);
-        waiting.Clear();
-        Load();
+        foreach (RectTransform rect in panels) Add(rect, canvas, null, Vector2.zero, false, false);
     }
 
     void OnDestroy()
@@ -146,20 +151,29 @@ public class HudArranger : MonoBehaviour
         if (active == this) active = null;
     }
 
-    void Add(RectTransform rect, Canvas own, Vector2 minSize)
+    static PanelView Add(RectTransform rect, Canvas on, GraphicRaycaster raycaster, Vector2 minSize, bool window, bool upDownOnly)
     {
-        if (rect == null) return;
-        foreach (PanelView v in views)
-            if (v.name == rect.name) { Debug.LogWarning($"[Stardust] Two HUD panels are called '{rect.name}': the second can't be arranged."); return; }
+        if (rect == null) return null;
+        Load();
+        for (int i = views.Count - 1; i >= 0; i--)
+        {
+            PanelView v = views[i];
+            if (v.rect == null) { views.RemoveAt(i); continue; } // it went with its scene, or was a dialog that closed
+            if (v.name != rect.name) continue;
+            if (v.rect == rect) return v;
+            if (!window) { Debug.LogWarning($"[Stardust] Two HUD panels are called '{rect.name}': the second can't be arranged."); return null; }
+            views.RemoveAt(i);
+        }
         var view = new PanelView
         {
-            name = rect.name, rect = rect, defaultPosition = rect.anchoredPosition, defaultScale = rect.localScale,
-            defaultSize = rect.sizeDelta, minSize = minSize,
+            name = rect.name, rect = rect, home = rect.anchoredPosition, defaultScale = rect.localScale,
+            defaultSize = rect.sizeDelta, minSize = minSize, window = window, upDownOnly = upDownOnly,
             outline = MakeOutline(rect, out Image[] edges), edges = edges,
-            canvas = own, raycaster = own != null ? own.GetComponent<GraphicRaycaster>() : null,
+            canvas = on, raycaster = raycaster,
         };
         views.Add(view);
         if (Arranging) SetArranging(view, true);
+        return view;
     }
 
     void OnEnable()
@@ -231,7 +245,7 @@ public class HudArranger : MonoBehaviour
 
     static void SetArranging(PanelView view, bool on)
     {
-        view.outline.SetActive(on);
+        if (view.outline != null) { view.outline.SetActive(on); if (on) view.outline.transform.SetAsLastSibling(); } // over what the window was filled with since
         if (view.raycaster != null) view.raycaster.enabled = !on;
     }
 
@@ -283,7 +297,7 @@ public class HudArranger : MonoBehaviour
         foreach (PanelView view in views)
         {
             Color color = view == hover ? hoverColor : outlineColor;
-            foreach (Image edge in view.edges) edge.color = color;
+            foreach (Image edge in view.edges) if (edge != null) edge.color = color;
         }
     }
 
@@ -305,21 +319,25 @@ public class HudArranger : MonoBehaviour
         Save();
     }
 
-    void ResetPanel(PanelView view)
+    /// <summary>Puts a panel or window back where it stands by default, at its own size.</summary>
+    internal static void ResetPanel(PanelView view)
     {
+        if (view == null || view.rect == null) return;
         layout.Set(view.name, HudDefaults.For(view.name)); // back to the default layout's place (HudDefaults)
         Place(view);
         Save();
     }
 
     /// <summary>The topmost visible panel under the pointer (screen pixels), or null.</summary>
-    PanelView PanelAt(Vector2 pointer)
+    static PanelView PanelAt(Vector2 pointer)
     {
         PanelView found = null;
         foreach (PanelView view in views)
         {
-            if (!view.rect.gameObject.activeInHierarchy || !RectTransformUtility.RectangleContainsScreenPoint(view.rect, pointer, null)) continue;
-            if (found == null || view.rect.GetSiblingIndex() > found.rect.GetSiblingIndex()) found = view;
+            if (view.rect == null || !view.rect.gameObject.activeInHierarchy || view.canvas == null || !view.canvas.enabled) continue; // the map switches canvases off
+            if (!RectTransformUtility.RectangleContainsScreenPoint(view.rect, pointer, null)) continue;
+            int above = found == null ? 1 : view.canvas.sortingOrder.CompareTo(found.canvas.sortingOrder);
+            if (above > 0 || (above == 0 && view.rect.GetSiblingIndex() > found.rect.GetSiblingIndex())) found = view;
         }
         return found;
     }
@@ -329,18 +347,25 @@ public class HudArranger : MonoBehaviour
     /// <summary>Places every panel again when the screen or canvas scale changed, and any whose size changed (the quest panel grows).</summary>
     void KeepPlaced()
     {
-        var view = new Vector3(Screen.width, Screen.height, canvas.scaleFactor);
-        bool all = view != lastView;
-        lastView = view;
-        foreach (PanelView panel in views)
-            if (all || panel.rect.rect.size != panel.lastSize || !Mathf.Approximately(ScaleOf(panel), panel.lastScale)) Place(panel);
+        for (int i = views.Count - 1; i >= 0; i--)
+        {
+            if (views[i].rect == null) views.RemoveAt(i);
+            else Keep(views[i]);
+        }
     }
 
-    /// <summary>Puts the panel where the layout says (default position plus offset, default scale times scale), kept on the screen.</summary>
-    void Place(PanelView view)
+    /// <summary>Places one panel again if the screen, its canvas's scale or its own size changed (an open window asks every frame).</summary>
+    internal static void Keep(PanelView view)
+    {
+        if (view == null || view.rect == null) return;
+        if (view.lastScreen.x != Screen.width || view.lastScreen.y != Screen.height || view.rect.rect.size != view.lastSize || !Mathf.Approximately(ScaleOf(view), view.lastScale)) Place(view);
+    }
+
+    /// <summary>Puts the panel where the layout says (its home plus offset, default scale times scale), kept on the screen.</summary>
+    static void Place(PanelView view)
     {
         HudPlacement placement = layout.Get(view.name);
-        view.rect.anchoredPosition = view.defaultPosition + new Vector2(placement.X, placement.Y);
+        view.rect.anchoredPosition = view.home + new Vector2(view.upDownOnly ? 0f : placement.X, placement.Y);
         view.rect.localScale = view.defaultScale * placement.Scale;
         if (view.minSize != Vector2.zero)
         {
@@ -348,24 +373,33 @@ public class HudArranger : MonoBehaviour
             Vector2 size = placement.HasSize ? new Vector2(placement.Width, placement.Height) : view.defaultSize;
             view.rect.sizeDelta = Vector2.Max(Vector2.Min(view.minSize, max), Vector2.Min(size, max));
         }
+        else if (view.window)
+        {
+            Vector2 pixels = view.rect.rect.size * (ScaleOf(view) * view.rect.localScale.x);
+            float fit = HudGeometry.FitScale(pixels.x, pixels.y, Screen.width, Screen.height);
+            if (fit < 1f) view.rect.localScale *= fit;
+        }
         view.rect.GetWorldCorners(corners); // an overlay canvas: world corners are screen pixels
         var rect = new HudRect(corners[0].x, corners[0].y, corners[2].x, corners[2].y);
-        HudRect inside = rect.ClampInside(new HudRect(0f, 0f, Screen.width, Screen.height));
+        HudRect inside = rect.ClampInside(new HudRect(view.upDownOnly ? rect.XMin : 0f, 0f, view.upDownOnly ? rect.XMax : Screen.width, Screen.height));
         view.rect.anchoredPosition += new Vector2(inside.XMin - rect.XMin, inside.YMin - rect.YMin) / ScaleOf(view);
         view.lastSize = view.rect.rect.size;
         view.lastScale = ScaleOf(view);
+        view.lastScreen = new Vector2(Screen.width, Screen.height);
     }
 
     /// <summary>Stores where the panel really is (after being kept on the screen) as its placement.</summary>
-    void Commit(PanelView view)
+    static void Commit(PanelView view)
     {
-        Vector2 offset = view.rect.anchoredPosition - view.defaultPosition;
+        if (view.rect == null) return;
+        Vector2 offset = view.rect.anchoredPosition - view.home;
         layout.Set(view.name, layout.Get(view.name).WithOffset(offset.x, offset.y));
     }
 
     /// <summary>Four thin edges just inside the panel's rect, switched off until arranging.</summary>
-    GameObject MakeOutline(RectTransform parent, out Image[] edges)
+    static GameObject MakeOutline(RectTransform parent, out Image[] edges)
     {
+        float width = active != null ? active.outlineWidth : 3f;
         var root = new GameObject("Arrange outline", typeof(RectTransform));
         var rt = (RectTransform)root.transform;
         rt.SetParent(parent, false);
@@ -386,9 +420,8 @@ public class HudArranger : MonoBehaviour
             edge.anchorMax = max[i];
             edge.pivot = pivot[i];
             edge.anchoredPosition = Vector2.zero;
-            edge.sizeDelta = i < 2 ? new Vector2(0f, outlineWidth) : new Vector2(outlineWidth, 0f);
+            edge.sizeDelta = i < 2 ? new Vector2(0f, width) : new Vector2(width, 0f);
             edges[i] = go.GetComponent<Image>();
-            edges[i].color = outlineColor;
             edges[i].raycastTarget = false;
         }
         root.SetActive(false);
@@ -397,8 +430,10 @@ public class HudArranger : MonoBehaviour
 
     // ------------------------------------------------------------------ save
 
-    void Load()
+    static void Load()
     {
+        if (loaded) return;
+        loaded = true;
         try
         {
             if (File.Exists(SavePath)) layout.Apply(JsonUtility.FromJson<HudLayoutData>(File.ReadAllText(SavePath)));
@@ -407,7 +442,7 @@ public class HudArranger : MonoBehaviour
         catch (Exception e) { Debug.LogWarning($"[Stardust] Couldn't read the HUD layout ({SavePath}): {e.Message}"); }
     }
 
-    void Save()
+    static void Save()
     {
         try { File.WriteAllText(SavePath, JsonUtility.ToJson(layout.ToData(), false)); }
         catch (Exception e) { Debug.LogWarning($"[Stardust] Couldn't save the HUD layout: {e.Message}"); }

@@ -3,7 +3,7 @@ using UnityEngine;
 
 /// <summary>
 /// The ground grinder at work: a whole body whose middle is in the mouth is swallowed when Interact is pressed, or by itself once nothing holds it.
-/// Everything in it goes to the vault. The body is removed at once; what sinks between the teeth is a copy of its look.
+/// Everything in it goes to the vault. While there is no vault only Interact feeds it, as what no project or contract needs of the body is lost. The body is removed at once; what sinks between the teeth is a copy of its look.
 /// </summary>
 public sealed partial class EngineSite
 {
@@ -29,14 +29,41 @@ public sealed partial class EngineSite
         DeliveryQuote quote = Begin(body, contents);
         if (quote.State != DeliveryState.Ready) return quote;
         EngineProject p = EngineRunner.Project;
+        if (p != null && p.GrindsToWaste) { quote.Message = WasteOf(p, body, contents).Warning; return quote; }
         string why = p == null ? "No game is loaded" : p.WhyNotGrind(contents.TotalMass);
         if (why != null) { quote.State = DeliveryState.Refused; quote.Message = why; }
         return quote;
     }
 
+    EngineWaste waste;
+    AsteroidBody wasteBody;
+    float wasteUntil;
+
+    /// <summary>What feeding this body to the grinder with no vault would use and lose. Worked out a few times a second: the prompt asks every frame.</summary>
+    EngineWaste WasteOf(EngineProject p, AsteroidBody body, BodyContents contents)
+    {
+        if (wasteBody != body || Time.unscaledTime >= wasteUntil || waste.Mass != contents.TotalMass)
+        {
+            waste = p.QuoteWaste(contents);
+            wasteBody = body;
+            wasteUntil = Time.unscaledTime + 0.25f;
+        }
+        return waste;
+    }
+
     public override BodyReceipt PayForBody(PlayerState state, AsteroidBody body, BodyContents contents)
     {
         EngineProject p = EngineRunner.Project;
+        if (p != null && p.GrindsToWaste)
+        {
+            EngineWaste done = p.GrindToWaste(contents);
+            if (done.Credits > 0) state.AddCredits(done.Credits);
+            wasteBody = null;
+            BodyReceipt receipt = BodyDelivery.Ground(body != null ? body.name : "Body", contents);
+            receipt.TotalCredits = done.Credits;
+            receipt.Note = done.Report + (done.ContractFilled ? ". A council contract is filled" : "");
+            return receipt;
+        }
         if (p == null || !(p.Grind(contents) > 0.0)) return null;
         return BodyDelivery.Ground(body != null ? body.name : "Body", contents);
     }
@@ -59,7 +86,7 @@ public sealed partial class EngineSite
     void UpdateGrinder(float dt)
     {
         if (!BuysBodies) return;
-        if (Time.time >= nextMouthLook)
+        if (Time.time >= nextMouthLook && EngineRunner.Has(EngineSection.Vault)) // with no vault a body would be wasted: only Interact feeds it
         {
             nextMouthLook = Time.time + LookEvery;
             foreach (AsteroidBody body in AsteroidBody.All)
@@ -146,6 +173,7 @@ public sealed partial class EngineSite
         {
             case DeliveryState.Ready:
                 main = $"[T]  FEED {quote.BodyName.ToUpperInvariant()} TO THE GRINDER";
+                if (!EngineRunner.Has(EngineSection.Vault)) { sub = $"<color=#{Ui.HexAmber}>{quote.Message}</color>"; return true; }
                 sub = $"{Ui.Num(quote.Mass)} Mass, worth {quote.Value.ToString("N0", Ui.Culture)} credits, into the vault. Let go of it and it is swallowed";
                 return true;
             case DeliveryState.Scanning: sub = $"{quote.BodyName} is in the grinder's mouth: counting what it's made of"; return true;

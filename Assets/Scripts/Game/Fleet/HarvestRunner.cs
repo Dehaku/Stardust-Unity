@@ -177,11 +177,24 @@ public class HarvestRunner : MonoBehaviour, IStreamTarget
                 input.UnloadGap = (float)(unloadAt - here).Length;
             }
         }
+        else if (unload.Kind == UnloadKind.Engine)
+        {
+            input.UnloadExists = TransportTargets.EngineAt(out GalacticPosition site); // galactic data: the site needn't be loaded
+            input.UnloadName = "the " + EngineDropOff.SiteName;
+            input.UnloadHasRoom = input.UnloadExists && EngineDropOff.TakesAny(EngineRunner.Project, cargo);
+            if (input.UnloadExists)
+            {
+                unloadAt = site;
+                EngineSite loaded = EngineRunner.Active.Site;
+                range = (loaded != null ? loaded.DockRadius : EngineDockRadius) * stationRange;
+                input.UnloadGap = (float)(unloadAt - here).Length;
+            }
+        }
         input.UnloadRange = range;
 
         // The Transport bay.
         bool anyBay = TransportBays.Collect(assembly.Design, TransportBays.ReadyAt(record.Id), readyBays);
-        input.HasTransportBay = anyBay && unload.Kind != UnloadKind.None;
+        input.HasTransportBay = anyBay && unload.Kind != UnloadKind.None && (unload.Kind != UnloadKind.Engine || !input.UnloadExists || input.UnloadHasRoom); // no drone goes to and fro with what the site won't take
         if (input.HasTransportBay) input.TransportAt = TransportPlanner.Threshold(record.Order.TransportAbove, TransportPlanner.TotalLoad(assembly.Design.Parts));
         if (input.HasTransportBay && input.UnloadExists)
         {
@@ -207,6 +220,15 @@ public class HarvestRunner : MonoBehaviour, IStreamTarget
 
         switch (cmd.Act)
         {
+            case HarvestAct.Transfer when unload.Kind == UnloadKind.Engine:
+            {
+                EngineDrop drop = EngineDropOff.Deliver(EngineRunner.Project, cargo);
+                if (drop.Credits > 0 && Player.Active != null) Player.Active.State.AddCredits(drop.Credits);
+                if (drop.ContractFilled && Player.Active != null) Player.Active.Say($"Council contract filled by {record.Name}");
+                if (drop.Taken > 0.01) Debug.Log($"[Stardust] {record.Name} {EngineDropOff.Describe(drop)} at the {EngineDropOff.SiteName}.");
+                v.Fleet.MarkDirty();
+                break;
+            }
             case HarvestAct.Transfer:
             {
                 IMatterStore hold = v.Fleet.Cargo(unload.VesselId);
@@ -287,6 +309,7 @@ public class HarvestRunner : MonoBehaviour, IStreamTarget
                 holding = false;
                 if (unload.Kind == UnloadKind.Vessel) return followGoal(unload.VesselId);
                 if (unload.Kind == UnloadKind.Station) return AutopilotGoal.FlyTo(unloadAt);
+                if (unload.Kind == UnloadKind.Engine && EngineRunner.Active != null && EngineRunner.Active.PlanetKnown) return AutopilotGoal.FlyTo(AboveEngine(unloadAt));
                 break;
         }
         // Hold where it is (the point is taken when the hold starts).
@@ -347,6 +370,19 @@ public class HarvestRunner : MonoBehaviour, IStreamTarget
     }
 
     // ------------------------------------------------------------------ finding and keeping a target
+
+    /// <summary>The Celestial Engine's dock radius while its site isn't loaded (EngineSite's own when it is).</summary>
+    const float EngineDockRadius = 300f;
+    /// <summary>How far above the site's deck, and to one side of its middle, a vessel unloads: off the ground, and out of the way of what falls into the grinder.</summary>
+    const double EngineHover = 105.0;
+
+    static GalacticPosition AboveEngine(GalacticPosition site)
+    {
+        Double3 up = EngineRules.SiteUp(EngineRunner.Active.Planet);
+        // Any direction square to up: from the axis up leans on least.
+        Double3 side = System.Math.Abs(up.X) < 0.7 ? new Double3(0, up.Z, -up.Y) : new Double3(-up.Z, 0, up.X);
+        return site + up * EngineHover + side.Normalized * EngineHover;
+    }
 
     static Station FindStation(string name)
     {

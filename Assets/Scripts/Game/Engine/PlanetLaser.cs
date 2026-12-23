@@ -45,6 +45,8 @@ public sealed class PlanetLaser : MonoBehaviour
     AsteroidBody lastTarget;
 
     public bool Busy => busy;
+    /// <summary>What is left of its recharging, 1 (just fired) to 0 (ready), for the tools bar.</summary>
+    public float RechargeLeft => ToolsBarRules.Sweep(readyAt - Time.time, dicing ? PlanetLaserRules.DiceRecharge : PlanetLaserRules.CutRecharge);
     /// <summary>How many pieces the last call made, and how far it is (for the tool's line).</summary>
     public int Pieces => pieces.Count;
     public string Progress => dicing ? $"Dicing: plane {Mathf.Min(plane + 1, planes.Count)} of {planes.Count}, {pieces.Count} pieces" : "Cutting";

@@ -108,7 +108,7 @@ public sealed partial class MapScreen
     void BuildPanel()
     {
         panel = Ui.Node("Panel", uiRoot.transform).TopRight(PanelRight, PanelTop, PanelWidth, PanelHeight);
-        Ui.WindowBack(panel);
+        Ui.MakeWindow(panel, "Map panel", 52f);
         TMP_Text title = Ui.Label(panel, "REGION MAP", 20f, Ui.Accent, UiWeight.Bold);
         title.characterSpacing = 8f;
         title.rectTransform.TopLeft(24f, 14f, 300f, 32f);
@@ -179,6 +179,7 @@ public sealed partial class MapScreen
         scoopTitle.rectTransform.TopLeft(16f, 10f, 300f, 28f);
         scoopText = Ui.Para(scoopCard, "", 17f, Ui.Text, UiWeight.Medium);
         scoopText.rectTransform.TopLeft(16f, 44f, ScoopCardWidth - 32f, 260f);
+        WindowFrame.Movable(scoopCard, "Map scoop card", 42f);
         scoopCard.gameObject.SetActive(false);
     }
 
@@ -316,6 +317,7 @@ public sealed partial class MapScreen
             case MapPickKind.Derelict: return pick.Wreck.Name;
             case MapPickKind.Field: return pick.Field.Family.Name;
             case MapPickKind.Engine: return EngineSite.SiteName;
+            case MapPickKind.Waypoint: { PlayerWaypoint own = pick.Way.Kind == WaypointKind.Player ? Waypoints.Own?.Find(pick.Way.Slot) : null; return own != null ? own.Name : pick.WayName; }
         }
         return "";
     }
@@ -327,12 +329,13 @@ public sealed partial class MapScreen
             case MapPickKind.Star: return "Star";
             case MapPickKind.Giant: return "Gas giant";
             case MapPickKind.Body: return "Mass " + CompactMass(pick.Body.Mass); // the name already says planet or moon
-            case MapPickKind.Station: return pick.Gen != null ? pick.Gen.Role + " station" : pick.Station != null ? pick.Station.Kind + " station" : "Station";
+            case MapPickKind.Station: return pick.Gen != null ? StationNames.Kind(pick.Gen.Role) : pick.Station != null ? pick.Station.Kind == StationKind.Cargo ? StationNames.Kind(StationRole.Cargo) : pick.Station.Kind + " station" : "Station";
             case MapPickKind.Ship: return "The ship you fly";
             case MapPickKind.Vessel: return "Fleet vessel";
             case MapPickKind.Derelict: return DerelictLooted(pick.Wreck) ? "Derelict ship, looted" : "Derelict ship";
             case MapPickKind.Field: return "Asteroid field";
             case MapPickKind.Engine: return "The site on the home planet";
+            case MapPickKind.Waypoint: return WaypointRules.TypeName(pick.Way);
         }
         return "";
     }
@@ -344,7 +347,7 @@ public sealed partial class MapScreen
     string InfoOf(MapPick pick, GalacticPosition at, bool angle)
     {
         var sb = new System.Text.StringBuilder(160);
-        double radius = pick.Kind == MapPickKind.Star ? pick.Star.Radius : pick.Kind == MapPickKind.Giant ? pick.Giant.Radius : pick.Kind == MapPickKind.Body ? pick.Body.BoundingRadius : pick.Kind == MapPickKind.Field ? pick.Field.Reach : -1.0;
+        double radius = pick.Kind == MapPickKind.Star ? pick.Star.Radius : pick.Kind == MapPickKind.Giant ? pick.Giant.Radius : pick.Kind == MapPickKind.Body ? pick.Body.BoundingRadius : pick.Kind == MapPickKind.Field ? pick.Field.Reach : pick.Kind == MapPickKind.Waypoint && pick.WayRadius > 0.0 ? pick.WayRadius : -1.0;
         if (radius >= 0.0) sb.Append("Radius   ").Append(Distance(radius)).Append('\n');
         if (haveShip) sb.Append("Distance   ").Append(Distance(GalacticPosition.Distance(shipAt, at))).Append(" from you\n");
         Long3 s = at.Sector;
@@ -492,20 +495,22 @@ public sealed partial class MapScreen
         {
             Color colour = stations[i].MarkerColor;
             string name = stations[i].StationName;
+            OwnLabel(WaypointKind.Station, stationAt[i], ref name, ref colour);
             if (Project(Rel(stationAt[i]), out float sx, out float sy, out bool _) && OnScreen(sx, sy)) { if (!Crowded(sx, sy)) PlaceLabel(name, sx, sy, new Vector2(14f, 0f), colour); }
             else AddPin(stationAt[i], colour, name + " · " + Distance(haveShip ? GalacticPosition.Distance(shipAt, stationAt[i]) : 0.0));
         }
         if (selected.Valid && PickAt(selected, out GalacticPosition selectedAt) && selected.Kind != MapPickKind.Ship && !(selected.Kind == MapPickKind.Station && selected.Gen == null))
         {
-            string name = NameOf(selected);
+            string name = ShownName(selected);
             if (Project(Rel(selectedAt), out float sx, out float sy, out bool _) && OnScreen(sx, sy)) PlaceLabel(name, sx, sy, new Vector2(18f, 16f), SelectColour);
             else AddPin(selectedAt, SelectColour, name + (haveShip ? " · " + Distance(GalacticPosition.Distance(shipAt, selectedAt)) : ""));
         }
-        if (hovered.Valid && (!selected.Valid || !hovered.Same(selected)) && (hovered.Kind == MapPickKind.Star || hovered.Kind == MapPickKind.Giant || hovered.Kind == MapPickKind.Derelict || hovered.Kind == MapPickKind.Field || (hovered.Kind == MapPickKind.Station && hovered.Gen != null))
+        if (hovered.Valid && (!selected.Valid || !hovered.Same(selected)) && (hovered.Kind == MapPickKind.Star || hovered.Kind == MapPickKind.Giant || hovered.Kind == MapPickKind.Derelict || hovered.Kind == MapPickKind.Field || hovered.Kind == MapPickKind.Waypoint || (hovered.Kind == MapPickKind.Station && hovered.Gen != null))
             && PickAt(hovered, out GalacticPosition hoveredAt))
         {
-            if (Project(Rel(hoveredAt), out float sx, out float sy, out bool _)) PlaceLabel(NameOf(hovered), sx, sy, new Vector2(18f, 14f), Ui.Text);
+            if (Project(Rel(hoveredAt), out float sx, out float sy, out bool _)) PlaceLabel(ShownName(hovered), sx, sy, new Vector2(18f, 14f), Ui.Text);
         }
+        LabelWaypoints();
         if (EngineMark(out GalacticPosition engineAt) && selected.Kind != MapPickKind.Engine && Project(Rel(engineAt), out float ex, out float ey, out bool _) && OnScreen(ex, ey) && !Crowded(ex, ey))
             PlaceLabel(EngineSite.SiteName, ex, ey, new Vector2(14f, 0f), EngineSite.Marker);
         // Generated stations: a label when near the middle of the view (never an edge pin; only the selected one gets that).
@@ -551,8 +556,9 @@ public sealed partial class MapScreen
         RefreshMatterCard();
         if (selected.Valid && PickAt(selected, out GalacticPosition at))
         {
-            selName.text = NameOf(selected);
-            selKind.text = KindOf(selected);
+            string shownName = ShownName(selected), realName = NameOf(selected);
+            selName.text = shownName;
+            selKind.text = shownName == realName ? KindOf(selected) : realName + "  ·  " + KindOf(selected);
             selInfo.text = InfoOf(selected, at, true);
         }
         else
@@ -617,6 +623,7 @@ public sealed partial class MapScreen
             case MapPickKind.Engine: { LockZone z = MassLock.OfBigBody(EngineRunner.Active.Planet); return z.Reach + z.Safe + 500.0 + EngineRunner.Active.Planet.BoundingRadius; }
             case MapPickKind.Field: return pick.Field.Reach + 300.0;
             case MapPickKind.Station: return 400.0;
+            case MapPickKind.Waypoint: return pick.Way.Kind == WaypointKind.Comet ? 500.0 : pick.WayRadius + 400.0;
             case MapPickKind.Derelict: return 300.0;
             default: return 300.0; // a fleet ship
         }
@@ -646,7 +653,7 @@ public sealed partial class MapScreen
     {
         if (!hovered.Valid || !PickAt(hovered, out GalacticPosition at) || PointerOverUi()) { if (hoverCard.gameObject.activeSelf) hoverCard.gameObject.SetActive(false); return; }
         if (!hoverCard.gameObject.activeSelf) hoverCard.gameObject.SetActive(true);
-        hoverTitle.text = NameOf(hovered) + "  <size=75%><color=#8fa3b3>" + KindOf(hovered) + "</color></size>";
+        hoverTitle.text = ShownName(hovered) + "  <size=75%><color=#8fa3b3>" + KindOf(hovered) + "</color></size>";
         hoverInfo.text = InfoOf(hovered, at, false);
         float x = mouse.x / uiScale + 20f, y = mouse.y / uiScale - 16f;
         float w = hoverCard.sizeDelta.x, h = hoverCard.sizeDelta.y, maxX = screenW / uiScale - w - 8f;

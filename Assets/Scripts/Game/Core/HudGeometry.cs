@@ -40,6 +40,20 @@ public static class HudGeometry
         return Math.Max(MinScale, Math.Min(MaxScale, scale));
     }
 
+    /// <summary>How much smaller a window has to be drawn to fit the screen (1 when it fits), so its title bar and its buttons are both in reach.</summary>
+    public static float FitScale(float width, float height, float screenWidth, float screenHeight)
+    {
+        if (!(width > 0f) || !(height > 0f) || !(screenWidth > 0f) || !(screenHeight > 0f)) return 1f;
+        return Math.Min(1f, Math.Min(screenWidth / width, screenHeight / height));
+    }
+
+    /// <summary>
+    /// How far a window's pivot moves along one axis when dragging an edge (Side: 1 the right or top one, -1 the left or bottom one, 0 neither) makes it
+    /// Grow longer, so the opposite edge stays where it is. Pivot is 0 to 1; Scale is the window's own scale.
+    /// </summary>
+    public static float ResizeShift(float side, float grow, float pivot, float scale) =>
+        side > 0f ? grow * pivot * scale : side < 0f ? -grow * (1f - pivot) * scale : 0f;
+
     /// <summary>The scale after some scroll notches (positive grows it), kept on the 0.05 grid and within the limits.</summary>
     public static float StepScale(float scale, int notches)
     {

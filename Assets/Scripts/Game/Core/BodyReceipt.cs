@@ -20,18 +20,20 @@ public sealed class BodyReceipt
     public float TotalMass;
     /// <summary>The body's value: the sum of the lines.</summary>
     public float BaseValue;
-    /// <summary>What the station pays of the value: 0.8 at the Cargo station, 2 for a Quest.</summary>
+    /// <summary>What the station pays of the value: 0.8 at the Mining station, 2 for a Quest.</summary>
     public float Multiplier;
     /// <summary>Credits paid: BaseValue x Multiplier, rounded to the nearest credit.</summary>
     public int TotalCredits;
     /// <summary>The request a Quest delivery met (null for Cargo).</summary>
     public BodyRequest Request;
+    /// <summary>What became of the body, in place of the usual line (null for none).</summary>
+    public string Note;
 }
 
 /// <summary>Prices whole bodies for the two stations that take them.</summary>
 public static class BodyDelivery
 {
-    /// <summary>What the Cargo station pays for a whole body: 0.8 x its value.</summary>
+    /// <summary>What the Mining station pays for a whole body: 0.8 x its value.</summary>
     public static BodyReceipt Cargo(string bodyName, BodyContents contents)
         => Make(bodyName, contents, DeliveryKind.Cargo, Economy.CargoBuyRate, null);
 

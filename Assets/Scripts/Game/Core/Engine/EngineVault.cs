@@ -76,6 +76,31 @@ public sealed class EngineVault : IMatterStore, IPartStore
         return take;
     }
 
+    /// <summary>What a Trade station would pay for all of a matter in it, in credits (as the Cargo page counts worth).</summary>
+    public double Worth(Matter matter) => MatterInfo.Tradeable(matter) ? held[(int)matter] * Economy.SellPrice(matter) : 0.0;
+
+    /// <summary>What a Trade station would pay for everything in it, parts too.</summary>
+    public double WorthOfAll
+    {
+        get
+        {
+            double sum = 0.0;
+            for (int i = 0; i < held.Length; i++) if (held[i] > 0.0) sum += Worth((Matter)i);
+            foreach (KeyValuePair<PartType, int> p in parts) sum += (double)PartShop.SellValue(p.Key.Kind, Economy.StationBuyRate, p.Key.Tier) * p.Value;
+            return sum;
+        }
+    }
+
+    /// <summary>Destroys matter for good, as much as there is of what is asked; returns how much.</summary>
+    public double Trash(Matter matter, double mass) => Remove(matter, mass);
+
+    /// <summary>Destroys parts for good, as many as there are of what is asked; returns how many.</summary>
+    public int TrashParts(PartType part, int count)
+    {
+        count = Math.Min(count, PartCount(part));
+        return TakePart(part, count, Vec3.Zero) ? count : 0;
+    }
+
     public float Deposit(Matter matter, float amount) => (float)Add(matter, amount);
     public float Deposit(Matter matter, float amount, Vec3 from) => (float)Add(matter, amount);
     public float Take(Matter matter, float amount) => (float)Remove(matter, amount);
@@ -160,6 +185,16 @@ public sealed class EngineVault : IMatterStore, IPartStore
             foreach (EnginePartSave p in data.vaultParts)
                 if (p != null && p.count > 0 && PartKindNames.TryParse(p.kind, out PartKind kind)) parts[new PartType(kind, p.tier)] = p.count;
     }
+}
+
+/// <summary>When throwing things out of the vault asks first: always, but for a minute after the player has said yes. Time is in seconds of any clock.</summary>
+public sealed class TrashGuard
+{
+    public const double QuietSeconds = 60.0;
+    double quietUntil = double.NegativeInfinity;
+    public bool Asks(double now) => now >= quietUntil;
+    /// <summary>The player said yes to the question.</summary>
+    public void Confirmed(double now) => quietUntil = now + QuietSeconds;
 }
 
 [Serializable]

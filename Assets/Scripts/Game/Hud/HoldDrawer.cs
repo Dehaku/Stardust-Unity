@@ -133,7 +133,10 @@ public partial class HoldDrawer : MonoBehaviour
         panel.sizeDelta = new Vector2(Width, 400f);
         Ui.Frame(panel, new Color(0.03f, 0.055f, 0.08f, 0.94f), new Color(0.2f, 0.34f, 0.42f, 1f), true, 0.8f);
 
+        WindowFrame.Movable(panel, "Hold", 42f, default, true); // it slides up and down the edge
+
         BuildTab();
+        panel.GetComponent<WindowFrame>().MoveBy(tab, false);
 
         TMP_Text title = Ui.Label(panel, "HOLD", 15f, Ui.Accent, UiWeight.Bold);
         title.rectTransform.TopLeft(Pad, 10f, 120f, 28f);
@@ -365,7 +368,7 @@ public partial class HoldDrawer : MonoBehaviour
     void ApplySlide()
     {
         float eased = slide * slide * (3f - 2f * slide);
-        panel.anchoredPosition = new Vector2((1f - eased) * Width, 24f);
+        HudArranger.SetHome(panel, new Vector2((1f - eased) * Width, 24f));
     }
 
     // ------------------------------------------------------------------ reading the hold

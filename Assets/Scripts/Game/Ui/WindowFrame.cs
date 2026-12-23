@@ -1,11 +1,14 @@
+using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 /// <summary>
-/// Makes a code-built window behave like a desktop window: drag any edge or corner to resize it (the cursor shows the resize arrows), drag
-/// its title bar to move it. The size and place go through HudArranger (AddWindow), which keeps the window on the screen and saves both with
-/// the HUD layout. The window's contents must follow its size (anchors). Add it with Attach once the window is registered.
+/// Makes a code-built window behave like a desktop window: drag its title bar to move it, double-click the bar to put it back, and, when its contents
+/// follow its size, drag any edge or corner to resize it (the cursor shows the resize arrows). Every window gets it from Ui.MakeWindow, which also draws the
+/// window's back. The place and size go through HudArranger, which keeps the window on the screen and saves both with the HUD layout
+/// (hud_layout.json) by the window's name. It works with no HUD too (the main menu).
 /// </summary>
 public class WindowFrame : MonoBehaviour
 {
@@ -16,30 +19,88 @@ public class WindowFrame : MonoBehaviour
     /// <summary>The player is dragging a window's edge or title bar: the pointer belongs to the window until the button is let go.</summary>
     public static bool Dragging { get; private set; }
 
+    static readonly List<WindowFrame> open = new List<WindowFrame>();
+    static readonly Vector3[] corners = new Vector3[4];
+
     RectTransform window;
     Canvas canvas;
+    HudArranger.PanelView view;
+    readonly List<Transform> grips = new List<Transform>();
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() => Dragging = false;
+    static void ResetStatics() { Dragging = false; open.Clear(); }
 
-    /// <summary>Adds the edge handles (call it after the window's contents are made, so they lie on top) and makes Title (a bar inside the window) move it.</summary>
-    public static WindowFrame Attach(RectTransform window, Canvas canvas, RectTransform title)
+    /// <summary>
+    /// The pointer (screen pixels) is over an open window, or dragging one: a click there is the window's, never the ship's or the builder's. New windows
+    /// need nothing more to be left alone by the tools, the camera and build mode.
+    /// </summary>
+    public static bool Over(Vector2 pointer)
     {
+        if (Dragging) return true;
+        for (int i = 0; i < open.Count; i++)
+        {
+            WindowFrame f = open[i];
+            if (f.window == null || f.canvas == null || !f.canvas.enabled) continue;
+            f.window.GetWorldCorners(corners); // overlay canvases: world corners are screen pixels
+            float m = f.grips.Count > 0 ? Grip * 0.5f * f.canvas.scaleFactor : 0f;
+            if (pointer.x >= corners[0].x - m && pointer.x <= corners[2].x + m && pointer.y >= corners[0].y - m && pointer.y <= corners[2].y + m) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Makes a placed and sized rect a window the player can move. Name must be its own (it keys its place in the HUD layout: never change one that is
+    /// out). Returns the title bar, TitleHeight tall along its top, to put the title and buttons on (contents made later, in the bar or over it, still get
+    /// their clicks). MinSize: the smallest it can be made; leave it out when the contents can't follow another size, and it only moves. UpDownOnly: for a
+    /// drawer on the screen's side.
+    /// </summary>
+    public static RectTransform Movable(RectTransform window, string name, float titleHeight, Vector2 minSize = default, bool upDownOnly = false)
+    {
+        window.name = name;
+        RectTransform bar = Ui.Node("Title bar", window).TopBand(0f, 0f, 0f, titleHeight);
+        Ui.Flat(bar, new Color(0f, 0f, 0f, 0f), true); // invisible, but it takes the pointer
         var frame = window.gameObject.AddComponent<WindowFrame>();
         frame.window = window;
-        frame.canvas = canvas;
-        // left, right, bottom, top edges; then the corners: bottom-left, bottom-right, top-left, top-right
-        frame.Handle("Resize L", new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(-1, 0), Grip, CornerGrip);
-        frame.Handle("Resize R", new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(1, 0), Grip, CornerGrip);
-        frame.Handle("Resize B", new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0, -1), Grip, CornerGrip);
-        frame.Handle("Resize T", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0, 1), Grip, CornerGrip);
-        frame.Handle("Resize BL", new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(-1, -1), CornerGrip, 0f);
-        frame.Handle("Resize BR", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1, -1), CornerGrip, 0f);
-        frame.Handle("Resize TL", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(-1, 1), CornerGrip, 0f);
-        frame.Handle("Resize TR", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1, 1), CornerGrip, 0f);
-        if (title != null) title.gameObject.AddComponent<MoveHandle>().frame = frame;
-        return frame;
+        Canvas on = window.GetComponentInParent<Canvas>(true);
+        frame.canvas = on != null ? on.rootCanvas : null;
+        frame.view = HudArranger.AddWindow(window, frame.canvas, minSize, upDownOnly);
+        if (minSize != Vector2.zero)
+        {
+            // left, right, bottom, top edges; then the corners: bottom-left, bottom-right, top-left, top-right
+            frame.Handle("Resize L", new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(-1, 0), Grip, CornerGrip);
+            frame.Handle("Resize R", new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(1, 0), Grip, CornerGrip);
+            frame.Handle("Resize B", new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0, -1), Grip, CornerGrip);
+            frame.Handle("Resize T", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0, 1), Grip, CornerGrip);
+            frame.Handle("Resize BL", new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(-1, -1), CornerGrip, 0f);
+            frame.Handle("Resize BR", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1, -1), CornerGrip, 0f);
+            frame.Handle("Resize TL", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(-1, 1), CornerGrip, 0f);
+            frame.Handle("Resize TR", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1, 1), CornerGrip, 0f);
+        }
+        frame.MoveBy(bar, true);
+        return bar;
     }
+
+    /// <summary>Makes another piece of the window (a drawer's tab) drag it too; a double-click puts the window back only when Resets is set.</summary>
+    public void MoveBy(RectTransform piece, bool resets) => DragBy(piece, Move, resets ? PutBack : (Action)null);
+
+    /// <summary>
+    /// Makes dragging Handle with the left button call Moved (the pointer's step in screen pixels, and whether the drag ended), as a title bar does, for a
+    /// panel placed by its own rules (the part panels). PutBack runs on a double-click. Dragging is set meanwhile; a drag never counts as a click.
+    /// </summary>
+    public static void DragBy(RectTransform handle, Action<Vector2, bool> moved, Action putBack)
+    {
+        var drag = handle.gameObject.AddComponent<MoveHandle>();
+        drag.moved = moved;
+        drag.putBack = putBack;
+    }
+
+    void OnEnable() => open.Add(this);
+    void OnDisable() => open.Remove(this);
+
+    /// <summary>The window's contents are made by the time it first runs: the edge handles go on top of them.</summary>
+    void Start() { foreach (Transform t in grips) t.SetAsLastSibling(); }
+
+    void LateUpdate() => HudArranger.Keep(view);
 
     void Handle(string name, Vector2 anchorMin, Vector2 anchorMax, Vector2 side, float thickness, float inset)
     {
@@ -59,32 +120,29 @@ public class WindowFrame : MonoBehaviour
         var edge = go.AddComponent<EdgeHandle>();
         edge.frame = this;
         edge.side = side;
+        grips.Add(rt);
     }
 
-    float Units => Mathf.Max(0.01f, (canvas != null ? canvas.scaleFactor : 1f) * window.localScale.x);
+    float Pixels => Mathf.Max(0.01f, canvas != null ? canvas.scaleFactor : 1f);
 
     void Resize(Vector2 side, Vector2 pointerDelta, bool done)
     {
-        Vector2 d = pointerDelta / Units;
+        if (view == null) return;
+        float scale = Mathf.Max(0.01f, window.localScale.x);
+        Vector2 d = pointerDelta / (Pixels * scale);
         Vector2 size = window.rect.size;
-        Vector2 min = WindowMin, max = HudArranger.MaxWindowSize(window);
+        Vector2 min = view.minSize, max = HudArranger.MaxWindowSize(view);
         Vector2 pivot = window.pivot;
         Vector2 want = size + new Vector2(side.x * d.x, side.y * d.y);
         want = Vector2.Max(Vector2.Min(min, max), Vector2.Min(want, max));
         Vector2 grow = want - size; // what the size really changes by, after the limits
-        // The far edge stays put: growing the right edge moves the pivot right by pivot.x of the growth; the left edge by (1 - pivot.x), the other way.
-        var shift = new Vector2(side.x > 0f ? grow.x * pivot.x : side.x < 0f ? -grow.x * (1f - pivot.x) : 0f,
-                                side.y > 0f ? grow.y * pivot.y : side.y < 0f ? -grow.y * (1f - pivot.y) : 0f);
-        HudArranger.ResizeWindow(window, want, shift, done);
+        var shift = new Vector2(HudGeometry.ResizeShift(side.x, grow.x, pivot.x, scale), HudGeometry.ResizeShift(side.y, grow.y, pivot.y, scale));
+        HudArranger.ResizeWindow(view, want, shift, done);
     }
 
-    void Move(Vector2 pointerDelta, bool done) => HudArranger.MoveWindow(window, pointerDelta / Units, done);
+    void Move(Vector2 pointerDelta, bool done) => HudArranger.MoveWindow(view, pointerDelta / Pixels, done);
 
-    Vector2 WindowMin => minSize;
-    Vector2 minSize = new Vector2(900f, 560f);
-
-    /// <summary>The smallest the player may make the window (as given to HudArranger.AddWindow).</summary>
-    public WindowFrame WithMinSize(Vector2 min) { minSize = min; return this; }
+    void PutBack() => HudArranger.ResetPanel(view);
 
     // ------------------------------------------------------------------ the handles
 
@@ -96,10 +154,16 @@ public class WindowFrame : MonoBehaviour
 
         public void OnPointerEnter(PointerEventData e) { over = true; ResizeCursor.Show(side); }
         public void OnPointerExit(PointerEventData e) { over = false; if (!dragging) ResizeCursor.Hide(); }
-        public void OnBeginDrag(PointerEventData e) { dragging = true; Dragging = true; ResizeCursor.Show(side); }
-        public void OnDrag(PointerEventData e) => frame.Resize(side, e.delta, false);
+        public void OnBeginDrag(PointerEventData e)
+        {
+            if (e.button != PointerEventData.InputButton.Left) return;
+            dragging = true; Dragging = true;
+            ResizeCursor.Show(side);
+        }
+        public void OnDrag(PointerEventData e) { if (dragging && e.button == PointerEventData.InputButton.Left) frame.Resize(side, e.delta, false); }
         public void OnEndDrag(PointerEventData e)
         {
+            if (!dragging || e.button != PointerEventData.InputButton.Left) return;
             frame.Resize(side, Vector2.zero, true);
             dragging = false; Dragging = false;
             if (!over) ResizeCursor.Hide();
@@ -107,13 +171,27 @@ public class WindowFrame : MonoBehaviour
         void OnDisable() { if (dragging) Dragging = false; dragging = false; if (over) ResizeCursor.Hide(); over = false; }
     }
 
-    sealed class MoveHandle : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler
+    sealed class MoveHandle : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler, IPointerClickHandler
     {
-        public WindowFrame frame;
+        public Action<Vector2, bool> moved;
+        public Action putBack;
         bool dragging;
-        public void OnBeginDrag(PointerEventData e) { dragging = true; Dragging = true; }
-        public void OnDrag(PointerEventData e) => frame.Move(e.delta, false);
-        public void OnEndDrag(PointerEventData e) { frame.Move(Vector2.zero, true); dragging = false; Dragging = false; }
+
+        public void OnBeginDrag(PointerEventData e)
+        {
+            if (e.button != PointerEventData.InputButton.Left) return;
+            dragging = true; Dragging = true;
+            e.eligibleForClick = false; // letting go after a drag isn't a click
+        }
+        public void OnDrag(PointerEventData e) { if (dragging && e.button == PointerEventData.InputButton.Left) moved(e.delta, false); }
+        public void OnEndDrag(PointerEventData e)
+        {
+            if (!dragging || e.button != PointerEventData.InputButton.Left) return;
+            dragging = false; Dragging = false;
+            moved(Vector2.zero, true);
+        }
+        /// <summary>Only for the bar itself: a tab or button on it takes its own clicks.</summary>
+        public void OnPointerClick(PointerEventData e) { if (e.button == PointerEventData.InputButton.Left && e.clickCount == 2) putBack?.Invoke(); }
         void OnDisable() { if (dragging) Dragging = false; dragging = false; }
     }
 }

@@ -171,7 +171,8 @@ public sealed class PartPanel
         RectTransform header = FleetUi.At("Header", Root, Vector2.zero, new Vector2(Width, HeaderHeight));
         FleetUi.Box(header, HeaderColor, true);
         header.gameObject.AddComponent<LayoutElement>().preferredHeight = HeaderHeight;
-        header.gameObject.AddComponent<PanelDrag>().Panel = this;
+        // Dragged, it keeps its place beside its part (this and PartPanels place it, not the HUD layout); a double-click lets it find its own again.
+        WindowFrame.DragBy(header, (step, done) => { if (done) return; UserOffset += step; Dragged = true; }, () => { UserOffset = Vector2.zero; Dragged = false; });
         FleetUi.Box(FleetUi.Rect("Accent line", header, new Vector2(0f, 1f), new Vector2(1f, 1f), Vector2.zero, new Vector2(0f, 3f)), FleetUi.Accent, false);
         // Boxes a little taller than a line of the UI font: Truncate drops a line that is taller than its box.
         FleetUi.Label("Title", header, title, 25f, Color.white, new Vector2(14f, -3f), new Vector2(Width - 70f, 34f), TextAlignmentOptions.MidlineLeft, FontStyles.Bold).overflowMode = TextOverflowModes.Truncate;
@@ -397,16 +398,5 @@ public sealed class PartPanel
             foreach (Row r in Children) r.Drop();
             base.Drop();
         }
-    }
-}
-
-/// <summary>The panel's header: drag it to move the panel (the offset stays when the part moves).</summary>
-sealed class PanelDrag : MonoBehaviour, IDragHandler
-{
-    [System.NonSerialized] public PartPanel Panel;
-
-    public void OnDrag(PointerEventData e)
-    {
-        if (Panel != null && e.button == PointerEventData.InputButton.Left) { Panel.UserOffset += e.delta; Panel.Dragged = true; }
     }
 }

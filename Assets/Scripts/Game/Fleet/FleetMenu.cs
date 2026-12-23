@@ -138,8 +138,8 @@ public partial class FleetMenu : MonoBehaviour
 
         panel = FleetUi.Rect("Fleet menu", root.transform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-32f, -90f), new Vector2(PanelWidth, PanelHeight), new Vector2(1f, 1f));
         // The Crafting window's look (Ui, the Shift kit): the window frame, a title bar with the tabs on it, a glowing line under it.
-        Ui.WindowBack(panel);
-        RectTransform bar = Ui.Node("Title bar", panel).TopBand(0f, 0f, 0f, Bar);
+        // Drag the title bar to move it, an edge or corner to make it bigger (never smaller than it was made).
+        RectTransform bar = Ui.MakeWindow(panel, "Fleet menu", Bar, new Vector2(PanelWidth, PanelHeight));
         TMP_Text title = Ui.Label(bar, "FLEET", 20f, Ui.Accent, UiWeight.Bold);
         title.characterSpacing = 10f;
         title.rectTransform.TopLeft(28f, 0f, 120f, Bar);
@@ -172,9 +172,6 @@ public partial class FleetMenu : MonoBehaviour
         ShowTab(SavedTab());
         panel.gameObject.SetActive(false);
         Reflow();
-        // Like the Crafting window: drag the title bar to move it, an edge or corner to make it bigger (never smaller than it was made).
-        HudArranger.AddWindow(panel, canvas, new Vector2(PanelWidth, PanelHeight));
-        WindowFrame.Attach(panel, canvas, bar).WithMinSize(new Vector2(PanelWidth, PanelHeight));
     }
 
     TMP_Text hint;
@@ -848,12 +845,11 @@ public partial class FleetMenu : MonoBehaviour
         sendLabel.gameObject.SetActive(sendShown); send.gameObject.SetActive(sendShown); sendHint.gameObject.SetActive(sendShown);
         if (harvest)
         {
-            var targets = new List<UnloadTarget> { UnloadTarget.None };
-            foreach (int i in fleet.Roster.OtherVessels(r.Id)) targets.Add(UnloadTarget.Vessel(i));
-            foreach (Station s in Station.All) if (s.Kind == StationKind.Trade) targets.Add(UnloadTarget.Station(s.StationName));
+            var targets = new List<UnloadTarget>();
             var names = new List<string>();
-            foreach (UnloadTarget t in targets)
-                names.Add(t.Kind == UnloadKind.None ? "(nowhere yet)" : t.Kind == UnloadKind.Vessel ? ShipLabel(fleet.Roster, t.VesselId) : t.StationName + " (sell)");
+            foreach (int i in fleet.Roster.OtherVessels(r.Id)) { targets.Add(UnloadTarget.Vessel(i)); names.Add(ShipLabel(fleet.Roster, i)); }
+            TransportTargets.AddPlaces(fleet.PlaceOf(r.Id), targets, names);
+            targets.Insert(0, UnloadTarget.None); names.Insert(0, "(nowhere yet)");
             unload.Set(names, waiting ? -1 : targets.IndexOf(r.Order.Unload), index =>
             {
                 if (pending == OrderKind.HarvestNearestAsteroids) { fleet.OrderHarvest(r); pending = null; } // the unload choice starts the harvest
@@ -930,7 +926,7 @@ public partial class FleetMenu : MonoBehaviour
         if (own) UpdateStrip(fleet);
     }
 
-    /// <summary>The strip's choices: every vessel but the flown one, then every Trade station (the drone sells the cargo there).</summary>
+    /// <summary>The strip's choices: FleetManager.ManualTargets.</summary>
     void RefreshStrip(FleetManager fleet)
     {
         fleet.ManualTargets(manualDests, manualNames);

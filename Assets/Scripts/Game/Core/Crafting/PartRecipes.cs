@@ -142,8 +142,8 @@ public struct BlueprintData
 
 /// <summary>
 /// The part blueprints the player owns (ECONOMY.md Blueprints, IDEAS.md Unlocking tiers): a blueprint lets a Factory make that part at that
-/// tier and every tier below it. Buying finished parts never needs one. A blueprint costs 10x the part's price at its tier, at a Trade
-/// station. A new game starts with the Hull up to tier 3. Plain C#.
+/// tier and every tier below it. Buying finished parts never needs one. A blueprint costs 10x the part's price at its tier, at a Quest
+/// station (BlueprintStock). A new game starts with the Hull up to tier 3. Plain C#.
 /// </summary>
 public sealed class Blueprints
 {
@@ -180,14 +180,14 @@ public sealed class Blueprints
         Changed?.Invoke();
     }
 
-    /// <summary>What a Trade station asks for the blueprint of a part at a tier: 10x the part's price at that tier, in whole credits.</summary>
+    /// <summary>What a Quest station asks for the blueprint of a part at a tier: 10x the part's price at that tier, in whole credits.</summary>
     public static int Price(PartKind kind, int tier) => PartShop.BuyPrice(kind, tier) * PriceFactor;
 
     /// <summary>Whether a station sells this blueprint at all: the part can be made, and the tier isn't owned yet.</summary>
     public bool ForSale(PartKind kind, int tier) => PartRecipes.CanMake(kind) && tier >= 1 && tier <= PartDef.Of(kind).MaxTier && !Has(kind, tier);
 
     /// <summary>
-    /// Buys a blueprint: takes the credits and unlocks the part up to the tier. With the station's StationTrade it must sell that blueprint
+    /// Buys a blueprint: takes the credits and unlocks the part up to the tier. With the station's blueprint shop it must sell that blueprint
     /// (OutOfStock when it doesn't, or it is a locked slot not revealed yet), and the price joins its credit pool. Changes nothing unless Ok.
     /// </summary>
     public ShopResult Buy(PlayerState state, PartKind kind, int tier, StationTrade trade = null)

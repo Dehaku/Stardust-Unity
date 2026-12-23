@@ -18,6 +18,8 @@ public sealed class PlayerState
     public JobLog Jobs { get; } = new JobLog();
     /// <summary>Each station's state from the player's dealings (credit pools, stock, the cargo intake, looted derelicts). Saved with the rest.</summary>
     public StationBook Stations { get; } = new StationBook();
+    /// <summary>The waypoints the player made on the map and the HUD. Saved with the rest.</summary>
+    public PlayerWaypoints Waypoints { get; } = new PlayerWaypoints();
     /// <summary>Creative mode: parts are free and build at once, and the part shop is closed. Saved with the rest. A new game leaves it as it is.</summary>
     public bool Creative { get; set; }
     /// <summary>The galaxy seed (see PlayerData). 0 means none yet: the asteroid streamer makes one and saves it. A new game clears it, so the next one gets a new galaxy.</summary>
@@ -51,6 +53,7 @@ public sealed class PlayerState
         SensorGiven = false;
         Jobs.Clear();
         Stations.Clear();
+        Waypoints.Clear();
     }
 
     /// <summary>What a new game starts with in cargo: this much Propellant.</summary>
@@ -71,7 +74,7 @@ public sealed class PlayerState
     /// <summary>Credits, part inventory, creative mode, galaxy seed and the free sensor as save data (player.json).</summary>
     public PlayerData ToData() => new PlayerData { credits = Credits, parts = Parts.ToArray(), tierParts = Parts.TierStock(), creative = Creative, galaxySeed = GalaxySeed, sensorGiven = SensorGiven,
         blueprintsSaved = true, blueprints = Blueprints.ToData(), jobs = Jobs.ToData(), stations = Stations.ToData(),
-        firstHour = FirstHour?.ToData() ?? new FirstHourData() };
+        firstHour = FirstHour?.ToData() ?? new FirstHourData(), waypoints = Waypoints.ToData() };
 
     /// <summary>Restores saved data (null changes nothing).</summary>
     public void Apply(PlayerData data)
@@ -85,6 +88,7 @@ public sealed class PlayerState
         SensorGiven = data.sensorGiven;
         Jobs.Apply(data.jobs);  // a save from before jobs has none
         Stations.Apply(data.stations);
+        Waypoints.Apply(data.waypoints); // a save from before the player's own waypoints has none
         FirstHour = FirstHour.FromData(data.firstHour); // a save from before the start choice has none
         GiveStarterSensor();   // a save from before the Sensor Array gets one
     }

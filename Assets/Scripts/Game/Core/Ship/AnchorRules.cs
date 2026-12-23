@@ -18,7 +18,7 @@ public static class AnchorRules
     public const float AngularDrag = 6f;
 
     /// <summary>What anchoring does, a short line each (the grinder's panel).</summary>
-    public static readonly string[] AnchoredLines = { "2x grind rate", "Heavy drag: bumps barely move it", "Can't fly, turn or jump" };
+    public static readonly string[] AnchoredLines = { "2x grind rate", "Heavy drag", "Can't fly, turn or jump" };
     /// <summary>What a free (unanchored) grinder ship does.</summary>
     public static readonly string[] FreeLines = { "1x grind rate", "Flies and turns as normal" };
 

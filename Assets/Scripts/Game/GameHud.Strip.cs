@@ -13,7 +13,8 @@ public partial class GameHud
     HudStrip strip;
     float stripStamp = -1f;
     Vector2 warningHome;
-    bool warningHomeKnown, warningAtBottom;
+    bool warningHomeKnown;
+    float warningDown = -1f;
 
     readonly Color[] holdColors = new Color[HudStrip.HoldSegments];
     readonly float[] holdAmounts = new float[HudStrip.HoldSegments];
@@ -49,10 +50,11 @@ public partial class GameHud
     {
         if (warning == null) return;
         RectTransform rt = warning.rectTransform;
-        if (!warningHomeKnown) { warningHome = rt.anchoredPosition; warningHomeKnown = true; warningAtBottom = !HudStrip.AtBottom; }
-        if (warningAtBottom == HudStrip.AtBottom) return;
-        warningAtBottom = HudStrip.AtBottom;
-        rt.anchoredPosition = HudStrip.AtBottom ? warningHome : new Vector2(warningHome.x, warningHome.y - (HudStrip.BarHeight + 76f));
+        if (!warningHomeKnown) { warningHome = rt.anchoredPosition; warningHomeKnown = true; }
+        float down = HudStrip.AtBottom ? 0f : HudStrip.BarHeight + 76f + ToolsBarDrop;
+        if (warningDown == down) return;
+        warningDown = down;
+        rt.anchoredPosition = new Vector2(warningHome.x, warningHome.y - down);
     }
 
     bool chipsWired;

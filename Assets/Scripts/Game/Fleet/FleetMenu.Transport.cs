@@ -6,7 +6,7 @@ using UnityEngine.UI;
 /// <summary>
 /// The Fleet menu's Transport tab: every drone in the air (from, to, what it carries, how far and how long, what it will sell for), every
 /// ship's Transport bays (ready or cooling down, the load of one launch, the Harvest rule that launches them by themselves), what drones did
-/// lately, and a launch by hand from any live ship with a bay: to another ship or to a Trade station to sell, all its cargo or one matter.
+/// lately, and a launch by hand from any live ship with a bay: to another ship, to a Trade station to sell or to the Celestial Engine, all its cargo or one matter.
 /// </summary>
 public partial class FleetMenu
 {
@@ -111,7 +111,7 @@ public partial class FleetMenu
             FleetUi.Label(names[i], box, names[i], 14, FleetUi.Dim, at, new Vector2(SideInner / 2f - 20f, 20f), TextAlignmentOptions.MidlineLeft, FontStyles.Bold).characterSpacing = 6f;
             estimate[i] = FleetUi.Label(names[i] + " value", box, "", 19, Color.white, at + new Vector2(0f, -20f), new Vector2(SideInner / 2f - 20f, 26f));
         }
-        Para("Send note", side, "A bay launches once its cooldown ends, and carries up to its load. A drone sells at a Trade station when it gets there.",
+        Para("Send note", side, "A bay launches once its cooldown ends, and carries up to its load. A drone sells at a Trade station; at the Celestial Engine it fills the vault, or hands over for pay.",
             16, FleetUi.Dim, new Vector2(16f, -448f), new Vector2(SideInner, 60f));
         float bottom = PanelHeight - Top - 16f;
         sendWhy = Para("Send why", side, "", 17, Warm, new Vector2(16f, -(bottom - 120f)), new Vector2(SideInner, 50f));
@@ -161,7 +161,11 @@ public partial class FleetMenu
     }
 
     static string TargetName(FleetManager fleet, UnloadTarget t) =>
-        t.Kind == UnloadKind.Station ? t.StationName : t.Kind == UnloadKind.Vessel ? fleet.NameOf(t.VesselId) : "nowhere yet";
+        t.Kind == UnloadKind.Station ? t.StationName : t.Kind == UnloadKind.Vessel ? fleet.NameOf(t.VesselId) : t.Kind == UnloadKind.Engine ? EngineDropOff.Label(EngineRunner.Project) : "nowhere yet";
+
+    /// <summary>What the Celestial Engine does with a load: "to the vault", "hands over ~120 cr", or both.</summary>
+    static string EngineValue(double vaultMass, int credits) =>
+        credits <= 0 ? "to the vault" : vaultMass < 0.01 ? $"<color=#FFB873>hands over ~{credits:N0} cr</color>" : $"vault, <color=#FFB873>~{credits:N0} cr</color>";
 
     /// <summary>"62 Iron, 38 Nickel": the two biggest matters a cargo holds (and "+2 more").</summary>
     static string MixText(float[] cargo)
@@ -209,6 +213,7 @@ public partial class FleetMenu
             string value;
             if (d.Returning) value = "coming back";
             else if (d.To.Kind == UnloadKind.Station) value = $"<color=#FFB873>sells ~{CargoSale.Quote(d.Cargo, StationRate(d.To.StationName), StationLedger(d.To.StationName)):N0} cr</color>";
+            else if (d.To.Kind == UnloadKind.Engine) { EngineDrop drop = EngineDropOff.Quote(EngineRunner.Project, d.Cargo); value = EngineValue(drop.Stored, drop.Credits); }
             else value = "to its bays";
             Set(row.Text[4], value);
         }
@@ -325,7 +330,7 @@ public partial class FleetMenu
         Set(estimate[0], known ? (plan.Metres < 1000 ? $"{plan.Metres:0} m" : $"{plan.Metres / 1000:0.0} km") : "-");
         Set(estimate[1], known ? $"about {plan.FlightSeconds:0} s" : "-");
         Set(estimate[2], known ? $"{plan.CostKJ:0} kJ" : "-");
-        Set(estimate[3], !known ? "-" : sendDest.Kind == UnloadKind.Station ? $"<color=#FFB873>about {plan.SaleCredits:N0} cr</color>" : "goes to its bays");
+        Set(estimate[3], !known ? "-" : sendDest.Kind == UnloadKind.Station ? $"<color=#FFB873>about {plan.SaleCredits:N0} cr</color>" : sendDest.Kind == UnloadKind.Engine ? EngineValue(plan.VaultMass, plan.SaleCredits) : "goes to its bays");
         string why = sendFromId < 0 ? "No ship nearby has a Transport bay. Add one in build mode (B)." : plan.Why;
         Set(sendWhy, why ?? $"Sends {plan.Mass:0} Mass ({plan.CostKJ:0} kJ of {plan.StoredKJ:0} kJ stored)");
         sendWhy.color = why != null ? Warm : FleetUi.Dim;

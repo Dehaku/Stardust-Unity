@@ -7,6 +7,28 @@ public class HarvestTests
 {
     static readonly Rot24 Id = Rot24.Identity;
 
+    [Test]
+    public void ABigVoxelIsPaidOutAsItIsDrilled()
+    {
+        // A planet: voxels of 25 m, so one density unit is about 1,230 Mass, more than a 500 Mass hold.
+        float unit = DrillRules.UnitMass(25f);
+        Assert.Greater(unit, 1000f);
+        Assert.IsTrue(DrillRules.PaidInParts(unit, 1f));
+        Assert.IsFalse(DrillRules.PaidInParts(DrillRules.UnitMass(0.5f), 1f), "an asteroid is drilled as before");
+        var advance = new DrillAdvance();
+        double paid = 0.0; int taken = 0, visible = DrillRules.MaxDensity - DrillRules.SurfaceLevel;
+        for (int i = 0; i < 40000; i++) { advance.Pay(0.25f); paid += 0.25; int u = advance.Settle(unit, visible); taken += u; visible -= u; }
+        Assert.AreEqual((int)(paid / unit), taken, "the rock loses what was paid, a unit at a time");
+        Assert.Less(advance.Paid, unit);
+        advance.Pay(unit * 3f);
+        Assert.AreEqual(1, advance.Settle(unit, 1), "never more than the voxel has");
+        Assert.AreEqual(0, advance.Settle(unit, 0));
+        Assert.Greater(advance.Paid, unit, "the rest waits for the next voxel");
+    }
+
+    [Test]
+    public void AWholePlanetsWorthOfCreditsDoesNotWrapRound() => Assert.AreEqual(int.MaxValue, Economy.Credits(5e9f));
+
     // ------------------------------------------------------------------ the drill part
 
     [Test]

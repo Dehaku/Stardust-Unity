@@ -40,12 +40,17 @@ public static class OrderInfo
     }
 }
 
-/// <summary>What a Harvest order unloads into.</summary>
-public enum UnloadKind { None, Vessel, Station }
+/// <summary>What a Harvest order unloads into, and a Transport drone flies to. Saved by name.</summary>
+public enum UnloadKind
+{
+    None, Vessel, Station,
+    /// <summary>The Celestial Engine's site: into its vault, or handed over to its projects (EngineDropOff).</summary>
+    Engine,
+}
 
 /// <summary>
-/// Where a harvesting vessel unloads: another owned ship (FleetRoster.Me for whichever ship the player flies) or a trade station, which is named (stations are scene
-/// objects that move with the floating origin, so a name is the stable key).
+/// Where a harvesting vessel unloads: another owned ship (FleetRoster.Me for whichever ship the player flies), a trade station, which is named (stations are scene
+/// objects that move with the floating origin, so a name is the stable key), or the Celestial Engine's site (there is only one).
 /// </summary>
 public readonly struct UnloadTarget : IEquatable<UnloadTarget>
 {
@@ -58,6 +63,15 @@ public readonly struct UnloadTarget : IEquatable<UnloadTarget>
     public static readonly UnloadTarget None = new UnloadTarget(UnloadKind.None, -1, "");
     public static UnloadTarget Vessel(int id) => new UnloadTarget(UnloadKind.Vessel, id, "");
     public static UnloadTarget Station(string name) => string.IsNullOrEmpty(name) ? None : new UnloadTarget(UnloadKind.Station, -1, name);
+    public static readonly UnloadTarget Engine = new UnloadTarget(UnloadKind.Engine, -1, "");
+
+    /// <summary>A target from its saved fields (the kind by name). None for a kind this version doesn't know.</summary>
+    public static UnloadTarget FromSave(string kind, int vesselId, string station)
+    {
+        if (kind == UnloadKind.Vessel.ToString()) return Vessel(vesselId);
+        if (kind == UnloadKind.Station.ToString()) return Station(station);
+        return kind == UnloadKind.Engine.ToString() ? Engine : None;
+    }
 
     public bool Equals(UnloadTarget o) => Kind == o.Kind && VesselId == o.VesselId && StationName == o.StationName;
     public override bool Equals(object obj) => obj is UnloadTarget o && Equals(o);

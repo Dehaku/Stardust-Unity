@@ -180,7 +180,7 @@ public partial class CraftingWindow
         string done = Num(order.Done) + " of " + Num(order.Amount);
         if (on.Count > 0) { state = done + "  ·  making"; why = string.Join(", ", on); color = Ui.Accent; return; }
         if (!anyFactory) { state = done + "  ·  stuck"; why = Ui.Colored("waits: no Factory on this ship", Ui.HexBad); color = Ui.Bad; return; }
-        if (noBlueprint || !HasBlueprint(order.Part)) { state = done + "  ·  stuck"; why = Ui.Colored("waits: needs the " + order.Part.Name + " blueprint (Parts tab)", Ui.HexBad); color = Ui.Bad; return; }
+        if (noBlueprint || !HasBlueprint(order.Part)) { state = done + "  ·  stuck"; why = Ui.Colored("waits: needs the " + order.Part.Name + " blueprint (a Quest station sells them)", Ui.HexBad); color = Ui.Bad; return; }
         if (blocked != null) { state = done + "  ·  stuck"; why = Ui.Colored("waits: " + blocked, Ui.HexAmber); color = Ui.Amber; return; }
         string missing = MissingForPart(order.Part);
         if (lacking || missing != null)

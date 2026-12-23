@@ -5,7 +5,7 @@ using UnityEngine.UI;
 
 /// <summary>
 /// The Parts tab: the parts in the cargo that build mode places from, every part by group with how many you have, and the chosen part by
-/// tier: its size, Mass, price and what it does, buying and selling it at a Trade station, its blueprint, and making it: what each takes,
+/// tier: its size, Mass, price and what it does, buying and selling it at a Trade station, its blueprint (bought at a Quest station), and making it: what each takes,
 /// ordering some and keeping some in stock (the Factories make them).
 /// </summary>
 public partial class CraftingWindow
@@ -69,7 +69,7 @@ public partial class CraftingWindow
         // The detail scrolls when the window is too short for all of it.
         RectTransform detail = Ui.Scroll(Ui.Node("Body", right).Stretch(20f, 8f, 8f, 14f));
         AddRegion(Tab.Parts, detail,
-                  () => unchecked(partPick * 31 + partTier * 7 + (Player.Active != null && Player.Active.CanBuyMatter ? 1 : 0) * 2 + BlueprintSig() * 131), r => BuildPartDetail(r));
+                  () => unchecked(partPick * 31 + partTier * 7 + (Player.Active != null && Player.Active.CanBuyMatter ? 1 : 0) * 2 + BlueprintSig() * 131 + BlueprintDockSig() * 8209), r => BuildPartDetail(r));
 
         TopChip(Tab.Parts, () => { int n = 0; foreach (CraftingMachine m in crafting.Bay.Machines) if (m.Kind == CraftMachine.Factory) n++; return n == 0 ? "no Factory" : n + (n == 1 ? " Factory" : " Factories"); });
         TopChip(Tab.Parts, () => { int n = PartsReady(); return n + (n == 1 ? " part ready" : " parts ready"); }, () => Ui.Good);
@@ -368,14 +368,14 @@ public partial class CraftingWindow
         y += 28f;
         if (!has)
         {
-            StationTrade bpLedger = player != null && player.BlueprintShopClosedReason == null ? player.Ledger : null;
-            bool sold = bpLedger == null || bpLedger.SellsBlueprint(kind, partTier);
-            bool open = player != null && player.BlueprintShopClosedReason == null && sold;
+            StationTrade shop = BlueprintDock();
+            bool sold = shop == null || shop.SellsBlueprint(kind, partTier);
+            bool open = shop != null && sold;
             Button buyBp = Ui.Button(box, "Buy T" + partTier + " blueprint  ·  " + Blueprints.Price(kind, partTier).ToString("N0", Ui.Culture) + " cr",
                                      open ? UiButton.Primary : UiButton.Normal, () => player.TryBuyBlueprint(kind, partTier), 17f);
             ((RectTransform)buyBp.transform).TopLeft(0f, y, 320f, 36f);
             buyBp.interactable = open;
-            Ui.Label(box, open ? "unlocks T1–T" + partTier : !sold ? "this station doesn't sell it" : "at a Trade station", 15f, Ui.Dim).rectTransform.TopBand(328f, 0f, y, 36f);
+            Ui.Label(box, open ? "unlocks T1–T" + partTier : !sold ? "this station doesn't sell it" : "at a Quest station", 15f, Ui.Dim).rectTransform.TopBand(328f, 0f, y, 36f);
             y += 44f;
         }
 

@@ -119,7 +119,7 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
---- !u!1 &40969176
+--- !u!1 &911046448
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -127,9 +127,570 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 40969179}
-  - component: {fileID: 40969178}
-  - component: {fileID: 40969177}
+  - component: {fileID: 911046450}
+  - component: {fileID: 911046449}
+  m_Layer: 0
+  m_Name: Noise Library
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &911046449
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 911046448}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 17e3b9d0ce5ade841a59eb35214a59de, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::NoiseLibrary
+  shelves:
+  - Kind: 5
+    Name: Fusion converter
+    Hint: 'The Fusion converter running: plasma, energy and engine loops from the owned packs. The Power slider plays it the way the game would, from a trickle to a full gigawatt.'
+    Options:
+    - Label: Plasma drone, subtle
+      Source: "RPG Magic Sound Effects Pack 3 \xB7 RPG3_PlasmaMagic_DroneSubtle02_Loop.wav"
+      Clip: {fileID: 8300000, guid: d35fcc5747ed54dfe9faa6336d485f8a, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Plasma drone, big
+      Source: "RPG Magic Sound Effects Pack 3 \xB7 RPG3_PlasmaMagic_DroneEpic01_Loop.wav"
+      Clip: {fileID: 8300000, guid: 7b292c96491224459b1ae06218ede939, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.46238098
+    - Label: Plasma beam
+      Source: "RPG Magic Sound Effects Pack 3 \xB7 RPG3_PlasmaMagicEpic3_P5_BeamFull_v2Loop.wav"
+      Clip: {fileID: 8300000, guid: 35839ee4d1bbb4be79d12b0a90a1ce94, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.49545017
+    - Label: Plasma beam, one layer
+      Source: "RPG Magic Sound Effects Pack 3 \xB7 RPG3_PlasmaMagicEpic3_P5_BeamLayer_Loop.wav"
+      Clip: {fileID: 8300000, guid: 6d4245fb590564e4c981cc3dd1d63c0d, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.38018942
+    - Label: Light drone, pulsing
+      Source: "RPG Magic Sound Effects Pack 3 \xB7 RPG3_LightMagic_Drone03Pulsing_Loop.wav"
+      Clip: {fileID: 8300000, guid: da0f9daae8966486c898d7b12bff9b35, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Light drone, big
+      Source: "RPG Magic Sound Effects Pack 3 \xB7 RPG3_LightMagic_Drone02Epic_Loop.wav"
+      Clip: {fileID: 8300000, guid: cc69f37d07dfb489c93ab3bdbd0cf6f3, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Deep energy (almost all bass)
+      Source: "Sci-Fi Arsenal \xB7 loop_energy.wav"
+      Clip: {fileID: 8300000, guid: 3e3ea9e0f37802b488b934858afae7af, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.93325424
+    - Label: Warp core
+      Source: "Sci-Fi Effects (FORGE3D) \xB7 engine_inwarp.wav"
+      Clip: {fileID: 8300000, guid: d6fb0b1602e070a43a65e4e254623028, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.2951209
+    - Label: Sci-fi engine 1
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_engine_design_stereo_loop_01.wav"
+      Clip: {fileID: 8300000, guid: a3691b0c8eb804744a953a9d6dff4804, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.6025596
+    - Label: Sci-fi engine 10
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_engine_design_stereo_loop_10.wav"
+      Clip: {fileID: 8300000, guid: 7b896b550a5894af2a12d1b362dca4a3, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.41209748
+    - Label: Starship room
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_amb_starship.wav"
+      Clip: {fileID: 8300000, guid: e81a5cb2ddaf14266b072b3bf679aeaa, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.95499265
+  - Kind: 6
+    Name: Fission converter
+    Hint: 'The Fission converter running: hums, crackles, bubbling and motors from the owned packs. The Power slider plays it the way the game would, from a trickle to a full gigawatt.'
+    Options:
+    - Label: Electrical hum (the tractor and laser hum today)
+      Source: "Industrial Sound FX \xB7 Electrical_Hum_Loop_v1.wav"
+      Clip: {fileID: 8300000, guid: 008e8ed75c5054c43b28f0f0c9b3eccc, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.7161434
+    - Label: Boiler room hum
+      Source: "Industrial Sound FX \xB7 Boiler_Room_Hum_Loop_v1.wav"
+      Clip: {fileID: 8300000, guid: 79fa7cece97e1454f95c60b386078e4a, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.7498942
+    - Label: Bubbling boiler
+      Source: "Industrial Sound FX \xB7 Boiler_Bubble_Loop_v1.wav"
+      Clip: {fileID: 8300000, guid: fe77c48de8eecc6488e7c1d333d23ff8, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.6382635
+    - Label: Welding arc
+      Source: "Industrial Sound FX \xB7 Welding_Arc_Loop_v1.wav"
+      Clip: {fileID: 8300000, guid: bff11cdd47671b54881c523d7aad401a, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Welding arc 2
+      Source: "Industrial Sound FX \xB7 Welding_Arc_Loop_v2.wav"
+      Clip: {fileID: 8300000, guid: c48ac91af68129a4a9c67621332cc059, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.93325424
+    - Label: Generator idling
+      Source: "Industrial Sound FX \xB7 Generator_Idle_Loop_v1.wav"
+      Clip: {fileID: 8300000, guid: 905ef86789717474a88b38fff449356f, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.4216965
+    - Label: Electric drone, subtle
+      Source: "RPG Magic Sound Effects Pack 3 \xB7 RPG3_ElectricMagic_Drone01Subtle_Loop.wav"
+      Clip: {fileID: 8300000, guid: 37909d2a73e2c47deb5c1a9b09d03be7, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.5432504
+    - Label: Electric drone, big
+      Source: "RPG Magic Sound Effects Pack 3 \xB7 RPG3_ElectricMagic_Drone02Epic_Loop.wav"
+      Clip: {fileID: 8300000, guid: 320c62d7736b941acbaf454cd649bc05, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.57544
+    - Label: Lightning
+      Source: "Sci-Fi Arsenal \xB7 loop_lightning.wav"
+      Clip: {fileID: 8300000, guid: 2c4cdfc0dc510eb458bdf9b7d15a4b7e, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.34673682
+    - Label: Sci-fi motor 1
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_motor_clean_mono_loop_01.wav"
+      Clip: {fileID: 8300000, guid: 15834e83ef8d44e069279564206687a1, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.23988329
+    - Label: Sci-fi motor 4
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_motor_clean_mono_loop_04.wav"
+      Clip: {fileID: 8300000, guid: 17722a38e2fd94715978b930cadd2e6e, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.21379623
+  - Kind: 2
+    Name: Background music
+    Hint: Music from the owned music packs (none synthesized), looped; cycling crossfades. The game plays its picks now and then (BackgroundAudio).
+    Options:
+    - Label: Limitless
+      Source: "Discovery & Exploration Music Batch \xB7 Limitless.wav"
+      Clip: {fileID: 8300000, guid: 467d52e8db2e7574aaa045489589a937, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Dream Bigger
+      Source: "Discovery & Exploration Music Batch \xB7 Dream Bigger.wav"
+      Clip: {fileID: 8300000, guid: f5ce21424da38564ead6a3004ece2053, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Digital Transcendence
+      Source: "Hybrid Action Music Pack 3 \xB7 Epikton - Digital Transcendence.wav"
+      Clip: {fileID: 8300000, guid: 935a4cdb6f49d432c8713cdbb0396ee0, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Mechanized Monolith
+      Source: "Hybrid Action Music Pack 3 \xB7 Epikton - Mechanized Monolith.wav"
+      Clip: {fileID: 8300000, guid: 9e6b4618f034d451a83e56818e4f2b09, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Acceleration Zone
+      Source: "Hybrid Action Music Pack 3 \xB7 Epikton - Acceleration Zone.wav"
+      Clip: {fileID: 8300000, guid: 56e9727cf8840436e9ed50f4321a7368, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Calm Confidence
+      Source: "Industrial Sound FX \xB7 Calm_\u0421onfidence.wav"
+      Clip: {fileID: 8300000, guid: f173b71e22488d14bb849417b1cb8dab, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Midnight Shift
+      Source: "Industrial Sound FX \xB7 Midnight_Shift.wav"
+      Clip: {fileID: 8300000, guid: 07c7f19928c5bd14fac90a1496e4eeb7, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Quiet Shift
+      Source: "Industrial Sound FX \xB7 Quiet_Shift.wav"
+      Clip: {fileID: 8300000, guid: e93ea5adbec67d44abe041518ad94074, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Powering Up
+      Source: "Industrial Sound FX \xB7 Powering_Up.wav"
+      Clip: {fileID: 8300000, guid: 738b9f05d48913e4da216f3bf826e226, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Machine Power
+      Source: "Industrial Sound FX \xB7 Machine_Power.wav"
+      Clip: {fileID: 8300000, guid: 1cc57b091e7e8894ca157a4e2963031b, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+  - Kind: 3
+    Name: Ambient sounds
+    Hint: 'Background sound beds (not music) from the owned packs: room tones, hums and spaces, looped and quiet under everything; cycling crossfades.'
+    Options:
+    - Label: Room tone
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_amb_roomtone.wav"
+      Clip: {fileID: 8300000, guid: da580f6a71fce4d8d9f3109e94573bc0, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Crater
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_amb_crater.wav"
+      Clip: {fileID: 8300000, guid: d235dcbec39e74e29bb013da05e9b196, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Cracking
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_amb_cracking.wav"
+      Clip: {fileID: 8300000, guid: fdffcc75e83c244c58f4afed94dd4454, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Alien cave
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_amb_alien_cave.wav"
+      Clip: {fileID: 8300000, guid: 37b50610fa5eb44638c5f37d65f7a449, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Small space
+      Source: "Shadowy Sci-Fi / Cyberpunk Ambiences Lite \xB7 ambience_small_space_05.wav"
+      Clip: {fileID: 8300000, guid: 5fb09dc6e81dd5742b81d3704b10a95c, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Medium space
+      Source: "Shadowy Sci-Fi / Cyberpunk Ambiences Lite \xB7 ambience_medium_space_09.wav"
+      Clip: {fileID: 8300000, guid: c41b19b3ccdd4804fbd076b05573fa8f, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Long space
+      Source: "Shadowy Sci-Fi / Cyberpunk Ambiences Lite \xB7 ambience_long_space_13.wav"
+      Clip: {fileID: 8300000, guid: a0ab04a840cab6848975c71005e94b76, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Hangar
+      Source: "Space Combat Kit \xB7 Ambience_Hangar.wav"
+      Clip: {fileID: 8300000, guid: a32ace1fed9586144baee01cf2ada6ad, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Electrical hum
+      Source: "Industrial Sound FX \xB7 Electrical_Hum_Loop_v2.wav"
+      Clip: {fileID: 8300000, guid: 8a8eede6d23f9284ba2229f76e7e795b, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Boiler room hum
+      Source: "Industrial Sound FX \xB7 Boiler_Room_Hum_Loop_v2.wav"
+      Clip: {fileID: 8300000, guid: d1471d2f7f553e54ab7e814eb7156a40, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Black hole
+      Source: "Magic Effects Pack 5 \xB7 BlackHoleSpace.wav"
+      Clip: {fileID: 8300000, guid: f2d5da9e983607648b861487a0d069d8, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+  - Kind: 4
+    Name: Gas giant
+    Hint: 'Near and inside a gas giant: winds, storms and deep rumbles from the owned packs, looped. The Depth slider plays it the way the game would, from the muffled edge of the atmosphere to deep in the clouds.'
+    Options:
+    - Label: Stormy wind
+      Source: "UniStorm \xB7 Stormy Wind 1.wav"
+      Clip: {fileID: 8300000, guid: b52d9ce0c7a2025409349cc2712fa1bd, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Stormy wind, gustier
+      Source: "UniStorm \xB7 Stormy Wind 2.wav"
+      Clip: {fileID: 8300000, guid: d87248181b41a294f97df221d89ab6b7, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Howling winter wind
+      Source: "UniStorm \xB7 Winter Wind.wav"
+      Clip: {fileID: 8300000, guid: 7b61d7e0abee2f84db505d2380db4ea2, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Steady wind
+      Source: "HDRP Time Of Day \xB7 Ambient Wind Sound FX.mp3"
+      Clip: {fileID: 8300000, guid: 0d49fa222e97fc84cbccc084ef3c2b0e, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Low wind drone
+      Source: "RPG Magic Sound Effects Pack 3 \xB7 RPG3_WindMagic_Drone01_LowSubtleLoop.wav"
+      Clip: {fileID: 8300000, guid: 1105612c71178474b849857051a7a30c, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Dark wind loop
+      Source: "RPG Magic Sound Effects Pack 3 \xB7 RPG3_WindMagic_Drone01_DarkWindLoop.wav"
+      Clip: {fileID: 8300000, guid: 77b9c069e763b4452948d42109394d2d, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Dark swirling wind
+      Source: "RPG Magic Sound Effects Pack 3 \xB7 RPG3_WindMagicMisc_Dark03_Loop.wav"
+      Clip: {fileID: 8300000, guid: 2f44caad8bcc544f3ba786d5b3e805af, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Slow-motion wind pad
+      Source: "RPG Magic Sound Effects Pack 3 \xB7 RPG3_DarkMagicEpic_SlowMo_DroneWindPad.wav"
+      Clip: {fileID: 8300000, guid: fb5f4b5d13abf4922b514b4e7a29c4c1, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Underworld drone
+      Source: "RPG Magic Sound Effects Pack 3 \xB7 RPG3_DarkMagic_DroneUnderworld_Loop.wav"
+      Clip: {fileID: 8300000, guid: e26cd6f9f4f1d475ca6750305c6a7523, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Magic wind loop
+      Source: "Magic Spell Sound Effects Pack Vol 1 \xB7 Wind Loop 1.wav"
+      Clip: {fileID: 8300000, guid: 5b07e3d85235a403ca2b74bb494f166f, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Long thunder rumble
+      Source: "HDRP Time Of Day \xB7 Long Thunder Rumble 01 Sound FX.mp3"
+      Clip: {fileID: 8300000, guid: 84061571bd9b09349be3fea8e0465836, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Distant thunder and rain
+      Source: "HDRP Time Of Day \xB7 Distant Thunder w_ Rain 01 Sound FX.mp3"
+      Clip: {fileID: 8300000, guid: 4a4b110b413af27439085fb476b6c8c5, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+  laserHum: {fileID: 8300000, guid: 008e8ed75c5054c43b28f0f0c9b3eccc, type: 3}
+--- !u!4 &911046450
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 911046448}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1613993917
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1613993920}
+  - component: {fileID: 1613993919}
+  - component: {fileID: 1613993918}
   m_Layer: 0
   m_Name: Camera
   m_TagString: MainCamera
@@ -137,21 +698,21 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!81 &40969177
+--- !u!81 &1613993918
 AudioListener:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 40969176}
+  m_GameObject: {fileID: 1613993917}
   m_Enabled: 1
---- !u!20 &40969178
+--- !u!20 &1613993919
 Camera:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 40969176}
+  m_GameObject: {fileID: 1613993917}
   m_Enabled: 1
   serializedVersion: 2
   m_ClearFlags: 2
@@ -196,335 +757,13 @@ Camera:
   m_OcclusionCulling: 1
   m_StereoConvergence: 10
   m_StereoSeparation: 0.022
---- !u!4 &40969179
+--- !u!4 &1613993920
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 40969176}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &410632569
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 410632571}
-  - component: {fileID: 410632570}
-  m_Layer: 0
-  m_Name: Noise Library
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!114 &410632570
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 410632569}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 17e3b9d0ce5ade841a59eb35214a59de, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::NoiseLibrary
-  shelves:
-  - Kind: 2
-    Name: Background music
-    Hint: Music from the owned music packs (none synthesized), looped; cycling crossfades. The game plays its picks now and then (BackgroundAudio).
-    Options:
-    - Label: Limitless
-      Source: "Discovery & Exploration Music Batch \xB7 Limitless.wav"
-      Clip: {fileID: 8300000, guid: 467d52e8db2e7574aaa045489589a937, type: 3}
-      Procedural: 
-      Layer: {fileID: 0}
-      LayerProcedural: 
-      Reference: 0
-      Silent: 0
-    - Label: Dream Bigger
-      Source: "Discovery & Exploration Music Batch \xB7 Dream Bigger.wav"
-      Clip: {fileID: 8300000, guid: f5ce21424da38564ead6a3004ece2053, type: 3}
-      Procedural: 
-      Layer: {fileID: 0}
-      LayerProcedural: 
-      Reference: 0
-      Silent: 0
-    - Label: Digital Transcendence
-      Source: "Hybrid Action Music Pack 3 \xB7 Epikton - Digital Transcendence.wav"
-      Clip: {fileID: 8300000, guid: 935a4cdb6f49d432c8713cdbb0396ee0, type: 3}
-      Procedural: 
-      Layer: {fileID: 0}
-      LayerProcedural: 
-      Reference: 0
-      Silent: 0
-    - Label: Mechanized Monolith
-      Source: "Hybrid Action Music Pack 3 \xB7 Epikton - Mechanized Monolith.wav"
-      Clip: {fileID: 8300000, guid: 9e6b4618f034d451a83e56818e4f2b09, type: 3}
-      Procedural: 
-      Layer: {fileID: 0}
-      LayerProcedural: 
-      Reference: 0
-      Silent: 0
-    - Label: Acceleration Zone
-      Source: "Hybrid Action Music Pack 3 \xB7 Epikton - Acceleration Zone.wav"
-      Clip: {fileID: 8300000, guid: 56e9727cf8840436e9ed50f4321a7368, type: 3}
-      Procedural: 
-      Layer: {fileID: 0}
-      LayerProcedural: 
-      Reference: 0
-      Silent: 0
-    - Label: Calm Confidence
-      Source: "Industrial Sound FX \xB7 Calm_\u0421onfidence.wav"
-      Clip: {fileID: 8300000, guid: f173b71e22488d14bb849417b1cb8dab, type: 3}
-      Procedural: 
-      Layer: {fileID: 0}
-      LayerProcedural: 
-      Reference: 0
-      Silent: 0
-    - Label: Midnight Shift
-      Source: "Industrial Sound FX \xB7 Midnight_Shift.wav"
-      Clip: {fileID: 8300000, guid: 07c7f19928c5bd14fac90a1496e4eeb7, type: 3}
-      Procedural: 
-      Layer: {fileID: 0}
-      LayerProcedural: 
-      Reference: 0
-      Silent: 0
-    - Label: Quiet Shift
-      Source: "Industrial Sound FX \xB7 Quiet_Shift.wav"
-      Clip: {fileID: 8300000, guid: e93ea5adbec67d44abe041518ad94074, type: 3}
-      Procedural: 
-      Layer: {fileID: 0}
-      LayerProcedural: 
-      Reference: 0
-      Silent: 0
-    - Label: Powering Up
-      Source: "Industrial Sound FX \xB7 Powering_Up.wav"
-      Clip: {fileID: 8300000, guid: 738b9f05d48913e4da216f3bf826e226, type: 3}
-      Procedural: 
-      Layer: {fileID: 0}
-      LayerProcedural: 
-      Reference: 0
-      Silent: 0
-    - Label: Machine Power
-      Source: "Industrial Sound FX \xB7 Machine_Power.wav"
-      Clip: {fileID: 8300000, guid: 1cc57b091e7e8894ca157a4e2963031b, type: 3}
-      Procedural: 
-      Layer: {fileID: 0}
-      LayerProcedural: 
-      Reference: 0
-      Silent: 0
-  - Kind: 3
-    Name: Ambient sounds
-    Hint: 'Background sound beds (not music) from the owned packs: room tones, hums and spaces, looped and quiet under everything; cycling crossfades.'
-    Options:
-    - Label: Room tone
-      Source: "Sci-Fi Game Sound Effects \xB7 scifi_amb_roomtone.wav"
-      Clip: {fileID: 8300000, guid: da580f6a71fce4d8d9f3109e94573bc0, type: 3}
-      Procedural: 
-      Layer: {fileID: 0}
-      LayerProcedural: 
-      Reference: 0
-      Silent: 0
-    - Label: Crater
-      Source: "Sci-Fi Game Sound Effects \xB7 scifi_amb_crater.wav"
-      Clip: {fileID: 8300000, guid: d235dcbec39e74e29bb013da05e9b196, type: 3}
-      Procedural: 
-      Layer: {fileID: 0}
-      LayerProcedural: 
-      Reference: 0
-      Silent: 0
-    - Label: Cracking
-      Source: "Sci-Fi Game Sound Effects \xB7 scifi_amb_cracking.wav"
-      Clip: {fileID: 8300000, guid: fdffcc75e83c244c58f4afed94dd4454, type: 3}
-      Procedural: 
-      Layer: {fileID: 0}
-      LayerProcedural: 
-      Reference: 0
-      Silent: 0
-    - Label: Alien cave
-      Source: "Sci-Fi Game Sound Effects \xB7 scifi_amb_alien_cave.wav"
-      Clip: {fileID: 8300000, guid: 37b50610fa5eb44638c5f37d65f7a449, type: 3}
-      Procedural: 
-      Layer: {fileID: 0}
-      LayerProcedural: 
-      Reference: 0
-      Silent: 0
-    - Label: Small space
-      Source: "Shadowy Sci-Fi / Cyberpunk Ambiences Lite \xB7 ambience_small_space_05.wav"
-      Clip: {fileID: 8300000, guid: 5fb09dc6e81dd5742b81d3704b10a95c, type: 3}
-      Procedural: 
-      Layer: {fileID: 0}
-      LayerProcedural: 
-      Reference: 0
-      Silent: 0
-    - Label: Medium space
-      Source: "Shadowy Sci-Fi / Cyberpunk Ambiences Lite \xB7 ambience_medium_space_09.wav"
-      Clip: {fileID: 8300000, guid: c41b19b3ccdd4804fbd076b05573fa8f, type: 3}
-      Procedural: 
-      Layer: {fileID: 0}
-      LayerProcedural: 
-      Reference: 0
-      Silent: 0
-    - Label: Long space
-      Source: "Shadowy Sci-Fi / Cyberpunk Ambiences Lite \xB7 ambience_long_space_13.wav"
-      Clip: {fileID: 8300000, guid: a0ab04a840cab6848975c71005e94b76, type: 3}
-      Procedural: 
-      Layer: {fileID: 0}
-      LayerProcedural: 
-      Reference: 0
-      Silent: 0
-    - Label: Hangar
-      Source: "Space Combat Kit \xB7 Ambience_Hangar.wav"
-      Clip: {fileID: 8300000, guid: a32ace1fed9586144baee01cf2ada6ad, type: 3}
-      Procedural: 
-      Layer: {fileID: 0}
-      LayerProcedural: 
-      Reference: 0
-      Silent: 0
-    - Label: Electrical hum
-      Source: "Industrial Sound FX \xB7 Electrical_Hum_Loop_v2.wav"
-      Clip: {fileID: 8300000, guid: 8a8eede6d23f9284ba2229f76e7e795b, type: 3}
-      Procedural: 
-      Layer: {fileID: 0}
-      LayerProcedural: 
-      Reference: 0
-      Silent: 0
-    - Label: Boiler room hum
-      Source: "Industrial Sound FX \xB7 Boiler_Room_Hum_Loop_v2.wav"
-      Clip: {fileID: 8300000, guid: d1471d2f7f553e54ab7e814eb7156a40, type: 3}
-      Procedural: 
-      Layer: {fileID: 0}
-      LayerProcedural: 
-      Reference: 0
-      Silent: 0
-    - Label: Black hole
-      Source: "Magic Effects Pack 5 \xB7 BlackHoleSpace.wav"
-      Clip: {fileID: 8300000, guid: f2d5da9e983607648b861487a0d069d8, type: 3}
-      Procedural: 
-      Layer: {fileID: 0}
-      LayerProcedural: 
-      Reference: 0
-      Silent: 0
-  - Kind: 4
-    Name: Gas giant
-    Hint: 'Near and inside a gas giant: winds, storms and deep rumbles from the owned packs, looped. The Depth slider plays it the way the game would, from the muffled edge of the atmosphere to deep in the clouds.'
-    Options:
-    - Label: Stormy wind
-      Source: "UniStorm \xB7 Stormy Wind 1.wav"
-      Clip: {fileID: 8300000, guid: b52d9ce0c7a2025409349cc2712fa1bd, type: 3}
-      Procedural: 
-      Layer: {fileID: 0}
-      LayerProcedural: 
-      Reference: 0
-      Silent: 0
-    - Label: Stormy wind, gustier
-      Source: "UniStorm \xB7 Stormy Wind 2.wav"
-      Clip: {fileID: 8300000, guid: d87248181b41a294f97df221d89ab6b7, type: 3}
-      Procedural: 
-      Layer: {fileID: 0}
-      LayerProcedural: 
-      Reference: 0
-      Silent: 0
-    - Label: Howling winter wind
-      Source: "UniStorm \xB7 Winter Wind.wav"
-      Clip: {fileID: 8300000, guid: 7b61d7e0abee2f84db505d2380db4ea2, type: 3}
-      Procedural: 
-      Layer: {fileID: 0}
-      LayerProcedural: 
-      Reference: 0
-      Silent: 0
-    - Label: Steady wind
-      Source: "HDRP Time Of Day \xB7 Ambient Wind Sound FX.mp3"
-      Clip: {fileID: 8300000, guid: 0d49fa222e97fc84cbccc084ef3c2b0e, type: 3}
-      Procedural: 
-      Layer: {fileID: 0}
-      LayerProcedural: 
-      Reference: 0
-      Silent: 0
-    - Label: Low wind drone
-      Source: "RPG Magic Sound Effects Pack 3 \xB7 RPG3_WindMagic_Drone01_LowSubtleLoop.wav"
-      Clip: {fileID: 8300000, guid: 1105612c71178474b849857051a7a30c, type: 3}
-      Procedural: 
-      Layer: {fileID: 0}
-      LayerProcedural: 
-      Reference: 0
-      Silent: 0
-    - Label: Dark wind loop
-      Source: "RPG Magic Sound Effects Pack 3 \xB7 RPG3_WindMagic_Drone01_DarkWindLoop.wav"
-      Clip: {fileID: 8300000, guid: 77b9c069e763b4452948d42109394d2d, type: 3}
-      Procedural: 
-      Layer: {fileID: 0}
-      LayerProcedural: 
-      Reference: 0
-      Silent: 0
-    - Label: Dark swirling wind
-      Source: "RPG Magic Sound Effects Pack 3 \xB7 RPG3_WindMagicMisc_Dark03_Loop.wav"
-      Clip: {fileID: 8300000, guid: 2f44caad8bcc544f3ba786d5b3e805af, type: 3}
-      Procedural: 
-      Layer: {fileID: 0}
-      LayerProcedural: 
-      Reference: 0
-      Silent: 0
-    - Label: Slow-motion wind pad
-      Source: "RPG Magic Sound Effects Pack 3 \xB7 RPG3_DarkMagicEpic_SlowMo_DroneWindPad.wav"
-      Clip: {fileID: 8300000, guid: fb5f4b5d13abf4922b514b4e7a29c4c1, type: 3}
-      Procedural: 
-      Layer: {fileID: 0}
-      LayerProcedural: 
-      Reference: 0
-      Silent: 0
-    - Label: Underworld drone
-      Source: "RPG Magic Sound Effects Pack 3 \xB7 RPG3_DarkMagic_DroneUnderworld_Loop.wav"
-      Clip: {fileID: 8300000, guid: e26cd6f9f4f1d475ca6750305c6a7523, type: 3}
-      Procedural: 
-      Layer: {fileID: 0}
-      LayerProcedural: 
-      Reference: 0
-      Silent: 0
-    - Label: Magic wind loop
-      Source: "Magic Spell Sound Effects Pack Vol 1 \xB7 Wind Loop 1.wav"
-      Clip: {fileID: 8300000, guid: 5b07e3d85235a403ca2b74bb494f166f, type: 3}
-      Procedural: 
-      Layer: {fileID: 0}
-      LayerProcedural: 
-      Reference: 0
-      Silent: 0
-    - Label: Long thunder rumble
-      Source: "HDRP Time Of Day \xB7 Long Thunder Rumble 01 Sound FX.mp3"
-      Clip: {fileID: 8300000, guid: 84061571bd9b09349be3fea8e0465836, type: 3}
-      Procedural: 
-      Layer: {fileID: 0}
-      LayerProcedural: 
-      Reference: 0
-      Silent: 0
-    - Label: Distant thunder and rain
-      Source: "HDRP Time Of Day \xB7 Distant Thunder w_ Rain 01 Sound FX.mp3"
-      Clip: {fileID: 8300000, guid: 4a4b110b413af27439085fb476b6c8c5, type: 3}
-      Procedural: 
-      Layer: {fileID: 0}
-      LayerProcedural: 
-      Reference: 0
-      Silent: 0
-  laserHum: {fileID: 8300000, guid: 008e8ed75c5054c43b28f0f0c9b3eccc, type: 3}
---- !u!4 &410632571
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 410632569}
+  m_GameObject: {fileID: 1613993917}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
@@ -537,5 +776,5 @@ Transform:
 SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
-  - {fileID: 40969179}
-  - {fileID: 410632571}
+  - {fileID: 1613993920}
+  - {fileID: 911046450}

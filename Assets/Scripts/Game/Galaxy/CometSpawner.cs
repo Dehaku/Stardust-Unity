@@ -329,6 +329,18 @@ public sealed class CometSpawner : MonoBehaviour
         all.RemoveAt(index);
     }
 
+    /// <summary>
+    /// Takes a comet nobody has touched out of the world for good (the engine site's tractor array has it now): false when it has been touched, or is no
+    /// longer in flight. Not to be called from inside this class's own loop.
+    /// </summary>
+    public static bool Take(Comet c)
+    {
+        if (c == null || c.Touched || (c.IsLive && IsTouched(c)) || !all.Contains(c)) return false;
+        DestroyBody(c);
+        all.Remove(c);
+        return true;
+    }
+
     void ClearAll()
     {
         foreach (Comet c in all) if (!c.Touched) DestroyBody(c);

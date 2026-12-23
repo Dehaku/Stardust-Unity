@@ -76,7 +76,7 @@ public sealed class FirstHourMarker : MonoBehaviour
             waypoint = waypoints.Add(new WaypointKey(WaypointKind.FirstHour), "Asteroid", Amber, WorldOrigin.ToGalactic(body.transform.position));
             waypoint.ListName = "First Hour rock";
         }
-        bool show = waypoint != null && waypoint.On && !MapScreen.IsOpen;
+        bool show = waypoint != null && waypoint.Drawable && !MapScreen.IsOpen;
         if (show)
         {
             if (cam == null) cam = Camera.main;

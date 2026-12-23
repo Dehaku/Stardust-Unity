@@ -2,7 +2,7 @@ using System;
 using UnityEngine;
 
 /// <summary>
-/// The Cargo station: buys any whole body at 0.8x its value (every kind of matter in it at its base price, natural materials included).
+/// The Mining station (called the Cargo station until 2026-12-23; the class and the saves keep that word, StationNames): buys any whole body at 0.8x its value (every kind of matter in it at its base price, natural materials included).
 /// Bodies go in the intake sphere in front of the station (CargoIntakeBox, built in code at start): tow, clamp or float one in and deliver it with
 /// Interact. Only a body whose centre is inside the sphere counts. After taking a body the station spends CargoIntake.ProcessSeconds (10 minutes)
 /// processing it and refuses the next until then; the time is saved per station (StationBook), a countdown shows on the sign and in the

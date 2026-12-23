@@ -68,7 +68,7 @@ Standard and Fleet (12 goals, 3,350 credits in all):
 | 7 | | Anchor Grinder 1 | 100 |
 | 8 | | Grind 2,000 Mass | 400 |
 | 9 | | Take a job at a quest station | 200 |
-| 10 | | Buy a blueprint | 300 |
+| 10 | | Buy a blueprint at a quest station | 300 |
 | 11 | Our star is dying | Visit the home planet (within 2 km of its surface) | 500 |
 | 12 | | Save 10,000 credits for the survey | 1000 |
 

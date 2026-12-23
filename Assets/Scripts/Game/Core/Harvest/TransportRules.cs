@@ -188,7 +188,7 @@ public sealed class TransportDrone
     public static TransportDrone FromData(TransportDroneData d)
     {
         if (d == null) return null;
-        UnloadTarget to = d.toKind == UnloadKind.Vessel.ToString() ? UnloadTarget.Vessel(d.toVessel) : d.toKind == UnloadKind.Station.ToString() ? UnloadTarget.Station(d.toStation) : UnloadTarget.None;
+        UnloadTarget to = UnloadTarget.FromSave(d.toKind, d.toVessel, d.toStation);
         if (to.Kind == UnloadKind.None) return null; // a drone with nowhere to go can't be flown
         var drone = new TransportDrone { Id = d.id, FromId = d.from, To = to, Position = d.position.ToPosition(), Returning = d.returning, Age = d.age, Tier = Math.Max(1, d.tier) };
         if (d.cargo != null) Array.Copy(d.cargo, drone.Cargo, Math.Min(d.cargo.Length, drone.Cargo.Length)); // a save from before more kinds of matter keeps what it had

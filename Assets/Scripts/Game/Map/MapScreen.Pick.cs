@@ -75,6 +75,8 @@ public sealed partial class MapScreen
         if (EngineMark(out GalacticPosition engineAt)) Offer(Rel(engineAt), -2f, 7f, new MapPick { Kind = MapPickKind.Engine, At = engineAt });
         for (int i = 0; FieldsShown && i < fieldSearch.Found.Count; i++)
             Offer(Rel(fieldSearch.Found[i].Field.Centre), 1f, 6f, PickOfField(fieldSearch.Found[i].Field));
+        if (selected.Kind == MapPickKind.Field) Offer(Rel(selected.Field.Centre), 1f, 6f, selected);
+        OfferWaypoints();
         double rangeMetres = scanRangeKm * 1000.0;
         for (int i = 0; showStars && i < stars.Count; i++)
         {

@@ -234,7 +234,7 @@ public partial class FleetMenu
         t.Append("Order  ").Append(OrderInfo.Name(kind)).Append('\n');
         if (kind == OrderKind.HarvestNearestAsteroids)
         {
-            t.Append("Unloads  ").Append(s.unloadKind == UnloadKind.Station.ToString() && !string.IsNullOrEmpty(s.unloadStation) ? "at " + s.unloadStation : "nowhere set").Append('\n');
+            t.Append("Unloads  ").Append(s.unloadKind == UnloadKind.Station.ToString() && !string.IsNullOrEmpty(s.unloadStation) ? "at " + s.unloadStation : s.unloadKind == UnloadKind.Engine.ToString() ? "at the " + EngineDropOff.SiteName : "nowhere set").Append('\n');
             if (s.transportAbove > 0f) t.Append("Transports above  ").Append(s.transportAbove.ToString("0")).Append(" Mass\n");
         }
         t.Append("Follow band  ").Append(s.minFollow.ToString("0")).Append("–").Append(s.maxFollow.ToString("0")).Append(" m\n");

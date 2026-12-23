@@ -8,7 +8,7 @@ using UnityEngine.InputSystem;
 /// <summary>
 /// The player (milestone 18): a scene singleton that is not on any ship. It owns PlayerState (credits, the part inventory, creative mode, the galaxy
 /// seed, the free sensor) and player.json, finds the station nearest the ship the player flies (Pilot.Ship), and does the station's business when Interact is
-/// pressed: sells that ship's cargo at the Trade station, delivers a body inside the dock radius at the Cargo and Quest stations. Parts are bought and sold in the menus. Everything physical (storage, position, the tractor, the clamps) is the piloted ship's. HUD and audio read
+/// pressed: sells that ship's cargo at the Trade station, delivers a body inside the dock radius at the Mining and Quest stations. Parts are bought and sold in the menus. Everything physical (storage, position, the tractor, the clamps) is the piloted ship's. HUD and audio read
 /// from here.
 /// </summary>
 [DefaultExecutionOrder(-90)]
@@ -29,7 +29,7 @@ public class Player : MonoBehaviour
     [SerializeField] string saveFile = "player.json";
 
     [Header("Delivery")]
-    [Tooltip("Seconds between looks for bodies inside the dock radius at a Cargo or Quest station (the Interact key always looks afresh).")]
+    [Tooltip("Seconds between looks for bodies inside the dock radius at a Mining or Quest station (the Interact key always looks afresh).")]
     [SerializeField, Range(0.05f, 1f)] float deliveryScanInterval = 0.15f;
 
     /// <summary>Creative mode is on: parts are free and unlimited, placing and removing are instant, and the part shop is closed.</summary>
@@ -55,7 +55,7 @@ public class Player : MonoBehaviour
     /// <summary>The derelict ship (not looted) within Derelict.DockRadius of the flown ship, or null. Interact loots it.</summary>
     public Derelict Wreck { get; private set; }
 
-    /// <summary>What delivering a body at the nearest station would do (State None away from the Cargo and Quest stations): the body is the best one inside the dock radius, see RefreshDelivery.</summary>
+    /// <summary>What delivering a body at the nearest station would do (State None away from the Mining and Quest stations): the body is the best one inside the dock radius, see RefreshDelivery.</summary>
     public DeliveryQuote Delivery { get; private set; }
 
     public SaleReceipt LastSale { get; private set; }
@@ -65,7 +65,7 @@ public class Player : MonoBehaviour
 
     /// <summary>A sale went through (not raised for an empty bay).</summary>
     public event Action<SaleReceipt> Sold;
-    /// <summary>A body was delivered at the Cargo or Quest station.</summary>
+    /// <summary>A body was delivered at the Mining or Quest station.</summary>
     public event Action<BodyReceipt> BodyDelivered;
     /// <summary>A body was delivered for a Quest (raised after BodyDelivered).</summary>
     public event Action<BodyReceipt> QuestCompleted;
@@ -294,9 +294,11 @@ public class Player : MonoBehaviour
     public string MatterShopClosedReason => DockReason("buy matter");
 
     /// <summary>Why the ship can't trade at a station now (not docked at a Trade station, or too fast), or null when it can.</summary>
-    string DockReason(string what)
+    string DockReason(string what) => DockReason(what, StationKind.Trade);
+
+    string DockReason(string what, StationKind kind)
     {
-        if (!(Station is TradeStation) || Dock == DockStatus.NoStation || Dock == DockStatus.Far) return $"Dock at a Trade station to {what}";
+        if (Station == null || Station.Kind != kind || Dock == DockStatus.NoStation || Dock == DockStatus.Far) return $"Dock at a {kind} station to {what}";
         if (Dock == DockStatus.TooFast) return $"Too fast to dock: slow below {Station.MaxDockSpeed:0} m/s";
         return null;
     }
@@ -419,17 +421,20 @@ public class Player : MonoBehaviour
         return true;
     }
 
-    /// <summary>Why blueprints can't be bought now, or null when they can (docked at a Trade station; in Creative mode every blueprint is owned).</summary>
-    public string BlueprintShopClosedReason => Creative ? "Creative mode: every blueprint is owned" : DockReason("buy blueprints");
+    /// <summary>Why blueprints can't be bought now, or null when they can (docked at a Quest station; in Creative mode every blueprint is owned).</summary>
+    public string BlueprintShopClosedReason => Creative ? "Creative mode: every blueprint is owned" : DockReason("buy blueprints", StationKind.Quest);
 
-    /// <summary>Buys the blueprint of a part up to a tier at the docked Trade station. Says why when it can't.</summary>
+    /// <summary>The blueprints the Quest station the ship is at sells (null when not at a Quest station).</summary>
+    public StationTrade BlueprintShop => Station is QuestStation quest ? quest.BlueprintShop(State) : null;
+
+    /// <summary>Buys the blueprint of a part up to a tier at the docked Quest station. Says why when it can't.</summary>
     public bool TryBuyBlueprint(PartKind kind, int tier)
     {
         string closed = BlueprintShopClosedReason;
         if (closed != null) return Refuse(closed);
         string name = PartDef.Of(kind).NameAt(tier);
         int price = Blueprints.Price(kind, tier);
-        switch (State.Blueprints.Buy(State, kind, tier, Ledger))
+        switch (State.Blueprints.Buy(State, kind, tier, BlueprintShop))
         {
             case ShopResult.Ok: break;
             case ShopResult.OutOfStock: return Refuse($"The station doesn't sell the {name} blueprint");
@@ -637,7 +642,7 @@ public class Player : MonoBehaviour
     }
 
     /// <summary>
-    /// Works out what delivering here would do (the Cargo and Quest stations only). Any body whose centre of mass is inside the dock radius
+    /// Works out what delivering here would do (the Mining and Quest stations only). Any body whose centre of mass is inside the dock radius
     /// counts, whether the tractor has it, a clamp holds it, it is welded in a cargo bay or it just floats there. With several, the ship's
     /// own come first (latched, clamped or in a bay), then the nearest to the ship (DeliveryPick); the first the station would take is the
     /// one. A body that is refused (a quest wants something else) is passed over for the next; one still being scanned waits its turn
@@ -718,7 +723,8 @@ public class Player : MonoBehaviour
 
     /// <summary>
     /// What the Interact key does: opens the Crafting window's Cargo tab at the Trade station (to sell and buy there), delivers a body inside
-    /// the dock radius at the Cargo and Quest stations. Says why (through Notice and Refused) when it can't. Returns whether business was done.
+    /// the dock radius at the Mining and Quest stations (with none to deliver, a Quest station opens its Jobs tab, where its blueprints are too).
+    /// Says why (through Notice and Refused) when it can't. Returns whether business was done.
     /// </summary>
     public bool TryInteract()
     {
@@ -740,6 +746,11 @@ public class Player : MonoBehaviour
         }
         if (Station.Kind == StationKind.Trade) { CraftingWindow.OpenCargo(); return true; }
         if (Station is ExchangeStation exchange) { ExchangePanel.Open(exchange); return true; }
+        if (Station is QuestStation)
+        {
+            RefreshDelivery(true);
+            if (Delivery.State != DeliveryState.Ready && Delivery.State != DeliveryState.Scanning) { CraftingWindow.OpenJobs(); return true; }
+        }
         if (Station is EngineSite && Delivery.State != DeliveryState.Ready) { EnginePanel.Open(); return true; }
         return TryDeliver();
     }
@@ -775,7 +786,7 @@ public class Player : MonoBehaviour
         return true;
     }
 
-    /// <summary>Hands in the best body inside the dock radius (see RefreshDelivery) at the Cargo or Quest station, if the ship is docked and the station accepts it.</summary>
+    /// <summary>Hands in the best body inside the dock radius (see RefreshDelivery) at the Mining or Quest station, if the ship is docked and the station accepts it.</summary>
     public bool TryDeliver()
     {
         if (Station == null || !Station.BuysBodies) return Refuse("This station doesn't take bodies");

@@ -111,6 +111,12 @@ More than one agent works in this project, sometimes at the same time.
 - **All ships simulate** (since 2026-12-10): there is one ship type, and every part runs on every ship (power, heat, grinders, drills,
   clamps, crafting). Piloting moves controls and camera; it copies nothing. Each battery has its own charge and each storage bay its own
   materials; docking arms connect power and storage. Design new ship features for every ship, never player-only.
+- **Every window can be dragged** (2026-12-23): make it with `Ui.MakeWindow(rect, "Unique name", titleHeight[, minSize])`; the name keys its saved place, so never
+  rename one. Code that places a window itself uses `HudArranger.SetHome`.
+- **Only Quest stations sell blueprints** (2026-12-23, `BlueprintStock`); Trade stations never. The Cargo station is shown as **Mining Station** (`StationNames`);
+  code, saves and scenes keep "Cargo".
+- **A tool must always pay out** (2026-12-23): a planet's voxels are 25 m wide (156,250 Mass each), more than a tool's budget or a hold. Pay such rock out as it
+  is worked and remove the voxel later (`DrillRules.PaidInParts`, `OozeRules.PaidInParts`); a little free matter is better than none.
 - **Part crafting:** parts are made by the Factory part and are cargo in a ship's storage. Blueprints cost 10x the part's price at that tier,
   and a tier's blueprint unlocks the lower tiers. Recipes follow PARTS.md in the design repo. Moovium is in the game (a Fabricator makes it; moons and planets hold it). New games start
   with the Hull blueprint up to T3. Buying finished parts never needs a blueprint.

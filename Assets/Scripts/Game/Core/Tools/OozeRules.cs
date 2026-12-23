@@ -25,4 +25,13 @@ public static class OozeRules
 
     /// <summary>The Mass a beam of this many blocks melts out a second.</summary>
     public static float RateFor(int blocks) => RatePerBlock * Math.Max(1, blocks);
+
+    /// <summary>
+    /// A voxel holds more than the beam can bank (a second's melting): a planet's voxels are 25 m wide and hold 156,250 Mass. It is then paid out as it melts,
+    /// and cut out once all of it has been; a smaller one is paid and cut out in one go.
+    /// </summary>
+    public static bool PaidInParts(float voxelMass, int blocks) => voxelMass > RateFor(blocks);
+
+    /// <summary>How far the lock holds: the beam's reach, and past it half a voxel's corner to corner, since it follows voxel centres and a planet's lie deep.</summary>
+    public static float LockRange(float voxelMetres) => Range + 0.87f * Math.Max(0f, voxelMetres);
 }

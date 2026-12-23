@@ -39,7 +39,7 @@ public partial class GameHud
             Waypoint waypoint = waypoints.Add(new WaypointKey(WaypointKind.Giant, i), giant.Name, tint, giant.Centre);
             waypoint.Radius = giant.Radius;
             waypoint.Thing = giant;
-            if (!waypoint.On || distance < 1e-3) { if (view != null) view.root.gameObject.SetActive(false); continue; }
+            if (!waypoint.Drawable || distance < 1e-3) { if (view != null) view.root.gameObject.SetActive(false); continue; }
             if (view == null)
             {
                 view = giantViews[i] = NewMarkerView("Gas giant " + i);

@@ -79,9 +79,7 @@ public static class ShipsSave
         v.Parts.FromData(d.parts);
         v.Crafting.Apply(d.crafting);
         v.Reserves.Apply(d.reserves);
-        UnloadTarget unload = UnloadTarget.None;
-        if (Enum.TryParse(d.unloadKind, out UnloadKind uk))
-            unload = uk == UnloadKind.Vessel ? UnloadTarget.Vessel(d.unloadVessel) : uk == UnloadKind.Station ? UnloadTarget.Station(d.unloadStation) : UnloadTarget.None;
+        UnloadTarget unload = UnloadTarget.FromSave(d.unloadKind, d.unloadVessel, d.unloadStation);
         v.Order.Restore(OrderInfo.Parse(d.order), d.followTarget, d.minFollow, d.maxFollow, d.hasHold, d.hold.ToPosition(), Quat(d.holdRotation).Normalized(), unload, d.orderGiven, d.transportAbove);
         return v;
     }

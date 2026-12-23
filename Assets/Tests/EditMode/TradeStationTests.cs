@@ -288,15 +288,15 @@ public class TradeStationTests
     [Test]
     public void ABlueprintIsSoldOnlyWhereTheStationHasIt()
     {
-        StationTrade t = Home();
-        t.Pay(20000);
+        StationTrade t = new StationBook().BlueprintShopOf("h:Quest", 0);
         var state = new PlayerState(credits: 10000000);
         PartKind kind = PartKind.Fabricator;
         Assert.IsTrue(PartRecipes.CanMake(kind));
+        Assert.AreEqual(ShopResult.OutOfStock, state.Blueprints.Buy(state, kind, 1, Home()), "Trade stations sell none");
         Assert.IsTrue(t.SellsBlueprint(kind, 1));
         Assert.AreEqual(ShopResult.Ok, state.Blueprints.Buy(state, kind, 1, t));
         Assert.IsTrue(state.Blueprints.Has(kind, 1));
-        Assert.AreEqual(Math.Min(Blueprints.Price(kind, 1), 40000), t.Credits, "the price joined the pool");
+        Assert.AreEqual(10000000 - Blueprints.Price(kind, 1), state.Credits);
         Assert.AreEqual(ShopResult.OutOfStock, state.Blueprints.Buy(state, kind, 4, t), "not in this station's stock");
     }
 

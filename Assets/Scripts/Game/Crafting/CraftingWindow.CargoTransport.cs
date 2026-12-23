@@ -73,7 +73,7 @@ public partial class CraftingWindow
         FleetManager fleet = FleetManager.Active;
         if (fleet == null) return;
         string why;
-        if (cargoSendTo.Kind == UnloadKind.None) why = "No other ship or Trade station to send to";
+        if (cargoSendTo.Kind == UnloadKind.None) why = TransportTargets.Nowhere;
         else if (fleet.Launch(fleet.Roster.PilotedId, cargoSendTo, only, out why)) { nextRefresh = 0f; return; }
         Ship ship = Pilot.Ship;
         if (!string.IsNullOrEmpty(why) && ship != null && ship.Assembly != null) ship.Assembly.Announce(why);
@@ -89,7 +89,7 @@ public partial class CraftingWindow
         if (cargoSendTo.Kind == UnloadKind.None)
         {
             Ship ship = Pilot.Ship;
-            if (ship != null && ship.Assembly != null) ship.Assembly.Announce("No other ship or Trade station to send to");
+            if (ship != null && ship.Assembly != null) ship.Assembly.Announce(TransportTargets.Nowhere);
             return;
         }
         SendAllQueue.Start(me, cargoSendTo, matter);

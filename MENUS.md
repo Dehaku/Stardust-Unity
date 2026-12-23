@@ -7,7 +7,9 @@ the main menu's background scenes in VIGNETTES.md, and the First Hour goal list 
 ## The user's standing rules
 - **One look for every window:** the "Shift - Complete Sci-Fi UI" pack (2026-12-12), built in code with `Ui` and `UiSkin` (font Rajdhani).
   Windows made before it (the Fleet menu's `FleetUi`) were restyled to match. Credit packs on the About page (AGENTS.md).
-- **Windows move and resize** like the Operations window: `WindowFrame` (drag the title bar to move, drag an edge or corner to resize).
+- **Every window can be dragged** (the user, 2026-12-23: a baseline part of the menus): `Ui.MakeWindow` makes the back, the title bar and registers it; with a
+  minimum size its edges resize too. Panels with their own look use `WindowFrame.Movable`. Double-clicking the title bar puts it back.
+  `WindowFrame.Over(pointer)` is the one "the pointer is on a window" check. A test fails if a window is made without it.
   The size and place go through `HudArranger` and save in `hud_layout.json`.
 - **The HUD can be arranged** (2026-12-06):
   - hold Tab (longer than a tap) to drag panels with LMB;
@@ -48,7 +50,7 @@ the main menu's background scenes in VIGNETTES.md, and the First Hour goal list 
 - **Name:** it was the crafting window, renamed when Jobs joined (2026-12-19).
 - **Tabs:**
   - **Make:** orders (drag to reorder), stock rules, and recipes with what the cargo can make;
-  - **Parts:** every part by tier, with buy and sell at a Trade station, its blueprint, and making it; Scrap (2026-12-22) returns all of the recipe's matter,
+  - **Parts:** every part by tier, with buy and sell at a Trade station, its blueprint (bought at a Quest station, in the Jobs tab's BLUEPRINTS, since 2026-12-23), and making it; Scrap (2026-12-22) returns all of the recipe's matter,
     anywhere, all or nothing (`Core/Crafting/PartScrap.cs`);
   - **Machines:** Manual and Auto Factories and crafting machines;
   - **Cargo:**
@@ -109,7 +111,12 @@ the main menu's background scenes in VIGNETTES.md, and the First Hour goal list 
   - a Clearing job's green squares (`JobMarkers`);
   - the First Hour marker;
   - **every marker is a waypoint** (`Hud/Waypoints.cs`, 2026-12-22): a new kind of marker reports through a `WaypointSource` every frame (also
-    while the map is open) and draws only when its waypoint is `On`. A right-click tap on one opens `WaypointMenu` (canvas order 35).
+    while the map is open) and draws only when its waypoint is `Drawable` (the player's own hides the automatic one on the same thing). A right-click tap on one opens `WaypointMenu` (canvas order 35).
+- **Asking for a name in the game:** `ConfirmDialog.Prompt`. It blocks the ship's keys, and Esc cancels it. Anything else that reads Esc checks
+  `ConfirmDialog.UsesEscape`.
+- **The tools bar** (2026-12-23; MMO-style buttons on the strip's edge): `Hud/ToolsBar.cs` draws, `GameHud.Tools.cs` decides, `ToolsBarRules` and
+  `ToolIconShapes` are pure. A new tool needs a `ToolSlot`, its shape, and its cases in `GameHud.Tools.cs`. The buttons aren't uGUI Buttons on purpose:
+  a clicked one would stay selected, and Space would press it again.
 - **Other panels:**
   - F1 is the changelog and the message history (`ChangelogPanel`, two tabs; 2026-12-22):
     - lines added since the player last played are marked NEW (PlayerPrefs `Stardust.ChangelogSeen`);

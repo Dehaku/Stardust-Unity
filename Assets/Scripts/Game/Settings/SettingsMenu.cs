@@ -106,7 +106,7 @@ public sealed partial class SettingsMenu : MonoBehaviour
     void LateUpdate() => othersPrev = OthersWantEscape();
 
     static bool OthersWantEscape() =>
-        WaypointMenu.UsesEscape || MapScreen.IsOpen || ShipBuildMode.AnyActive || PartPanels.AnyOpen || ExchangePanel.IsOpen || EnginePanel.IsOpen || SearchDropdown.AnyOpen || IsTyping();
+        WaypointMenu.UsesEscape || EngineSiteMenu.UsesEscape || MapScreen.IsOpen || ShipBuildMode.AnyActive || PartPanels.AnyOpen || ExchangePanel.IsOpen || EnginePanel.IsOpen || SearchDropdown.AnyOpen || IsTyping();
 
     /// <summary>Escape closes the topmost open window (Crafting, then the Fleet menu, then the hold drawer) before it opens Settings; true if it closed one.</summary>
     static bool CloseTopmostWindow()
@@ -188,10 +188,7 @@ public sealed partial class SettingsMenu : MonoBehaviour
         panel = Ui.Node("Settings", root.transform);
         panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(0.5f, 0.5f);
         panel.sizeDelta = new Vector2(Width, Height);
-        Ui.WindowBack(panel);
-
-        RectTransform bar = Ui.Node("Title bar", panel).TopBand(0f, 0f, 0f, Bar);
-        Ui.Flat(bar, new Color(0f, 0f, 0f, 0f), true);
+        RectTransform bar = Ui.MakeWindow(panel, "Settings", Bar, new Vector2(Width, 480f));
         TMP_Text title = Ui.Label(bar, "SETTINGS", 20f, Ui.Accent, UiWeight.Bold);
         title.characterSpacing = 10f;
         title.rectTransform.TopLeft(28f, 0f, 160f, Bar);

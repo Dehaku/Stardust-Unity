@@ -146,12 +146,12 @@ public static partial class StardustSceneBuilder
         EditorUtility.DisplayProgressBar("Stardust", "Making prefabs", 0.6f);
         GameObject shipPrefab = MakeShipPrefab(srcGrinder, holder.transform, controls);
         GameObject tradePrefab = MakeStationPrefab<TradeStation>("TradeStation", "Trade Station", "Arcade_SpaceStation4.prefab", TradeColor);
-        GameObject cargoPrefab = MakeStationPrefab<CargoStation>("CargoStation", "Cargo Station", "Arcade_SpaceStation1.prefab", CargoColor);
+        GameObject cargoPrefab = MakeStationPrefab<CargoStation>("CargoStation", StationNames.SavedMining, "Arcade_SpaceStation1.prefab", CargoColor);
         GameObject questPrefab = MakeStationPrefab<QuestStation>("QuestStation", "Quest Station", "Arcade_SpaceStation8.prefab", QuestColor);
         GameObject hudPrefab = MakeHudPrefab();
 
         PlaceStation(tradePrefab, scene, "Trade Station", TradePosition, 200f);
-        PlaceStation(cargoPrefab, scene, "Cargo Station", CargoPosition, 70f);
+        PlaceStation(cargoPrefab, scene, StationNames.Mining, CargoPosition, 70f);
         PlaceStation(questPrefab, scene, "Quest Station", QuestPosition, 320f);
         var hud = (GameObject)PrefabUtility.InstantiatePrefab(hudPrefab, scene);
         hud.name = "Game HUD";

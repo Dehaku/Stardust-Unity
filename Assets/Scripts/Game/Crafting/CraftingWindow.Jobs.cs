@@ -148,10 +148,11 @@ public partial class CraftingWindow
 
     void BuildJobs(RectTransform page)
     {
-        RectTransform leftBox = Ui.Node("Active jobs", page).Anchors(new Vector2(0f, 0f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(-8f, 0f));
+        RectTransform leftBox = Ui.Node("Active jobs", page).Anchors(new Vector2(0f, 0.52f), new Vector2(0.5f, 1f), new Vector2(0f, 6f), new Vector2(-8f, 0f));
         RectTransform left = Ui.Section(leftBox, "ACTIVE", "the jobs you have taken");
         RectTransform active = Ui.Scroll(Ui.Node("List", left).Stretch(12f, 0f, 6f, 12f), 10f);
         AddRegion(Tab.Jobs, active, ActiveJobsSig, r => BuildActiveJobs(r));
+        BuildBlueprintShop(page);
 
         RectTransform rightBox = Ui.Node("Offers", page).Anchors(new Vector2(0.5f, 0.38f), new Vector2(1f, 1f), new Vector2(8f, 6f), Vector2.zero);
         RectTransform right = Ui.Section(rightBox, "OFFERS", "Quest stations within " + (JobRange / 1000f).ToString("0") + " km");
@@ -361,6 +362,7 @@ public partial class CraftingWindow
         state.AddCredits(pay);
         bool finished = state.Jobs.Get(job.Id) == null;
         if (finished) station.NoteJobDone();
+        station.CountHandedIn(state, taken);
         Player.Active.Say("Delivered " + Ui.Num(taken) + " " + MatterInfo.DisplayName(job.Wanted) + (job.PaysPart ? "" : ": +" + pay.ToString("N0", CultureInfo.InvariantCulture) + " credits") + (finished ? ". Job complete" : ""));
         GiveOwedParts(state);
         Player.Active.Save();

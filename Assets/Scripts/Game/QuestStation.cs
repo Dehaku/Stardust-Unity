@@ -45,6 +45,23 @@ public class QuestStation : Station
     /// <summary>Counts a job done here (Delivery or Clearing) with the requests completed, for the HUD.</summary>
     public void NoteJobDone() => CompletedCount++;
 
+    /// <summary>This station's blueprint shop in the player's save (null without a player).</summary>
+    public StationTrade BlueprintShop(PlayerState state) => state != null ? state.Stations.BlueprintShopOf(JobKey, GeneratedId) : null;
+
+    /// <summary>Counts Mass handed in here (a body, a delivery job's matter): it reveals the locked blueprints, which the player is told.</summary>
+    public void CountHandedIn(PlayerState state, float mass)
+    {
+        StationTrade shop = BlueprintShop(state);
+        if (shop == null) return;
+        int before = shop.UnlockedSlots;
+        shop.AddTraded(mass);
+        for (int slot = before; slot < shop.UnlockedSlots; slot++)
+        {
+            StockOffer o = shop.LockedOffer(slot);
+            if (o != null && Player.Active != null) Player.Active.Say($"{StationName} now sells the {PartDef.Of(o.Part).NameAt(o.Tier)} blueprint");
+        }
+    }
+
     /// <summary>The current request, or null while no body has been counted yet.</summary>
     public BodyRequest Request { get; private set; }
     /// <summary>Requests completed this session.</summary>
@@ -159,6 +176,7 @@ public class QuestStation : Station
         BodyReceipt receipt = BodyDelivery.Quest(body != null ? body.name : "Body", contents, Request);
         if (receipt == null) return null;
         state.Accept(receipt);
+        CountHandedIn(state, receipt.TotalMass);
         state.Jobs.NoteBodyDone(JobKey, StationName, Request != null ? "Deliver " + Request.Describe() : null, receipt.TotalCredits, "2x body value");
         CompletedCount++;
         ignored = body;

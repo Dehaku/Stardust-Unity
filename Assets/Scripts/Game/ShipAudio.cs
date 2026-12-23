@@ -17,7 +17,7 @@ public class ShipAudio : MonoBehaviour
     [SerializeField] AudioClip tractorReel;
 
     [Header("One-shots")]
-    [Tooltip("A sale at the Trade station, and a body sold at the Cargo station.")]
+    [Tooltip("A sale at the Trade station, and a body sold at the Mining station.")]
     [SerializeField] AudioClip sellChime;
     [Tooltip("A body delivered for a quest.")]
     [SerializeField] AudioClip questChime;

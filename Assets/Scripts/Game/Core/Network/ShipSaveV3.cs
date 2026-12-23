@@ -77,6 +77,8 @@ public sealed class PlayerData
     public StationBookData stations;
     /// <summary>The First Hour questline (inactive in a save from before the start choice).</summary>
     public FirstHourData firstHour;
+    /// <summary>The waypoints the player made (absent in a save from before them).</summary>
+    public PlayerWaypointsData waypoints;
 }
 
 /// <summary>Reads the version 3 save files from their text. A file of another version or one that can't be parsed gives null (the game starts new); it never throws.</summary>

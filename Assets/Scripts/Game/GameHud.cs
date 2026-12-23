@@ -213,7 +213,8 @@ public partial class GameHud : MonoBehaviour
         Color head = quest ? questColor : receipt.Kind == DeliveryKind.Cargo ? new Color(1f, 0.78f, 0.35f) : accent;
         sb.Clear();
         bool ground = receipt.Kind == DeliveryKind.Ground;
-        if (ground) sb.Append(receipt.BodyName).Append(": ").Append(receipt.TotalMass.ToString("N0", Culture)).Append(" Mass into the vault");
+        if (receipt.Note != null) sb.Append(receipt.BodyName).Append(": ").Append(receipt.Note);
+        else if (ground) sb.Append(receipt.BodyName).Append(": ").Append(receipt.TotalMass.ToString("N0", Culture)).Append(" Mass into the vault");
         else sb.Append(receipt.BodyName).Append(" delivered, ").Append(receipt.Multiplier.ToString("0.0#", Culture)).Append("x its value of ").Append(receipt.BaseValue.ToString("N0", Culture));
         int shown = 0;
         foreach (BodyReceipt.Line line in receipt.Lines)
@@ -222,7 +223,7 @@ public partial class GameHud : MonoBehaviour
             sb.Append(shown == 1 ? "   " : "  ").Append("<color=#").Append(Hex(AsteroidOres.UiColor(line.Matter))).Append('>').Append(MatterInfo.DisplayName(line.Matter)).Append("</color> ").Append(line.Mass.ToString("0", Culture));
         }
         if (receipt.Lines.Count > 3) sb.Append("  +").Append(receipt.Lines.Count - 3).Append(" more");
-        if (ground) strip.Toast("SWALLOWED", sb.ToString(), EngineSite.Marker, saleSeconds * 0.7f);
+        if (ground) strip.Toast(receipt.TotalCredits > 0 ? "SWALLOWED   <color=#" + Hex(good) + ">+" + receipt.TotalCredits.ToString("N0", Culture) + " CR</color>" : "SWALLOWED", sb.ToString(), EngineSite.Marker, saleSeconds * 0.7f);
         else strip.Toast((quest ? "QUEST COMPLETE" : "BODY SOLD") + "   <color=#" + Hex(good) + ">+" + receipt.TotalCredits.ToString("N0", Culture) + " CR</color>", sb.ToString(), head, saleSeconds * 0.7f);
     }
 
@@ -398,7 +399,7 @@ public partial class GameHud : MonoBehaviour
         }
     }
 
-    /// <summary>The prompt at a Cargo or Quest station, from what delivering the best body inside the dock radius (the intake sphere, at a Cargo station) would do.</summary>
+    /// <summary>The prompt at a Mining or Quest station, from what delivering the best body inside the dock radius (the intake sphere, at a Mining station) would do.</summary>
     void BodyPrompt(Station station, out string main, out string sub, out Color color)
     {
         DeliveryQuote quote = player.Delivery;
@@ -444,8 +445,8 @@ public partial class GameHud : MonoBehaviour
                     break;
                 }
                 BodyRequest request = quest ? (station as QuestStation)?.Request : null;
-                main = quest ? "BRING A BODY FOR THE REQUEST" : "BRING A BODY INSIDE THE DOCK RADIUS";
-                sub = request != null ? $"Wanted: {request.Describe()}     bring a body inside the dock radius" : "Bring a body inside the dock radius to sell it whole";
+                main = quest ? "[T]  JOBS AND BLUEPRINTS" : "BRING A BODY INSIDE THE DOCK RADIUS";
+                sub = request != null ? $"Wanted: {request.Describe()}     bring a body inside the dock radius" : quest ? "Take a job here, or buy a blueprint" : "Bring a body inside the dock radius to sell it whole";
                 break;
         }
     }
@@ -510,7 +511,7 @@ public partial class GameHud : MonoBehaviour
             Vector3 world = station.MarkerPosition;
             Waypoint waypoint = waypoints.Add(new WaypointKey(WaypointKind.Station, 0, StationKeyOf(view, station)), station.StationName, station.MarkerColor, WorldOrigin.ToGalactic(world));
             waypoint.Thing = station;
-            if (!waypoint.On || cam == null || canvas == null) { view.root.gameObject.SetActive(false); continue; }
+            if (!waypoint.Drawable || cam == null || canvas == null) { view.root.gameObject.SetActive(false); continue; }
             view.root.gameObject.SetActive(true);
 
             PlaceMarker(view, world, cam, out _);
@@ -530,12 +531,14 @@ public partial class GameHud : MonoBehaviour
         UpdateFieldMarker(cam);
         UpdateBodyMarkers(cam);
         UpdateStarMarkers(cam);
+        UpdateOwnMarkers(cam);
         SpreadMarkers();
     }
 
     partial void UpdateFieldMarker(Camera cam);
     partial void UpdateBodyMarkers(Camera cam);
     partial void UpdateStarMarkers(Camera cam);
+    partial void UpdateOwnMarkers(Camera cam);
 
     /// <summary>A marker view copied from the station marker template.</summary>
     MarkerView NewMarkerView(string name)
@@ -610,6 +613,8 @@ public partial class GameHud : MonoBehaviour
                 RectTransform bar = strip.BarRect, list = strip.TrackerRect;
                 if (bar != null) screen = PushOut(screen, bar, pad);
                 if (list != null && list.gameObject.activeInHierarchy) screen = PushOut(screen, list, pad);
+                if (toolsBar != null && toolsBar.Showing) screen = PushOut(screen, toolsBar.Bar, pad);
+                if (toolsBar != null && toolsBar.Plate.gameObject.activeInHierarchy) screen = PushOut(screen, toolsBar.Plate, pad);
             }
         return new Vector2(Mathf.Clamp(screen.x, 20f, Screen.width - 20f), Mathf.Clamp(screen.y, 20f, Screen.height - 20f));
     }
@@ -711,7 +716,7 @@ public partial class GameHud : MonoBehaviour
         if (!known) sb.Append("<color=#7B8794>").Append(sensorWhy).Append("</color>");
         else if (!body.HasComposition) sb.Append("<color=#7B8794>scanning...</color>");
         else sb.Append(targetContents.TotalMass.ToString("N0", Culture)).Append(" Mass   <color=#").Append(Hex(good)).Append(">~")
-               .Append(Economy.Credits(targetContents.Value).ToString("N0", Culture)).Append(" cr</color>").Append(ready ? "" : " <size=70%>(recounting)</size>");
+               .Append(System.Math.Round((double)targetContents.Value).ToString("N0", Culture)).Append(" cr</color>").Append(ready ? "" : " <size=70%>(recounting)</size>");
         if (latched)
         {
             sb.Append("\n<size=70%>tether ").Append(beam.TetherLength.ToString("0", Culture)).Append(" m, ends ").Append(beam.Distance.ToString("0", Culture))
@@ -788,7 +793,7 @@ public partial class GameHud : MonoBehaviour
             BuildCatalog.StatsLeft = statsCorners[0].x;
         }
         Vector2 pointer = Mouse.current != null ? Mouse.current.position.ReadValue() : Vector2.zero;
-        build.PointerOverUi = HudArranger.Arranging || CraftingWindow.PointerOver || HudStrip.PointerOver(pointer) || (on && (BuildCatalog.PointerOver || PointerIn(buildStats, pointer)));
+        build.PointerOverUi = HudArranger.Arranging || CraftingWindow.PointerOver || WindowFrame.Over(pointer) || HudStrip.PointerOver(pointer) || (on && (BuildCatalog.PointerOver || PointerIn(buildStats, pointer)));
         if (!on) return;
 
         // The reason under the ghost (or what the last action said), coloured like the ghost.

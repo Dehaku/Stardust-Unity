@@ -49,7 +49,7 @@ public sealed class StoryCard : MonoBehaviour
         RectTransform panel = Ui.Node("Panel", root);
         panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(0.5f, 0.5f);
         panel.sizeDelta = new Vector2(Width, Height);
-        Ui.WindowBack(panel);
+        Ui.MakeWindow(panel, "Story card", 74f);
 
         TMP_Text t = Ui.Label(panel, title.ToUpperInvariant(), 26f, Ui.Accent, UiWeight.Bold);
         t.characterSpacing = 6f;

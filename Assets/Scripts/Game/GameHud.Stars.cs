@@ -45,7 +45,7 @@ public partial class GameHud
             Waypoint waypoint = waypoints.Add(new WaypointKey(WaypointKind.Star, i), star.Name, tint, star.Centre);
             waypoint.Radius = star.Radius;
             waypoint.Thing = star;
-            if (!waypoint.On || distance < 1e-3) { if (view != null) view.root.gameObject.SetActive(false); continue; }
+            if (!waypoint.Drawable || distance < 1e-3) { if (view != null) view.root.gameObject.SetActive(false); continue; }
             if (view == null)
             {
                 view = starViews[i] = NewMarkerView("Star " + i);

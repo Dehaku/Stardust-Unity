@@ -716,7 +716,7 @@ public class FleetManager : MonoBehaviour
     /// <summary>
     /// What a launch by hand from this ship's Transport bays would do now, or why it can't go (the Fleet menu). Only, when 0 or more, sends
     /// that matter alone. Costs and loads come from TransportRules and the ship's bays, the same numbers Launch charges; SaleCredits is what
-    /// a Trade station would pay for the load.
+    /// a Trade station (or a hand-over at the Celestial Engine) would pay for the load.
     /// </summary>
     public ManualLaunchPlan PlanLaunch(int fromId, UnloadTarget target, int only = -1)
     {
@@ -745,6 +745,11 @@ public class FleetManager : MonoBehaviour
             if (hasTarget) metres = (WorldOrigin.ToGalactic(station.MarkerPosition) - WorldOrigin.ToGalactic(origin)).Length;
             if (station is TradeStation trade) { rate = trade.BuyRate; ledger = trade.LedgerFor(Player.Active != null ? Player.Active.State : null); }
         }
+        else if (target.Kind == UnloadKind.Engine)
+        {
+            hasTarget = TransportTargets.EngineAt(out GalacticPosition site);
+            if (hasTarget) metres = (site - WorldOrigin.ToGalactic(origin)).Length;
+        }
         else
         {
             int targetId = target.Kind == UnloadKind.Vessel ? target.VesselId : -1;
@@ -756,6 +761,17 @@ public class FleetManager : MonoBehaviour
         ManualLaunchPlan plan = TransportPlanner.Manual(hasBay, hasTarget, load, held, metres,
             power != null ? power.Stored : 0f, power != null ? power.Capacity : 0f, cooldown);
         if (target.Kind == UnloadKind.Station && hasTarget) plan.SaleCredits = CargoSale.Quote(TransportDrone.Mix(from.Storage, load, only), rate, ledger);
+        if (target.Kind == UnloadKind.Engine && hasTarget)
+        {
+            EngineDrop drop = EngineDropOff.Quote(EngineRunner.Project, TransportDrone.Mix(from.Storage, load, only));
+            plan.SaleCredits = drop.Credits;
+            plan.VaultMass = drop.Stored;
+            if (plan.CanLaunch && drop.Taken < 0.01)
+            {
+                plan.CanLaunch = false;
+                plan.Why = only >= 0 ? $"The Celestial Engine can't take {MatterInfo.DisplayName((Matter)only)}: no room in the planet vault" : "The Celestial Engine can't take this: no room in the planet vault";
+            }
+        }
         return plan;
     }
 
@@ -785,7 +801,7 @@ public class FleetManager : MonoBehaviour
         float load = TransportBays.Load(manualBays, out int tier);
         float sent = drones.Launch(sourceId, WorldOrigin.ToGalactic(from.Body.worldCenterOfMass), from.Storage, target, load, tier, only);
         TransportBays.StartCooldown(manualBays, TransportBays.ReadyAt(sourceId));
-        string to = target.Kind == UnloadKind.Station ? target.StationName + ", to sell there" : NameOf(target.VesselId);
+        string to = target.Kind == UnloadKind.Station ? target.StationName + ", to sell there" : target.Kind == UnloadKind.Engine ? EngineDropOff.Label(EngineRunner.Project) : NameOf(target.VesselId);
         string line = $"Transport drone launched from {NameOf(sourceId)}: {sent:0} Mass to {to}, {plan.CostKJ:0} kJ";
         if (Pilot.Ship != null && Pilot.Ship.Assembly != null) Pilot.Ship.Assembly.Announce(line);
         MarkDirty();
@@ -932,16 +948,18 @@ public class FleetManager : MonoBehaviour
         }
     }
 
-    /// <summary>Where a launch from this ship may go: every other ship (the flown one says so), then every Trade station (to sell there).</summary>
+    /// <summary>Where a launch from this ship may go: the Celestial Engine, the nearest Trade station (to sell there), every other ship (the flown one says so), then the other stations.</summary>
     public void LaunchTargets(int fromId, List<UnloadTarget> into, List<string> names)
     {
         into.Clear(); names.Clear();
         int source = Roster.Resolve(fromId);
         if (source != Roster.PilotedId && Roster.Piloted != null) { into.Add(UnloadTarget.Vessel(Roster.PilotedId)); names.Add(NameOf(Roster.PilotedId) + " (you)"); }
         foreach (VesselRecord v in Roster.Vessels) if (Roster.Resolve(v.Id) != source && Roster.Resolve(v.Id) != Roster.PilotedId) { into.Add(UnloadTarget.Vessel(v.Id)); names.Add(v.Name); }
-        foreach (Station s in Station.All)
-            if (s != null && s.Kind == StationKind.Trade) { into.Add(UnloadTarget.Station(s.StationName)); names.Add(s.StationName + " (sell)"); }
+        TransportTargets.AddPlaces(PlaceOf(source), into, names);
     }
+
+    /// <summary>Where a ship is, live or stored (galactic zero when there is none).</summary>
+    public GalacticPosition PlaceOf(int id) => TransportDrones.PlaceOf(UnloadTarget.Vessel(id), out GalacticPosition at) ? at : GalacticPosition.Zero;
 
     /// <summary>The Trade station of this name (null when there is none loaded).</summary>
     public static Station FindTradeStation(string name)
@@ -950,13 +968,12 @@ public class FleetManager : MonoBehaviour
         return null;
     }
 
-    /// <summary>Where the flown ship's Transport bay may send its cargo by hand: every other vessel, then every Trade station (to sell there).</summary>
+    /// <summary>Where the flown ship's Transport bay may send its cargo by hand: the Celestial Engine, the nearest Trade station (to sell there), every other vessel, then the other stations.</summary>
     public void ManualTargets(List<UnloadTarget> into, List<string> names)
     {
         into.Clear(); names.Clear();
         foreach (VesselRecord v in Roster.Vessels) if (Roster.Resolve(v.Id) != Roster.PilotedId) { into.Add(UnloadTarget.Vessel(v.Id)); names.Add(v.Name); }
-        foreach (Station s in Station.All)
-            if (s != null && s.Kind == StationKind.Trade) { into.Add(UnloadTarget.Station(s.StationName)); names.Add(s.StationName + " (sell)"); }
+        TransportTargets.AddPlaces(PlaceOf(Roster.PilotedId), into, names);
     }
 
     /// <summary>Loads ships.json. True when there is no usable save (a new game starts). A broken or other-version file is set aside (.broken) and a new game starts; the old files of earlier versions are never touched.</summary>

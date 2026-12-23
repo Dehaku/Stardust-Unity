@@ -258,25 +258,23 @@ public class WarpRulesTests
         foreach (StockOffer o in TradeRules.Generate(0, "home")) Assert.IsFalse(o.Kind != StockKind.Matter && o.Part == PartKind.WarpDrive, "the home station never sells it");
     }
 
-    [Test] public void AStationThatSellsItHasTiersOneToThreeAndTheFirstBlueprint()
+    [Test] public void ATradeStationThatSellsItHasTiersOneToThreeAndNoBlueprint()
     {
         bool found = false;
         for (long id = 1; id <= 100 && !found; id++)
         {
             List<StockOffer> offers = TradeRules.Generate(id, "s" + id);
             var tiers = new HashSet<int>();
-            bool blueprint = false;
             foreach (StockOffer o in offers)
             {
                 if (o.Kind == StockKind.Matter || o.Part != PartKind.WarpDrive) continue;
                 Assert.AreEqual(-1, o.Lock, "open lines");
-                if (o.Kind == StockKind.Part) tiers.Add(o.Tier);
-                else { Assert.AreEqual(1, o.Tier); blueprint = true; }
+                Assert.AreEqual(StockKind.Part, o.Kind);
+                tiers.Add(o.Tier);
             }
             if (tiers.Count == 0) continue;
             found = true;
             CollectionAssert.AreEquivalent(new[] { 1, 2, 3 }, tiers);
-            Assert.IsTrue(blueprint);
         }
         Assert.IsTrue(found);
     }

@@ -1,7 +1,7 @@
 using System;
 
 /// <summary>
-/// The Cargo station's intake rules: it takes one whole body, then spends ProcessSeconds (10 minutes) processing it and refuses the next
+/// The Mining station's intake rules: it takes one whole body, then spends ProcessSeconds (10 minutes) processing it and refuses the next
 /// until that is over. Pure numbers and text, so the station (CargoStation) and the tests share them.
 /// </summary>
 public static class CargoIntake

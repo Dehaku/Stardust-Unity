@@ -24,7 +24,7 @@ public sealed class PartPanels : MonoBehaviour
     /// <summary>The pointer is over an open panel: the fire button and the wheel do nothing to the game (as GameHud.PointerOverPalette).</summary>
     public static bool PointerOver { get; private set; }
 
-    /// <summary>A right or middle button went down over a panel and is still held: it does not steer or orbit.</summary>
+    /// <summary>A right or middle button went down over a panel and is still held, or a window is being dragged: the mouse does not steer or orbit.</summary>
     public static bool LookBlocked { get; private set; }
 
     /// <summary>A panel opened (or an open one was brought to the front).</summary>
@@ -277,12 +277,12 @@ public sealed class PartPanels : MonoBehaviour
             }
             if (mouse.rightButton.wasReleasedThisFrame) { pressedShip = null; pressedPart = null; }
         }
-        LookBlocked = rightBlocked || middleBlocked;
+        LookBlocked = rightBlocked || middleBlocked || WindowFrame.Dragging;
 
         bool typing = IsTyping();
         if (typing != inputBlocked) { inputBlocked = typing; ShipControls.PanelsBlock = typing; }
         Keyboard keys = Keyboard.current;
-        if (keys != null && keys.escapeKey.wasPressedThisFrame && !typing && stack.Count > 0 && !WaypointMenu.UsesEscape) Close(stack.Top);
+        if (keys != null && keys.escapeKey.wasPressedThisFrame && !typing && stack.Count > 0 && !WaypointMenu.UsesEscape && !EngineSiteMenu.UsesEscape) Close(stack.Top);
 
         for (int i = 0; i < panels.Count; i++) panels[i].Tick(now);
     }

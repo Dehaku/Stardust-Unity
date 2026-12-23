@@ -4,7 +4,7 @@ using TMPro;
 using UnityEngine;
 
 /// <summary>
-/// The Cargo station's intake, built in code as a child of the station: a translucent holographic green sphere floating in front of the
+/// The Mining station's intake, built in code as a child of the station: a translucent holographic green sphere floating in front of the
 /// station's opening (the end face of the model), a sign above it, and a quiet machine loop while it works. A body counts as
 /// delivered-able only when its centre of mass is inside the sphere (Contains). Everything is local to the station, so a floating-origin
 /// shift moves it for free. The station's dock radius is widened to reach it. A delivered body is paid for as before; the body itself is

@@ -5,7 +5,8 @@ using UnityEngine;
 /// The drill dampener (DampenerRules): a short field ahead of every built drill that eases a body's velocity and spin through space toward zero
 /// (not toward the ship's: a ship flying at a still rock leaves it still, and a drifting rock is brought to rest where it is).
 /// Runs in FixedUpdate on the ship root (player's or a vessel's). Only Rigidbody velocities are read (CLAUDE.md rule 3); nothing world-positional is kept,
-/// so an origin shift changes nothing. The equal and opposite force and torque go to the ship. The field is drawn by the drill's DrillView.
+/// so an origin shift changes nothing. The ship feels nothing back (the user, 2026-12-23: the reaction, at a planet's
+/// centre hundreds of metres off, spun it wildly). The field is drawn by the drill's DrillView.
 /// </summary>
 [RequireComponent(typeof(Rigidbody))]
 public class DrillDampener : MonoBehaviour, IPartPanelSource
@@ -87,8 +88,6 @@ public class DrillDampener : MonoBehaviour, IPartPanelSource
             Vector3 force = new Vector3(f.X, f.Y, f.Z), torque = new Vector3(t.X, t.Y, t.Z);
             rb.AddForce(force);
             rb.AddTorque(torque);
-            shipBody.AddForceAtPosition(-force, rb.worldCenterOfMass);            // no free thrust
-            shipBody.AddTorque(-torque);
             acted = Mathf.Max(acted, weight);
         }
         return acted;

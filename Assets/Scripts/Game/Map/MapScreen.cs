@@ -5,7 +5,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 
 /// <summary>What the pointer is on, or what is selected, on the region map.</summary>
-public enum MapPickKind { None, Star, Body, Station, Ship, Vessel, Derelict, Giant, Field, Engine }
+public enum MapPickKind { None, Star, Body, Station, Ship, Vessel, Derelict, Giant, Field, Engine, Waypoint }
 
 /// <summary>One thing on the map: a star, a planet or moon, a station, the player's ship or a fleet vessel. Stars and bodies are data (their position never changes), the rest are looked up again each frame.</summary>
 public struct MapPick
@@ -25,6 +25,10 @@ public struct MapPick
     public GeneratedDerelict Wreck;
     public int VesselId;
     public string VesselName;
+    /// <summary>A waypoint on something the map can't select itself: a comet, a job's rock, or a place of the player's (Kind Waypoint). Its key, name and radius.</summary>
+    public WaypointKey Way;
+    public string WayName;
+    public double WayRadius;
     /// <summary>Where it was last seen (the truth for Star and Body).</summary>
     public GalacticPosition At;
 
@@ -38,6 +42,7 @@ public struct MapPick
             case MapPickKind.Star: return Star == o.Star;
             case MapPickKind.Giant: return Giant == o.Giant;
             case MapPickKind.Body: return Body.Id == o.Body.Id;
+            case MapPickKind.Waypoint: return Way == o.Way && (Way.Kind == WaypointKind.Player || GalacticPosition.Distance(At, o.At) < 8.0); // a job has several rocks
             case MapPickKind.Field: return Field != null && o.Field != null && Field.Cell == o.Field.Cell;
             case MapPickKind.Station: return Station == o.Station && (Gen == null ? o.Gen == null : o.Gen != null && Gen.Id == o.Gen.Id);
             case MapPickKind.Vessel: return VesselId == o.VesselId;
@@ -56,7 +61,7 @@ public struct MapPick
 ///
 /// Floating origin (CLAUDE.md): the map keeps only a MapCamera (a GalacticPosition and an orientation) and a selection of stars/bodies (data). Everything
 /// drawn is worked out every frame from galactic positions in MAP SPACE (km from the map centre) and drawn by the map's own camera, whose pose is set every
-/// LateUpdate, so an origin shift moves nothing. Created at run time by the streamer (MapScreen.Ensure); partial files: Data, Pick, Draw, Ui.
+/// LateUpdate, so an origin shift moves nothing. Created at run time by the streamer (MapScreen.Ensure); partial files: Data, Pick, Draw, Ui, Marks (the waypoints' marks), Waypoints (their panel), Menu, Observatory.
 /// </summary>
 [DisallowMultipleComponent]
 [DefaultExecutionOrder(950)]
@@ -184,12 +189,14 @@ public sealed partial class MapScreen : MonoBehaviour
     {
         EnsureInput();
         if (aMap == null) return;
-        bool toggle = aMap.WasPressedThisFrame() && !TypingInField();
+        bool dialog = ConfirmDialog.UsesEscape; // a waypoint's name is being typed over the map: its keys are for the name
+        bool toggle = aMap.WasPressedThisFrame() && !dialog && !TypingInField();
         if (!open)
         {
             if (toggle && OpenRefusal() == null) Open();
             return;
         }
+        if (dialog) { dragging = false; cam.Step(Time.unscaledDeltaTime); return; }
         if (aClose.WasPressedThisFrame() && MenuOpen) { CloseMenu(); return; } // Escape closes the menu first
         if (toggle || aClose.WasPressedThisFrame()) { Close(); return; }
         ReadInput();
@@ -328,7 +335,7 @@ public sealed partial class MapScreen : MonoBehaviour
                 return record != null ? record.Position : (GalacticPosition?)null;
             };
         }
-        warp.RequestWarpTo(target, WarpStandOff(selected), track, NameOf(selected), out _);
+        warp.RequestWarpTo(target, WarpStandOff(selected), track, ShownName(selected), out _);
     }
 
     /// <summary>Align (T): turn the ship toward the selection (or stop turning when it is already doing that).</summary>
@@ -345,8 +352,9 @@ public sealed partial class MapScreen : MonoBehaviour
     void Frame()
     {
         ApplyMassFilter();
-        DropFilteredSelection();
         GatherLive();
+        GatherWaypoints();
+        DropFilteredSelection();
         CheckKeptSelection();
         RefreshStars();
         RefreshGiants();

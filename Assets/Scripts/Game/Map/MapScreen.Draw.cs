@@ -246,6 +246,7 @@ public sealed partial class MapScreen
             sprites.Sprite(Rel(derelictShown[i].Position), 4.5f, MapBatch.SpriteSquare, 0f, 0f, Px(Derelict.MarkerColour, DerelictLooted(derelictShown[i]) ? 0.4f : 0.9f));
         for (int i = 0; i < vessels.Count; i++)
             sprites.Sprite(Rel(vessels[i].At), 4f, MapBatch.SpriteSquare, 0f, 0f, Px(VesselColour, 0.95f));
+        AddWaypointMarks();
         if (haveShip)
         {
             Vector3 ship = Rel(shipAt);
@@ -304,6 +305,7 @@ public sealed partial class MapScreen
             case MapPickKind.Station: return 7f;
             case MapPickKind.Engine: return 8f;
             case MapPickKind.Field: return 7f;
+            case MapPickKind.Waypoint: return 6f;
             case MapPickKind.Ship: return 11f;
             case MapPickKind.Vessel: return 5f;
             case MapPickKind.Derelict: return 5f;

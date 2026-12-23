@@ -81,7 +81,7 @@ public partial class GameHud
             Waypoint waypoint = waypoints.Add(new WaypointKey(i == 0 ? WaypointKind.Moon : WaypointKind.Planet), i == 0 ? "Moon" : mark.Name, i == 0 ? MoonTint : PlanetTint, mark.Body.Position);
             waypoint.Radius = radius;
             waypoint.Body = mark.Body;
-            if (!waypoint.On)
+            if (!waypoint.Drawable)
             {
                 if (view != null) view.root.gameObject.SetActive(false);
                 continue;

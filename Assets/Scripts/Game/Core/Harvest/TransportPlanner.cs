@@ -15,8 +15,10 @@ public struct ManualLaunchPlan
     public float StoredKJ;
     /// <summary>The launch could go but the bays are cooling down (a queue of launches waits for it).</summary>
     public bool Cooling;
-    /// <summary>What a Trade station would pay for the load (a launch to a station; 0 otherwise). Set by the caller, which knows the station.</summary>
+    /// <summary>What a Trade station, or a hand-over at the Celestial Engine, would pay for the load (0 for a ship). Set by the caller, which knows the place.</summary>
     public int SaleCredits;
+    /// <summary>A launch to the Celestial Engine: the Mass that would go into the planet vault.</summary>
+    public double VaultMass;
     /// <summary>Seconds the drone takes to get there (TransportRules.DroneSpeed).</summary>
     public double FlightSeconds => Metres / TransportRules.DroneSpeed;
 

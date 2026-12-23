@@ -75,6 +75,7 @@ public class DrillWork : MonoBehaviour, IPartPanelSource
     {
         public ShipPart Part;
         public readonly DrillBudget Budget = new DrillBudget();
+        public readonly DrillAdvance Advance = new DrillAdvance(); // big voxels only (DrillRules.PaidInParts)
         public VoxelGenerator Chunk;
         public Vector3 Centre;            // the current voxel's centre, in the chunk's own space
         public bool HasVoxel;
@@ -269,6 +270,7 @@ public class DrillWork : MonoBehaviour, IPartPanelSource
         {
             if (!NextVoxel(u, out VoxelGenerator g, out Vector3 centre, out int depth, out int density, out float voxelMetres)) break;
             float unit = DrillRules.UnitMass(voxelMetres);
+            if (DrillRules.PaidInParts(unit, rate)) { tookAny = DrillInParts(u, g, centre, depth, density, unit, seconds, rate, room, partCentre); break; }
             u.Budget.Add(guard == 1 ? seconds : 0f, rate, DrillRules.BankLimit(rate, unit));
             int units = DrillRules.Take(u.Budget.Mass, unit, density - DrillRules.SurfaceLevel, room, out float mass);
             if (units <= 0) break;                       // the budget (or the cargo) can't cover another unit: the rest waits for the next step
@@ -281,13 +283,40 @@ public class DrillWork : MonoBehaviour, IPartPanelSource
                 u.ChipCarry += wanted - extra; // what didn't fit comes out of the next voxel
             }
             int removeDensity = DrillRules.RemoveFor(units + extra, density);
-            Remove(g, centre, depth, removeDensity, mass, extra * unit, unit, partCentre, u);
+            Remove(g, centre, depth, removeDensity, mass, extra * unit, partCentre, u);
             u.Budget.Spend(mass);
             room -= mass;
             tookAny = true;
             if (removeDensity >= density) u.HasVoxel = false; // that voxel is finished: on to the next nearest
         }
         if (!tookAny && bankMass == u.Budget.Mass) u.Budget.Add(seconds, rate, DrillRules.BankLimit(rate, 0f));
+    }
+
+    /// <summary>
+    /// A step on rock whose voxels are too big to take a density unit at a time (a moon's or planet's): the cargo gets what the time allows now, and the
+    /// voxel loses a unit whenever that much has been paid. The spray of chips is paid the same way, so the body still loses all that comes off it.
+    /// </summary>
+    bool DrillInParts(Unit u, VoxelGenerator g, Vector3 centre, int depth, int density, float unit, float seconds, float rate, float room, Vector3 partCentre)
+    {
+        u.Budget.Add(seconds, rate, rate * DrillRules.BankSeconds);
+        float mass = Mathf.Min(u.Budget.Mass, room);
+        if (!(mass > 0f)) return false;
+        u.Budget.Spend(mass);
+        float chips = DrillRules.ChipsAllowed(ChipBody.All.Count) ? mass * DrillRules.ChipRatio : 0f;
+        u.Advance.Pay(mass + chips);
+        Pay(g, centre, depth, mass, chips, partCentre, u);
+        int units = u.Advance.Settle(unit, density - DrillRules.SurfaceLevel);
+        if (units <= 0) return true;
+        AsteroidBody owner = g.GetComponentInParent<AsteroidBody>();
+        int slots = Shares(g, centre, depth, out _, out float sum);
+        System.Array.Clear(takenPerSlot, 0, takenPerSlot.Length);
+        if (sum <= 0f) takenPerSlot[0] = units * unit;
+        else for (int s = 0; s < slots; s++) takenPerSlot[s] = units * unit * shares[s] / sum;
+        int remove = DrillRules.RemoveFor(units, density);
+        Cut(g, centre, depth, remove);
+        if (owner != null) owner.RemoveMass(takenPerSlot, slots);
+        if (remove >= density) u.HasVoxel = false;
+        return true;
     }
 
     /// <summary>
@@ -393,30 +422,53 @@ public class DrillWork : MonoBehaviour, IPartPanelSource
         HarvestLog.Record(player, matter, taken); // the HUD's harvest strip
     }
 
-    /// <summary>Takes Units of Remove from the voxel (the edit), gives its Mass to the cargo by the voxel's ore shares and the body's ledger.</summary>
-    void Remove(VoxelGenerator g, Vector3 centre, int depth, int removeDensity, float mass, float extraMass, float unitMass, Vector3 partCentre, Unit u)
+    /// <summary>Reads the voxel's ore shares into Shares (as they are in it, not normalised). Returns how many palette slots there are.</summary>
+    int Shares(VoxelGenerator g, Vector3 centre, int depth, out Matter[] palette, out float sum)
     {
         Vector3Int inner = VoxelGenerator.ConvertLocalToInner(centre, g.RootSize);
-        Matter[] palette = AsteroidPalette.For(g);
+        palette = AsteroidPalette.For(g);
         int slots = Mathf.Min(palette.Length, g.Data.Length - 1);
-        float sum = 0f;
+        sum = 0f;
         for (int s = 0; s < slots; s++)
         {
             shares[s] = g.Data[AsteroidOres.Dimension(s)]._PeekVoxelId_InnerCoordinate(inner.x, inner.y, inner.z, (byte)depth);
             sum += shares[s];
         }
+        return slots;
+    }
 
+    /// <summary>The edit: takes density off a voxel and freshens the hole's wall.</summary>
+    static void Cut(VoxelGenerator g, Vector3 centre, int depth, int removeDensity)
+    {
         g._SetVoxelAdditive(centre, (byte)depth, -removeDensity, 0);
         float voxelSize = g.GetVoxelSize(depth);
         BodyFresh.MarkVoxel(g, centre, depth, voxelSize); // the hole's wall is freshly cut (same edit, set mode)
         g.SetRegionsDirty(centre, Vector3.one * voxelSize, Vector3.one * voxelSize, 0);
+    }
 
+    /// <summary>Takes density off the voxel (the edit), gives its Mass to the cargo by the voxel's ore shares, and takes it off the body's ledger.</summary>
+    void Remove(VoxelGenerator g, Vector3 centre, int depth, int removeDensity, float mass, float extraMass, Vector3 partCentre, Unit u)
+    {
+        Pay(g, centre, depth, mass, extraMass, partCentre, u);
+        Cut(g, centre, depth, removeDensity);
+        AsteroidBody owner = LastBody;
+        if (owner != null) owner.RemoveMass(takenPerSlot, paidSlots);
+    }
+
+    int paidSlots; // how many of takenPerSlot the last Pay filled
+
+    /// <summary>
+    /// Gives Mass to the cargo by the voxel's ore shares, and the extra Mass to the drill's pool, which leaves as a spray of chips once there is enough.
+    /// TakenPerSlot is left holding all of it.
+    /// </summary>
+    void Pay(VoxelGenerator g, Vector3 centre, int depth, float mass, float extraMass, Vector3 partCentre, Unit u)
+    {
+        int slots = paidSlots = Shares(g, centre, depth, out Matter[] palette, out float sum);
         System.Array.Clear(takenPerSlot, 0, takenPerSlot.Length);
         if (sum <= 0f) takenPerSlot[0] = mass;
         else for (int s = 0; s < slots; s++) takenPerSlot[s] = mass * shares[s] / sum;
         for (int s = 0; s < slots; s++) if (takenPerSlot[s] > 0f) Put(palette[s], takenPerSlot[s], u);
 
-        // The extra Mass leaves the body too (the same ore mix) and waits in the drill's pool until it makes a spray.
         AsteroidBody owner = g.GetComponentInParent<AsteroidBody>();
         if (extraMass > 0f)
         {
@@ -434,8 +486,7 @@ public class DrillWork : MonoBehaviour, IPartPanelSource
             u.ChipNormal = (partCentre - u.ChipAt).sqrMagnitude > 1e-6f ? (partCentre - u.ChipAt).normalized : Vector3.up;
             if (u.ChipPoolMass >= DrillRules.ChipReleaseMass) ThrowChips(u);
         }
-
-        if (owner != null) { owner.RemoveMass(takenPerSlot, slots); LastBody = owner; }
+        LastBody = owner;
         TotalDrilled += mass;
         recent.Enqueue((Time.time, mass));
         u.WorkUntil = Time.time + DrillRules.WorkHold;

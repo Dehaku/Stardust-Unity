@@ -14,9 +14,7 @@ public partial class CraftingWindow
     enum CargoGroup { All, Natural, Element, Material, Parts }
     enum CargoSort { Mass, Name, Value }
 
-    const int HistorySeconds = 60;
-    readonly float[][] history = new float[HistorySeconds + 1][];
-    int historyCount, historyHead;
+    readonly MinuteHistory minuteHeld = new MinuteHistory(MatterInfo.Count);
     float nextSample;
     ShipCrafting sampled;
 
@@ -33,31 +31,18 @@ public partial class CraftingWindow
     /// <summary>Notes what the cargo holds once a second (while a ship is flown), for the rates over the last minute.</summary>
     void TrackCargo()
     {
-        if (crafting != sampled) { sampled = crafting; historyCount = 0; }
+        if (crafting != sampled) { sampled = crafting; minuteHeld.Clear(); }
         if (crafting == null || crafting.Storage == null || Time.unscaledTime < nextSample) return;
         nextSample = Time.unscaledTime + 1f;
-        float[] row = history[historyHead] ??= new float[MatterInfo.Count];
+        double[] row = minuteHeld.Next();
         for (int i = 0; i < row.Length; i++) row[i] = crafting.Storage.Amount((Matter)i);
-        historyHead = (historyHead + 1) % history.Length;
-        historyCount = Mathf.Min(historyCount + 1, history.Length);
     }
 
     /// <summary>What came in and what was used of a matter (or all, with -1) over the last minute: the rises and the falls between samples.</summary>
     void LastMinute(int matter, out float gained, out float used)
     {
-        gained = used = 0f;
-        for (int k = 1; k < historyCount; k++)
-        {
-            float[] a = history[(historyHead - historyCount + k - 1 + history.Length * 2) % history.Length];
-            float[] b = history[(historyHead - historyCount + k + history.Length * 2) % history.Length];
-            for (int i = matter < 0 ? 0 : matter; i < (matter < 0 ? MatterInfo.Count : matter + 1); i++)
-            {
-                float d = b[i] - a[i];
-                if (d > 0f) gained += d; else used -= d;
-            }
-        }
-        // Less than a minute of samples: scale up to a minute.
-        if (historyCount > 2 && historyCount - 1 < HistorySeconds) { float f = HistorySeconds / (float)(historyCount - 1); gained *= f; used *= f; }
+        minuteHeld.LastMinute(matter, out double g, out double u);
+        gained = (float)g; used = (float)u;
     }
 
     // ------------------------------------------------------------------ the page

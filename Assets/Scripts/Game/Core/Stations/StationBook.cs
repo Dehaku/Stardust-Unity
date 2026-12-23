@@ -2,7 +2,7 @@ using System;
 
 /// <summary>
 /// What the player's dealings have done to each station, saved with the player (player.json "stations"): a Trade station's credit pool and
-/// stock, a Cargo station's intake, an Exchange station's offers, which derelicts are looted. Each kind of station keeps its own part in a
+/// stock, a Quest station's blueprint shop, a Mining station's intake, an Exchange station's offers, which derelicts are looted. Each kind of station keeps its own part in a
 /// partial file (StationBook.Trade.cs and so on) and fills in the partial methods below; a part not written yet just isn't saved.
 /// Stations are keyed by StationKey: "g" + id for a generated one, "h:" + name for a home station (the same keys as JobLog).
 /// Times are real UTC (Now), so a station recovers while the game is closed too.
@@ -19,6 +19,7 @@ public sealed partial class StationBook
     {
         var data = new StationBookData();
         SaveTrade(data);
+        SaveBlueprintShops(data);
         SaveCargo(data);
         SaveExchange(data);
         SaveDerelicts(data);
@@ -32,6 +33,7 @@ public sealed partial class StationBook
         Clear();
         if (data == null) return;
         LoadTrade(data);
+        LoadBlueprintShops(data);
         LoadCargo(data);
         LoadExchange(data);
         LoadDerelicts(data);
@@ -42,6 +44,7 @@ public sealed partial class StationBook
     public void Clear()
     {
         ClearTrade();
+        blueprintShops.Clear();
         ClearCargo();
         ClearExchange();
         ClearDerelicts();

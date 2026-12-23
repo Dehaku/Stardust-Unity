@@ -92,7 +92,6 @@ public static class DrillRules
     /// </summary>
     public static int RemoveFor(int units, int density) => units >= density - SurfaceLevel ? density : units;
 
-    /// <summary>The most Mass a budget may hold: a second of the rate, or one density unit of the voxel it is working on when that is more (a big voxel's unit is lumps of Mass).</summary>
     /// <summary>Each drill hit throws off this share of the Mass it took as extra, loose chips (taken from the body on top of what goes into the cargo).</summary>
     public const float ChipRatio = 0.25f;
     /// <summary>The extra Mass is gathered and released as a spray once it adds up to this much: about 4 seconds of one tier 1 drill, chips of about 0.3 each.</summary>
@@ -127,7 +126,35 @@ public static class DrillRules
     /// <summary>How many chips a release of this much Mass makes.</summary>
     public static int ChipCount(float pool) => pool < ChipReleaseMass ? 0 : Math.Min(ChipsPerRelease, CannonChips.CountFor(pool));
 
+    /// <summary>
+    /// One density unit of the voxel holds more than the drill takes in a second: a planet's voxels are 25 m wide and a unit is 1,230 Mass, more than a small
+    /// hold has room for. Such rock is paid into the cargo as it is drilled, and the voxel loses a unit each time that much has been paid (DrillAdvance).
+    /// </summary>
+    public static bool PaidInParts(float unitMass, float rate) => unitMass > rate * BankSeconds;
+
+    /// <summary>The most Mass a budget may hold: a second of the rate, or one density unit of the voxel it is working on when that is more (a big voxel's unit is lumps of Mass).</summary>
     public static float BankLimit(float rate, float unitMass) => Math.Max(rate * BankSeconds, unitMass * 1.01f);
+}
+
+/// <summary>What a drill has been paid for out of rock whose density units are too big to take in one go, and not yet taken from the body.</summary>
+public sealed class DrillAdvance
+{
+    float paid;
+
+    /// <summary>Mass paid out that the rock hasn't lost yet: always under one unit after Settle.</summary>
+    public float Paid => paid;
+
+    public void Pay(float mass) { if (mass > 0f) paid += mass; }
+
+    /// <summary>The whole density units the rock now owes, at most what the voxel has to show. What is over waits for the next voxel.</summary>
+    public int Settle(float unitMass, int visibleUnits)
+    {
+        if (!(unitMass > 0f) || visibleUnits <= 0) return 0;
+        int units = Math.Min(visibleUnits, (int)Math.Floor(paid / unitMass + 1e-4f));
+        if (units <= 0) return 0;
+        paid = Math.Max(0f, paid - units * unitMass);
+        return units;
+    }
 }
 
 /// <summary>The Mass a drill may still take: it grows with the time and the rate, and what a step takes comes off it.</summary>

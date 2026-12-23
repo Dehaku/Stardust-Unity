@@ -67,10 +67,11 @@ Finishing the engine isn't needed to gain from them. What is built says so.
   - **The site pays 0.5x for everything**, even what no section needs. Council contracts pay more for certain things.
   - **What the stages take:** Survey: Steel and Glass. Foundations: mostly Planetcrete, some Steel. Works: Steel, Circuit Boards, Actuators. Thrust frame:
     Titanium Alloy, Steel, some Moovium. Power core: Superconductor Coils, Gold, Gravitite.
-  - **Vault:** 100,000 Mass at first, growing with each stage; loaded and unloaded while docked at the site.
+  - **Vault:** 100,000 Mass at first, growing with each project (2026-12-23); loaded and unloaded while docked at the site.
   - **Moovium thruster:** three times a Thruster's push, on electricity, no Propellant.
   - **Omni-thrusters (a rule for all of them):** 1/6 of the push of the normal thruster of their kind, and they need no clear line to space.
-  - **Looks:** extremely simple shapes for now, better models later. The ground grinder is a **circular hole with teeth**, like a sarlacc pit or a dune worm.
+  - **Looks:** extremely simple shapes for now, better models later. The ground grinder is a **circular hole with teeth**, like a sarlacc pit or a dune worm. Since 2026-12-23 it is
+    **metal, its teeth the wheels of a grinder** (the worm look was too much), in the middle of the base camp; the hole becomes the engine's thruster later.
   - Old saves needn't be kept as they are: the user is happy to start a new game.
   - Stages 1 to 5 come first; Ignition (the planet flies) and the Helium-3 tanks are for a later session.
 
@@ -97,10 +98,18 @@ Finishing the engine isn't needed to gain from them. What is built says so.
   - **In the game** (`Game/Engine/`): `EngineRunner` (added by the asteroid streamer) makes the site within 25 km and removes it past 30 km, ticks
     contracts, and hands out what a finished section gives. `EngineSite` is a Station (`StationKind.Engine`), a deck on a pillar on the side of the
     home planet that faces galactic zero; `EngineSite.Model.cs` builds its simple shapes in code, each section growing with its progress.
-    `EnginePanel` (T while docked) has the pages Project, Contracts, Vault and Works.
-  - **Small choices made while building** (change them if the user says so): the Survey camp's own 400 Mass is unpaid; three contracts at a time,
-    a new one 10 minutes after one is filled or turned down; the vault holds 100,000, then 500,000, 2.5 million and 12.5 million as stages 3, 4 and
-    5 are finished; Moovium blueprints come at every tier; the hold's reserves are kept back when handing over or storing; in Creative a section can
+    `EnginePanel` (T while docked) has the pages Project, Contracts, Vault, Works and Array; `EnginePanel.OpenRemote()` opens it from anywhere (map,
+    waypoint, right-click on a building). A button that needs the ship there checks `here` when drawn and `Docked` when clicked.
+  - **By projects done** (the user, 2026-12-23; `EngineRules`): one more contract slot with each (3 to 14), the vault's room (100,000 at 3 projects to 12.5
+    million at all 12), and for each project after the Tractor array one more beam and 5 km more reach (4 beams and 12 km, to 8 and 32 km).
+  - **Grinder with no vault:** only Interact feeds it. Projects and contracts take what they need and pay; the rest is wasted, and the prompt says so.
+  - **Tractor array:** needs no line of sight: it moves bodies round the planet as data. It takes untouched comets too (`EngineHaul.OfComet`).
+    `ArraySearch` builds its sector list a few field cells a frame: never from every sector in reach.
+  - **The site's shape** is in `SiteLayout` (Core, tested): hole radius 34, sections at radius 88, deck radius 118. `DeckHeight` must stay above `PitDepth`. A new
+    section needs a size in `SiteLayout.SizeOf` and a shape in `BuildSection`. Past 1 km `EngineSite.Far.cs` draws a far model in layers, each 3 depth
+    steps nearer the camera: the web's depth step is distance² / (near x 2^24), 21 m at 6 km, so thin layers flicker.
+  - **Small choices made while building** (change them if the user says so): the Survey camp's own 400 Mass is unpaid; three contracts at
+    first; a new one 10 minutes after one is filled or turned down; Moovium blueprints come at every tier; the hold's reserves are kept back when handing over or storing; in Creative a section can
     be finished for free from its row.
 - **Already in the game and useful here:**
   - planets are galactic positions (`GalacticPosition`), so moving one means moving its data and its far-away view;
@@ -145,7 +154,7 @@ From the design repo (Dehaku/Stardust), as listed on 2026-12-21. The Celestial E
 | Dyson swarm (star) | No total; grows from 1,000 Mass | Solar generators using that star make more: +5% per doubling of what's delivered |
 | Star lifter (star) | About 800 million | A steady supply of Hydrogen, Helium and Helium-3 in a tank you collect from |
 | Orbital shipyard (moon or planet) | About 100 million | 10x build speed and unlimited drones while docked there |
-| Mass driver (asteroid cluster) | About 50 million | Launches asteroids to a linked Cargo station for pay, with no hauling |
+| Mass driver (asteroid cluster) | About 50 million | Launches asteroids to a linked Mining station for pay, with no hauling |
 | **Celestial engine** (any body) | 20% of the body's Mass | The body flies under its own power |
 | Great vault (station) | About 150 million | Storage shared by every ship parked there |
 | Garden world (planet) | 5% of the planet's Mass | The planet becomes a station-world that pays you income |

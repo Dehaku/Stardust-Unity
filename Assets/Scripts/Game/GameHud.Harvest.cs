@@ -58,7 +58,7 @@ public partial class GameHud
         if (canvas == null) canvas = GetComponentInParent<Canvas>();
         if (canvas == null) return false;
         canvas = canvas.rootCanvas;
-        harvestPanel = FleetUi.Rect("Harvest strip", canvas.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 150f), new Vector2(400f, 40f), new Vector2(0.5f, 0f));
+        harvestPanel = FleetUi.Rect("Harvest strip", canvas.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 158f), new Vector2(400f, 36f), new Vector2(0.5f, 0f));
         FleetUi.Box(harvestPanel, FleetUi.PanelColor, false);
         FleetUi.Box(FleetUi.Rect("Accent line", harvestPanel, new Vector2(0f, 1f), new Vector2(1f, 1f), Vector2.zero, new Vector2(0f, 2f)), new Color(FleetUi.Accent.r, FleetUi.Accent.g, FleetUi.Accent.b, 0.6f), false);
         harvestGroup = harvestPanel.gameObject.AddComponent<CanvasGroup>();

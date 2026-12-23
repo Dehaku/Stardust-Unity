@@ -57,7 +57,7 @@ public sealed class StationLayout
     public const double HomeKeepOut = 30000.0;
     /// <summary>Role weights: Trade, Cargo, Quest.</summary>
     public const double TradeWeight = 40, CargoWeight = 35, QuestWeight = 25;
-    /// <summary>Chance a cell with no Trade, Cargo or Quest station holds an Exchange station.</summary>
+    /// <summary>Chance a cell with no Trade, Mining or Quest station holds an Exchange station.</summary>
     public const double ExchangeChance = 0.2;
     /// <summary>Station ids start here, clear of star ids (below 1 &lt;&lt; 57) and body ids.</summary>
     public const long FirstId = 1L << 57;
@@ -298,7 +298,7 @@ public sealed class StationLayout
     static readonly string[] Starts = { "Va", "Ke", "Im", "Tor", "Sa", "Ni", "Bel", "Ro", "Qua", "Dre", "Ul", "Mar", "Ixa", "Fe", "Hol", "Zen", "Ca", "Pel", "Ori", "Gan" };
     static readonly string[] Ends = { "ro", "ssa", "rin", "dax", "lis", "na", "tus", "vek", "mar", "len", "ta", "dor", "xis", "ra", "nu" };
     static readonly string[] TradeWords = { "Trade Post", "Market", "Exchange" };
-    static readonly string[] CargoWords = { "Cargo Depot", "Freight Hub", "Warehouse" };
+    static readonly string[] CargoWords = { "Mining Station", "Mining Depot", "Mining Post" }; // as many as before 2026-12-23, so each keeps its made-up word
     static readonly string[] QuestWords = { "Quest Office", "Bounty Board", "Contract Desk" };
     static readonly string[] ExchangeWords = { "Rare Exchange", "Swap Hub", "Bourse" };
 

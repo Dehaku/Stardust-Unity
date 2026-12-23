@@ -19,9 +19,17 @@ public static class NoiseLibraryBuilder
         public string Label, Source, File, Layer, Proc, LayerProc;
         public string Prefab, LayerPrefab; // "Component.field" on Ship.prefab: the game's own clip
         public bool Reference, Silent;
+        public float Gain; // 0: as it is
     }
 
     static Entry Pack(string label, string source, string file) => new Entry { Label = label, Source = source + " · " + file, File = file };
+
+    /// <summary>A candidate turned down to about the loudness of the quietest ones, from its measured level (A-weighted, dB below full scale).</summary>
+    static Entry Even(float level, Entry e)
+    {
+        e.Gain = Mathf.Min(1f, Mathf.Pow(10f, (-30f - level) / 20f));
+        return e;
+    }
 
     [MenuItem("Stardust/Noise Library (build and open)")]
     public static void BuildAndOpen()
@@ -70,6 +78,7 @@ public static class NoiseLibraryBuilder
                 o.FindPropertyRelative("LayerProcedural").stringValue = e.LayerProc ?? "";
                 o.FindPropertyRelative("Reference").boolValue = e.Reference;
                 o.FindPropertyRelative("Silent").boolValue = e.Silent;
+                o.FindPropertyRelative("Gain").floatValue = e.Gain > 0f ? e.Gain : 1f;
             }
         }
 
@@ -130,6 +139,38 @@ public static class NoiseLibraryBuilder
 
     static IEnumerable<(NoiseShelfKind, string, string, Entry[])> Shelves()
     {
+        yield return (NoiseShelfKind.FusionConverter, "Fusion converter",
+            "The Fusion converter running: plasma, energy and engine loops from the owned packs. The Power slider plays it the way the game would, from a trickle to a full gigawatt.",
+            new[]
+            {
+                Even(-32.1f, Pack("Plasma drone, subtle", "RPG Magic Sound Effects Pack 3", "RPG3_PlasmaMagic_DroneSubtle02_Loop.wav")),
+                Even(-23.3f, Pack("Plasma drone, big", "RPG Magic Sound Effects Pack 3", "RPG3_PlasmaMagic_DroneEpic01_Loop.wav")),
+                Even(-23.9f, Pack("Plasma beam", "RPG Magic Sound Effects Pack 3", "RPG3_PlasmaMagicEpic3_P5_BeamFull_v2Loop.wav")),
+                Even(-21.6f, Pack("Plasma beam, one layer", "RPG Magic Sound Effects Pack 3", "RPG3_PlasmaMagicEpic3_P5_BeamLayer_Loop.wav")),
+                Even(-34.4f, Pack("Light drone, pulsing", "RPG Magic Sound Effects Pack 3", "RPG3_LightMagic_Drone03Pulsing_Loop.wav")),
+                Even(-31.9f, Pack("Light drone, big", "RPG Magic Sound Effects Pack 3", "RPG3_LightMagic_Drone02Epic_Loop.wav")),
+                Even(-29.4f, Pack("Deep energy (almost all bass)", "Sci-Fi Arsenal", "loop_energy.wav")),
+                Even(-19.4f, Pack("Warp core", "Sci-Fi Effects (FORGE3D)", "engine_inwarp.wav")),
+                Even(-25.6f, Pack("Sci-fi engine 1", "Sci-Fi Game Sound Effects", "scifi_engine_design_stereo_loop_01.wav")),
+                Even(-22.3f, Pack("Sci-fi engine 10", "Sci-Fi Game Sound Effects", "scifi_engine_design_stereo_loop_10.wav")),
+                Even(-29.6f, Pack("Starship room", "Sci-Fi Game Sound Effects", "scifi_amb_starship.wav")),
+            });
+        yield return (NoiseShelfKind.FissionConverter, "Fission converter",
+            "The Fission converter running: hums, crackles, bubbling and motors from the owned packs. The Power slider plays it the way the game would, from a trickle to a full gigawatt.",
+            new[]
+            {
+                Even(-27.1f, Pack("Electrical hum (the tractor and laser hum today)", "Industrial Sound FX", "Electrical_Hum_Loop_v1.wav")),
+                Even(-27.5f, Pack("Boiler room hum", "Industrial Sound FX", "Boiler_Room_Hum_Loop_v1.wav")),
+                Even(-26.1f, Pack("Bubbling boiler", "Industrial Sound FX", "Boiler_Bubble_Loop_v1.wav")),
+                Even(-31.2f, Pack("Welding arc", "Industrial Sound FX", "Welding_Arc_Loop_v1.wav")),
+                Even(-29.4f, Pack("Welding arc 2", "Industrial Sound FX", "Welding_Arc_Loop_v2.wav")),
+                Even(-22.5f, Pack("Generator idling", "Industrial Sound FX", "Generator_Idle_Loop_v1.wav")),
+                Even(-24.7f, Pack("Electric drone, subtle", "RPG Magic Sound Effects Pack 3", "RPG3_ElectricMagic_Drone01Subtle_Loop.wav")),
+                Even(-25.2f, Pack("Electric drone, big", "RPG Magic Sound Effects Pack 3", "RPG3_ElectricMagic_Drone02Epic_Loop.wav")),
+                Even(-20.8f, Pack("Lightning", "Sci-Fi Arsenal", "loop_lightning.wav")),
+                Even(-17.6f, Pack("Sci-fi motor 1", "Sci-Fi Game Sound Effects", "scifi_motor_clean_mono_loop_01.wav")),
+                Even(-16.6f, Pack("Sci-fi motor 4", "Sci-Fi Game Sound Effects", "scifi_motor_clean_mono_loop_04.wav")),
+            });
         yield return (NoiseShelfKind.Music, "Background music",
             "Music from the owned music packs (none synthesized), looped; cycling crossfades. The game plays its picks now and then (BackgroundAudio).",
             new[]

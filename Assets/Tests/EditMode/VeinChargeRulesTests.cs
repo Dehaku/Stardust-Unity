@@ -35,6 +35,9 @@ public class VeinChargeRulesTests
 
     [Test] public void TheOozeBeamGrowsWithItsBlocks()
     {
+        Assert.IsTrue(OozeRules.PaidInParts(156250f, 27), "a planet's voxel is paid as it melts");
+        Assert.IsFalse(OozeRules.PaidInParts(1.25f, 1), "an asteroid's goes at once");
+        Assert.Greater(OozeRules.LockRange(25f), OozeRules.Range + 20f);
         Assert.AreEqual(8f, OozeRules.ReachFor(1), 1e-4f);
         Assert.AreEqual(24f, OozeRules.ReachFor(27), 1e-3f);
         Assert.AreEqual(4f, OozeRules.RateFor(1));

@@ -111,7 +111,7 @@ public class ExchangePanel : MonoBehaviour
         panel.anchorMin = panel.anchorMax = new Vector2(0.5f, 0.5f);
         panel.pivot = new Vector2(0.5f, 0.5f);
         panel.sizeDelta = new Vector2(Width, 400f);
-        Ui.Frame(panel, Ui.Window, new Color(0.2f, 0.34f, 0.42f, 1f), true, 0.8f);
+        Ui.MakeWindow(panel, "Exchange", 48f);
 
         title = Ui.Label(panel, "EXCHANGE", 22f, Ui.Accent, UiWeight.Bold);
         title.rectTransform.TopLeft(Pad, 12f, Width - Pad * 2f - 110f, 32f);

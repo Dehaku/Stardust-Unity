@@ -5,7 +5,8 @@ using System.Collections.Generic;
 /// One Trade station's economy as the player has left it: the credits it can still pay out, what it has in stock, and how much Mass has been
 /// traded with it. Everything recovers over real time (StationBook.Now), also while the game is closed: the pool refills toward its maximum
 /// over TradeRules.CreditRefillSeconds, and a stock line over TradeRules.RestockSeconds. What the station sells comes from its id (TradeRules.Generate).
-/// A new station is full. Plain C#; StationBook keeps one per station and saves them.
+/// A new station is full. A Quest station's blueprint shop is one too: its lines are BlueprintStock's, its credit pool is never used, and the Mass that
+/// reveals its locked slots is what the player hands in there. Plain C#; StationBook keeps one per station and saves them.
 /// </summary>
 public sealed class StationTrade
 {
@@ -28,12 +29,12 @@ public sealed class StationTrade
     /// <summary>The most credits the pool refills to.</summary>
     public int CreditMax { get; }
 
-    public StationTrade(string key, long generatedId)
+    public StationTrade(string key, long generatedId, bool blueprintShop = false)
     {
         Key = key;
         GeneratedId = generatedId;
         CreditMax = TradeRules.CreditMax(generatedId, key);
-        offers = TradeRules.Generate(generatedId, key);
+        offers = blueprintShop ? BlueprintStock.Generate(generatedId, key) : TradeRules.Generate(generatedId, key);
         foreach (StockOffer o in offers) byKey[o.Key] = o;
         credits = CreditMax;
         creditTicks = StationBook.Now().Ticks;
@@ -178,7 +179,7 @@ public sealed class StationTrade
     public bool TakePart(PartKind kind, int tier) => Take(TradeRules.PartKey(kind, tier), 1);
     public double SecondsToPart(PartKind kind, int tier) => SecondsToStock(TradeRules.PartKey(kind, tier), 1);
 
-    /// <summary>The station sells the blueprint of this part at this tier now.</summary>
+    /// <summary>The station sells the blueprint of this part at this tier now (never a Trade station).</summary>
     public bool SellsBlueprint(PartKind kind, int tier) => Open(Offer(TradeRules.BlueprintKey(kind, tier)));
 
     /// <summary>The station sells this matter now: a line it stocks (revealed), or matter the player sold it that it still holds.</summary>
@@ -251,6 +252,9 @@ public sealed class StationTrade
         stock.Clear();
         if (data.stock == null) return;
         foreach (TradeStockData s in data.stock)
-            if (!string.IsNullOrEmpty(s.key)) stock[s.key] = new Stock { Qty = Math.Max(0.0, s.qty), Ticks = s.ticks };
+        {
+            if (string.IsNullOrEmpty(s.key) || (s.key[0] == 'b' && !byKey.ContainsKey(s.key))) continue; // a blueprint from when Trade stations sold them
+            stock[s.key] = new Stock { Qty = Math.Max(0.0, s.qty), Ticks = s.ticks };
+        }
     }
 }

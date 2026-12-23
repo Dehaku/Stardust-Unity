@@ -38,6 +38,7 @@ public sealed class HudStrip : MonoBehaviour
     readonly Image[] batteryFills = new Image[HudStripRules.MaxBatterySegments];
     int batterySegments = -1;
     public Chip CreativeChip, RadChip, ViewChip, AssistChip, ModeChip;
+    public Canvas Canvas => canvas;
     public RectTransform BarRect => bar;
     public RectTransform TrackerRect => tracker;
 
@@ -398,7 +399,22 @@ public sealed class HudStrip : MonoBehaviour
         tracker.anchorMin = tracker.anchorMax = new Vector2(0f, b ? 0f : 1f); tracker.pivot = new Vector2(0f, b ? 0f : 1f);
         PlaceTracker();
         toastRect.anchorMin = toastRect.anchorMax = new Vector2(0.5f, b ? 0f : 1f); toastRect.pivot = new Vector2(0.5f, b ? 0f : 1f);
-        toastRect.anchoredPosition = new Vector2(0f, b ? y : -y);
+        PlaceToast();
+    }
+
+    float trackerEnd, toastAt; // see MakeRoom
+
+    /// <summary>Room for the tools bar on the strip's edge: the tracker ends at TrackerEnd (canvas units from the left) and toasts stand ToastAt from the screen's edge. 0: as usual.</summary>
+    public void MakeRoom(float trackerEnd, float toastAt)
+    {
+        if (!Mathf.Approximately(trackerEnd, this.trackerEnd)) { this.trackerEnd = trackerEnd; PlaceTracker(); }
+        if (!Mathf.Approximately(toastAt, this.toastAt)) { this.toastAt = toastAt; PlaceToast(); }
+    }
+
+    void PlaceToast()
+    {
+        float y = toastAt > 0f ? toastAt : BarHeight + EdgeGap;
+        toastRect.anchoredPosition = new Vector2(0f, placedAtBottom ? y : -y);
     }
 
     /// <summary>The tracker's x in canvas units: at the left edge, or just right of the build catalog while it is open and in the tracker's way.</summary>
@@ -415,6 +431,8 @@ public sealed class HudStrip : MonoBehaviour
         }
         Vector2 at = new Vector2(x, b ? y : -y);
         if (tracker.anchoredPosition != at) tracker.anchoredPosition = at;
+        float width = trackerEnd > 0f ? Mathf.Clamp(trackerEnd - x, 240f, TrackerWidth) : TrackerWidth;
+        if (tracker.sizeDelta.x != width) tracker.sizeDelta = new Vector2(width, tracker.sizeDelta.y);
     }
 
     // ------------------------------------------------------------------ the parts GameHud drives
@@ -464,7 +482,7 @@ public sealed class HudStrip : MonoBehaviour
         if (count != linesShown)
         {
             linesShown = count;
-            tracker.sizeDelta = new Vector2(TrackerWidth, Mathf.Max(1f, count * TrackerLineHeight));
+            tracker.sizeDelta = new Vector2(tracker.sizeDelta.x, Mathf.Max(1f, count * TrackerLineHeight));
         }
         PlaceTracker();
     }

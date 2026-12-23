@@ -124,6 +124,13 @@ public class ShipTools : MonoBehaviour
         SelectionChanged?.Invoke(old, tool);
     }
 
+    /// <summary>What a tool's key (or its button on the tools bar) does: takes the tool in hand, steps to its next use, or puts it away.</summary>
+    public void PressKey(ToolKind tool)
+    {
+        if (tool == ToolKind.LaserCutter && Selected == tool && laser != null && laser.NextMode()) return; // the cutter has more to do once the planet's laser is built
+        Select(Selected == tool ? ToolKind.None : tool);
+    }
+
     static readonly Unity.Profiling.ProfilerMarker ProfileUpdate = new Unity.Profiling.ProfilerMarker("Stardust.ShipTools.Update");
     void Update()
     {
@@ -132,12 +139,12 @@ public class ShipTools : MonoBehaviour
         bool building = build != null && build.Active;
         if (!building && piloted)
         {
-            if (Pressed(aTool1)) Select(Selected == ToolKind.MassCannon ? ToolKind.None : ToolKind.MassCannon);
-            if (Pressed(aTool2) && !(Selected == ToolKind.LaserCutter && laser != null && laser.NextMode())) Select(Selected == ToolKind.LaserCutter ? ToolKind.None : ToolKind.LaserCutter); // the cutter has more to do once the planet's laser is built
-            if (Pressed(aTool3)) Select(Selected == ToolKind.ChargeLauncher ? ToolKind.None : ToolKind.ChargeLauncher);
-            if (Pressed(aTool4)) Select(Selected == ToolKind.OozeBeam ? ToolKind.None : ToolKind.OozeBeam);
-            if (Pressed(aTool5)) Select(Selected == ToolKind.VeinCharge ? ToolKind.None : ToolKind.VeinCharge);
-            if (Pressed(aTool6)) Select(Selected == ToolKind.SeamCharge ? ToolKind.None : ToolKind.SeamCharge);
+            if (Pressed(aTool1)) PressKey(ToolKind.MassCannon);
+            if (Pressed(aTool2)) PressKey(ToolKind.LaserCutter);
+            if (Pressed(aTool3)) PressKey(ToolKind.ChargeLauncher);
+            if (Pressed(aTool4)) PressKey(ToolKind.OozeBeam);
+            if (Pressed(aTool5)) PressKey(ToolKind.VeinCharge);
+            if (Pressed(aTool6)) PressKey(ToolKind.SeamCharge);
         }
 
         bool blocked = building || HudArranger.Arranging || (crafting != null && crafting.PanelOpen) || GameHud.PointerOverPalette ||

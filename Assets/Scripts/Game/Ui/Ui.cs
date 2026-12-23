@@ -155,7 +155,20 @@ public static partial class Ui
         return e != null ? e.GetComponent<Image>() : null;
     }
 
-    /// <summary>A window's background: the big cut-corner fill, a glowing outline, and a soft glow along the top.</summary>
+    /// <summary>
+    /// The one way to make a window: the window's back (WindowBack) on a rect already placed and sized, and a title bar the player drags it by. It stays on
+    /// the screen, its place is remembered in the HUD layout under Name (unique, never renamed), a double-click on the bar puts it back, and the pointer
+    /// over it never fires a tool (WindowFrame.Over). Returns the title bar, TitleHeight tall: put the title, tabs and close button on it, or over it. Give
+    /// MinSize when the contents follow the window's size (anchors), and its edges resize it too. Code that places the window anew uses HudArranger.SetHome.
+    /// </summary>
+    public static RectTransform MakeWindow(RectTransform rt, string name, float titleHeight, Vector2 minSize = default)
+    {
+        WindowBack(rt);
+        return WindowFrame.Movable(rt, name, titleHeight, minSize);
+    }
+
+    /// <summary>A window's background: the big cut-corner fill, a glowing outline, and a soft glow along the top. A window is made with MakeWindow, not with this
+    /// (this alone is for full-screen pages and notices that take no clicks).</summary>
     public static void WindowBack(RectTransform rt)
     {
         UiSkin s = UiSkin.Active;

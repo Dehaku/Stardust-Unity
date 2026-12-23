@@ -187,4 +187,44 @@ public class HudLayoutTests
         Assert.AreEqual(-816.83f, HudDefaults.For("Power").X, 1e-3f);
         Assert.IsTrue(HudDefaults.For("No such panel").IsDefault);
     }
+
+    [Test]
+    public void AWindowBiggerThanTheScreenIsDrawnSmallerToFitAndAFittingOneIsNot()
+    {
+        Assert.AreEqual(1f, HudGeometry.FitScale(800f, 600f, 1920f, 1080f));
+        Assert.AreEqual(1f, HudGeometry.FitScale(1920f, 1080f, 1920f, 1080f));
+        Assert.AreEqual(0.5f, HudGeometry.FitScale(800f, 1200f, 1280f, 600f), 1e-5f);
+        Assert.AreEqual(0.8f, HudGeometry.FitScale(1000f, 300f, 800f, 600f), 1e-5f);
+        Assert.AreEqual(1f, HudGeometry.FitScale(0f, 300f, 800f, 600f));
+    }
+
+    [Test]
+    public void ResizingFromOneSideLeavesTheOtherSideWhereItWas()
+    {
+        foreach (float scale in new[] { 1f, 0.7f })
+            foreach (float pivot in new[] { 0f, 0.5f, 1f })
+                foreach (float side in new[] { -1f, 1f })
+                {
+                    const float width = 400f, grow = 60f;
+                    float at = 1000f + HudGeometry.ResizeShift(side, grow, pivot, scale);
+                    float leftWas = 1000f - pivot * width * scale, rightWas = leftWas + width * scale;
+                    float left = at - pivot * (width + grow) * scale, right = left + (width + grow) * scale;
+                    if (side > 0f) Assert.AreEqual(leftWas, left, 1e-2f); else Assert.AreEqual(rightWas, right, 1e-2f);
+                }
+        Assert.AreEqual(0f, HudGeometry.ResizeShift(0f, 60f, 0.5f, 1f));
+    }
+
+    /// <summary>Every window is made with Ui.MakeWindow, so it can be moved: only full-screen pages and notices that take no clicks draw a window's back by themselves.</summary>
+    [Test]
+    public void EveryWindowIsMadeSoItCanBeMoved()
+    {
+        string root = System.IO.Path.Combine("Assets", "Scripts", "Game");
+        if (!System.IO.Directory.Exists(root)) Assert.Ignore("Not run from the project folder.");
+        foreach (string file in System.IO.Directory.GetFiles(root, "*.cs", System.IO.SearchOption.AllDirectories))
+        {
+            string name = System.IO.Path.GetFileName(file);
+            if (name == "Ui.cs" || name == "MainMenu.cs" || name == "CenterWarning.cs") continue;
+            StringAssert.DoesNotContain("Ui.WindowBack(", System.IO.File.ReadAllText(file), name + ": make the window with Ui.MakeWindow");
+        }
+    }
 }

@@ -114,7 +114,8 @@ positions follow FLOATING-ORIGIN.md.
   - 5 s cooldown each.
 - **Manual launches:**
   - from the Fleet menu's Transport tab, the hold drawer's Send strip, or the Operations window's Cargo tab;
-  - the targets list the nearest Trade station first (`TransportTargets`);
+  - the targets list the Celestial Engine first (2026-12-23, `UnloadKind.Engine`, `EngineDropOff`: into the vault, the rest handed over for pay), then the
+    nearest Trade station, which stays the default pick (`TransportTargets.AddPlaces`);
   - `SendAllQueue` runs "Send all", one queue per ship, and isn't saved.
 - **The Harvest threshold** (`TransportPlanner`) is 1 up to the load, 100 by default.
 

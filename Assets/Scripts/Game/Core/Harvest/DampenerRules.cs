@@ -2,7 +2,7 @@ using System;
 
 /// <summary>
 /// The drill dampener (milestone 16): a faint field in front of a built drill's face that pulls a body's velocity and spin, both through space (not relative to the ship),
-/// toward zero with a CAPPED force and torque. a = F / m, so chips and small pieces settle at once and a big body barely notices. The reaction goes to the ship.
+/// toward zero with a CAPPED force and torque. a = F / m, so chips and small pieces settle at once and a big body barely notices. The ship feels no reaction.
 /// Pure numbers: positions never come in (CLAUDE.md rules 3 and 4); the caller feeds Rigidbody velocities.
 /// </summary>
 public static class DampenerRules

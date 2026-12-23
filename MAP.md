@@ -34,10 +34,15 @@ data sweeps, its warp button, or anything it draws. Positions on the map follow 
 - **Active waypoints, on the left** (2026-12-22, `MapScreen.Waypoints.cs`): a line and a switch for every HUD marker there is. A "nearest X" stays in
   the list while off (saved in PlayerPrefs, `Stardust.Waypoint.*`); a single thing leaves it, and "Show hidden" brings those back. Clicking a line
   selects the thing and glides there. The markers themselves: MENUS.md.
+- **Every waypoint shows on the map** (2026-12-23, `MapScreen.Marks.cs`): each switched-on one gets a mark, a name and a right-click menu; what the map
+  already marks only gets the name. A new WaypointKind works by itself, and needs a case in `PickFor` only if the map can select its thing.
+- **The player's own waypoints** (2026-12-23, `Core/Map/PlayerWaypoints.cs`, saved in player.json): Add waypoint on anything but ships and comets, fields
+  too; Rename (an automatic one gets a named copy and keeps working). They hold a galactic position and don't follow things that move.
 - **The panel on the right** has the selected thing, Align, Warp, the toggles, the scan range and a mass filter (a two-knob slider).
   A selected star also gets a scoop card (`ScoopTable`).
 - **The right-click menu** (`MapScreen.Menu.cs`, 2026-12-22): a tap of the right button on a thing: Align, Warp, Centre the map here, and what the
   Celestial Engine's sections add (`MenuExtras`: Scan matter, and the Planet laser on a loaded moon or planet). Holding the button still orbits.
+  A line from an engine section starts with its name, as in "[Observatory] Scan matter". Right-clicking a line of the left lists opens the same menu.
 - **The Observatory** (`MapScreen.Observatory.cs`, rules in `Core/Map/FieldSearch.cs`; a section of the Celestial Engine, always on in Creative):
   - Find fields (top bar) opens a panel in place of the Active waypoints: the 30 nearest fields to the map's centre, any or with a matter as one of
     the three main ones, within 200 km. They show on the map as clouds in their main ore's colour, only while the panel is open;

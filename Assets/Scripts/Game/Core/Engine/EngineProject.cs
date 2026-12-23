@@ -25,7 +25,7 @@ public sealed partial class EngineProject
 {
     readonly double[][] given = new double[EngineRules.Sections.Count][];
     readonly bool[] done = new bool[EngineRules.Sections.Count];
-    readonly EngineContract[] contracts = new EngineContract[EngineRules.ContractSlots];
+    readonly List<EngineContract> contracts = new List<EngineContract>();
     int contractCount;
     double centsCarried;
 
@@ -40,9 +40,9 @@ public sealed partial class EngineProject
 
     public EngineProject()
     {
-        Vault = new EngineVault(() => EngineRules.VaultCapacity(Done(EngineSection.Vault), StagesDone));
+        Vault = new EngineVault(() => EngineRules.VaultCapacity(Done(EngineSection.Vault), ProjectsDone));
         for (int i = 0; i < given.Length; i++) given[i] = new double[EngineRules.Sections[i].Needs.Count];
-        for (int i = 0; i < contracts.Length; i++) contracts[i] = new EngineContract();
+        GrowContracts();
     }
 
     // ------------------------------------------------------------------ progress
@@ -51,6 +51,11 @@ public sealed partial class EngineProject
 
     /// <summary>Whether anything was ever given.</summary>
     public bool Started { get { foreach (double[] g in given) foreach (double v in g) if (v > 0.0) return true; return false; } }
+
+    /// <summary>How many projects (sections) are done, of any stage: contracts, the vault's room and the tractor array grow with it.</summary>
+    public int ProjectsDone { get { int n = 0; foreach (bool d in done) if (d) n++; return n; } }
+    /// <summary>Every project there is so far is done.</summary>
+    public bool AllDone => ProjectsDone == EngineRules.Sections.Count;
 
     /// <summary>How many whole stages are done, from the first.</summary>
     public int StagesDone
@@ -166,7 +171,7 @@ public sealed partial class EngineProject
         return left;
     }
 
-    void Announce(List<EngineSection> finished) { foreach (EngineSection s in finished) SectionDone?.Invoke(s); }
+    void Announce(List<EngineSection> finished) { if (!trying) foreach (EngineSection s in finished) SectionDone?.Invoke(s); }
 
     /// <summary>Finishes a section at once (Creative mode, and tests). Only one of the open stage.</summary>
     public bool Finish(EngineSection section)
@@ -181,15 +186,19 @@ public sealed partial class EngineProject
 
     public IReadOnlyList<EngineContract> Contracts => contracts;
 
+    /// <summary>Adds the slots that finished projects have opened. A slot is never taken away.</summary>
+    void GrowContracts() { while (contracts.Count < EngineRules.ContractSlots(ProjectsDone)) contracts.Add(new EngineContract()); }
+
     /// <summary>Posts new contracts where one is due. Nothing before the Survey camp stands. Call now and then while the player is about.</summary>
     public void TickContracts(long gameSeed, DateTime now)
     {
         if (!Done(EngineSection.SurveyCamp)) return;
+        GrowContracts(); // a new slot has never waited: it gets its contract below, at once
         foreach (EngineContract c in contracts)
         {
             if (c.Open || (c.NextTicks > 0 && now.Ticks < c.NextTicks && c.NextTicks - now.Ticks <= TimeSpan.FromSeconds(EngineRules.ContractSeconds).Ticks)) continue;
             EngineContract made = null;
-            for (int tries = 0; tries < 12; tries++)
+            for (int tries = 0; tries < 24; tries++)
             {
                 made = EngineRules.MakeContract(gameSeed, contractCount++, OpenStage);
                 bool twice = false;
@@ -201,7 +210,7 @@ public sealed partial class EngineProject
     }
 
     /// <summary>Turns a contract down: another comes in its place after the wait.</summary>
-    public void Decline(int slot) { if (slot >= 0 && slot < contracts.Length && contracts[slot].Open) Close(contracts[slot]); }
+    public void Decline(int slot) { if (slot >= 0 && slot < contracts.Count && contracts[slot].Open) Close(contracts[slot]); }
 
     static void Close(EngineContract c)
     {
@@ -210,6 +219,9 @@ public sealed partial class EngineProject
     }
 
     // ------------------------------------------------------------------ saving
+
+    /// <summary>More contracts than this in a save are junk.</summary>
+    const int MaxSavedContracts = 64;
 
     public EngineSave ToData()
     {
@@ -222,8 +234,8 @@ public sealed partial class EngineProject
             if (any) sections.Add(new EngineSectionSave { section = ((EngineSection)i).ToString(), done = done[i], given = (double[])given[i].Clone() });
         }
         data.sections = sections.ToArray();
-        data.contracts = new EngineContractSave[contracts.Length];
-        for (int i = 0; i < contracts.Length; i++)
+        data.contracts = new EngineContractSave[contracts.Count];
+        for (int i = 0; i < contracts.Count; i++)
             data.contracts[i] = new EngineContractSave { matter = contracts[i].Matter.ToString(), mass = contracts[i].Mass, given = contracts[i].Given, nextTicks = contracts[i].NextTicks };
         Vault.Save(data);
         SaveWorks(data);
@@ -246,9 +258,11 @@ public sealed partial class EngineProject
         contractCount = Math.Max(0, data.contractCount);
         centsCarried = Math.Max(0.0, Math.Min(1.0, data.cents));
         Focus = Enum.TryParse(data.focus, out EngineSection f) && Enum.IsDefined(typeof(EngineSection), f) ? f : (EngineSection?)null;
-        for (int i = 0; data.contracts != null && i < data.contracts.Length && i < contracts.Length; i++)
+        GrowContracts();
+        for (int i = 0; data.contracts != null && i < data.contracts.Length && i < MaxSavedContracts; i++) // an older save holds fewer; what it holds is kept
         {
             EngineContractSave c = data.contracts[i];
+            if (i == contracts.Count) contracts.Add(new EngineContract());
             if (c == null || !Enum.TryParse(c.matter, out Matter m)) continue;
             contracts[i].Matter = m; contracts[i].Mass = Math.Max(0.0, c.mass); contracts[i].Given = Math.Max(0.0, c.given); contracts[i].NextTicks = Math.Max(0, c.nextTicks);
         }
@@ -261,7 +275,8 @@ public sealed partial class EngineProject
     {
         foreach (double[] g in given) Array.Clear(g, 0, g.Length);
         Array.Clear(done, 0, done.Length);
-        foreach (EngineContract c in contracts) { c.Mass = c.Given = 0.0; c.NextTicks = 0; }
+        contracts.Clear();
+        GrowContracts();
         contractCount = 0;
         centsCarried = 0.0;
         Focus = null;

@@ -450,7 +450,7 @@ public partial class FleetMenu
         groupTarget.gameObject.SetActive(needsTarget || needsUnload);
         Set(groupTargetLabel, groupKind == OrderKind.Follow ? "The lead follows" : groupKind == OrderKind.DockWith ? "Dock with" : groupKind == OrderKind.FetchForGrinder ? "Fetch asteroids for" : "Unload at");
 
-        // The choices: ships outside the group (and, to unload, Trade stations).
+        // The choices: ships outside the group (and, to unload, the Celestial Engine and the Trade stations).
         targetIds.Clear(); unloadChoices.Clear(); choiceNames.Clear();
         if (needsTarget || needsUnload)
         {
@@ -463,8 +463,11 @@ public partial class FleetMenu
             if (fleet.Roster.Piloted != null) Offer(fleet.Roster.PilotedId, fleet.NameOf(fleet.Roster.PilotedId) + " (you)");
             foreach (VesselRecord v in fleet.Roster.Vessels) if (fleet.Roster.Resolve(v.Id) != fleet.Roster.PilotedId) Offer(v.Id, v.Name);
             if (needsUnload)
-                foreach (Station s in Station.All)
-                    if (s != null && s.Kind == StationKind.Trade) { targetIds.Add(-1); unloadChoices.Add(UnloadTarget.Station(s.StationName)); choiceNames.Add(s.StationName + " (sell)"); }
+            {
+                TransportTargets.AddPlaces(fleet.PlaceOf(real > 0 ? g.Members[0] : fleet.Roster.PilotedId), unloadChoices, choiceNames);
+                targetIds.Clear(); // the places moved the ships down the list
+                foreach (UnloadTarget t in unloadChoices) targetIds.Add(t.Kind == UnloadKind.Vessel ? t.VesselId : -1);
+            }
         }
         int selected = needsUnload ? unloadChoices.IndexOf(groupUnload) : targetIds.IndexOf(groupTargetId);
         if (selected < 0) { groupTargetId = -1; groupUnload = UnloadTarget.None; }

@@ -105,7 +105,7 @@ public class FirstHourTests
     }
     [Test] public void HintsNameOnlyRealActions()
     {
-        var actions = new HashSet<string> { "Dock", "Clamp", "Tractor", "Fire", "Fleet", "Crafting", "Map" };
+        var actions = new HashSet<string> { "Dock", "Clamp", "Tractor", "Fire", "Fleet", "Crafting", "Map", "Interact" };
         foreach (StartKind k in new[] { StartKind.Standard, StartKind.Nothing })
             foreach (Goal g in FirstHourPlan.For(k))
                 for (int open = g.Hint.IndexOf('{'); open >= 0; open = g.Hint.IndexOf('{', open + 1))

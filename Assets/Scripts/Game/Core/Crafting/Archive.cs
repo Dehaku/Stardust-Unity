@@ -206,7 +206,7 @@ public static class Archive
         if (Conversions.IsConverter(kind))
             lines.Add($"About 1 Trade station in 4 sells it (tiers 1 to 3, {PartShop.BuyPrice(kind, 1):N0} cr at tier 1).");
         else if (kind == PartKind.WarpDrive)
-            lines.Add($"Only about 1 Trade station in 4 sells it (tiers 1 to 3, {PartShop.BuyPrice(kind, 1):N0} cr at tier 1), and its tier 1 blueprint.");
+            lines.Add($"Only about 1 Trade station in 4 sells it (tiers 1 to 3, {PartShop.BuyPrice(kind, 1):N0} cr at tier 1), and about 1 Quest station in 4 its tier 1 blueprint.");
         else
             lines.Add($"Trade stations sell it: {PartShop.BuyPrice(kind, 1):N0} cr at tier 1" + (def.MaxTier > 1 ? $", up to tier {def.MaxTier}." : "."));
         IReadOnlyList<RecipePart> recipe = PartRecipes.For(kind);
@@ -214,8 +214,8 @@ public static class Archive
         {
             lines.Add($"A Factory makes it from {Inputs(recipe)}, once you own its blueprint.");
             lines.Add(kind == PartKind.Hull
-                ? "You start with its blueprints up to tier 3. Trade stations sell the rest: 10x the part's price at the same tier."
-                : $"Blueprints: Trade stations sell them, 10x the part's price at the same tier ({Blueprints.Price(kind, 1):N0} cr for tier 1).");
+                ? "You start with its blueprints up to tier 3. Quest stations sell the rest: 10x the part's price at the same tier."
+                : $"Blueprints: Quest stations sell them, 10x the part's price at the same tier ({Blueprints.Price(kind, 1):N0} cr for tier 1).");
         }
         else lines.Add("No Factory can make it yet: only bought.");
         lines.Add($"Trade stations buy it back for {PartShop.SellValue(kind):N0} cr at tier 1.");

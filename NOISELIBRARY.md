@@ -24,10 +24,11 @@ AGENTS.md; this is the detail. Read it before adding, changing or choosing a sou
 - **In the scene** (`Game/Audio/NoiseLibrary.cs`, the shelves and their candidates in `NoiseLibraryBuilder`):
   - cycle the options with the arrows, repeat, and pick one per library;
   - music and ambient tracks loop, crossfading as you cycle, and have a scrub bar to skip around;
-  - the gas giant shelf has a depth slider (louder and more muffled deeper).
+  - the gas giant shelf has a depth slider (louder and more muffled deeper);
+  - the converter shelves have a power slider, 100 kW to 1 GW (louder and higher with more), and can sweep it on their own.
 - **Picks** are written to `Assets/ThirdParty/NoiseLibrary/Picks.txt`: library, option number, label, source. Older picks for libraries
   since removed stay in the file. After the user picks, remove that shelf from the builder and wire the pick into the game.
-- **Shelves now** (`NoiseShelfKind`): GrinderBite, BeamSplit, Music, AmbientSounds, GasGiant. The GrinderBite and BeamSplit players are
+- **Shelves now** (`NoiseShelfKind`): GrinderBite, BeamSplit, Music, AmbientSounds, GasGiant, FusionConverter, FissionConverter. The GrinderBite and BeamSplit players are
   kept for when those sounds are chosen again.
 
 ## What was picked (Picks.txt)
@@ -42,9 +43,12 @@ AGENTS.md; this is the detail. Read it before adding, changing or choosing a sou
 
 - **Still to pick:** the gas giant sound (near or inside one). The shelf has 12 wind, drone and thunder loops (UniStorm and others).
   After the user picks, wire it in and credit the pack.
+- **Still to pick:** the Fusion converter's and Fission converter's running loops (2026-12-23), 11 candidates each, checked to loop without a gap. The builder
+  evens out their loudness (`Even`, from each file's measured level): give a pick its Gain as its `SoundLevels` volume, and play it with the shelf's
+  `ConverterLevel` and `ConverterPitch`.
 - **Other earlier choices:**
   - the cargo bay doors use Heavy_Steel_Door_Open_V1 and Heavy_SteelDoor_Close_V2, with the animation timed to the sound;
-  - the Cargo station's intake hums from the industrial pack;
+  - the Mining station's intake hums from the industrial pack;
   - the clamp clunk was redone twice ("too goofy");
   - builder drones beep softly and were made a little louder.
 

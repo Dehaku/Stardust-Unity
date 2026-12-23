@@ -72,9 +72,7 @@ public class ChangelogPanel : MonoBehaviour
         panel = Ui.Node("Changelog", root.transform);
         panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(0.5f, 0.5f);
         panel.sizeDelta = new Vector2(Width, Height);
-        Ui.WindowBack(panel);
-
-        RectTransform bar = Ui.Node("Title bar", panel).TopBand(0f, 0f, 0f, Bar);
+        RectTransform bar = Ui.MakeWindow(panel, "Changelog", Bar, new Vector2(520f, 360f));
         TMP_Text title = Ui.Label(bar, "STARDUST", 20f, Ui.Accent, UiWeight.Bold);
         title.characterSpacing = 10f;
         title.rectTransform.TopLeft(28f, 0f, 150f, Bar);

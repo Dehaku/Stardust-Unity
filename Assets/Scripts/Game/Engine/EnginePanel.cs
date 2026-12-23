@@ -9,7 +9,8 @@ using UnityEngine.UI;
 
 /// <summary>
 /// The Celestial Engine's window, opened by Interact while docked at its site: the Project tab (what each section takes, and handing matter over), the
-/// council's Contracts, the Vault, and the site's Works. It closes with Esc, its Close button, or when the ship leaves. Built in code (no scene setup),
+/// council's Contracts, the Vault, and the site's Works. It closes with Esc, its Close button, or when the ship leaves. Opened from anywhere else
+/// (OpenRemote, the map) it stays open, and only what needs the ship at the site waits until it docks there. Built in code (no scene setup),
 /// at the Exchange panel's canvas order. Rows are kept and refilled four times a second, and a text is only set when it changed.
 /// </summary>
 public sealed partial class EnginePanel : MonoBehaviour
@@ -21,6 +22,8 @@ public sealed partial class EnginePanel : MonoBehaviour
     static EnginePanel instance;
 
     public static bool IsOpen => instance != null && instance.open;
+    /// <summary>This frame's Escape belongs to the window: it is open, or was closed by it just now.</summary>
+    public static bool UsesEscape => instance != null && (instance.open || instance.escapeFrame == Time.frameCount);
     /// <summary>Whether the screen point is over the open window (so a click there doesn't also fire the ship's tools).</summary>
     public static bool PointerOver(Vector2 pointer) => IsOpen && RectTransformUtility.RectangleContainsScreenPoint(instance.panel, pointer, null);
 
@@ -37,15 +40,27 @@ public sealed partial class EnginePanel : MonoBehaviour
             instance.Build();
         }
         instance.open = true;
+        instance.remote = false;
         instance.nextRefresh = 0f;
         instance.root.gameObject.SetActive(true);
+    }
+
+    /// <summary>Opens the window from anywhere: the ship needn't be docked or near, nor the site be there. False when no game (and so no project) is loaded.</summary>
+    public static bool OpenRemote()
+    {
+        if (Player.Active == null || EngineRunner.Project == null) return false;
+        Open();
+        instance.remote = true;
+        return true;
     }
 
     public static void Close()
     {
         if (instance == null) return;
         instance.open = false;
+        instance.remote = false;
         instance.CloseDropdowns();
+        instance.CloseTrash();
         instance.root.gameObject.SetActive(false);
     }
 
@@ -122,7 +137,7 @@ public sealed partial class EnginePanel : MonoBehaviour
             l.Right = Ui.Label(l.Root, "", 15f, Ui.Dim, UiWeight.Medium, TextAlignmentOptions.MidlineRight);
             l.Right.rectTransform.TopRight(12f + (height < 60f ? buttonsWide : 0f), 5f, height < 60f ? 126f : 190f, height < 60f ? height - 10f : 24f);
             l.Sub = Ui.Para(l.Root, "", 14f, Ui.Dim);
-            l.Sub.rectTransform.TopBand(12f, 12f + buttonsWide, 28f, height - 32f);
+            l.Sub.rectTransform.TopBand(12f, 12f + buttonsWide + (height < 60f && buttons > 1 ? 130f : 0f), 28f, height - 32f); // two lines on the right (the vault's rows): clear of them
             RectTransform track = Ui.Node("Track", l.Root).BottomBand(8f, 8f, 2f, 3f);
             Ui.Flat(track, Ui.Track);
             l.Fill = Ui.Node("Fill", track).Anchors(Vector2.zero, new Vector2(0f, 1f));
@@ -140,6 +155,14 @@ public sealed partial class EnginePanel : MonoBehaviour
     }
 
     bool open;
+    /// <summary>Opened from afar: it doesn't close because the ship isn't at the site.</summary>
+    bool remote;
+    /// <summary>The ship is docked at the site: matter, parts and new ships can change hands.</summary>
+    bool here;
+    bool typingBefore;
+    int escapeFrame = -1;
+    const string DockFirst = "Dock at the site for this";
+    static readonly string DockFirstAmber = $"<color=#{Ui.HexAmber}>{DockFirst}</color>";
     Page page;
     Canvas canvas;
     RectTransform root, panel;
@@ -174,9 +197,7 @@ public sealed partial class EnginePanel : MonoBehaviour
         panel = Ui.Node("Panel", root);
         panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(0.5f, 0.5f);
         panel.sizeDelta = new Vector2(Width, Height);
-        Ui.WindowBack(panel);
-        RectTransform bar = Ui.Node("Title bar", panel).TopBand(0f, 0f, 0f, TopBar);
-        Ui.Flat(bar, new Color(0f, 0f, 0f, 0f), true); // moves the window
+        RectTransform bar = Ui.MakeWindow(panel, "Celestial Engine", TopBar);
         TMP_Text title = Ui.Label(bar, "CELESTIAL ENGINE", 22f, Ui.Accent, UiWeight.Bold);
         title.characterSpacing = 4f;
         title.rectTransform.TopLeft(Pad, 14f, 290f, 32f);
@@ -197,7 +218,7 @@ public sealed partial class EnginePanel : MonoBehaviour
         BuildArray(pages[4]);
         status = Ui.Label(panel, "", 15f, Ui.Dim);
         status.rectTransform.BottomBand(Pad, Pad, 10f, 28f);
-        WindowFrame.Attach(panel, canvas, bar);
+        BuildTrash();
         Show(Page.Project);
     }
 
@@ -208,6 +229,7 @@ public sealed partial class EnginePanel : MonoBehaviour
     {
         page = p;
         CloseDropdowns();
+        CloseTrash();
         for (int i = 0; i < pages.Length; i++)
         {
             pages[i].gameObject.SetActive(i == (int)p);
@@ -223,10 +245,15 @@ public sealed partial class EnginePanel : MonoBehaviour
         if (!open) return;
         Player player = Player.Active;
         EngineProject project = EngineRunner.Project;
-        bool docked = player != null && project != null && player.Station is EngineSite && player.Dock == DockStatus.Ready;
+        bool docked = Docked;
+        if (docked != here) { here = docked; nextRefresh = 0f; }
+        bool may = project != null && player != null && (docked || remote);
         bool escape = Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame;
-        if (docked && escape && DropdownOpen) { CloseDropdowns(); return; }
-        if (!docked || escape) { Close(); return; }
+        if (escape) escapeFrame = Time.frameCount;
+        if (may && escape && DropdownOpen) { CloseDropdowns(); return; }
+        if (may && escape && TrashOpen) { CloseTrash(); return; }
+        if (may && escape && (typingBefore || Typing)) return; // in a text field it only leaves the field
+        if (!may || escape) { Close(); return; }
         if (Time.unscaledTime < nextRefresh) return;
         nextRefresh = Time.unscaledTime + RefreshSeconds;
         switch (page)
@@ -238,6 +265,20 @@ public sealed partial class EnginePanel : MonoBehaviour
             default: RefreshArray(project); break;
         }
     }
+
+    void LateUpdate() => typingBefore = open && Typing;
+
+    static bool Typing
+    {
+        get
+        {
+            GameObject selected = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
+            return selected != null && selected.TryGetComponent(out TMP_InputField field) && field.isFocused;
+        }
+    }
+
+    /// <summary>The flown ship is docked at the site now. A button that needs it asks again when it is clicked.</summary>
+    static bool Docked => Player.Active != null && Player.Active.Station is EngineSite && Player.Active.Dock == DockStatus.Ready;
 
     static IMatterStore Hold(Player player) => player.Ship != null ? player.Ship.Storage : null;
 

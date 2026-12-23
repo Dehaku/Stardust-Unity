@@ -2,11 +2,11 @@ using System;
 using System.Collections.Generic;
 
 /// <summary>What a HUD marker points at, in the order the map's Active waypoints panel lists them.</summary>
-public enum WaypointKind { FirstHour, Job, Station, Ship, Derelict, Star, Giant, Planet, Moon, Field, Comet }
+public enum WaypointKind { FirstHour, Job, Player, Station, Ship, Derelict, Star, Giant, Planet, Moon, Field, Comet }
 
 /// <summary>
 /// What a waypoint is switched on and off by. A "nearest X" waypoint (Nearest) is its kind and slot (the 2nd nearest star), whatever thing it points at now;
-/// any other is one thing: a station or derelict by its save key (Id), a fleet ship or a job by its number (Slot).
+/// any other is one thing: a station or derelict by its save key (Id), a fleet ship, a job or a waypoint the player made by its number (Slot).
 /// </summary>
 public readonly struct WaypointKey : IEquatable<WaypointKey>
 {
@@ -18,6 +18,8 @@ public readonly struct WaypointKey : IEquatable<WaypointKey>
 
     /// <summary>It always points at the nearest thing of its kind.</summary>
     public bool Nearest => WaypointRules.IsNearest(Kind);
+    /// <summary>It stays in the map's list while it is off: nothing else could switch it on again.</summary>
+    public bool StaysListed => Nearest || Kind == WaypointKind.Player;
     /// <summary>What a "nearest X" switch is remembered by ("Star1").</summary>
     public string PrefName => Kind.ToString() + Slot;
 
@@ -59,6 +61,7 @@ public static class WaypointRules
         {
             case WaypointKind.FirstHour: return "First Hour goal";
             case WaypointKind.Job: return "Clearing job";
+            case WaypointKind.Player: return "Your waypoint";
             case WaypointKind.Station: return "Station";
             case WaypointKind.Ship: return "Fleet ship";
             case WaypointKind.Derelict: return "Derelict ship";
@@ -123,7 +126,7 @@ public static class WaypointList
 
     /// <summary>
     /// Fills Into from every waypoint there is now. Several markers of one switch (a job's bodies, comets) are one line, the nearest. A single thing that is off
-    /// is left out; a "nearest X" that is off stays, even with nothing near, so it can be switched on again.
+    /// is left out; the player's own stay, and a "nearest X" that is off stays, even with nothing near, so it can be switched on again.
     /// </summary>
     public static void Build(List<WaypointRow> live, WaypointBook book, List<WaypointRow> into)
     {
@@ -131,7 +134,7 @@ public static class WaypointList
         for (int i = 0; i < live.Count; i++)
         {
             WaypointRow row = live[i];
-            if (!row.On && !row.Key.Nearest) continue;
+            if (!row.On && !row.Key.StaysListed) continue;
             int at = IndexOf(into, row.Key);
             if (at < 0) into.Add(row);
             else if (row.Distance < into[at].Distance) into[at] = row;

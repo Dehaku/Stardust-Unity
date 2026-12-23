@@ -1,6 +1,7 @@
 using System;
 using TMPro;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 /// <summary>
@@ -13,9 +14,12 @@ public sealed class ConfirmDialog : MonoBehaviour
 
     /// <summary>A dialog is up (the game's keys should stay off while it is).</summary>
     public static bool IsOpen { get; private set; }
+    static int closedFrame = -1;
+    /// <summary>A dialog is up, or closed this frame: this frame's Escape (or Enter) was for it.</summary>
+    public static bool UsesEscape => IsOpen || closedFrame == Time.frameCount;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() => IsOpen = false;
+    static void ResetStatics() { IsOpen = false; closedFrame = -1; }
 
     TMP_InputField field;
     Action<string> accepted;
@@ -36,6 +40,12 @@ public sealed class ConfirmDialog : MonoBehaviour
         d.accepted = accept;
         d.Build(title, body, initial, yes, danger, input);
         IsOpen = true;
+        ShipControls.DialogBlock = true;
+    }
+
+    void Update()
+    {
+        if (!done && Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) Close();
     }
 
     void Build(string title, string body, string initial, string yes, bool danger, bool input)
@@ -56,7 +66,7 @@ public sealed class ConfirmDialog : MonoBehaviour
         RectTransform panel = Ui.Node("Panel", root);
         panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(0.5f, 0.5f);
         panel.sizeDelta = new Vector2(Width, height);
-        Ui.WindowBack(panel);
+        Ui.MakeWindow(panel, "Confirm", 62f);
 
         TMP_Text t = Ui.Label(panel, title.ToUpperInvariant(), 22f, danger ? Ui.Amber : Ui.Accent, UiWeight.Bold);
         t.characterSpacing = 6f;
@@ -105,8 +115,10 @@ public sealed class ConfirmDialog : MonoBehaviour
         done = true;
         accepted = null;
         IsOpen = false;
+        closedFrame = Time.frameCount;
+        ShipControls.DialogBlock = false;
         Destroy(gameObject);
     }
 
-    void OnDestroy() { if (!done) IsOpen = false; }
+    void OnDestroy() { if (!done) { IsOpen = false; ShipControls.DialogBlock = false; } }
 }

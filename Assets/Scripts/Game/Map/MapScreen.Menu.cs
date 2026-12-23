@@ -11,10 +11,12 @@ using UnityEngine.UI;
 /// </summary>
 public sealed partial class MapScreen
 {
-    const float MenuWidth = 270f, MenuHead = 62f, MenuItem = 34f;
+    const float MenuWidth = 270f, MenuMaxWidth = 480f, MenuHead = 62f, MenuItem = 34f;
 
     TapDetector menuTap;
     MapPick menuPick, menuUnder;
+    /// <summary>The tap was on a line of the Active waypoints list, not on the map.</summary>
+    bool menuFromList;
     RectTransform menu;
     TMP_Text menuTitle, menuKind;
     readonly List<Button> menuItems = new List<Button>();
@@ -75,7 +77,10 @@ public sealed partial class MapScreen
         if (m.rightButton.wasPressedThisFrame)
         {
             menuTap.Cancel();
-            if (hovered.Valid && !PointerOverUi()) { menuUnder = hovered; menuTap.Press(Time.unscaledTime, at.x, at.y); }
+            bool overUi = PointerOverUi();
+            menuUnder = overUi ? ListPickAt(at) : hovered;
+            menuFromList = overUi && !fieldsOpen;
+            if (menuUnder.Valid) menuTap.Press(Time.unscaledTime, at.x, at.y);
         }
         if (m.rightButton.isPressed) menuTap.Move(at.x, at.y);
         if (m.rightButton.wasReleasedThisFrame && menuTap.Release(Time.unscaledTime, at.x, at.y) && PickAt(menuUnder, out GalacticPosition where)) OpenMenu(menuUnder, where, at);
@@ -86,8 +91,9 @@ public sealed partial class MapScreen
         menuPick = pick;
         selected = pick;
         lastClick = default;
-        menuTitle.text = NameOf(pick);
-        menuKind.text = KindOf(pick) + (haveShip && pick.Kind != MapPickKind.Ship ? "  ·  " + Distance(GalacticPosition.Distance(shipAt, where)) : "");
+        string shown = ShownName(pick), real = NameOf(pick);
+        menuTitle.text = shown;
+        menuKind.text = (shown == real ? "" : real + "  ·  ") + KindOf(pick) + (haveShip && pick.Kind != MapPickKind.Ship ? "  ·  " + Distance(GalacticPosition.Distance(shipAt, where)) : "");
         menuUsed = 0;
         if (pick.Kind != MapPickKind.Ship)
         {
@@ -97,12 +103,17 @@ public sealed partial class MapScreen
             MenuLine(busy ? "Cancel warp" : "Warp", WarpToSelection, busy ? null : warp == null ? "no warp drive" : warp.RefusalTo(where, WarpStandOff(pick)));
         }
         MenuLine("Centre the map here", () => { if (PickAt(menuPick, out GalacticPosition at)) cam.GlideTo(at); });
+        MenuEngine(pick);
         MenuExtras(pick);
+        MenuWaypoint(pick, menuFromList);
         for (int i = menuUsed; i < menuItems.Count; i++) menuItems[i].gameObject.SetActive(false);
         float height = MenuHead + menuUsed * (MenuItem + 2f) + 6f;
-        menu.sizeDelta = new Vector2(MenuWidth, height);
+        float width = Mathf.Max(menuTitle.GetPreferredValues(menuTitle.text).x, menuKind.GetPreferredValues(menuKind.text).x) + 32f;
+        for (int i = 0; i < menuUsed; i++) { TMP_Text t = Ui.LabelOf(menuItems[i]); width = Mathf.Max(width, t.GetPreferredValues(t.text).x + 36f); }
+        width = Mathf.Clamp(width, MenuWidth, MenuMaxWidth);
+        menu.sizeDelta = new Vector2(width, height);
         float w = screenW / uiScale, x = pointer.x / uiScale, y = pointer.y / uiScale;
-        if (x + MenuWidth > w) x -= MenuWidth;
+        if (x + width > w) x -= width;
         if (y - height < 0f) y += height;
         menu.anchoredPosition = new Vector2(Mathf.Max(0f, x), Mathf.Min(y, screenH / uiScale));
         menu.SetAsLastSibling();
@@ -110,15 +121,48 @@ public sealed partial class MapScreen
         UiSkin.Click();
     }
 
+    /// <summary>The Celestial Engine's window, from anywhere: the map closes first (Esc would close both, and the window's own keys are off under it).</summary>
+    void MenuEngine(MapPick pick)
+    {
+        if (pick.Kind != MapPickKind.Engine && !(pick.Kind == MapPickKind.Station && pick.Station is EngineSite)) return;
+        MenuLine("Open the engine's menu", () => { Close(); if (!EnginePanel.OpenRemote() && Player.Active != null) Player.Active.Say("The Celestial Engine has no project yet"); },
+            EngineRunner.Project != null ? null : "no project yet");
+    }
+
+    /// <summary>Flying and naming ships, and the player's own waypoints on anything that stays where it is.</summary>
+    void MenuWaypoint(MapPick pick, bool fromList)
+    {
+        if (pick.Kind == MapPickKind.Ship) { MenuLine("Rename ship", () => WaypointActions.AskRenameShip(FleetRoster.Me)); return; }
+        if (pick.Kind == MapPickKind.Vessel)
+        {
+            int ship = pick.VesselId;
+            MenuLine("Pilot", () => { if (WaypointActions.PilotShip(ship)) Close(); }, WaypointActions.PilotRefusal(ship)); // the view goes to the new ship
+            MenuLine("Rename ship", () => WaypointActions.AskRenameShip(ship));
+            return;
+        }
+        PlayerWaypoint own = OwnOf(pick);
+        if (own != null)
+        {
+            int id = own.Id;
+            MenuLine("Rename waypoint", () => WaypointActions.AskRename(Waypoints.Own?.Find(id)));
+            MenuLine("Remove waypoint", () => WaypointActions.Remove(id));
+        }
+        else if (ThingOf(pick, out WaypointKind thing, out GalacticPosition at, out double radius))
+        {
+            string name = NameOf(pick);
+            MenuLine(fromList ? "Rename" : "Add waypoint", () => WaypointActions.AskAdd(name, at, thing, radius), WaypointActions.AddRefusal(thing));
+        }
+    }
+
     /// <summary>What the Celestial Engine's sections add to the menu.</summary>
     void MenuExtras(MapPick pick)
     {
-        if (pick.Kind == MapPickKind.Body && !scannedBodies.Contains(pick.Body.Id)) MenuLine("Scan matter", () => ScanMatter(menuPick), HasObservatory ? null : "needs the Observatory");
+        if (pick.Kind == MapPickKind.Body && !scannedBodies.Contains(pick.Body.Id)) MenuLine("[Observatory] Scan matter", () => ScanMatter(menuPick), HasObservatory ? null : "not built yet");
         if (pick.Kind == MapPickKind.Body && PlanetLaser.Built)
         {
             AsteroidBody body = AsteroidStreamer.Active != null ? AsteroidStreamer.Active.LiveBodyOf(pick.Body.Id) : null;
             string why = body == null ? "fly nearer first" : PlanetLaser.Active != null ? PlanetLaser.Active.Refusal(body, false) : "not ready";
-            MenuLine("Planet laser: cut in two", () => FirePlanetLaser(pick.Body.Id), why);
+            MenuLine("[Planet laser] Cut in two", () => FirePlanetLaser(pick.Body.Id), why);
         }
     }
 

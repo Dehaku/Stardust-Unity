@@ -41,6 +41,10 @@ public class OozeBeam : MonoBehaviour, IPartPanelSource
         public readonly List<Cell> Cells = new List<Cell>();
         public int Next;
         public float Budget, Taken, Left;
+        /// <summary>How far the lock holds, in metres (OozeRules.LockRange).</summary>
+        public float Reach = OozeRules.Range;
+        /// <summary>What has been paid out of the voxel it is on, when that is too big to go at once (OozeRules.PaidInParts).</summary>
+        public float PartPaid;
         public Stage State;
         public string Why;
         // The beam as drawn.
@@ -200,9 +204,11 @@ public class OozeBeam : MonoBehaviour, IPartPanelSource
         vein.Sort((a, b) => (VoxelVeins.CentreOf(block, a) - from).SqrMagnitude.CompareTo((VoxelVeins.CentreOf(block, b) - from).SqrMagnitude));
 
         u.Body = target;
-        u.LockLocal = from.ToVector3();
+        u.LockLocal = target.transform.InverseTransformPoint(worldPoint); // the spot it hit; it moves on to the voxels' middles as they go
+        u.Reach = OozeRules.LockRange(grid.Voxel);
         u.Element = target.SlotMatter(slot);
         u.Next = 0;
+        u.PartPaid = 0f;
         u.Budget = 0f;
         u.Taken = 0f;
         u.Left = 0f;
@@ -246,7 +252,7 @@ public class OozeBeam : MonoBehaviour, IPartPanelSource
             if (u.View == null || body == null) { Release(u, null); continue; }
             Origin(u, out Vector3 origin, out _);
             Vector3 point = u.Body.transform.TransformPoint(u.LockLocal);
-            if ((point - origin).sqrMagnitude > OozeRules.Range * OozeRules.Range) { Release(u, "<color=#FF6B5B>Out of reach: the lock is lost</color>"); continue; }
+            if ((point - origin).sqrMagnitude > u.Reach * u.Reach) { Release(u, "<color=#FF6B5B>Out of reach: the lock is lost</color>"); continue; }
             if (u.Next >= u.Cells.Count) { Finish(u, "Vein used up"); continue; }
 
             bool hot = assembly != null && assembly.Heat != null && assembly.Heat.IsShutdown(u.Part);
@@ -287,6 +293,7 @@ public class OozeBeam : MonoBehaviour, IPartPanelSource
     void Melt(Unit u, in BodyGrid grid, Vector3 point)
     {
         carve.Clear();
+        AsteroidBody target = u.Body; // a full cargo lets go of it half way
         IMatterStore storage = ship != null ? ship.Storage : null;
         float melted = 0f;
         while (u.Next < u.Cells.Count && carve.Count < 64)
@@ -295,6 +302,13 @@ public class OozeBeam : MonoBehaviour, IPartPanelSource
             int density = BodyRefill.PeekDensity(u.Body, grid, cell.At);
             if (density < 0) break; // its chunk is being rebuilt: next step
             if (density <= VoxelBlock.SurfaceLevel) { u.Next++; u.Left -= cell.Mass; continue; } // gone already (another tool)
+            if (OozeRules.PaidInParts(cell.Mass, u.Blocks))
+            {
+                if (!MeltPart(u, storage, ref melted)) break;
+                carve.Add(cell.At); // all of it has been paid out
+                u.Next++;
+                continue;
+            }
             if (u.Budget < cell.Mass) break;
             if (cell.Mass > 0f)
             {
@@ -315,17 +329,43 @@ public class OozeBeam : MonoBehaviour, IPartPanelSource
             carve.Add(cell.At);
             u.Next++;
         }
-        if (carve.Count == 0) return;
-        Vector3 at = u.Body.transform.TransformPoint(u.LockLocal);
-        BodyRefill.CarveCells(u.Body, grid, carve);
-        // The melt point moves on with the vein: the beam follows the voxel it is on.
-        u.LockLocal = CellLocal(grid, carve[carve.Count - 1]);
+        if (carve.Count == 0 && melted <= 0f) return;
+        Vector3 at = target.transform.TransformPoint(u.LockLocal);
+        if (carve.Count > 0)
+        {
+            BodyRefill.CarveCells(target, grid, carve);
+            // The melt point moves on with the vein: the beam follows the voxel it is on.
+            u.LockLocal = CellLocal(grid, carve[carve.Count - 1]);
+        }
         if (Time.time >= u.PuffAt && melted > 0f)
         {
             u.PuffAt = Time.time + 0.12f;
             Color c = AsteroidOres.UiColor(u.Element);
             ChargeFx.Puff(at, Random.onUnitSphere * 0.6f, 0.35f + 0.1f * Mathf.Pow(u.Blocks, 1f / 3f), 1.2f, new Color(c.r, c.g, c.b, 0.55f));
         }
+    }
+
+    /// <summary>Pays what the budget covers of a voxel too big to melt in one go, straight into the cargo. True when that was the last of it.</summary>
+    bool MeltPart(Unit u, IMatterStore storage, ref float melted)
+    {
+        Cell cell = u.Cells[u.Next];
+        float left = cell.Mass - u.PartPaid, want = Mathf.Min(u.Budget, left);
+        if (want <= 0f) return left <= 0f;
+        float took = storage != null ? storage.Deposit(u.Element, want, u.Part.Center) : want;
+        if (took > 0f)
+        {
+            HarvestLog.Record(ship, u.Element, took);
+            u.Taken += took;
+            TotalTaken += took;
+            melted += took;
+            u.PartPaid += took;
+            u.Budget -= took;
+            u.Left -= took;
+        }
+        if (took < want * 0.5f) { Finish(u, "<color=#FF6B5B>Cargo full</color>"); return false; }
+        if (cell.Mass - u.PartPaid > cell.Mass * 1e-5f) return false;
+        u.PartPaid = 0f;
+        return true;
     }
 
     /// <summary>Where a whole-body voxel index sits in the body's frame.</summary>

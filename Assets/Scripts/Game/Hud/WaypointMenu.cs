@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -5,22 +6,22 @@ using UnityEngine.UI;
 
 /// <summary>
 /// The right-click menu of a waypoint: a quick right-click (a tap, as the part panels take it; holding the button still steers) on a HUD marker's icon or label,
-/// on the screen or at its edge, opens a small list at the pointer with the name of the thing at the top, then Align, Show on map and Hide waypoint. Choosing,
-/// Esc, a click elsewhere, the map or another window closes it. The marker under the pointer when the button went down is the one meant, even if the ship turns
-/// during the tap. Made at start (no scene setup).
+/// on the screen or at its edge, opens a small list at the pointer with the name of the thing at the top, then Align, Show on map, what the thing itself offers
+/// (Pilot for a fleet ship, the Celestial Engine's window), Rename, Hide, and Remove for the player's own. A line that can't be used now is dim and says why.
+/// Choosing, Esc, a click elsewhere, the map or another window closes it. The marker under the pointer when the button went down is the one meant, even if the
+/// ship turns during the tap. Made at start (no scene setup).
 /// </summary>
 [DefaultExecutionOrder(-60)] // before PartPanels (-50), so a click on a waypoint is known by the time it looks
 public sealed class WaypointMenu : MonoBehaviour
 {
-    const float MinWidth = 230f, MaxWidth = 440f, Head = 66f, ItemHeight = 34f, Gap = 2f, Foot = 8f;
-    const int Items = 3;
+    const float MinWidth = 230f, MaxWidth = 480f, Head = 66f, ItemHeight = 34f, Gap = 2f, Foot = 8f;
 
     static WaypointMenu instance;
 
     /// <summary>The menu is up.</summary>
     public static bool IsOpen => instance != null && instance.open;
-    /// <summary>The menu is up, or used this frame's Escape to close: nothing else should act on it.</summary>
-    public static bool UsesEscape => instance != null && (instance.open || instance.escapeFrame == Time.frameCount);
+    /// <summary>The menu is up, or used this frame's Escape to close, or its name prompt did: nothing else should act on it.</summary>
+    public static bool UsesEscape => ConfirmDialog.UsesEscape || (instance != null && (instance.open || instance.escapeFrame == Time.frameCount));
 
     /// <summary>A right-click here is for a waypoint (or for the open menu): the part behind it doesn't open its panel.</summary>
     public static bool Claims(Vector2 pointer) => instance != null && (PointerOver(pointer) || (CanOpen(pointer) && Waypoints.At(pointer) != null));
@@ -52,7 +53,9 @@ public sealed class WaypointMenu : MonoBehaviour
     Canvas canvas;
     RectTransform panel;
     TMP_Text title, kind;
-    Button hide;
+    readonly List<Button> items = new List<Button>();
+    readonly List<System.Action> acts = new List<System.Action>();
+    int used;
 
     void Awake()
     {
@@ -86,15 +89,23 @@ public sealed class WaypointMenu : MonoBehaviour
         kind.rectTransform.TopBand(14f, 14f, 34f, 22f);
         Ui.Divider(panel, 60f, 8f);
 
-        Item(0, "Align", Align);
-        Item(1, "Show on map", ShowOnMap);
-        hide = Item(2, "Hide waypoint", Hide);
         panel.gameObject.SetActive(false);
     }
 
-    Button Item(int row, string label, System.Action act)
+    /// <summary>One line of the menu being filled: what it does, or why it can't now (then it is dim).</summary>
+    void Item(string label, System.Action act, string why = null)
     {
-        Button b = Ui.Button(panel, label, UiButton.Normal, () => { Close(); act(); }, 18f);
+        if (used == items.Count) { items.Add(NewItem(used)); acts.Add(null); }
+        Button b = items[used];
+        acts[used++] = act;
+        b.gameObject.SetActive(true);
+        b.interactable = why == null;
+        Ui.LabelOf(b).text = why == null ? label : label + "  <size=80%>" + why + "</size>";
+    }
+
+    Button NewItem(int row)
+    {
+        Button b = Ui.Button(panel, "", UiButton.Normal, () => { System.Action act = acts[row]; Close(); act?.Invoke(); }, 18f);
         ((RectTransform)b.transform).TopBand(6f, 6f, Head + row * (ItemHeight + Gap), ItemHeight);
         Image edge = Ui.EdgeOf((RectTransform)b.transform);
         if (edge != null) edge.color = Color.clear; // a menu's row, not a boxed button
@@ -173,10 +184,12 @@ public sealed class WaypointMenu : MonoBehaviour
         title.text = picked.Name;
         Ship ship = Pilot.Ship;
         kind.text = WaypointRules.TypeName(picked.Key) + "  ·  " + Waypoints.Distance(picked.DistanceFrom(WorldOrigin.ToGalactic(ship.transform.position)));
-        Ui.LabelOf(hide).text = picked.Key.Kind == WaypointKind.Job ? "Hide this job's waypoints" : picked.Key.Kind == WaypointKind.Comet ? "Hide comet waypoints" : "Hide waypoint";
+        Fill();
 
-        float width = Mathf.Clamp(Mathf.Max(title.GetPreferredValues(title.text).x, kind.GetPreferredValues(kind.text).x) + 32f, MinWidth, MaxWidth);
-        float height = Head + Items * (ItemHeight + Gap) + Foot;
+        float wide = Mathf.Max(title.GetPreferredValues(title.text).x, kind.GetPreferredValues(kind.text).x) + 32f;
+        for (int i = 0; i < used; i++) { TMP_Text t = Ui.LabelOf(items[i]); wide = Mathf.Max(wide, t.GetPreferredValues(t.text).x + 36f); }
+        float width = Mathf.Clamp(wide, MinWidth, MaxWidth);
+        float height = Head + used * (ItemHeight + Gap) + Foot;
         panel.sizeDelta = new Vector2(width, height);
         // Its top left at the pointer; on the other side of the pointer where it would leave the screen, as a window's menu does.
         float scale = Mathf.Max(0.01f, canvas.scaleFactor);
@@ -188,6 +201,20 @@ public sealed class WaypointMenu : MonoBehaviour
         windowsAtOpen = WindowsOpen();
         open = true;
         UiSkin.Click();
+    }
+
+    void Fill()
+    {
+        WaypointKind sort = picked.Key.Kind;
+        used = 0;
+        Item("Align", Align); // it says why when it can't
+        Item("Show on map", ShowOnMap);
+        if (picked.IsEngine) Item("Open the engine's menu", OpenEngine);
+        if (sort == WaypointKind.Ship) Item("Pilot", () => WaypointActions.PilotShip(picked.Key.Slot), WaypointActions.PilotRefusal(picked.Key.Slot));
+        Item(sort == WaypointKind.Ship ? "Rename ship" : "Rename", () => WaypointActions.Rename(picked), WaypointActions.RenameRefusal(picked));
+        Item(sort == WaypointKind.Job ? "Hide this job's waypoints" : sort == WaypointKind.Comet ? "Hide comet waypoints" : "Hide waypoint", Hide);
+        if (sort == WaypointKind.Player) Item("Remove waypoint", () => WaypointActions.Remove(picked.Key.Slot));
+        for (int i = used; i < items.Count; i++) items[i].gameObject.SetActive(false);
     }
 
     void Close()
@@ -226,6 +253,11 @@ public sealed class WaypointMenu : MonoBehaviour
         ShipStats stats = ship.Assembly != null ? ship.Assembly.Stats : null;
         if (stats == null || stats.GyroCount == 0) return "No gyroscope: the ship can't turn";
         return null;
+    }
+
+    static void OpenEngine()
+    {
+        if (!EnginePanel.OpenRemote()) Say("The Celestial Engine has no project yet");
     }
 
     void ShowOnMap()

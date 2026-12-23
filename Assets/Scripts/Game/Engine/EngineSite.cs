@@ -2,14 +2,14 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// The Celestial Engine's site: a deck on a pillar out of the home planet, on the side that faces the start (EngineRules.SitePosition). It is a Station,
+/// The Celestial Engine's site: a round deck on a hollow shaft out of the home planet, on the side that faces the start (EngineRules.SitePosition). It is a Station,
 /// so the HUD marks it and the ship docks there as at any other; its business is in EnginePanel. Its sections stand on the deck and grow as they are
 /// built (EngineSite.Model.cs). Made and removed by EngineRunner; its place is galactic data.
 /// </summary>
 public sealed partial class EngineSite : Station
 {
     public const string SiteName = "Celestial Engine";
-    const float DockMetres = 260f;
+    const float DockMetres = 300f; // the deck reaches 118 m out
     /// <summary>Its colour on the HUD and the map.</summary>
     public static readonly Color Marker = new Color(1f, 0.78f, 0.4f);
 
@@ -32,7 +32,7 @@ public sealed partial class EngineSite : Station
         site.GeneratedId = EngineRules.SiteId;
         site.DockRadius = DockMetres;
         site.SetMarkerColor(Marker);
-        site.BuildModel(planet.BoundingRadius);
+        site.BuildModel(planet.BoundingRadius, (float)BodyResolution.RadiusOfMass(planet.Mass));
         go.SetActive(true);
         return site;
     }

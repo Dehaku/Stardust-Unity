@@ -108,7 +108,7 @@ public class JobMarkers : MonoBehaviour
 
                 Waypoint waypoint = waypoints.Add(new WaypointKey(WaypointKind.Job, job.Id), "Asteroid", Green, at); // one switch for the job's bodies: its Show bodies
                 waypoint.ListName = title;
-                if (mapOpen) continue;
+                if (mapOpen || !waypoint.Drawable) continue;
 
                 Double3 offset = at - eye;
                 double distance = offset.Length;

@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
 
-/// <summary>What a Trade station's stock line is: a finished part, a part blueprint, or Propellant, an element or a rare material.</summary>
+/// <summary>What a station's stock line is: a finished part, a part blueprint (Quest stations only), or Propellant, an element or a rare material.</summary>
 public enum StockKind { Part, Blueprint, Matter }
 
 /// <summary>
-/// One line of what a Trade station sells: a part or blueprint of a tier, or a kind of matter, with the most it holds. A line with a Lock
+/// One line of what a Trade or Quest station sells: a part or blueprint of a tier, or a kind of matter, with the most it holds. A line with a Lock
 /// is one of the station's 3 locked slots: it is for sale only once the player has traded enough Mass with the station (TradeRules.UnlockMass).
 /// </summary>
 public sealed class StockOffer
@@ -137,10 +137,15 @@ public static class TradeRules
         (PartKind.Electrolysis, 2), (PartKind.TowingTether, 2), (PartKind.Radiator, 2),
     };
 
-    /// <summary>The whole stock of a station: open lines first, then its 3 locked slots (each with Lock 0 to 2). The same every time for an id.</summary>
+    /// <summary>
+    /// The whole stock of a Trade station: open lines first, then its 3 locked slots (each with Lock 0 to 2). The same every time for an id. Trade
+    /// stations sold blueprints until 2026-12-23 (Quest stations do now, BlueprintStock): those rolls are still made, and thrown away, so every
+    /// other line of every station stays as it was.
+    /// </summary>
     public static List<StockOffer> Generate(long generatedId, string key)
     {
         var offers = new List<StockOffer>();
+        var oldBlueprints = new HashSet<string>();
         var seen = new HashSet<string>();
         var rng = new TradeRng(Seed(generatedId, key));
         bool home = generatedId == 0;
@@ -156,11 +161,7 @@ public static class TradeRules
             PartKind kind = SoldAs(rolled);
             Add(new StockOffer { Key = PartKey(kind, tier), Kind = StockKind.Part, Part = kind, Tier = tier, Max = Math.Max(1, max), Lock = lockSlot });
         }
-        void Blueprint(PartKind rolled, int tier, int lockSlot = -1)
-        {
-            PartKind kind = SoldAs(rolled);
-            Add(new StockOffer { Key = BlueprintKey(kind, tier), Kind = StockKind.Blueprint, Part = kind, Tier = tier, Max = 1, Lock = lockSlot });
-        }
+        void OldBlueprint(PartKind rolled, int tier) => oldBlueprints.Add(BlueprintKey(SoldAs(rolled), tier));
         void MatterLine(Matter matter, int max, int lockSlot = -1) =>
             Add(new StockOffer { Key = MatterKey(matter), Kind = StockKind.Matter, Matter = matter, Max = Math.Max(1, max), Lock = lockSlot });
 
@@ -199,12 +200,12 @@ public static class TradeRules
             }
         }
 
-        // Blueprints: a few makeable parts, one tier each, usually a low one.
+        // The old blueprint lines: rolled for the random stream's sake only.
         var makeable = new List<PartKind>();
         foreach (PartKind k in Enum.GetValues(typeof(PartKind))) if (Sellable(k) && PartRecipes.CanMake(k)) makeable.Add(k);
         if (home)
             foreach (PartKind k in new[] { PartKind.Fabricator, PartKind.Assembler, PartKind.Thruster, PartKind.Battery, PartKind.StorageBay })
-                if (PartRecipes.CanMake(k)) { Blueprint(k, 1); Blueprint(k, 2); }
+                if (PartRecipes.CanMake(k)) { OldBlueprint(k, 1); OldBlueprint(k, 2); }
         int blueprints = rng.Range(2, 5);
         for (int n = 0; n < blueprints && makeable.Count > 0; n++)
         {
@@ -212,17 +213,20 @@ public static class TradeRules
             makeable.Remove(kind);
             int tier = 1;
             while (tier < PartDef.Of(kind).MaxTier && tier < 4 && rng.Next01() < 0.45) tier++;
-            Blueprint(kind, tier);
+            OldBlueprint(kind, tier);
         }
 
-        // The 3 locked slots: a higher-tier blueprint, a rare part, a rare material. Each is a line the open stock doesn't already have.
+        // The 3 locked slots: a part of tier 3 or more, a part of a higher tier, a rare material. Each is a line the open stock doesn't already have.
+        // The first was a blueprint of that part and tier; it is placed after the second is rolled, so that one stays what it was.
+        PartKind first = PartKind.Hull;
+        int firstTier = 3, firstAt = offers.Count;
         var better = new List<PartKind>();
         foreach (PartKind k in Enum.GetValues(typeof(PartKind))) if (Sellable(k) && PartRecipes.CanMake(k) && PartDef.Of(k).MaxTier >= 3) better.Add(k);
         for (int tries = 0; tries < 40 && better.Count > 0; tries++)
         {
             PartKind kind = better[rng.Next(better.Count)];
             int tier = Math.Min(PartDef.Of(kind).MaxTier, 3 + rng.Next(3));
-            if (!seen.Contains(BlueprintKey(SoldAs(kind), tier))) { Blueprint(kind, tier, 0); break; }
+            if (!oldBlueprints.Contains(BlueprintKey(SoldAs(kind), tier))) { first = kind; firstTier = tier; break; }
         }
         for (int tries = 0; tries < 40; tries++)
         {
@@ -233,6 +237,11 @@ public static class TradeRules
             Part(kind, tier, 1, 1);
             break;
         }
+        int firstTop = PartDef.Of(SoldAs(first)).MaxTier;
+        while (firstTier < firstTop && seen.Contains(PartKey(SoldAs(first), firstTier))) firstTier++; // sold openly already: the next tier up
+        int before = offers.Count;
+        Part(first, firstTier, 1, 0);
+        if (offers.Count > before) { StockOffer slot = offers[before]; offers.RemoveAt(before); offers.Insert(firstAt, slot); }
         for (int tries = 0; tries < 40; tries++)
         {
             Matter m = RareMatter[rng.Next(RareMatter.Length)];
@@ -241,8 +250,8 @@ public static class TradeRules
             break;
         }
 
-        // The Warp Drive: about 1 trade station in 4 sells tiers 1 to 3 and the tier 1 blueprint. Its own random stream (seeded from the
-        // station's), after everything else, so no other line of any station changes.
+        // The Warp Drive: about 1 trade station in 4 sells tiers 1 to 3. Its own random stream (seeded from the station's), after everything
+        // else, so no other line of any station changes.
         if (!home)
         {
             var warpRng = new TradeRng(Seed(generatedId, key) ^ 0x3A9F5C17D2B84E61L);
@@ -251,7 +260,6 @@ public static class TradeRules
                 Part(PartKind.WarpDrive, 1, warpRng.Range(1, 3));
                 Part(PartKind.WarpDrive, 2, warpRng.Range(1, 2));
                 Part(PartKind.WarpDrive, 3, 1);
-                Blueprint(PartKind.WarpDrive, 1);
             }
         }
 

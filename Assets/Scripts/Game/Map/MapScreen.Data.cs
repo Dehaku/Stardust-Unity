@@ -185,6 +185,7 @@ public sealed partial class MapScreen
             case MapPickKind.Derelict: at = pick.Wreck.Position; return true;
             case MapPickKind.Field: at = pick.Field.Centre; return true;
             case MapPickKind.Engine: return EngineMark(out at);
+            case MapPickKind.Waypoint: return WaypointAt(pick, out at);
             case MapPickKind.Vessel:
                 for (int i = 0; i < vessels.Count; i++) if (vessels[i].Id == pick.VesselId) { at = vessels[i].At; return true; }
                 return false;
@@ -328,7 +329,8 @@ public sealed partial class MapScreen
         checkSelection = false;
         if (!selected.Valid) return;
         bool gone = !PickAt(selected, out GalacticPosition at);
-        if (!gone && selected.Kind != MapPickKind.Ship && selected.Kind != MapPickKind.Vessel && selected.Kind != MapPickKind.Station && selected.Kind != MapPickKind.Engine)
+        if (!gone && selected.Kind != MapPickKind.Ship && selected.Kind != MapPickKind.Vessel && selected.Kind != MapPickKind.Station && selected.Kind != MapPickKind.Engine
+            && selected.Kind != MapPickKind.Waypoint && !HasWaypoint(selected))
             gone = GalacticPosition.Distance(at, cam.Centre) > scanRangeKm * 1000.0;
         if (gone) selected = default;
     }
@@ -338,7 +340,7 @@ public sealed partial class MapScreen
         if (!selected.Valid) return;
         bool hidden = (selected.Kind == MapPickKind.Star && !showStars) || (selected.Kind == MapPickKind.Giant && !showGiants)
             || (selected.Kind == MapPickKind.Body && !BodyVisible(selected.BodyKind, selected.Body.Mass));
-        if (hidden) { selected = default; lastClick = default; }
+        if (hidden && !HasWaypoint(selected)) { selected = default; lastClick = default; }
     }
 
     void SweepBodies()
@@ -433,5 +435,7 @@ public sealed partial class MapScreen
         genAll.Clear(); genNext.Clear(); genShown.Clear(); genSweep = null; genLayout = null; genStale = true;
         vessels.Clear(); stations.Clear(); stationAt.Clear();
         DisposeFields();
+        ways.Clear();
+        ownThings.Clear();
     }
 }

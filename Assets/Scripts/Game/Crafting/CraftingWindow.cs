@@ -11,7 +11,7 @@ using UnityEngine.UI;
 /// The Operations window (J / Tab; it was the crafting window), in the Shift look (Ui, UiSkin): tabs for Make (the orders, the stock rules and what the cargo can make now),
 /// Parts (every part and what it costs; the Part makers come later), Machines (every crafting machine, Manual ones with their own recipe and
 /// limits, Auto ones with what they work for) and Cargo (what the ship's storage network holds, where, how fast it changes, and the matter
-/// shop at a Trade station), Scan (the Sensor Array's scan pulse for a matter) Archives (every matter and part, and how to get it) and Jobs (what the Quest stations ask for: Delivery and Clearing jobs, and the Body delivery request). It works on the ship that is flown; ShipCrafting.PanelOpen opens it. Drag its title bar to move it and its
+/// shop at a Trade station), Scan (the Sensor Array's scan pulse for a matter) Archives (every matter and part, and how to get it) and Jobs (what the Quest stations ask for: Delivery and Clearing jobs, and the Body delivery request; and the blueprints they sell). It works on the ship that is flown; ShipCrafting.PanelOpen opens it. Drag its title bar to move it and its
 /// edges to resize it (WindowFrame); the contents follow its size. Each part of a page is a region, made again when what it lists changes
 /// (its signature), and its texts follow the game about 5 times a second. While a field or a list has focus the game's keys are off
 /// (ShipControls.CraftingBlock); the pointer over the window keeps the mouse from steering, zooming, building or firing (PointerOver).
@@ -62,12 +62,15 @@ public partial class CraftingWindow : MonoBehaviour
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() { PointerOver = false; Showing = false; cargoAsked = false; closeKey = null; }
+    static void ResetStatics() { PointerOver = false; Showing = false; cargoAsked = false; jobsAsked = false; closeKey = null; }
 
-    static bool cargoAsked;
+    static bool cargoAsked, jobsAsked;
 
     /// <summary>Opens the window on the Cargo tab (the Trade station prompt), next frame.</summary>
     public static void OpenCargo() => cargoAsked = true;
+
+    /// <summary>Opens the window on the Jobs tab (the Quest station prompt), next frame.</summary>
+    public static void OpenJobs() => jobsAsked = true;
 
     void Awake() => Build();
 
@@ -108,12 +111,13 @@ public partial class CraftingWindow : MonoBehaviour
         if (c != crafting) { crafting = c; Invalidate(); }
         TrackCargo();
         AltClickPart();
-        if (cargoAsked && crafting != null)
+        if ((cargoAsked || jobsAsked) && crafting != null)
         {
-            cargoAsked = false;
+            Tab asked = cargoAsked ? Tab.Cargo : Tab.Jobs;
+            cargoAsked = jobsAsked = false;
             crafting.PanelOpen = true;
             if (!open) SetOpen(true);
-            ShowTab(Tab.Cargo);
+            ShowTab(asked);
         }
         bool show = crafting != null && crafting.PanelOpen && crafting.Settings != null;
         if (show != open) SetOpen(show);
@@ -239,16 +243,13 @@ public partial class CraftingWindow : MonoBehaviour
         scaler.referenceResolution = new Vector2(1920f, 1080f);
         scaler.matchWidthOrHeight = 0.5f;
 
-        panel = Ui.Node("Crafting", root.transform); // KEEP this name (the window is Operations now): it keys its place and size in the HUD layout
+        panel = Ui.Node("Crafting", root.transform);
         panel.anchorMin = panel.anchorMax = new Vector2(0.5f, 1f);
         panel.pivot = new Vector2(0.5f, 1f);
         panel.anchoredPosition = new Vector2(0f, -80f);
         panel.sizeDelta = new Vector2(DefaultW, DefaultH);
-        Ui.WindowBack(panel);
-
-        // The title bar: drag it to move the window; the tabs sit on it.
-        RectTransform bar = Ui.Node("Title bar", panel).TopBand(0f, 0f, 0f, Bar);
-        Ui.Flat(bar, new Color(0f, 0f, 0f, 0f), true);
+        // The title bar: drag it to move the window; the tabs sit on it. KEEP the name "Crafting" (the window is Operations now): it keys its place and size in the HUD layout.
+        RectTransform bar = Ui.MakeWindow(panel, "Crafting", Bar, new Vector2(MinW, MinH));
         TMP_Text title = Ui.Label(bar, "OPERATIONS", 20f, Ui.Accent, UiWeight.Bold);
         title.characterSpacing = 10f;
         title.rectTransform.TopLeft(28f, 0f, 200f, Bar);
@@ -292,8 +293,6 @@ public partial class CraftingWindow : MonoBehaviour
         BuildJobs(pages[(int)Tab.Jobs]);
         ShowTab(CraftingPrefs.LoadTab(Tab.Make)); // the tab shown last; whoever opens the window on a tab (OpenCargo, Alt+click) shows theirs after
         panel.gameObject.SetActive(false);
-        HudArranger.AddWindow(panel, canvas, new Vector2(MinW, MinH));
-        WindowFrame.Attach(panel, canvas, bar).WithMinSize(new Vector2(MinW, MinH));
     }
 
     void ShowTab(Tab t)

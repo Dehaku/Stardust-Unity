@@ -29,7 +29,8 @@ public sealed partial class MapScreen
 
     RectTransform fieldPanel, matterCard;
     TMP_Text fieldNote, matterText;
-    Button fieldButton;
+    Button fieldButton, fieldWaypoint;
+    int fieldWaypointShown = -1;
     bool fieldsOpen;
     int fieldPick = -1; // into FieldFacts.Searchable; -1 is any field
     FieldSearch fieldSearch;
@@ -50,7 +51,7 @@ public sealed partial class MapScreen
         ((RectTransform)fieldButton.transform).TopRight(232f, 10f, 150f, 40f);
 
         fieldPanel = Ui.Node("Find fields", uiRoot.transform).TopLeft(WaypointLeft, WaypointTop, FieldPanelWidth, 800f);
-        Ui.WindowBack(fieldPanel);
+        Ui.MakeWindow(fieldPanel, "Find fields", 42f);
         TMP_Text title = Ui.Label(fieldPanel, "FIND ASTEROID FIELDS", 19f, Ui.Accent, UiWeight.Bold);
         title.characterSpacing = 6f;
         title.rectTransform.TopBand(20f, 16f, 10f, 30f);
@@ -80,7 +81,29 @@ public sealed partial class MapScreen
         head.rectTransform.TopLeft(16f, 10f, 298f, 28f);
         matterText = Ui.Para(matterCard, "", 17f, Ui.Text, UiWeight.Medium);
         matterText.rectTransform.TopLeft(16f, 44f, 298f, 140f);
+        fieldWaypoint = Ui.Button(matterCard, "", UiButton.Normal, ToggleFieldWaypoint, 17f); // a field's own: it has no mark of its own on the map
+        ((RectTransform)fieldWaypoint.transform).BottomBand(16f, 16f, 12f, 34f);
+        WindowFrame.Movable(matterCard, "Map matter card", 42f);
         matterCard.gameObject.SetActive(false);
+    }
+
+    void ToggleFieldWaypoint()
+    {
+        if (selected.Kind != MapPickKind.Field) return;
+        PlayerWaypoint own = OwnOf(selected);
+        if (own != null) WaypointActions.Remove(own.Id);
+        else WaypointActions.AskAdd(NameOf(selected), selected.Field.Centre, WaypointKind.Field, selected.Field.Reach);
+    }
+
+    /// <summary>The field card's button: 0 hidden (a planet's card), 1 Add, 2 Remove, 3 as many as there can be.</summary>
+    void RefreshFieldWaypoint()
+    {
+        int state = selected.Kind != MapPickKind.Field ? 0 : OwnOf(selected) != null ? 2 : WaypointActions.AddRefusal(WaypointKind.Field) == null ? 1 : 3;
+        if (state == fieldWaypointShown) return;
+        fieldWaypointShown = state;
+        fieldWaypoint.gameObject.SetActive(state != 0);
+        fieldWaypoint.interactable = state != 3;
+        Ui.LabelOf(fieldWaypoint).text = state == 2 ? "Remove waypoint" : "Add waypoint";
     }
 
     /// <summary>Opens or closes the Find fields panel; it stands where the Active waypoints are.</summary>
@@ -164,7 +187,7 @@ public sealed partial class MapScreen
         for (int i = found; i < fieldLines.Count; i++) if (fieldLines[i].Root.gameObject.activeSelf) fieldLines[i].Root.gameObject.SetActive(false);
         float top = DebugReadout.Visible ? Mathf.Max(WaypointTop, 240f / uiScale) : WaypointTop;
         float height = Mathf.Max(420f, screenH / uiScale - top - WaypointBottom);
-        fieldPanel.anchoredPosition = new Vector2(WaypointLeft, -top);
+        HudArranger.SetHome(fieldPanel, new Vector2(WaypointLeft, -top));
         if (!Mathf.Approximately(fieldPanel.sizeDelta.y, height)) fieldPanel.sizeDelta = new Vector2(FieldPanelWidth, height);
     }
 
@@ -247,7 +270,9 @@ public sealed partial class MapScreen
     {
         bool on = selected.Kind == MapPickKind.Field || (selected.Kind == MapPickKind.Body && scannedBodies.Contains(selected.Body.Id));
         if (matterCardOn != on) { matterCardOn = on; matterCard.gameObject.SetActive(on); matterShown = default; }
-        if (!on || (matterShown.Valid && matterShown.Same(selected))) return;
+        if (!on) return;
+        RefreshFieldWaypoint();
+        if (matterShown.Valid && matterShown.Same(selected)) return;
         matterShown = selected;
         var sb = new StringBuilder(400);
         if (selected.Kind == MapPickKind.Field)
@@ -273,7 +298,7 @@ public sealed partial class MapScreen
         matterText.ForceMeshUpdate();
         float height = Mathf.Max(40f, matterText.preferredHeight);
         matterText.rectTransform.sizeDelta = new Vector2(298f, height);
-        matterCard.sizeDelta = new Vector2(330f, height + 60f);
+        matterCard.sizeDelta = new Vector2(330f, height + (selected.Kind == MapPickKind.Field ? 106f : 60f));
     }
 
     /// <summary>The map closed: the search's list goes (it is quick to make again), the scans stay.</summary>

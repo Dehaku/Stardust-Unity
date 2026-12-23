@@ -65,6 +65,7 @@ public sealed partial class EngineRunner : MonoBehaviour
         }
         if (listening != project) Listen(project);
         TickWorks(project, Time.deltaTime);
+        NoteVault(project);
         if (Time.unscaledTime < nextLook) return;
         nextLook = Time.unscaledTime + LookSeconds;
 
@@ -87,6 +88,17 @@ public sealed partial class EngineRunner : MonoBehaviour
         if (worksFor < WorksSeconds) return;
         project.StepWorks(worksFor, HasBlueprint);
         worksFor = 0f;
+    }
+
+    /// <summary>What the vault held over the last minute, for the rates on its page. Noted whether the page is open or not.</summary>
+    public MinuteHistory VaultMinute { get; } = new MinuteHistory(MatterInfo.Count);
+    float nextVaultNote;
+
+    void NoteVault(EngineProject project)
+    {
+        if (Time.time < nextVaultNote || !project.Done(EngineSection.Vault)) return; // game time: nothing moves while the game is paused
+        nextVaultNote = Time.time + 1f;
+        project.Vault.CopyHeld(VaultMinute.Next());
     }
 
     static readonly System.Func<PartType, bool> HasBlueprint = part => Player.Active != null && (Player.Active.Creative || Player.Active.State.Blueprints.Has(part));
@@ -118,6 +130,7 @@ public sealed partial class EngineRunner : MonoBehaviour
     {
         if (listening != null) { listening.SectionDone -= OnSectionDone; listening.OrderDone -= OnOrderDone; }
         listening = project;
+        VaultMinute.Clear();
         if (project == null) return;
         project.SectionDone += OnSectionDone;
         project.OrderDone += OnOrderDone;

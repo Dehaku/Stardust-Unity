@@ -5,7 +5,7 @@ using UnityEngine.UI;
 
 /// <summary>
 /// The hold drawer's Send strip, under the matter rows. When the flown ship has a Transport bay it says whether the bays are ready and how much one
-/// launch carries, has a target chip that opens a list of every other ship and Trade station (TransportTargets: the nearest Trade station first;
+/// launch carries, has a target chip that opens a list of every place to send to (TransportTargets: the Celestial Engine, the nearest Trade station, then the rest;
 /// each with its distance, and the launch's cost or why a drone can't go there; the mouse wheel scrolls it), says what the launch would fetch or
 /// cost (or why it can't go), and has Send. Clicking a matter's squares in the grid picks that matter alone (its squares stay bright, the rest dim;
 /// "All" puts it back); hovering a matter row shows a send button that launches that matter at once. Launches go through FleetManager.Launch, as the
@@ -306,7 +306,7 @@ public partial class HoldDrawer
         if (fleet == null || sendOnly < 0) return;
         int me = fleet.Roster.PilotedId;
         if (SendAllQueue.Running(me, sendOnly)) { SendAllQueue.Cancel(me); nextPoll = 0f; return; }
-        if (sendTo.Kind == UnloadKind.None) { if (ship != null && ship.Assembly != null) ship.Assembly.Announce("No other ship or Trade station to send to"); return; }
+        if (sendTo.Kind == UnloadKind.None) { if (ship != null && ship.Assembly != null) ship.Assembly.Announce(TransportTargets.Nowhere); return; }
         SendAllQueue.Start(me, sendTo, sendOnly);
         nextPoll = 0f;
     }
@@ -317,7 +317,7 @@ public partial class HoldDrawer
         FleetManager fleet = FleetManager.Active;
         if (fleet == null || only < 0) return;
         string why;
-        if (sendTo.Kind == UnloadKind.None) why = "No other ship or Trade station to send to";
+        if (sendTo.Kind == UnloadKind.None) why = TransportTargets.Nowhere;
         else if (fleet.Launch(fleet.Roster.PilotedId, sendTo, only, out why)) { nextPoll = 0f; return; }
         if (!string.IsNullOrEmpty(why) && ship != null && ship.Assembly != null) ship.Assembly.Announce(why);
     }

@@ -54,7 +54,7 @@ public partial class GameHud
                 hyperSb.Append("<color=#").Append(Hex(new Color(1f, 0.82f, 0.35f))).Append(">HYPERDRIVE  DROPPING  ").Append((hyper.Speed / 1000f).ToString("0.00", Culture)).Append(" km/s</color>");
                 break;
         }
-        if (hyper.State == HyperState.Off && !hyper.MessageShown && hyper.Lock.Locked && hyper.Lock.Inside)
+        if (hyper.State == HyperState.Off && !hyper.MessageShown && hyper.Lock.Locked && hyper.Lock.Inside && !(prompt != null && prompt.isActiveAndEnabled && prompt.text.Length > 0)) // a station's prompt sits in the same place
             hyperSb.Append("<size=55%><color=#").Append(dim).Append(">HYPERDRIVE  H  mass lock: ").Append(LockText(hyper.Lock)).Append("</color></size>");
         if (hyper.MessageShown)
         {

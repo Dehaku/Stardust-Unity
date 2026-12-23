@@ -10,6 +10,22 @@
 - The Planet laser, a section of the engine site: with the Laser cutter in hand press its key again, mark a body up to 1.5 km away, and the home world cuts it in two, at any range
 - Dicing, the section after it, cuts a body 3 x 3 into up to nine long pieces
 - The map's right-click menu can call the Planet laser on a moon or planet you are near
+- The ground grinder is a steel pit of spinning grinding wheels now, in the middle of a bigger base camp
+- The ground grinder works before the Planet vault: projects and contracts take what they need of a body and pay for it, the rest is wasted, and it warns you first
+- Every engine project you finish opens another council contract (up to 14) and enlarges the Planet vault
+- Tractor array: catches passing comets, takes the largest or the smallest first, gains a beam and 5 km with each project after it, and says when nothing in range has what you want
+- Vault page: what each matter is worth, gain or loss a minute, a search bar, and Trash
+- Right-click an engine building, its waypoint or its place on the map to open the Celestial Engine's window from anywhere
+- Engine buildings grow smoothly as you give matter, and the site should no longer flicker from far away
+- Tools bar: a button for every tool, clamp, tether and bay door your ship has, with its key, charges, heat and recharge
+- Every window can be dragged by its title bar and stays where you put it (double-click the bar to put it back)
+- Waypoints: add your own to fields and anything on the map, and rename them; Pilot a ship from its waypoint
+- Every waypoint shows on the map, comets included
+- Quest stations sell the blueprints now (Operations, Jobs tab), and Trade stations no longer do. Hand in Mass there to unlock the better ones
+- The Cargo station is now the Mining station
+- Transport drones and Harvest ships can deliver to the Celestial Engine: into its vault, or handed over for pay
+- Fixed: the ooze beam and the drill got nothing out of planets and moons
+- Fixed: the drill's dampener field could spin your ship wildly beside a planet
 - Web: the Unity logo no longer holds up the start by two seconds
 - Web: fewer freezes just after loading and at the first rock, warp or Organic Goo; that work is now done behind the loading screen
 

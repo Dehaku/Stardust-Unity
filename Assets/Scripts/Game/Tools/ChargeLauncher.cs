@@ -280,6 +280,17 @@ public class ChargeLauncher : MonoBehaviour, IPartPanelSource
         return null;
     }
 
+    /// <summary>What is left of the wait until a launcher can throw again (the readiest one), 1 to 0, for the tools bar.</summary>
+    public float ReloadLeft
+    {
+        get
+        {
+            float least = list.Count > 0 ? float.MaxValue : 0f;
+            for (int i = 0; i < list.Count; i++) least = Mathf.Min(least, list[i].Cooldown);
+            return ToolsBarRules.Sweep(least, cooldownSeconds);
+        }
+    }
+
     /// <summary>Launches one charge from this launcher along its own facing (any ship, flown or not), taking its Explosive charge from the ship's bays.</summary>
     public bool FireFromPanel(ShipPart part, ChargeKind kind = ChargeKind.Blast)
     {

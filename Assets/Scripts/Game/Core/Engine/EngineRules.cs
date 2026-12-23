@@ -65,7 +65,7 @@ public static class EngineRules
             new EngineNeed(Matter.Steel, 200), new EngineNeed(Matter.Glass, 400)),
         new EngineSectionDef(EngineSection.Vault, 2, "Planet vault", "A huge store for your matter and parts",
             Planetcrete(3400), new EngineNeed(Matter.Steel, 600)),
-        new EngineSectionDef(EngineSection.GroundGrinder, 2, "Ground grinder", "Bring it a whole body: what it grinds goes into the vault",
+        new EngineSectionDef(EngineSection.GroundGrinder, 2, "Ground grinder", "Grinds whole bodies into the vault. With no vault, what no project needs is lost",
             Planetcrete(4800), new EngineNeed(Matter.Steel, 1200)),
         new EngineSectionDef(EngineSection.Refinery, 3, "Refinery and Electrolysis", "Work through the vault's Regolith, Basalt, Water ice and Ammonia",
             new EngineNeed(Matter.Steel, 20000), new EngineNeed(Matter.Actuator, 6000), new EngineNeed(Matter.CircuitBoard, 4000)),
@@ -97,8 +97,8 @@ public static class EngineRules
 
     /// <summary>The engine site's station id (a generated station's is a hash, never this).</summary>
     public const long SiteId = -1;
-    /// <summary>How far the site's deck stands above the highest the planet's ground can reach, in metres.</summary>
-    public const double DeckHeight = 12.0;
+    /// <summary>How far the site's deck stands above the highest the planet's ground can reach, in metres: more than the grinder's hole is deep, so no rock pokes into it (SiteLayout.PitDepth).</summary>
+    public const double DeckHeight = 50.0;
 
     /// <summary>Which way is up at the site: from the planet's centre toward galactic zero, where the player starts.</summary>
     public static Double3 SiteUp(GeneratedAsteroid planet)
@@ -112,19 +112,34 @@ public static class EngineRules
 
     // ------------------------------------------------------------------ the vault
 
-    /// <summary>The vault's room, in Mass, by how many whole stages are done (0 before the vault itself is built).</summary>
-    public static double VaultCapacity(bool vaultDone, int stagesDone)
-    {
-        if (!vaultDone) return 0.0;
-        double room = 100000.0;
-        for (int s = 3; s <= stagesDone; s++) room *= 5.0; // 500,000 with the Works, 2.5 million with the Thrust frame, 12.5 million with the Power core
-        return room;
-    }
+    /// <summary>The vault's room with 3, 4, 5... projects done (it is the 3rd at the earliest). Never under what the same progress gave when it grew by stage.</summary>
+    static readonly double[] vaultRooms = { 100000, 170000, 300000, 500000, 850000, 1500000, 2500000, 4300000, 7300000, 12500000 };
+
+    /// <summary>The vault's room, in Mass, by how many projects are done (0 before the vault itself is built).</summary>
+    public static double VaultCapacity(bool vaultDone, int projectsDone) =>
+        vaultDone ? vaultRooms[Math.Max(0, Math.Min(vaultRooms.Length - 1, projectsDone - 3))] : 0.0;
+
+    // ------------------------------------------------------------------ the tractor array
+
+    /// <summary>How many projects are done, at the earliest, when the tractor array is: every one after that makes it better.</summary>
+    const int ArrayAt = 8;
+    /// <summary>Its beams at first, and one more with each project after it.</summary>
+    const int FirstBeams = 4;
+    /// <summary>How far from the site its beams reach at first, and how much further with each project after it, in metres.</summary>
+    const double FirstReach = 12000.0;
+    public const double ReachPerProject = 5000.0;
+
+    static int ProjectsPastArray(int projectsDone) => Math.Max(0, Math.Min(sections.Length, projectsDone) - ArrayAt);
+    public static int ArrayBeams(int projectsDone) => FirstBeams + ProjectsPastArray(projectsDone);
+    public static double ArrayReach(int projectsDone) => FirstReach + ReachPerProject * ProjectsPastArray(projectsDone);
 
     // ------------------------------------------------------------------ contracts
 
-    /// <summary>How many contracts the council has up at once.</summary>
-    public const int ContractSlots = 3;
+    /// <summary>How many contracts the council has up at once: three with the Survey camp, and one more for every project after it (14 with all of them).</summary>
+    public static int ContractSlots(int projectsDone) => FirstContracts + Math.Max(0, Math.Min(sections.Length, projectsDone) - 1);
+    const int FirstContracts = 3;
+    /// <summary>One contract in this many asks for something the open stage needs.</summary>
+    const int NeededEvery = 3;
     /// <summary>Seconds (real time) before the council posts a new contract in place of one that was filled or turned down.</summary>
     public const double ContractSeconds = 600.0;
     /// <summary>About what a contract's matter is worth, in credits at full price, by the stage being built (index 0: the Survey).</summary>
@@ -139,7 +154,7 @@ public static class EngineRules
         stage = Math.Max(1, Math.Min(StageCount, stage));
         var rng = new TradeRng(unchecked(gameSeed * 31 + number * 7919L) ^ 0x2D5F7A11C3L);
         Matter matter;
-        if (number % ContractSlots == 0)
+        if (number % NeededEvery == 0)
         {
             var wanted = new List<Matter>();
             foreach (EngineSectionDef s in sections)

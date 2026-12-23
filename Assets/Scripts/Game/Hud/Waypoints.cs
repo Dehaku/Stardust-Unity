@@ -56,6 +56,15 @@ public sealed class Waypoint
         drawn = false; root = null; label = null;
     }
 
+    /// <summary>On, and its marker is wanted: not when the player's own waypoint stands on the same thing (that one is drawn, this one is only listed).</summary>
+    public bool Drawable => On && Waypoints.OwnOn(this, true) == null;
+
+    /// <summary>The place of the thing itself: a field's middle, where the HUD's marker is on its nearest part.</summary>
+    public GalacticPosition ThingAt => Thing is GalaxyField field ? field.Centre : At;
+
+    /// <summary>It is on the Celestial Engine's site.</summary>
+    public bool IsEngine => Key.Kind == WaypointKind.Station ? Thing is EngineSite : Key.Kind == WaypointKind.Player && Waypoints.OwnIsEngine(Key.Slot);
+
     /// <summary>Metres from a place to the thing's surface.</summary>
     public double DistanceFrom(GalacticPosition from) => System.Math.Max(0.0, GalacticPosition.Distance(from, At) - Radius);
 
@@ -110,7 +119,7 @@ public sealed class WaypointSource
 /// <summary>
 /// Every waypoint (HUD marker) of the game in one place: the marker scripts report theirs through a WaypointSource, the right-click menu (WaypointMenu) and the
 /// map's Active waypoints panel read them, and this knows which are switched off. "Nearest X" switches are kept in PlayerPrefs like the map's toggles; a fleet
-/// ship's is its Marker box and a job's its Show bodies (both saved with the game); other things stay hidden until the scene changes.
+/// ship's is its Marker box, a job's its Show bodies and the player's own waypoints have theirs (all saved with the game); other things stay hidden until the scene changes.
 /// </summary>
 public static class Waypoints
 {
@@ -156,8 +165,28 @@ public static class Waypoints
     static VesselRecord RecordOf(WaypointKey key) => FleetManager.Active != null ? FleetManager.Active.Roster.Find(key.Slot) : null;
     static ActiveJob JobOf(WaypointKey key) => Player.Active != null && Player.Active.State != null ? Player.Active.State.Jobs.Get(key.Slot) : null;
 
+    /// <summary>The waypoints the player made in the game being played, or null.</summary>
+    public static PlayerWaypoints Own => Player.Active != null && Player.Active.State != null ? Player.Active.State.Waypoints : null;
+
+    /// <summary>The player's own waypoint on the same thing as this one, or null (also when this is one of the player's).</summary>
+    public static PlayerWaypoint OwnOn(Waypoint w, bool shownOnly = false)
+    {
+        PlayerWaypoints own = Own;
+        return own == null || own.Count == 0 || !PlayerWaypoints.CanMark(w.Key.Kind) ? null : own.On(w.Key.Kind, w.ThingAt, shownOnly);
+    }
+
+    internal static bool OwnIsEngine(int id)
+    {
+        PlayerWaypoint w = Own?.Find(id);
+        EngineRunner engine = EngineRunner.Active;
+        return w != null && w.Thing == WaypointKind.Station && engine != null && engine.PlanetKnown && GalacticPosition.Distance(w.At, engine.SiteAt) <= PlayerWaypoints.SameSpot;
+    }
+
+    public static Color ColourOf(PlayerWaypoint w) => new Color(((w.Colour >> 16) & 255) / 255f, ((w.Colour >> 8) & 255) / 255f, (w.Colour & 255) / 255f);
+
     public static bool IsOn(WaypointKey key)
     {
+        if (key.Kind == WaypointKind.Player) { PlayerWaypoint w = Own?.Find(key.Slot); return w != null && w.Shown; }
         if (key.Kind == WaypointKind.Ship) { VesselRecord r = RecordOf(key); return r == null || r.ShowMarker; }
         if (key.Kind == WaypointKind.Job) { ActiveJob j = JobOf(key); return j == null || j.Shown; }
         return !Book.IsOff(key);
@@ -166,6 +195,11 @@ public static class Waypoints
     /// <summary>Switches a waypoint on or off, and remembers it where that belongs.</summary>
     public static void SetOn(WaypointKey key, bool on)
     {
+        if (key.Kind == WaypointKind.Player)
+        {
+            if (Own != null && Own.SetShown(key.Slot, on)) Player.Active.Save();
+            return;
+        }
         Book.Set(key, on);
         if (key.Nearest)
         {
@@ -224,6 +258,18 @@ public static class Waypoints
             }
         }
         WaypointList.Build(live, Book, into);
+    }
+
+    /// <summary>Every waypoint there is now, on or off. They are only good for this frame.</summary>
+    public static void All(List<Waypoint> into)
+    {
+        into.Clear();
+        for (int s = 0; s < sources.Count; s++)
+        {
+            WaypointSource source = sources[s];
+            if (!source.Live) continue;
+            for (int i = 0; i < source.Count; i++) into.Add(source[i]);
+        }
     }
 
     /// <summary>The waypoint of a switch as it is now (the one nearest a place, when there are several), or null. Not to be kept.</summary>

@@ -62,7 +62,8 @@ public abstract class Station : MonoBehaviour
     [SerializeField] Color markerColor = new Color(0.5f, 0.89f, 1f);
 
     public abstract StationKind Kind { get; }
-    public string StationName => stationName;
+    /// <summary>The name on screen.</summary>
+    public string StationName => StationNames.Shown(stationName);
     /// <summary>Renames the station (a generated one gets its name from the layout).</summary>
     public void SetName(string value) { if (!string.IsNullOrEmpty(value)) stationName = value; }
     long generatedId;
@@ -78,8 +79,8 @@ public abstract class Station : MonoBehaviour
     public Vector3 MarkerPosition => marker != null ? marker.position : transform.position;
     /// <summary>True for the stations that take whole bodies.</summary>
     public virtual bool BuysBodies => false;
-    /// <summary>This station's key in StationBook and JobLog: "g" + its layout id, or "h:" + its name for a home station.</summary>
-    public string StationKey => StationBook.StationKey(GeneratedId, StationName);
+    /// <summary>This station's key in StationBook and JobLog: "g" + its layout id, or "h:" + its name for a home station (the name saves know it by, StationNames).</summary>
+    public string StationKey => StationBook.StationKey(GeneratedId, StationNames.Saved(stationName));
 
     protected virtual void OnEnable() { if (!all.Contains(this)) all.Add(this); }
     protected virtual void OnDisable() => all.Remove(this);

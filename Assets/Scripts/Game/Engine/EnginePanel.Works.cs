@@ -113,7 +113,7 @@ public sealed partial class EnginePanel
         EngineProject p = EngineRunner.Project;
         FleetManager fleet = FleetManager.Active;
         Player player = Player.Active;
-        if (p == null || fleet == null || player == null || design < 0 || design >= ShipCatalogStore.Ships.Count) return;
+        if (p == null || fleet == null || player == null || !Docked || design < 0 || design >= ShipCatalogStore.Ships.Count) return;
         CatalogShipData entry = ShipCatalogStore.Ships[design];
         List<(PartKind kind, int tier, int count)> bill = ShipCatalog.Bill(entry);
         string why = p.Yard(bill, CanBuild, false);
@@ -186,8 +186,9 @@ public sealed partial class EnginePanel
             yardDesign = design; yardVersion = p.Vault.Version;
             yardWhy = !yard ? "A section of the Works: build it on the Project page" : design < 0 ? "Pick a design. Save ships to the catalog in the Fleet menu" : p.Yard(ShipCatalog.Bill(ships[design]), CanBuild, false);
         }
-        Put(yardNote, yardWhy ?? $"{ShipCatalog.PartCount(ships[design])} parts. Finished parts in the vault are used first, the rest are made. The ship appears beside yours");
-        buildShip.interactable = yard && design >= 0 && yardWhy == null;
+        if (yard && design >= 0 && yardWhy == null && !here) Put(yardNote, $"{DockFirstAmber}: the ship is made beside yours. The vault has all it takes");
+        else Put(yardNote, yardWhy ?? $"{ShipCatalog.PartCount(ships[design])} parts. Finished parts in the vault are used first, the rest are made. The ship appears beside yours");
+        buildShip.interactable = yard && design >= 0 && yardWhy == null && here;
         double have = p.Vault.Total;
         Put(status, $"Vault {N(have)} / {N(p.Vault.Room)} Mass");
     }

@@ -72,6 +72,7 @@ public sealed partial class EnginePanel
         bool paid = p.Done(EngineSection.SurveyCamp);
         Put(giveNote, paid ? $"The site pays {EngineRules.PayRate * 100f:0}% of the price for any matter, needed or not, and {EngineRules.ContractRate * 100f:0}% for what a contract asks for. Trade stations pay {Economy.StationBuyRate * 100f:0}%."
                            : "Until the Survey camp stands nobody can pay: the site only takes what the camp needs.");
+        bool reach = giveFromVault || here; // the vault is at the site already
         IMatterStore from = giveFromVault ? p.Vault : Hold(player);
         ListMatter(from);
         // What the project needs comes first, then the most valuable.
@@ -89,8 +90,8 @@ public sealed partial class EnginePanel
             double may = EngineRunner.MayGive(player, from, m);
             EngineDelivery quote = p.Quote(m, Math.Min(may, Amount));
             string tag = may <= 0.0 ? "kept in reserve" : quote.Contract > 0.0 ? "<color=#FFD54D>a contract asks for it</color>" : quote.Built > 0.0 ? $"<color=#5FE08A>the project needs {N(p.Needed(m))}</color>" : paid ? "not needed" : "the camp doesn't need it";
-            l.Set(MatterInfo.DisplayName(m), N(h.Value) + (giveFromVault ? " in the vault  ·  " : " held  ·  ") + tag, paid && quote.Credits > 0 ? $"<color=#FFD54D>{quote.Credits.ToString("N0", Ui.Culture)} cr</color>" : "");
-            l.Button(0, "Give " + AmountName, () => EngineRunner.HandOver(from, m, Amount), quote.Taken > 0.0, quote.Built > 0.0 || quote.Contract > 0.0 ? UiButton.Primary : UiButton.Normal);
+            l.Set(MatterInfo.DisplayName(m), N(h.Value) + (giveFromVault ? " in the vault  ·  " : " held  ·  ") + (reach ? tag : DockFirstAmber), paid && quote.Credits > 0 ? $"<color=#FFD54D>{quote.Credits.ToString("N0", Ui.Culture)} cr</color>" : "");
+            l.Button(0, "Give " + AmountName, () => { if (from is EngineVault || Docked) EngineRunner.HandOver(from, m, Amount); }, reach && quote.Taken > 0.0, quote.Built > 0.0 || quote.Contract > 0.0 ? UiButton.Primary : UiButton.Normal);
         }
         giveLines.End();
         double have2 = 0.0, all = 0.0;
@@ -118,7 +119,7 @@ public sealed partial class EnginePanel
     void RefreshContracts(Player player, EngineProject p)
     {
         bool camp = p.Done(EngineSection.SurveyCamp);
-        Put(contractNote, camp ? $"The council pays {EngineRules.ContractRate * 100f:0}% of the price for these instead of {EngineRules.PayRate * 100f:0}%. What a section also needs goes into it as well. A new contract comes {TradeRules.Duration(EngineRules.ContractSeconds)} after one is filled or turned down."
+        Put(contractNote, camp ? $"The council pays {EngineRules.ContractRate * 100f:0}% of the price for these instead of {EngineRules.PayRate * 100f:0}%. What a section also needs goes into it as well. A new contract comes {TradeRules.Duration(EngineRules.ContractSeconds)} after one is filled or turned down." + (here ? "" : " " + DockFirstAmber.Replace("this", "what is in your hold") + ".")
                                : "The council posts contracts once the Survey camp stands.");
         IMatterStore hold = Hold(player);
         contractLines.Begin();
@@ -141,7 +142,13 @@ public sealed partial class EnginePanel
                   $"<color=#FFD54D>{Economy.Credits((float)(c.Mass * Economy.BasePrice(m) * EngineRules.ContractRate)).ToString("N0", Ui.Culture)} cr in all</color>", (float)(c.Given / Math.Max(1.0, c.Mass)));
             l.Button(0, "Turn down", () => { p.Decline(slot); player.Save(); }, true, UiButton.Ghost);
             l.Button(1, p.Vault.Room > 0.0 ? "From the vault" : null, () => EngineRunner.HandOver(p.Vault, m, left), stored > 0f);
-            l.Button(2, "From the hold", () => EngineRunner.HandOver(hold, m, left), EngineRunner.MayGive(player, hold, m) > 0.0, UiButton.Primary);
+            l.Button(2, "From the hold", () => { if (Docked) EngineRunner.HandOver(hold, m, left); }, here && EngineRunner.MayGive(player, hold, m) > 0.0, UiButton.Primary);
+        }
+        if (camp && !p.AllDone)
+        {
+            Line l = contractLines.Next();
+            l.Set($"<color=#{Ui.HexFaint}>Empty slot</color>", $"<color=#{Ui.HexFaint}>Finish another project and the council opens one more contract here</color>", "");
+            for (int b = 0; b < 3; b++) l.Button(b, null, null);
         }
         contractLines.End();
         Put(status, $"Credits {player.State.Credits.ToString("N0", Ui.Culture)}");
