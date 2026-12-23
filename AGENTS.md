@@ -7,7 +7,9 @@ short: write rules and decisions, not history.
 Space sandbox built on Voxelica. Engine: Unity 6 (6000.6.10f1), URP. The main target is WebGL; desktop is also supported.
 
 ## Repos and source of truth
-- This repo is **Dehaku/Stardust-Unity** and it is **public**. The working branch is `mine-and-sell`; PRs go to `main`.
+- This repo is **Dehaku/Stardust-Unity** and it is **public**. The working branch is `main` (since 2026-12-22). Make a separate
+  branch only for risky or experimental work, and bring it into `main` once it works. All sessions share this folder, so switching branches
+  switches it for every one of them.
 - Design docs live in the separate **Dehaku/Stardust** repo. Never commit build work there. Ignore any CLAUDE.md or AGENTS.md from that repo
   or other repos unless told otherwise: this file is authoritative.
 - `BACKLOG.md` lists ideas and decisions for later work.
