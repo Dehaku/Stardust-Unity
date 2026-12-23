@@ -76,7 +76,24 @@ public sealed partial class EngineRunner : MonoBehaviour
         else if (Site != null && far > DespawnRange) RemoveSite();
     }
 
-    partial void TickWorks(EngineProject project, float dt);
+    const float WorksSeconds = 0.25f;
+    float worksFor;
+
+    /// <summary>The site works wherever the player is, as long as the game runs.</summary>
+    void TickWorks(EngineProject project, float dt)
+    {
+        worksFor += dt;
+        if (worksFor < WorksSeconds) return;
+        project.StepWorks(worksFor, HasBlueprint);
+        worksFor = 0f;
+    }
+
+    static readonly System.Func<PartType, bool> HasBlueprint = part => Player.Active != null && (Player.Active.Creative || Player.Active.State.Blueprints.Has(part));
+
+    static void OnOrderDone(EngineOrder o)
+    {
+        if (Player.Active != null) Player.Active.Say($"Vault factories: {Ui.Num((float)o.Want)} {o.Name} made");
+    }
 
     bool Know(GeneratedAsteroid planet)
     {
@@ -98,10 +115,11 @@ public sealed partial class EngineRunner : MonoBehaviour
 
     void Listen(EngineProject project)
     {
-        if (listening != null) listening.SectionDone -= OnSectionDone;
+        if (listening != null) { listening.SectionDone -= OnSectionDone; listening.OrderDone -= OnOrderDone; }
         listening = project;
         if (project == null) return;
         project.SectionDone += OnSectionDone;
+        project.OrderDone += OnOrderDone;
         foreach (EngineSectionDef d in EngineRules.Sections) if (project.Done(d.Section)) GiveBlueprint(d.Section); // again after a load: it never lowers one
     }
 

@@ -45,6 +45,7 @@ public sealed partial class EnginePanel : MonoBehaviour
     {
         if (instance == null) return;
         instance.open = false;
+        instance.CloseDropdowns();
         instance.root.gameObject.SetActive(false);
     }
 
@@ -205,6 +206,7 @@ public sealed partial class EnginePanel : MonoBehaviour
     void Show(Page p)
     {
         page = p;
+        CloseDropdowns();
         for (int i = 0; i < pages.Length; i++)
         {
             pages[i].gameObject.SetActive(i == (int)p);
@@ -222,6 +224,7 @@ public sealed partial class EnginePanel : MonoBehaviour
         EngineProject project = EngineRunner.Project;
         bool docked = player != null && project != null && player.Station is EngineSite && player.Dock == DockStatus.Ready;
         bool escape = Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame;
+        if (docked && escape && DropdownOpen) { CloseDropdowns(); return; }
         if (!docked || escape) { Close(); return; }
         if (Time.unscaledTime < nextRefresh) return;
         nextRefresh = Time.unscaledTime + RefreshSeconds;

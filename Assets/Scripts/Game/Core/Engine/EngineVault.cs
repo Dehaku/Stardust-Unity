@@ -40,6 +40,21 @@ public sealed class EngineVault : IMatterStore, IPartStore
     public float Amount(Matter matter) => (float)held[(int)matter];
     public double Held(Matter matter) => held[(int)matter];
 
+    /// <summary>A copy of all the matter in it, by Matter (into an array to use again, when given one).</summary>
+    public double[] CopyHeld(double[] into)
+    {
+        into ??= new double[held.Length];
+        Array.Copy(held, into, held.Length);
+        return into;
+    }
+
+    /// <summary>Replaces all its matter: what a work took from and added to a copy.</summary>
+    public void SetHeld(double[] from)
+    {
+        for (int i = 0; i < held.Length; i++) held[i] = from[i] > 1e-6 ? from[i] : 0.0;
+        Version++;
+    }
+
     /// <summary>Puts matter in, as much as fits; returns how much did.</summary>
     public double Add(Matter matter, double mass)
     {

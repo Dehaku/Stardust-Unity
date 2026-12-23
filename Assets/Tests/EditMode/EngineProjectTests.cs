@@ -6,6 +6,93 @@ using UnityEngine;
 /// <summary>The Celestial Engine's stages, pay, contracts and vault (EngineRules, EngineProject, EngineVault).</summary>
 public class EngineProjectTests
 {
+    static EngineProject Works(double iron = 0, double carbon = 0, double copper = 0)
+    {
+        var p = new EngineProject();
+        foreach (EngineSectionDef d in EngineRules.Sections) p.Finish(d.Section);
+        p.Vault.Add(Matter.Iron, iron); p.Vault.Add(Matter.Carbon, carbon); p.Vault.Add(Matter.Copper, copper);
+        return p;
+    }
+
+    [Test] public void TheRefineryBreaksOnlyWhatIsSwitchedOnAndLosesNothing()
+    {
+        EngineProject p = Works();
+        p.Vault.Add(Matter.Regolith, 800); p.Vault.Add(Matter.WaterIce, 100);
+        p.StepWorks(1, null);
+        Assert.AreEqual(800, p.Vault.Held(Matter.Regolith), 1e-6, "off at first");
+        for (int i = 0; i < Recipes.Breaking.Count; i++) if (Recipes.Breaking[i].Subject == Matter.Regolith) p.SetBreaking(i, true);
+        p.StepWorks(1, null); p.StepWorks(1, null);
+        Assert.AreEqual(0, p.Vault.Held(Matter.Regolith), 1e-6);
+        Assert.AreEqual(80, p.Vault.Held(Matter.Iron), 1e-3);
+        Assert.AreEqual(100, p.Vault.Held(Matter.WaterIce), 1e-6);
+        Assert.AreEqual(900, p.Vault.Total, 1e-3);
+    }
+
+    [Test] public void AFactoryMakesWhatGoesIntoItsProductAndSaysWhatIsMissing()
+    {
+        EngineProject p = Works(1000, 20, 1000); // Actuator: Copper Wire and Steel, half each, neither in the vault
+        Assert.IsTrue(p.Order(Matter.Actuator, 600));
+        double before = p.Vault.Total;
+        for (int i = 0; i < 10; i++) p.StepWorks(0.25, null);
+        Assert.AreEqual(600, p.Vault.Held(Matter.Actuator), 1e-3);
+        Assert.AreEqual(before, p.Vault.Total, 1e-3, "nothing is lost");
+        Assert.AreEqual(0, p.Orders.Count);
+        p.Order(Matter.CircuitBoard, 100);
+        p.StepWorks(1, null);
+        StringAssert.Contains("Silicon", p.Orders[0].Stuck);
+        StringAssert.Contains("Gold", p.Orders[0].Stuck);
+        Assert.AreEqual(before, p.Vault.Total, 1e-3);
+    }
+
+    [Test] public void FactoriesNeedBlueprintsForPartsAndThereAreThree()
+    {
+        EngineProject p = Works(1e6, 1e5, 1e5);
+        var hull = new PartType(PartKind.Hull, 1);
+        for (int i = 0; i < EngineProject.FactoryCount; i++) Assert.IsTrue(p.Order(hull, 5));
+        Assert.IsFalse(p.Order(hull, 5));
+        p.StepWorks(1, _ => false);
+        Assert.AreEqual("No blueprint", p.Orders[0].Stuck);
+        foreach (RecipePart r in PartRecipes.For(PartKind.Hull)) p.Vault.Add(r.Matter, 1e5);
+        double before = p.Vault.Total;
+        for (int i = 0; i < 200; i++) p.StepWorks(0.25, _ => true);
+        Assert.AreEqual(15, p.Vault.PartCount(hull));
+        Assert.AreEqual(before, p.Vault.Total, 0.01);
+    }
+
+    [Test] public void OrdersAndSwitchesAreSaved()
+    {
+        EngineProject p = Works(10, 1);
+        p.SetBreaking(1, true); p.Order(Matter.Steel, 5000); p.Order(new PartType(PartKind.Hull, 2), 3); p.StepWorks(0.01, null);
+        var q = new EngineProject();
+        q.Apply(p.ToData());
+        Assert.IsTrue(q.Breaking(1)); Assert.IsFalse(q.Breaking(0));
+        Assert.AreEqual(2, q.Orders.Count);
+        Assert.AreEqual(Matter.Steel, q.Orders[0].Matter);
+        Assert.AreEqual(p.Orders[0].Made, q.Orders[0].Made, 1e-9);
+        Assert.AreEqual(new PartType(PartKind.Hull, 2), q.Orders[1].Part);
+        q.Clear();
+        Assert.AreEqual(0, q.Orders.Count);
+    }
+
+    [Test] public void TheYardUsesFinishedPartsFirstAndTakesNothingItCannotFinish()
+    {
+        EngineProject p = Works();
+        var hull = new PartType(PartKind.Hull, 1);
+        var bill = new System.Collections.Generic.List<(PartKind, int, int)> { (PartKind.Hull, 1, 4) };
+        p.Vault.DepositPart(hull, 3, Vec3.Zero);
+        StringAssert.Contains("blueprint", p.Yard(bill, _ => false, true));
+        StringAssert.Contains("Short of", p.Yard(bill, _ => true, true));
+        Assert.AreEqual(3, p.Vault.PartCount(hull));
+        foreach (RecipePart r in PartRecipes.For(PartKind.Hull)) p.Vault.Add(r.Matter, 100);
+        double before = p.Vault.Total;
+        Assert.IsNull(p.Yard(bill, _ => true, false));
+        Assert.AreEqual(before, p.Vault.Total, 1e-6, "asking takes nothing");
+        Assert.IsNull(p.Yard(bill, _ => true, true));
+        Assert.AreEqual(0, p.Vault.PartCount(hull));
+        Assert.AreEqual(before - 4 * hull.Mass, p.Vault.Total, 1e-3);
+        Assert.IsNotNull(new EngineProject().Yard(bill, null, false), "no yard, no ship");
+    }
+
     static BodyContents Rock(float iron, float basalt) { var c = new BodyContents(); c.Add(Matter.Iron, iron); c.Add(Matter.Basalt, basalt); return c; }
 
     [Test] public void TheGroundGrinderFillsTheVaultWithWholeBodiesOnly()

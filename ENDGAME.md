@@ -27,7 +27,10 @@ Finishing the engine isn't needed to gain from them. What is built says so.
   - **To solve:** a body near a ship (200 m) loads as a real one, so the array must let go of it or keep it a stand-in; and a body already mined
     keeps its voxels in a file while its record has only the Mass it started with, so what is left in it must be saved or counted.
 - **Vault factories:** Factories and crafting machines at the site work straight from the vault.
+  Built 2026-12-22 (`EngineProject.Factories.cs`): three factories, one order each, 400 Mass a second; what goes into a product is made on the way. Parts need
+  their blueprints. They run wherever the player is, while the game runs.
 - **Home shipyard:** pick a design from the Ship catalog and the site builds it from vault matter.
+  Built 2026-12-22 (`EngineProject.Yard`): finished parts in the vault are used first, the rest need blueprints. The ship appears beside the player's.
 - **Engine unlocks:** the **Moovium thruster** (a new part) and the **Moovium omni-thruster** come from the Celestial Engine. The stations must then stop
   selling the omni one. The Propellant omni-thruster stays, and a **Photon omni-thruster** joins it. Built 2026-12-22 (`PartDef.EngineUnlock`,
   `OmniShare`): a station that used to roll the Moovium omni sells the Photon omni in its place.
@@ -49,6 +52,7 @@ Finishing the engine isn't needed to gain from them. What is built says so.
     Rocks kept their places; what untouched ones hold changed in existing saves.
 - **Planet-sized Refinery and Electrolysis:** they work through the vault's Regolith, Basalt, Water ice and Ammonia (the user turned the proposed
   "matter converter" into this).
+  Built 2026-12-22: a switch for each of the four, off at first, 500 Mass a second each.
 - **Planetcrete:** the site presses Basalt and Regolith into blocks for the foundations, so the early stages are built mostly from common rock.
 - **The trace elements need nothing new** (checked 2026-12-22): Phosphorus, Potassium, Tungsten and Neodymium are already in asteroids, moons and planets
   (6.5%, 7%, 3.4% and 1.2% of asteroids hold them), so Moovium and Gravitite can be made from mined matter.
