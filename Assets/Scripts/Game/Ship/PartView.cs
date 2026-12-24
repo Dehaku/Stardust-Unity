@@ -18,6 +18,20 @@ public class PartView : MonoBehaviour
     [SerializeField] Transform flame;
     /// <summary>The flame is a glow round the part (an omni-thruster): it grows evenly with the throttle instead of stretching along Z.</summary>
     [SerializeField] bool flameEvenly;
+    [Tooltip("How big an even flame is when it is only just on, as a share of its full size (a glow held in a cage hardly grows).")]
+    [SerializeField, Range(0f, 1f)] float flameFrom = 0.4f;
+
+    /// <summary>A model of its own for the bigger tiers.</summary>
+    [System.Serializable]
+    public struct TierLook
+    {
+        public GameObject look;
+        [Tooltip("The first tier drawn with it.")]
+        public int fromTier;
+    }
+    [Tooltip("Parts with different models for bigger tiers (the Storage bay), smallest first: the last one whose tier is reached is shown. Empty: one model, scaled.")]
+    [SerializeField] TierLook[] tierLooks;
+
     [Tooltip("The towing tether's emitter: the beam starts here and points along its +Z.")]
     [SerializeField] Transform emitter;
     [Tooltip("A see-through shell just outside the part's box, lit by its heat (made by Stardust/Build Game Scene). Hidden while the part is cool.")]
@@ -110,6 +124,12 @@ public class PartView : MonoBehaviour
         if (tierSet && tier == Tier) return;
         tierSet = true;
         Tier = tier;
+        if (tierLooks != null && tierLooks.Length > 0)
+        {
+            int shown = 0;
+            for (int i = 1; i < tierLooks.Length; i++) if (tier >= tierLooks[i].fromTier) shown = i;
+            for (int i = 0; i < tierLooks.Length; i++) if (tierLooks[i].look != null) tierLooks[i].look.SetActive(i == shown);
+        }
         Int3 one = def.Size, size = def.SizeAt(tier);
         if (kind == PartKind.CargoBay)
         {
@@ -373,7 +393,7 @@ public class PartView : MonoBehaviour
         flameLevel = level;
         bool on = level > 0.02f;
         if (flame.gameObject.activeSelf != on) flame.gameObject.SetActive(on);
-        if (on && flameEvenly) flame.localScale = flameScale * (0.4f + 0.6f * level);
+        if (on && flameEvenly) flame.localScale = flameScale * (flameFrom + (1f - flameFrom) * level);
         else if (on) flame.localScale = new Vector3(flameScale.x * (0.6f + 0.4f * level), flameScale.y * (0.6f + 0.4f * level), flameScale.z * level);
     }
 }

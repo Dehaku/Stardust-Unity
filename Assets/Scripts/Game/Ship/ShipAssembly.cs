@@ -19,6 +19,8 @@ public class ShipAssembly : MonoBehaviour, IPartPanelSource
     [Header("Part looks (made by Stardust/Build Game Scene)")]
     [Tooltip("A look for each kind of part, in PartKind order. Each is a prefab with a PartView, centred on the part's box and facing +Z.")]
     [SerializeField] PartView[] partPrefabs;
+    [Tooltip("The open-works looks (made by Stardust/Build New Part Looks), in PartKind order. An empty slot uses the original look.")]
+    [SerializeField] PartView[] newPartPrefabs;
     [Tooltip("Drawn on a part while it builds.")]
     [SerializeField] Material scaffoldMaterial;
     [SerializeField] Material ghostValidMaterial;
@@ -216,6 +218,22 @@ public class ShipAssembly : MonoBehaviour, IPartPanelSource
             if (c != null) c.enabled = false; // the grinder part's own box is the collider
         }
         design = new ShipDesign(); // the ship has no design until its Ship gives it one (SetDesign)
+        PartLooks.Changed += RemakeViews;
+    }
+
+    void OnDestroy() => PartLooks.Changed -= RemakeViews;
+
+    /// <summary>The set of part models changed (Settings): every look is made again, as it was. Changed then has the tools and doors pick up the new ones.</summary>
+    void RemakeViews()
+    {
+        if (builder == null) return;
+        foreach (PartView v in views.Values) if (v != null) { v.gameObject.SetActive(false); Destroy(v.gameObject); }
+        views.Clear();
+        foreach (ShipPart p in design.Parts) CreateView(p, p.Built);
+        foreach (BuildJob job in builder.Queue.Jobs)
+            if (job.IsRemoval && !job.Cancelled && job.Part != null && views.TryGetValue(job.Part.Id, out PartView marked)) marked.SetTint(removalFrom);
+        for (int i = 0; i < shownFlame.Length; i++) shownFlame[i] = 0f;
+        Recompute();
     }
 
     /// <summary>Makes the looks and the build queue for the design: unbuilt scaffolds (from a save) wait for a drone again. The undo history starts empty.</summary>
@@ -446,7 +464,13 @@ public class ShipAssembly : MonoBehaviour, IPartPanelSource
     }
 
     public PartView ViewOf(ShipPart part) => part != null && views.TryGetValue(part.Id, out PartView v) ? v : null;
-    public PartView Prefab(PartKind kind) => partPrefabs != null && (int)kind < partPrefabs.Length ? partPrefabs[(int)kind] : null;
+    /// <summary>The look of a kind of part, from the set the player chose (PartLooks).</summary>
+    public PartView Prefab(PartKind kind)
+    {
+        int k = (int)kind;
+        if (!PartLooks.Original && newPartPrefabs != null && k < newPartPrefabs.Length && newPartPrefabs[k] != null) return newPartPrefabs[k];
+        return partPrefabs != null && k < partPrefabs.Length ? partPrefabs[k] : null;
+    }
 
     /// <summary>Where a part of this kind, turned, with its box's lowest corner at Origin, sits on the ship (local position and rotation of its look).</summary>
     public static void PoseOf(PartKind kind, Rot24 rotation, Int3 origin, out Vector3 position, out Quaternion orientation) =>
@@ -568,6 +592,7 @@ public class ShipAssembly : MonoBehaviour, IPartPanelSource
         if (grinder != null)
         {
             grinder.enabled = hasGrinder;
+            grinder.ShowLook(PartLooks.Original);
             if (hasGrinder) grinder.SinkFrom = grinderPart.Center;
             if (hasGrinder && grinder.Tier != grinderPart.Tier) grinder.Tier = grinderPart.Tier; // the part's tier sets the rig's width and the melt speed
         }

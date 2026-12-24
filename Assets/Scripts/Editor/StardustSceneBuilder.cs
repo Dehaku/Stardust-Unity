@@ -770,7 +770,10 @@ public static partial class StardustSceneBuilder
     }
 
     /// <summary>One kind's look, saved as its prefab (Prefabs/Stardust/Parts/Part_X.prefab).</summary>
-    static PartView MakePartPrefab(PartDef def, PartMaterials m)
+    static PartView MakePartPrefab(PartDef def, PartMaterials m) => SavePrefab(MakePartLook(def, m), $"Parts/Part_{def.Kind}").GetComponent<PartView>();
+
+    /// <summary>One kind's original look, wired up, in the open scene (the new look starts from it: StardustSceneBuilder.NewLooks).</summary>
+    static GameObject MakePartLook(PartDef def, PartMaterials m)
     {
         {
             var root = new GameObject("Part_" + def.Kind);
@@ -872,8 +875,7 @@ public static partial class StardustSceneBuilder
                 }
             }
             if ((def.Thrust > 0f && !def.Omni) || ReactorRules.IsPump(def.Kind)) ThrustArrow(t, view, m); // an omni-thruster pushes every way: no arrow; a pump's shows where the heat goes
-            GameObject saved = SavePrefab(root, $"Parts/Part_{def.Kind}");
-            return saved.GetComponent<PartView>();
+            return root;
         }
     }
 

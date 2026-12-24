@@ -45,6 +45,7 @@ public static class CargoBayShape
         }
         Transform shell = root.Find("Heat glow");
         if (shell != null) shell.localScale = new Vector3(w, h, d) + Vector3.one * 0.04f;
+        if (root.TryGetComponent(out CargoBayMeshes meshes)) meshes.Fit(size); // the new look, after the door pivots are in place
     }
 
     static void Put(Transform parent, string name, Vector3 position, Vector3 scale)

@@ -200,11 +200,13 @@ public class ShipBuildMode : MonoBehaviour
         for (int i = 0; i < aNudge.Length; i++) aNudge[i] = buildActions[nudgeNames[i]];
         if (active) buildActions.Enable();
         assembly.Notice += Say;
+        PartLooks.Changed += DropGhosts;
     }
 
     void OnDisable()
     {
         assembly.Notice -= Say;
+        PartLooks.Changed -= DropGhosts;
         if (active) Leave();
         shipActions?.Dispose();
         buildActions?.Dispose();
@@ -1111,6 +1113,16 @@ public class ShipBuildMode : MonoBehaviour
         pasteGhosts.End();
     }
 
+    /// <summary>The set of part models changed: the ghosts are made again from the new ones when next shown.</summary>
+    void DropGhosts()
+    {
+        HideGhost();
+        ghostMaterial = null;
+        for (int i = 0; i < ghosts.Length; i++) if (ghosts[i] != null) { Destroy(ghosts[i].gameObject); ghosts[i] = null; }
+        pasteGhosts?.Destroy(); selectionGhosts?.Destroy(); removeGhosts?.Destroy(); anchorGhosts?.Destroy();
+        pasteGhosts = selectionGhosts = removeGhosts = anchorGhosts = null;
+    }
+
     void HideGhost()
     {
         if (ghost != null) ghost.gameObject.SetActive(false);
@@ -1168,5 +1180,10 @@ public class ShipBuildMode : MonoBehaviour
         }
 
         public void Clear() { Begin(); End(); }
+
+        public void Destroy()
+        {
+            foreach (List<PartView> looks in pool) foreach (PartView v in looks) if (v != null) UnityEngine.Object.Destroy(v.gameObject);
+        }
     }
 }

@@ -5,7 +5,8 @@ using UnityEngine;
 /// The grinder's shredder: counter-rotating shafts of hooked cutter discs across the harvest zone, like a twin-shaft metal shredder.
 /// Visual only: no colliders, nothing physical, so it never touches the grinding, the docking stand-ins or part damage.
 /// Lives on the Grinder Rig (the player's ship and every fleet vessel's copy of it) and builds its shafts at run time from a 1 m rotor
-/// module (Blender/shredder_rotor.py), as many shafts as fit the grinder's width; it rebuilds when the tier changes the width.
+/// module, as many shafts as fit the grinder's width; it rebuilds when the tier changes the width, or the player changes the part looks (PartLooks).
+/// Two sets: the original (Blender/shredder_rotor.py) and the open-works industrial one (Blender/parts_shredder.py: bolted teeth, bearing mounts).
 /// The shafts spin with the grinder's harvest rate (spin up, coast down) and the hook tips glow hot while they bite.
 /// Everything is local to the rig, so an origin shift changes nothing.
 /// </summary>
@@ -16,6 +17,12 @@ public class GrinderShredder : MonoBehaviour
     [SerializeField] Mesh bearing;       // the block each shaft end sits in
     [SerializeField] Mesh cheek;         // a 1 m block: the side plate holding a column of bearings, tied back to the grinder's face
     [SerializeField] Material steel, edge;
+    [Header("The new look (made by Stardust/Build New Part Looks)")]
+    [SerializeField] LookPart[] newRotor;                       // the same module and turn, a mesh a material
+    [SerializeField] LookPart[] newMount;                       // holds the +X end of a shaft; turned half round for the other end
+    [SerializeField] LookPart[] newLink;                        // ties a mount to the next, 2 m away; its origin is halfway
+    [SerializeField, Min(0)] int newEdge = 1;                   // which piece of newRotor is the teeth's hard tips
+    [Header("Layout")]
     [SerializeField, Min(1f)] float shaftSpacing = 2f;          // between shaft centres (the discs are 2.24 m across, so they interleave)
     [SerializeField] float faceGap = 1.05f;                     // shaft centres in front of the grinder's face
     [SerializeField] float fullSpeed = 160f;                    // degrees a second at the full harvest rate
@@ -24,17 +31,24 @@ public class GrinderShredder : MonoBehaviour
     [SerializeField, Min(0.1f)] float fullRate = 8f;            // the grinder's Rate (Mass a second) that counts as full speed; a tier 1 grinder bites at about 5
     [SerializeField] Color hotEdge = new Color(1.4f, 0.5f, 0.08f); // the hook tips' glow at full speed (HDR)
 
+    /// <summary>One material's mesh of a new look model.</summary>
+    [System.Serializable]
+    public struct LookPart { public Mesh mesh; public Material material; }
+
     Grinder grinder;
     Transform holder;
     readonly List<Transform> shafts = new List<Transform>();
     readonly List<Quaternion> shaftBase = new List<Quaternion>();
     readonly List<Renderer> edgeRenderers = new List<Renderer>();
     MaterialPropertyBlock block;
-    int builtWidth = -1;
+    int builtWidth = -1, edgeSlot = 1;
+    bool builtNew;
     float share, angle, shownGlow = -1f;
 
     static readonly int EmissionId = Shader.PropertyToID("_EmissionColor");
     static readonly Dictionary<int, Mesh> shaftMeshes = new Dictionary<int, Mesh>(); // one combined mesh per shaft length, shared by every ship
+    static readonly Dictionary<int, Mesh> newShaftMeshes = new Dictionary<int, Mesh>(), mountMeshes = new Dictionary<int, Mesh>(); // the new look's, by width
+    const int LightFrom = 15; // grinders this wide and up (tier 6) use their teeth's first level of detail: hundreds of them, seen from further off
 
     /// <summary>0..1: how fast the shafts turn now, as a share of full speed.</summary>
     public float Share => share;
@@ -47,7 +61,8 @@ public class GrinderShredder : MonoBehaviour
         using var profileLateUpdate = ProfileLateUpdate.Auto();
         if (grinder == null || rotorModule == null) return;
         int width = grinder.Width;
-        if (width != builtWidth) Build(width);
+        bool wantNew = !PartLooks.Original && newRotor != null && newRotor.Length > 0;
+        if (width != builtWidth || wantNew != builtNew) Build(width, wantNew);
 
         float target = grinder.isActiveAndEnabled && grinder.Working ? Mathf.Lerp(biteShare, 1f, Mathf.Clamp01(grinder.Rate / fullRate)) : 0f;
         float rate = target > share ? 1f / spinUp : 1f / coastDown;
@@ -67,13 +82,15 @@ public class GrinderShredder : MonoBehaviour
         shownGlow = glow;
         block ??= new MaterialPropertyBlock();
         block.SetColor(EmissionId, hotEdge * glow);
-        foreach (Renderer r in edgeRenderers) if (r != null) r.SetPropertyBlock(block, 1);
+        foreach (Renderer r in edgeRenderers) if (r != null) r.SetPropertyBlock(block, edgeSlot);
     }
 
     /// <summary>Lays out the shafts for a grinder this many metres wide: across the face, centred, as many as fit at shaftSpacing.</summary>
-    void Build(int width)
+    void Build(int width, bool newLook)
     {
         builtWidth = width;
+        builtNew = newLook;
+        edgeSlot = newLook ? newEdge : 1;
         if (holder != null) Destroy(holder.gameObject);
         shafts.Clear(); shaftBase.Clear(); edgeRenderers.Clear();
         shownGlow = -1f;
@@ -86,9 +103,17 @@ public class GrinderShredder : MonoBehaviour
 
         int modules = Mathf.Max(1, width - 1);                          // half a metre at each end for the bearings
         int count = Mathf.Max(2, Mathf.RoundToInt((width - 1f) / shaftSpacing));
-        Mesh shaftMesh = ShaftMesh(rotorModule, modules);
+        Mesh shaftMesh = newLook ? NewShaftMesh(width, modules) : ShaftMesh(rotorModule, modules);
+        Material[] shaftMaterials = newLook ? System.Array.ConvertAll(newRotor, p => p.material) : new[] { steel, edge };
         float bearingX = modules * 0.5f + 0.2f;
-        if (cheek != null)
+        if (newLook)
+        {
+            var mounts = new GameObject("Mounts");
+            mounts.transform.SetParent(holder, false);
+            mounts.AddComponent<MeshFilter>().sharedMesh = MountMesh(width, count);
+            mounts.AddComponent<MeshRenderer>().sharedMaterials = System.Array.ConvertAll(newMount, p => p.material);
+        }
+        else if (cheek != null)
         {
             // A side plate at each end, in line with the face's side trim: from just inside the face out past the bearings, and over
             // every shaft, so the bearings sit in it and the shafts are held by the grinder rather than floating in front of it.
@@ -118,10 +143,10 @@ public class GrinderShredder : MonoBehaviour
             shafts.Add(shaft); shaftBase.Add(baseRotation);
             shaft.gameObject.AddComponent<MeshFilter>().sharedMesh = shaftMesh;
             var r = shaft.gameObject.AddComponent<MeshRenderer>();
-            r.sharedMaterials = new[] { steel, edge };
+            r.sharedMaterials = shaftMaterials;
             edgeRenderers.Add(r);
 
-            if (bearing == null) continue;
+            if (newLook || bearing == null) continue;
             for (int side = -1; side <= 1; side += 2)
             {
                 var b = new GameObject("Bearing").transform;
@@ -130,6 +155,83 @@ public class GrinderShredder : MonoBehaviour
                 b.gameObject.AddComponent<MeshFilter>().sharedMesh = bearing;
                 b.gameObject.AddComponent<MeshRenderer>().sharedMaterial = steel;
             }
+        }
+    }
+
+    /// <summary>The new look's shaft: this many modules end to end, a submesh a material.</summary>
+    Mesh NewShaftMesh(int width, int modules)
+    {
+        if (newShaftMeshes.TryGetValue(width, out Mesh cached) && cached != null) return cached;
+        var merge = new Merge(newRotor.Length, width >= LightFrom);
+        for (int k = 0; k < modules; k++)
+            for (int p = 0; p < newRotor.Length; p++) merge.Add(newRotor[p].mesh, p, Matrix4x4.Translate(new Vector3(k - (modules - 1) * 0.5f, 0f, 0f)));
+        return newShaftMeshes[width] = merge.Make("Shredder shaft new x" + modules);
+    }
+
+    /// <summary>
+    /// Everything that holds the new look's shafts, as one mesh: a mount at both ends of each, and the links between them. The models are made for a 5 m
+    /// grinder; a wider one's stand further out.
+    /// </summary>
+    Mesh MountMesh(int width, int count)
+    {
+        if (mountMeshes.TryGetValue(width, out Mesh cached) && cached != null) return cached;
+        var merge = new Merge(newMount.Length, false);
+        Matrix4x4 outward = Matrix4x4.Translate(new Vector3(width * 0.5f - 2.5f, 0f, 0f));
+        for (int side = 0; side < 2; side++)
+            for (int i = 0; i < count; i++)
+            {
+                float y = ((count - 1) * 0.5f - i) * shaftSpacing;
+                Matrix4x4 turn = Matrix4x4.Rotate(Quaternion.Euler(0f, 0f, side * 180f)) * outward;
+                for (int p = 0; p < newMount.Length; p++) merge.Add(newMount[p].mesh, p, Matrix4x4.Translate(new Vector3(0f, y, 0f)) * turn);
+                if (i + 1 == count || newLink == null) continue;
+                foreach (LookPart link in newLink)
+                    merge.Add(link.mesh, System.Array.FindIndex(newMount, m => m.material == link.material), Matrix4x4.Translate(new Vector3(0f, y - shaftSpacing * 0.5f, 0f)) * turn);
+            }
+        return mountMeshes[width] = merge.Make("Shredder mounts " + width + " m");
+    }
+
+    /// <summary>Joins copies of meshes into one, a submesh a slot. Mesh.CombineMeshes would take every level of detail of these at once.</summary>
+    class Merge
+    {
+        readonly List<Vector3> vertices = new List<Vector3>(), normals = new List<Vector3>(), from = new List<Vector3>();
+        readonly List<Vector2> uvs = new List<Vector2>(), fromUvs = new List<Vector2>();
+        readonly List<int> indices = new List<int>();
+        readonly List<int>[] slots;
+        readonly bool light;
+
+        public Merge(int slotCount, bool light)
+        {
+            this.light = light;
+            slots = new List<int>[slotCount];
+            for (int i = 0; i < slotCount; i++) slots[i] = new List<int>();
+        }
+
+        /// <summary>Adds a mesh, turned and moved but never mirrored.</summary>
+        public void Add(Mesh mesh, int slot, Matrix4x4 at)
+        {
+            if (mesh == null || slot < 0) return;
+            int start = vertices.Count;
+            mesh.GetVertices(from);
+            foreach (Vector3 v in from) vertices.Add(at.MultiplyPoint3x4(v));
+            mesh.GetNormals(from);
+            foreach (Vector3 n in from) normals.Add(at.MultiplyVector(n));
+            mesh.GetUVs(0, fromUvs);
+            uvs.AddRange(fromUvs);
+            mesh.GetTriangles(indices, 0, light && mesh.lodCount > 1 ? 1 : 0, true);
+            foreach (int i in indices) slots[slot].Add(start + i);
+        }
+
+        public Mesh Make(string name)
+        {
+            var mesh = new Mesh { name = name, indexFormat = vertices.Count > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16 };
+            mesh.SetVertices(vertices);
+            mesh.SetNormals(normals);
+            if (uvs.Count == vertices.Count) mesh.SetUVs(0, uvs);
+            mesh.subMeshCount = slots.Length;
+            for (int i = 0; i < slots.Length; i++) mesh.SetTriangles(slots[i], i, false);
+            mesh.RecalculateBounds();
+            mesh.UploadMeshData(true);
+            return mesh;
         }
     }
 

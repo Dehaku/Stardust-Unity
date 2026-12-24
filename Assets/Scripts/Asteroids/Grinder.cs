@@ -50,6 +50,12 @@ public class Grinder : MonoBehaviour, IPartPanelSource
     [Header("Readout")]
     [SerializeField] TMP_Text readout;
     [SerializeField] Renderer zoneRenderer;
+    [Tooltip("The original look's objects (the block and its trim), hidden while the new look is shown.")]
+    [SerializeField] GameObject[] originalLook;
+    [Tooltip("The new look (made by Stardust/Build New Part Looks), modelled 5 m wide.")]
+    [SerializeField] Transform newLook;
+    [Tooltip("The new look's hot throat: glows like the original's face strip.")]
+    [SerializeField] Renderer newZone;
     [SerializeField] Color zoneIdleColor = new Color(1f, 0.45f, 0.1f, 0.08f);
     [SerializeField] Color zoneGrindingColor = new Color(1f, 0.55f, 0.1f, 0.35f);
 
@@ -238,6 +244,7 @@ public class Grinder : MonoBehaviour, IPartPanelSource
         float w = Width;
         appliedTier = tier;
         if (body != null) body.localScale = Vector3.one * w;
+        if (newLook != null) newLook.localScale = Vector3.one * (w / 5f);
         if (harvestZone != null)
         {
             harvestZone.localScale = new Vector3(w, w, zoneDepth);
@@ -264,6 +271,14 @@ public class Grinder : MonoBehaviour, IPartPanelSource
         }
         Rigidbody rb = ownBody != null ? ownBody : GetComponent<Rigidbody>();
         if (setsMass && rb != null) rb.mass = w * w * w * BlockMass;
+    }
+
+    /// <summary>Draws the grinder with its original look or the new one (PartLooks; GrinderShredder changes the shafts itself).</summary>
+    public void ShowLook(bool original)
+    {
+        if (newLook == null) return;
+        newLook.gameObject.SetActive(!original);
+        if (originalLook != null) foreach (GameObject g in originalLook) if (g != null) g.SetActive(original);
     }
 
     static void SetTrim(Transform t, Vector3 position, Vector3 scale)
@@ -1061,13 +1076,14 @@ public class Grinder : MonoBehaviour, IPartPanelSource
         Rate = windowMass / RateWindow;
 
         glow = Mathf.MoveTowards(glow, Working ? 1f : 0f, Time.deltaTime * 3f);
-        if (zoneRenderer != null)
+        Renderer zone = newLook != null && newLook.gameObject.activeSelf ? newZone : zoneRenderer;
+        if (zone != null)
         {
             zoneBlock ??= new MaterialPropertyBlock();
-            zoneRenderer.GetPropertyBlock(zoneBlock);
+            zone.GetPropertyBlock(zoneBlock);
             Color c = Color.Lerp(zoneIdleColor, zoneGrindingColor, glow * (0.8f + 0.2f * Mathf.Sin(Time.time * 12f)));
             zoneBlock.SetColor("_EmissionColor", c); // the face strip glows (emission on an opaque, lit surface): dim when idle, bright while grinding
-            zoneRenderer.SetPropertyBlock(zoneBlock);
+            zone.SetPropertyBlock(zoneBlock);
         }
 
         if (readout == null) return;

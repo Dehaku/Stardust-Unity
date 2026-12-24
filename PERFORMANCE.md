@@ -110,6 +110,9 @@ How memory behaves there:
 
 ## 6. Findings
 
+- **2026-12-23, new part models** (editor, the Nomad with one of every part, 69 parts, 3 rounds of 150 frames each way). Same number of pieces as the old
+  boxes. Without Mesh LODs: 1.63 million triangles a frame against 0.48 million, 10.8 ms against 9.7. With them (`generateMeshLods` in the importer): 0.91
+  million, 10.7 ms against 10.8, the same within noise. Not measured in a web build yet.
 - **2026-12-21, web build session (before fixes):** frame 26 ms average, p99 57 ms. Managed `held` rose from 25 MB to about 470 MB and kept
   rising (321 to 466 MB) while almost no bodies were loaded: something accumulates. Up to about 230 MB of garbage a minute on top. Page heap
   512 MB to 1391 MB. Hitches mostly `bodies generating`, `collider cut`, physics catch-up steps and `GC`.
