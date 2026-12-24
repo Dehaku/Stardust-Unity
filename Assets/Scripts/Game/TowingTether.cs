@@ -538,7 +538,8 @@ public class TowingTether : MonoBehaviour, IPartPanelSource
             Vector3 toCentre = centre - face;
             float reach = toCentre.magnitude;
             if (Vector3.Dot(toCentre, forward) <= 0f) heldGap = 0f; // the centre is already at or behind the face
-            else heldGap = BodyRaycast.Raycast(new Ray(face, toCentre / Mathf.Max(1e-3f, reach)), reach, shipBody, out BodyHit gapHit) ? gapHit.distance : 0f;
+            else heldGap = BodyRaycast.Raycast(new Ray(face, toCentre / Mathf.Max(1e-3f, reach)), reach, shipBody, out BodyHit gapHit) ? gapHit.distance
+                : Mathf.Max(0f, reach - (float)BodyResolution.RadiusOfMass(latchedBody.VisibleMass)); // a rock drilled through its middle: the ray finds nothing
         }
 
         Vector3 target = shipBody.GetPointVelocity(centre);

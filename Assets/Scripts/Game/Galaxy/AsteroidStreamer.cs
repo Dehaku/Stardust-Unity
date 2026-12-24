@@ -298,7 +298,8 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
         if (ship == null || ship.State == null || bodyPrefab == null || AsteroidPoly.Active == null) return false;
         state = ship.State;
         store = new WorldStore();
-        if (state.GalaxySeed == 0)
+        bool newGalaxy = state.GalaxySeed == 0;
+        if (newGalaxy)
         {
             // A new game: a new galaxy. Whatever world the last game left is another galaxy's.
             state.GalaxySeed = NewSeed();
@@ -310,6 +311,7 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
         generator = new AsteroidGenerator(seed);
         bigLayout = new BigBodyLayout(seed);
         records = store.Load(seed);
+        if (newGalaxy) PlaceFirstRock();
         HomeParking.Ensure(gameObject); // the hand-placed bodies parked while the ship is far from them
         SunView.Ensure(gameObject); // draws the stars and steers the sun light
         GasGiantView.Ensure(gameObject); // draws the gas giants (and their weather)
@@ -322,6 +324,16 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
         CometSpawner.Ensure(gameObject); // the comets passing by (transient, instanced)
         initialised = true;
         return true;
+    }
+
+    /// <summary>A new First Hour game gets its first rock (FirstRock): a body of this world like any other, that the First Hour's marker finds by its id.</summary>
+    void PlaceFirstRock()
+    {
+        if (state.FirstHour == null) return;
+        BodyRecord rock = FirstRock.Make(generator, records.NewId);
+        if (rock == null) { Debug.Log("[Stardust] No room for the First Hour's rock: its marker uses the nearest one."); return; }
+        records.Put(rock);
+        state.FirstHour.Rock = rock.Id.Key;
     }
 
     static long NewSeed()

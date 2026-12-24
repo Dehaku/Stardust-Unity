@@ -16,16 +16,16 @@ public sealed class FirstHourTracker
     string lineOne, lineTwo;
 
     /// <summary>The two lines for the tracker, or false when the First Hour shows nothing (none, hidden or done).</summary>
-    public bool Lines(FirstHour fh, int credits, string accentHex, string dimHex, out string first, out string second)
+    public bool Lines(FirstHour fh, EngineProject engine, string accentHex, string dimHex, out string first, out string second)
     {
         first = second = null;
         if (fh == null || fh.Hidden || fh.Done) return false;
         Goal g = fh.Current;
-        long key = g.Kind == FirstHourGoal.Credits ? credits : g.Counts ? (long)fh.Counted : 0L;
+        long key = g.Kind == FirstHourGoal.SurveyCamp ? (long)FirstHourRunner.SurveyGiven(engine) : g.Counts ? (long)fh.Counted : 0L;
         bool newGoal = fh != lineFor || fh.Step != step;
         if (newGoal || key != countKey)
         {
-            var facts = new FirstHourFacts { Credits = credits };
+            var facts = new FirstHourFacts { SurveyGiven = FirstHourRunner.SurveyGiven(engine) };
             string progress = fh.ProgressText(facts, CultureInfo.InvariantCulture);
             sb.Clear();
             sb.Append("<color=#").Append(accentHex).Append(">FIRST HOUR ").Append(fh.Step + 1).Append('/').Append(fh.Count).Append("</color>  <b>").Append(g.Title).Append("</b>");

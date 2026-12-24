@@ -10,14 +10,12 @@ public enum FetchStage
     Waiting,
     /// <summary>Flying to the chosen asteroid.</summary>
     Approaching,
-    /// <summary>In tether range: latching the tractor beam onto it.</summary>
+    /// <summary>In tether range: latching the Towing tether onto it.</summary>
     Latching,
     /// <summary>Latched: reeling it in, then towing it to the grinder's face.</summary>
     Towing,
-    /// <summary>The asteroid is in front of the face: the clamps are asked to weld it.</summary>
-    Clamping,
-    /// <summary>No clamp holds it (or none reaches): the tractor holds it still while the grinder works.</summary>
-    Holding,
+    /// <summary>The asteroid is in front of the face: pushing it in as the grinder eats it (FetchFeed).</summary>
+    Feeding,
 }
 
 /// <summary>Where the tug should go this step (the host turns it into an autopilot goal).</summary>
@@ -33,19 +31,17 @@ public enum FetchMove
     ReelIn,
     /// <summary>Tow the asteroid to the grinder's face (staging point first, then slowly up to the face).</summary>
     Tow,
-    /// <summary>Stay on the delivery post, still.</summary>
-    HoldPost,
+    /// <summary>At the face: push the asteroid into the grinder as it melts, or hold it just clear while the grinder can't take any.</summary>
+    Feed,
 }
 
 /// <summary>What the tug does once.</summary>
 public enum FetchAct
 {
     None,
-    /// <summary>Latch the tractor beam onto the chosen asteroid.</summary>
+    /// <summary>Latch the Towing tether onto the chosen asteroid.</summary>
     Latch,
-    /// <summary>Engage the clamps of the grinder's group.</summary>
-    EngageClamps,
-    /// <summary>Let go of the asteroid with the tractor (the clamps hold it, or it is given up).</summary>
+    /// <summary>Let go of the asteroid (a clamp holds it, or it is given up).</summary>
     ReleaseTether,
 }
 
@@ -70,7 +66,7 @@ public struct FetchInput
     public bool BurnsPropellant;
     public float Propellant;
     public float ChargeFraction;
-    /// <summary>The tractor is shut down for heat (it can't latch until it cools).</summary>
+    /// <summary>The tether is shut down for heat (it can't latch until it cools).</summary>
     public bool TractorHot;
     public bool TargetExists;
     /// <summary>The grinder ship is simulated (not frozen far away).</summary>
@@ -84,8 +80,10 @@ public struct FetchInput
     public bool GrinderBusy;
     /// <summary>Another tug is bringing the grinder a body right now (this tug's own rock in the zone doesn't count).</summary>
     public bool OthersBusy;
-    /// <summary>The target group has mooring clamps.</summary>
-    public bool HasClamps;
+    /// <summary>Why the grinder can't take rock now ("is switched off", "has no power", "has a full hold"), or null when it can.</summary>
+    public string GrinderStopped;
+    /// <summary>The grinder is taking rock right now.</summary>
+    public bool GrinderWorking;
     /// <summary>A clamp of the group holds the asteroid.</summary>
     public bool Clamped;
 
@@ -101,11 +99,11 @@ public struct FetchInput
     public bool RockValid;
     /// <summary>Its Mass is known now and is more than the tug can tow.</summary>
     public bool RockTooHeavy;
-    /// <summary>The tractor's end is within latching reach of it.</summary>
+    /// <summary>The tether's end is within latching reach of it.</summary>
     public bool CanLatch;
     /// <summary>Metres from the tug to the asteroid's surface.</summary>
     public float Gap;
-    /// <summary>The tractor is latched onto the chosen asteroid.</summary>
+    /// <summary>The tether is latched onto the chosen asteroid.</summary>
     public bool Latched;
     /// <summary>It is reeled in against the tug's nose.</summary>
     public bool AtNose;
@@ -113,8 +111,10 @@ public struct FetchInput
     public float RockToDeliver;
     /// <summary>The asteroid's speed relative to the grinder ship, m/s.</summary>
     public float RockSpeed;
-    /// <summary>The tug has arrived at its delivery post and is nearly still.</summary>
+    /// <summary>The tug has arrived at its delivery post, faces the grinder and is nearly still.</summary>
     public bool AtPost;
+    /// <summary>The tug is still in front of the grinder's face, near enough to feed it.</summary>
+    public bool AtFace;
 }
 
 /// <summary>What the order asks of the host this step.</summary>
@@ -140,9 +140,7 @@ public static class FetchRules
     public const float HoldAcceleration = 1.5f;
     /// <summary>The share of the tug's thrust the held body's reaction may use, so the tug keeps enough to steer and brake.</summary>
     public const float ThrustShare = 0.4f;
-    /// <summary>The rock's centre must be within this of its place in front of the face (metres)...</summary>
-    public const float DeliverDistance = 3f;
-    /// <summary>...and slower than this relative to the grinder (m/s).</summary>
+    /// <summary>On the post, the rock must be slower than this relative to the grinder (m/s) before it is fed in.</summary>
     public const float DeliverSpeed = 0.3f;
 
     /// <summary>
@@ -191,29 +189,6 @@ public static class FetchRules
     }
 
     /// <summary>
-    /// Where the rock's centre should be for the grinder to work it, in the grinder's frame of reference (the zone's centre, its facing out of the
-    /// face, half its depth). With no clamp the rock's centre sits half its radius (plus a quarter of the zone's half depth) out of the zone's
-    /// centre: the radius bounds the rock, and a lumpy rock's real surface is well inside it (about two thirds out, measured in Play), so aiming
-    /// by the full radius left rocks clamped just short of the zone. One that is too deep only meets the grinder's face. With a clamp (its probe centre and
-    /// facing, both given when ClampFacing is mostly across the zone's axis) the rock keeps that depth but moves sideways until its surface
-    /// reaches the clamp's probe, so the clamp can weld it.
-    /// </summary>
-    public static Vec3 DeliveryCentre(Vec3 zoneCentre, Vec3 zoneForward, float zoneHalfDepth, float rockRadius, bool hasClamp, Vec3 clampProbe, Vec3 clampFacing)
-    {
-        Vec3 u = zoneForward.Normalized;
-        float depth = 0.5f * rockRadius + 0.25f * zoneHalfDepth;
-        Vec3 onAxis = zoneCentre + u * depth;
-        if (!hasClamp) return onAxis;
-        Vec3 f = clampFacing.Normalized;
-        if (Math.Abs(f.Dot(u)) > 0.5f) return onAxis; // a clamp that faces along the axis can't be reached by shifting sideways
-        // Keep the depth; slide out along the clamp's facing until the rock's surface (a little inside the probe) reaches the probe.
-        float along = (onAxis - clampProbe).Dot(u);
-        float reach = Math.Max(0f, rockRadius - 0.4f);
-        float across = (float)Math.Sqrt(Math.Max(0f, reach * reach - along * along));
-        return clampProbe + u * along + f * across;
-    }
-
-    /// <summary>
     /// Where a waiting tug holds, in the grinder ship's own frame: about 40 m off a flank (alternating sides, and spread apart by ship id so
     /// several tugs don't share a spot), clear of the face.
     /// </summary>
@@ -235,18 +210,17 @@ public static class FetchRules
 
 /// <summary>
 /// The rules of the Fetch asteroids for a grinder order, over plain values (the host, FetchRunner, gives it what the tug sees and flies the tug by
-/// what it asks). It finds an asteroid the tug can tow, flies to it, latches the tractor, tows it to the grinder's face, has the clamps weld it
-/// (or keeps holding it with the tractor), and goes back to waiting for the grinder to be free. Nothing is saved: a tug loaded mid-order looks at
+/// what it asks). It finds an asteroid the tug can tow, flies to it, latches the Towing tether, tows it to the grinder's face, feeds it in
+/// until it is used up (FetchFeed says how), and goes back to waiting for the grinder to be free. Nothing is saved: a tug loaded mid-order looks at
 /// its surroundings and carries on from Seeking.
 /// </summary>
 public sealed class FetchBrain
 {
     public const float LatchRetrySeconds = 0.5f, LatchGiveUpSeconds = 8f;
-    public const float ClampRetrySeconds = 1f, ClampWaitSeconds = 8f;
     /// <summary>How long "Delivered" is shown, and the tug backs clear before it looks for another rock.</summary>
     public const float DeliveredSeconds = 4f;
-    /// <summary>A rock held with the tractor that the grinder isn't taking for this long is given up.</summary>
-    public const float IdleGiveUpSeconds = 25f;
+    /// <summary>A rock at the face that the grinder isn't taking for this long is backed out and set again; the second time it is given up.</summary>
+    public const float IdleRetrySeconds = 20f;
     /// <summary>Reeling a rock in to the nose takes no longer than this.</summary>
     public const float ReelGiveUpSeconds = 60f;
     /// <summary>On the post and still this long counts as in place, even if the rock lags a little.</summary>
@@ -260,19 +234,21 @@ public sealed class FetchBrain
 
     public FetchStage Stage { get; private set; } = FetchStage.Seeking;
 
-    float stageTime, retry, clampTimer, delivered, idle, post;
+    float stageTime, retry, delivered, idle, post;
+    int tries; // times this rock was set again because the grinder took none of it
 
     public void Reset()
     {
         Stage = FetchStage.Seeking;
-        stageTime = retry = clampTimer = delivered = idle = post = 0f;
+        stageTime = retry = delivered = idle = post = 0f;
+        tries = 0;
         recharging = false;
     }
 
     void Go(FetchStage stage)
     {
         Stage = stage;
-        stageTime = retry = clampTimer = idle = post = 0f;
+        stageTime = retry = idle = post = 0f;
     }
 
     static FetchCommand Say(FetchMove move, string status) => new FetchCommand { Move = move, Status = status };
@@ -287,7 +263,7 @@ public sealed class FetchBrain
         // The things that stop the order whatever it is doing (a held rock is let go of).
         string stop = null;
         if (!i.TargetExists) stop = "Waiting: the grinder ship is gone";
-        else if (!i.HasTractor) stop = "No tractor beam fitted: it can't tow";
+        else if (!i.HasTractor) stop = "No Towing tether fitted: it can't tow";
         else if (!i.TargetLive) stop = $"Waiting: {who} is far away";
         else if (!i.TargetHasGrinder) stop = $"{who} has no grinder";
         if (stop != null)
@@ -302,7 +278,7 @@ public sealed class FetchBrain
             case FetchStage.Seeking:
             {
                 if (delivered > 0f) return Say(FetchMove.ToWaitSpot, $"Delivered asteroid to {who}");
-                if (i.TractorHot) return Say(FetchMove.ToWaitSpot, "Tractor beam too hot: waiting for it to cool");
+                if (i.TractorHot) return Say(FetchMove.ToWaitSpot, "Towing tether too hot: waiting for it to cool");
                 if (i.BurnsPropellant && i.Propellant < SetOutPropellant) return Say(FetchMove.ToWaitSpot, $"Low on propellant ({i.Propellant:0}): put some in its storage");
                 if (i.ChargeKnown)
                 {
@@ -311,7 +287,8 @@ public sealed class FetchBrain
                     if (recharging) return Say(FetchMove.ToWaitSpot, $"Recharging before the next trip ({(int)(i.ChargeFraction * 100f)}%)");
                 }
                 if (i.GrinderBusy) { Go(FetchStage.Waiting); return Say(FetchMove.ToWaitSpot, $"Waiting: {who} is busy"); }
-                if (i.CandidateFound) { Go(FetchStage.Approaching); return new FetchCommand { Move = FetchMove.ToRock, Status = $"Going for the {rock}", TakeCandidate = true }; }
+                if (!string.IsNullOrEmpty(i.GrinderStopped)) return Say(FetchMove.ToWaitSpot, $"Waiting: {who} {i.GrinderStopped}");
+                if (i.CandidateFound) { Go(FetchStage.Approaching); tries = 0; return new FetchCommand { Move = FetchMove.ToRock, Status = $"Going for the {rock}", TakeCandidate = true }; }
                 return new FetchCommand { Move = FetchMove.ToWaitSpot, WantCandidate = true, Status = FetchRules.NoRockText(who, string.IsNullOrEmpty(i.SelfName) ? "the tug" : i.SelfName, i.NoneWhy, i.TowLimit, i.Search > 0f ? i.Search : FetchRules.SearchMetres) };
             }
             case FetchStage.Waiting:
@@ -322,7 +299,7 @@ public sealed class FetchBrain
             case FetchStage.Approaching:
             {
                 if (!i.RockValid || i.RockTooHeavy) { Go(FetchStage.Seeking); return new FetchCommand { Move = FetchMove.ToWaitSpot, AbandonRock = true, WantCandidate = true, Status = i.RockTooHeavy ? "That asteroid is too heavy to tow: looking again" : "Lost the asteroid: looking again" }; }
-                if (i.TractorHot) return Say(FetchMove.Hold, "Tractor beam too hot: waiting for it to cool");
+                if (i.TractorHot) return Say(FetchMove.Hold, "Towing tether too hot: waiting for it to cool");
                 if (i.CanLatch) { Go(FetchStage.Latching); return Say(FetchMove.ToRock, "Latching onto the asteroid"); }
                 return Say(FetchMove.ToRock, $"Flying to the {rock}, {i.Gap:0} m");
             }
@@ -353,34 +330,28 @@ public sealed class FetchBrain
                 }
                 if (i.OthersBusy && !i.AtPost) return Say(FetchMove.Hold, $"Waiting: {who} is busy (holding the asteroid)");
                 if (i.AtPost) post += i.Dt; else post = 0f;
-                if ((i.RockToDeliver <= FetchRules.DeliverDistance || post >= PostSettleSeconds) && i.RockSpeed <= FetchRules.DeliverSpeed)
-                {
-                    FetchStage next = i.HasClamps ? FetchStage.Clamping : FetchStage.Holding;
-                    Go(next);
-                    return Say(FetchMove.HoldPost, i.HasClamps ? $"Clamping the asteroid at {who}" : $"Holding the asteroid for {who}");
-                }
+                if (i.AtPost && (i.RockSpeed <= FetchRules.DeliverSpeed || post >= PostSettleSeconds)) { Go(FetchStage.Feeding); return Say(FetchMove.Feed, $"Feeding the asteroid to {who}"); }
                 return Say(FetchMove.Tow, $"Towing the {rock} to {who}, {i.RockToDeliver:0} m");
             }
-            case FetchStage.Clamping:
+            default: // Feeding
             {
                 if (i.Clamped) return Delivered(who);
-                if (!i.Latched) { Go(FetchStage.Seeking); return new FetchCommand { Move = FetchMove.ToWaitSpot, AbandonRock = !i.RockValid, WantCandidate = true, Status = "Lost the asteroid: looking again" }; }
-                if (i.RockToDeliver > FetchRules.DeliverDistance * 3f || i.RockSpeed > FetchRules.DeliverSpeed * 4f) { Go(FetchStage.Towing); return Say(FetchMove.Tow, $"Towing the {rock} to {who}, {i.RockToDeliver:0} m"); }
-                clampTimer += i.Dt;
-                if (clampTimer > ClampWaitSeconds) { Go(FetchStage.Holding); return Say(FetchMove.HoldPost, $"The clamps can't reach it: holding the asteroid for {who} with the tractor"); }
-                var cmd = Say(FetchMove.HoldPost, $"Clamping the asteroid at {who}");
-                retry += i.Dt;
-                if (stageTime <= i.Dt || retry >= ClampRetrySeconds) { retry = 0f; cmd.Act = FetchAct.EngageClamps; }
-                return cmd;
-            }
-            default: // Holding
-            {
-                if (i.Clamped) return Delivered(who);
-                if (!i.Latched || !i.RockValid) { Go(FetchStage.Seeking); delivered = DeliveredSeconds; return Say(FetchMove.ToWaitSpot, $"Delivered asteroid to {who}"); }
-                if (i.RockToDeliver > FetchRules.DeliverDistance * 3f) { Go(FetchStage.Towing); return Say(FetchMove.Tow, $"Towing the {rock} to {who}, {i.RockToDeliver:0} m"); }
-                if (i.GrinderBusy) idle = 0f; else idle += i.Dt;
-                if (idle > IdleGiveUpSeconds) { Go(FetchStage.Seeking); return new FetchCommand { Move = FetchMove.ToWaitSpot, Act = FetchAct.ReleaseTether, AbandonRock = true, WantCandidate = true, Status = $"{who} isn't taking the asteroid: looking for another" }; }
-                return Say(FetchMove.HoldPost, $"Holding the asteroid for {who} with the tractor");
+                if (!i.RockValid) return Delivered(who); // used up
+                if (!i.Latched) { Go(FetchStage.Approaching); return Say(FetchMove.ToRock, "Lost the tow: going back for the asteroid"); }
+                if (!i.AtFace) { Go(FetchStage.Towing); return Say(FetchMove.Tow, $"Towing the {rock} to {who}, {i.RockToDeliver:0} m"); }
+                if (!string.IsNullOrEmpty(i.GrinderStopped))
+                {
+                    idle = 0f; // not the rock's fault: it is kept until the grinder can go on
+                    return Say(FetchMove.Feed, $"Holding the asteroid: {who} {i.GrinderStopped}");
+                }
+                if (i.GrinderWorking) { idle = 0f; tries = 0; } else idle += i.Dt;
+                if (idle > IdleRetrySeconds)
+                {
+                    if (tries++ == 0) { Go(FetchStage.Towing); return Say(FetchMove.Tow, "The grinder isn't reaching the asteroid: setting it again"); }
+                    Go(FetchStage.Seeking);
+                    return new FetchCommand { Move = FetchMove.ToWaitSpot, Act = FetchAct.ReleaseTether, AbandonRock = true, WantCandidate = true, Status = $"{who} isn't taking the asteroid: looking for another" };
+                }
+                return Say(FetchMove.Feed, $"Feeding the asteroid to {who}");
             }
         }
     }

@@ -9,7 +9,7 @@ using UnityEngine.SceneManagement;
 /// player's ship, or the main camera when there is none) gets more than FloatingOrigin.ShiftDistance from the origin along any axis, the origin
 /// moves to the centre of the focus's sector, and at the start of the next physics step (the first FixedUpdate) everything in Unity moves by the
 /// same delta. Shifting there, where rendering and physics agree on where interpolated bodies are, keeps the ship from hitching:
-///  1. every root object of every loaded scene, DontDestroyOnLoad included;
+///  1. every root object of every loaded scene, DontDestroyOnLoad included (screen-space canvases stay where they are, also those under a root);
 ///  2. the particles of world-space particle systems, and the points of trail renderers and world-space line renderers;
 ///  3. Physics.SyncTransforms, so physics sees the new positions at once; interpolated rigidbodies are teleported so they don't streak;
 ///  4. Shifted(delta) is raised: anything holding a world position adds delta to it.
@@ -129,8 +129,11 @@ public class WorldOrigin : MonoBehaviour
         foreach (Rigidbody body in bodies)
             if (body.interpolation != RigidbodyInterpolation.None) teleport.Add((body, body.position + delta));
 
+        FindNestedCanvases();
         for (int s = 0; s < SceneManager.sceneCount; s++) MoveRoots(SceneManager.GetSceneAt(s), delta);
         if (instance != null) MoveRoots(instance.gameObject.scene, delta); // DontDestroyOnLoad
+        foreach (var (canvas, position) in nestedCanvases) canvas.position = position;
+        nestedCanvases.Clear();
 
         foreach (var (body, position) in teleport)
         {
@@ -146,6 +149,24 @@ public class WorldOrigin : MonoBehaviour
         HitchLog.Tag("origin shift");
         Shifted?.Invoke(delta);
         LastShiftMs = (float)watch.Elapsed.TotalMilliseconds;
+    }
+
+    static readonly List<(Transform canvas, Vector3 position)> nestedCanvases = new List<(Transform, Vector3)>();
+
+    /// <summary>
+    /// The screen-space canvases that hang under a moved root (every window's does), and where they are. Unity puts such a canvas back only when it next
+    /// draws, so without this a window placed in the shift's own frame measured itself against a canvas kilometres away and stayed off the screen: a game
+    /// loaded far from home had no menus, and a window open out of sight kept the tools from firing.
+    /// </summary>
+    static void FindNestedCanvases()
+    {
+        nestedCanvases.Clear();
+        foreach (Canvas canvas in FindObjectsByType<Canvas>(FindObjectsInactive.Include))
+        {
+            Transform parent = canvas.transform.parent;
+            if (parent == null || canvas.renderMode == RenderMode.WorldSpace || parent.GetComponentInParent<Canvas>(true) != null) continue;
+            nestedCanvases.Add((canvas.transform, canvas.transform.position));
+        }
     }
 
     static void MoveRoots(Scene scene, Vector3 delta)

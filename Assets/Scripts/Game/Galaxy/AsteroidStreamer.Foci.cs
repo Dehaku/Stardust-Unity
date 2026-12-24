@@ -85,10 +85,19 @@ public sealed partial class AsteroidStreamer
             into.Add(new StreamRock
             {
                 Id = rock.Id, Position = at, Radius = rock.Radius, Live = rock.IsLive, Body = rock.IsLive ? rock.Body : null,
-                Mass = rock.IsLive && rock.Body != null && rock.Body.HasComposition ? rock.Body.VisibleMass : -1f,
+                Mass = MassNow(rock),
                 Piece = !rock.Id.IsGenerated,
             });
         }
+    }
+
+    /// <summary>A rock's Mass: measured while it is loaded, else what it was generated or saved with (so no ship flies out to one it can't tow), or -1 when that isn't known (a worked rock's record has only its first Mass).</summary>
+    static float MassNow(Rock rock)
+    {
+        if (rock.IsLive && rock.Body != null && rock.Body.HasComposition) return rock.Body.VisibleMass;
+        if (rock.Record != null && rock.Record.HasVoxels) return -1f;
+        double mass = rock.Record != null && rock.Record.Spec != null ? rock.Record.Spec.mass : rock.HasSource ? rock.Source.Mass : 0.0;
+        return mass > 0.0 ? (float)mass : -1f;
     }
 
     /// <summary>One asteroid by id: false when it is gone (used up, or in a sector that isn't loaded).</summary>
@@ -100,7 +109,7 @@ public sealed partial class AsteroidStreamer
         found = new StreamRock
         {
             Id = rock.Id, Position = at, Radius = rock.Radius, Live = rock.IsLive, Body = rock.IsLive ? rock.Body : null,
-            Mass = rock.IsLive && rock.Body != null && rock.Body.HasComposition ? rock.Body.VisibleMass : -1f,
+            Mass = MassNow(rock),
             Piece = !rock.Id.IsGenerated,
         };
         return true;

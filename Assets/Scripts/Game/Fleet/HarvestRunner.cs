@@ -427,14 +427,13 @@ public class HarvestRunner : MonoBehaviour, IStreamTarget
         bool anyBanned = banned.Count > 0, anyBannedChips = bannedChips.Count > 0;
         float now = Time.time;
         AsteroidStreamer streamer = AsteroidStreamer.Active;
-        Ship player = Pilot.Ship;
         float radius = vessel.Radius;
         if (streamer != null)
         {
             streamer.RocksNear(here, AsteroidPicker.SearchMetres + radius, found);
             foreach (StreamRock r in found)
             {
-                bool held = r.Body != null && (BodyWeld.IsHeld(r.Body) || TractorGrip.Holds(r.Body) || (player != null && player.Tether != null && player.Tether.LatchedBody == r.Body));
+                bool held = FetchRunner.Claims(r.Id) || (r.Body != null && (BodyWeld.IsHeld(r.Body) || FetchRunner.HeldByAnother(r.Body, vessel)));
                 candidates.Add(new RockCandidate
                 {
                     Key = sources.Count, Kind = r.Piece ? RockKind.Piece : RockKind.Asteroid,
@@ -491,11 +490,10 @@ public class HarvestRunner : MonoBehaviour, IStreamTarget
         if (!hasRock) return;
         AsteroidStreamer streamer = AsteroidStreamer.Active;
         if (streamer == null || !streamer.TryGetRock(rockId, out StreamRock r)) { hasRock = false; return; }
-        Ship player = Pilot.Ship;
         rockRadius = r.Radius;
         if (r.Body != null)
         {
-            if (BodyWeld.IsHeld(r.Body) || TractorGrip.Holds(r.Body) || (player != null && player.Tether != null && player.Tether.LatchedBody == r.Body)) return; // the player has it
+            if (BodyWeld.IsHeld(r.Body) || FetchRunner.HeldByAnother(r.Body, vessel)) return; // the player, or a tug, has it
             if (r.Mass >= 0f && r.Mass < AsteroidPicker.UsedUpMass) return;               // used up
             body = r.Body.GetComponentInParent<Rigidbody>() ?? r.Body.GetComponent<Rigidbody>();
         }

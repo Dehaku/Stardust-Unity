@@ -4,7 +4,7 @@ using UnityEngine;
 
 /// <summary>
 /// Runs the First Hour in a game: a few times a second it reads what the game knows (FirstHourFacts), lets the plain-logic FirstHour advance, pays and
-/// announces each goal it completes, and saves. It also shows the opening story card once, and marks a rock for the grabbing goals. One object lives for the
+/// announces each goal it completes, and saves. It also shows the opening story card once, and marks the rock, station, planet or site a goal is about. One object lives for the
 /// whole run of the program and only works while the active Player has a First Hour and a ship is flown. Nothing here keeps a world position: the home
 /// planet is a galactic place and the marked rock is a body object.
 /// </summary>
@@ -42,7 +42,7 @@ public sealed class FirstHourRunner : MonoBehaviour
     float readySince = -1f, nextTick, introAt = -1f, lastSaveAt = -100f;
     double lastHarvested, lastGround;
     long lastSales;
-    int lastJobs;
+    int lastJobs, lastParts;
     double savedCounted;
 
     long homeSeed;
@@ -69,7 +69,7 @@ public sealed class FirstHourRunner : MonoBehaviour
             readySince = -1f;
             introAt = -1f;
             attachedState = null;
-            if (marker.Target != null) marker.Target = null;
+            marker.Clear();
             return;
         }
         float now = Time.unscaledTime;
@@ -83,7 +83,7 @@ public sealed class FirstHourRunner : MonoBehaviour
         {
             // A new game, or a loaded one: the running totals start from where they are now.
             attachedState = state; attachedJobs = state.Jobs;
-            lastHarvested = HarvestLog.TotalHarvested; lastGround = HarvestLog.TotalGround; lastSales = CargoSale.TotalCredits; lastJobs = state.Jobs.AcceptedCount;
+            lastHarvested = HarvestLog.TotalHarvested; lastGround = HarvestLog.TotalGround; lastSales = CargoSale.TotalCredits; lastJobs = state.Jobs.AcceptedCount; lastParts = state.Jobs.PartsMade;
             savedCounted = fh.Counted;
         }
 
@@ -131,7 +131,7 @@ public sealed class FirstHourRunner : MonoBehaviour
     {
         HudStrip strip = HudStrip.Instance;
         if (strip == null) return;
-        if (fh.Done) strip.Toast("THE FIRST HOUR IS DONE  ·  +" + reward.ToString("N0") + " cr", "Next: the Celestial Engine. Dock at its site on the home planet.", Ui.Amber, 8f);
+        if (fh.Done) strip.Toast("THE FIRST HOUR IS DONE  ·  +" + reward.ToString("N0") + " cr", "The Celestial Engine has begun. Its Foundations are next, at the same site.", Ui.Amber, 8f);
         else strip.Toast("GOAL DONE  ·  +" + reward.ToString("N0") + " cr", fh.Current.Title, Ui.Accent, 6f);
     }
 
@@ -141,7 +141,8 @@ public sealed class FirstHourRunner : MonoBehaviour
     {
         double harvested = HarvestLog.TotalHarvested, ground = HarvestLog.TotalGround;
         long sales = CargoSale.TotalCredits;
-        int jobs = state.Jobs.AcceptedCount;
+        int jobs = state.Jobs.AcceptedCount, parts = state.Jobs.PartsMade;
+        EngineProject engine = state.Stations.Engine;
         var f = new FirstHourFacts
         {
             FlownDocked = fleet.IsDocked(fleet.Roster.PilotedId),
@@ -154,12 +155,24 @@ public sealed class FirstHourRunner : MonoBehaviour
             MassHarvestedDelta = harvested - lastHarvested,
             SalesDelta = sales - lastSales,
             JobsTakenDelta = jobs - lastJobs,
+            PartsMadeDelta = parts - lastParts,
             BlueprintTiers = BlueprintTiers(state),
             HomePlanetKm = HomeKm(flown),
-            Credits = state.Credits,
+            SurveyDone = engine != null && engine.Done(EngineSection.SurveyCamp),
+            SurveyGiven = SurveyGiven(engine),
         };
-        lastHarvested = harvested; lastGround = ground; lastSales = sales; lastJobs = jobs;
+        lastHarvested = harvested; lastGround = ground; lastSales = sales; lastJobs = jobs; lastParts = parts;
         return f;
+    }
+
+    /// <summary>The Mass handed over for the Survey camp so far (all of it once it stands).</summary>
+    public static double SurveyGiven(EngineProject engine)
+    {
+        if (engine == null) return 0.0;
+        double sum = 0.0;
+        int needs = EngineRules.Of(EngineSection.SurveyCamp).Needs.Count;
+        for (int i = 0; i < needs; i++) sum += engine.Given(EngineSection.SurveyCamp, i);
+        return sum;
     }
 
     static int BlueprintTiers(PlayerState state)
@@ -206,29 +219,39 @@ public sealed class FirstHourRunner : MonoBehaviour
     /// <summary>The distance in km from the flown ship to the home planet's surface (the planet of the home cell), or -1 until it is known. Worked out in doubles from galactic places.</summary>
     double HomeKm(Ship flown)
     {
-        AsteroidStreamer streamer = AsteroidStreamer.Active;
-        BigBodyLayout layout = streamer != null && streamer.Initialised ? streamer.BigBodies : null;
-        if (layout == null) return -1.0;
-        if (!homeKnown || homeSeed != layout.Seed)
-        {
-            homeKnown = layout.HomePlanet(out home);
-            if (!homeKnown) return -1.0;
-            homeSeed = layout.Seed;
-        }
+        if (!FindHome()) return -1.0;
         GalacticPosition from = WorldOrigin.ToGalactic(flown.transform.position);
         double surface = (home.Position - from).Length - BodyResolution.RadiusOfMass(home.Mass);
         return Math.Max(0.0, surface) / 1000.0;
     }
 
-    // ------------------------------------------------------------------ the marked rock
+    /// <summary>Looks up the home planet once a game (Home); false until the galaxy is ready.</summary>
+    bool FindHome()
+    {
+        AsteroidStreamer streamer = AsteroidStreamer.Active;
+        BigBodyLayout layout = streamer != null && streamer.Initialised ? streamer.BigBodies : null;
+        if (layout == null) return false;
+        if (homeKnown && homeSeed == layout.Seed) return true;
+        homeKnown = layout.HomePlanet(out home);
+        homeSeed = layout.Seed;
+        return homeKnown;
+    }
+
+    // ------------------------------------------------------------------ what is marked
 
     AsteroidBody rock;
 
     void UpdateMarker(FirstHour fh, Ship flown)
     {
         Goal g = fh.Current;
-        bool want = g != null && !fh.Hidden && (g.Kind == FirstHourGoal.Tow || g.Kind == FirstHourGoal.ClampAtGrinder);
-        if (!want || flown.Body == null) { rock = null; marker.Target = null; return; }
+        if (g == null || fh.Hidden || flown.Body == null) { rock = null; marker.Clear(); return; }
+        if (g.Kind != FirstHourGoal.Tow && g.Kind != FirstHourGoal.ClampAtGrinder)
+        {
+            rock = null;
+            MarkPlaceOf(g.Kind);
+            return;
+        }
+        marker.Clear();
         Vector3 at = flown.transform.position;
         if (g.Kind == FirstHourGoal.ClampAtGrinder)
         {
@@ -237,6 +260,8 @@ public sealed class FirstHourRunner : MonoBehaviour
             if (towed == null && flown.Beam != null) towed = flown.Beam.HeldBody;
             if (towed != null) { rock = towed; marker.Target = towed; return; } // the rock being brought to the grinder by tractor
         }
+        AsteroidBody placed = PlacedRock(fh); // the rock put near the start for this, while it is still what the goal asks for
+        if (placed != null && Suits(placed, at)) { rock = placed; marker.Target = placed; return; }
         if (rock != null && Suits(rock, at)) { marker.Target = rock; return; }
         AsteroidBody best = null;
         float bestSq = RockRange * RockRange;
@@ -250,6 +275,23 @@ public sealed class FirstHourRunner : MonoBehaviour
         }
         rock = best;
         marker.Target = best;
+    }
+
+    /// <summary>Marks the quest station, the home planet or the engine site for the goals about them, or nothing.</summary>
+    void MarkPlaceOf(FirstHourGoal kind)
+    {
+        EngineRunner engine = EngineRunner.Active;
+        if (kind == FirstHourGoal.AcceptJob || kind == FirstHourGoal.BuyBlueprint)
+            marker.MarkPlace("Quest station", new GalacticPosition(Long3.Zero, GalaxyRules.QuestStationAt), 0.0);
+        else if (kind == FirstHourGoal.SurveyCamp && engine != null && engine.PlanetKnown) marker.MarkPlace("Engine site", engine.SiteAt, 0.0);
+        else if (kind == FirstHourGoal.VisitHome && FindHome()) marker.MarkPlace("Home planet", home.Position, BodyResolution.RadiusOfMass(home.Mass));
+        else marker.Clear();
+    }
+
+    static AsteroidBody PlacedRock(FirstHour fh)
+    {
+        AsteroidStreamer streamer = AsteroidStreamer.Active;
+        return streamer != null && BodyId.TryParse(fh.Rock, out BodyId id) && streamer.TryGetRock(id, out StreamRock found) ? found.Body : null;
     }
 
     static bool Suits(AsteroidBody b, Vector3 at)

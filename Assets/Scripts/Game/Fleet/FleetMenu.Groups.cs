@@ -503,7 +503,7 @@ public partial class FleetMenu
                 OrderKind.Follow => $"{lead} follows the ship you choose; every other ship follows {lead}, at its own follow distance.",
                 OrderKind.HarvestNearestAsteroids => "Each ship harvests the rocks nearest to it and unloads where you choose (its drones too, if it has a Transport bay).",
                 OrderKind.DockWith => "Each ship flies to the one you choose and docks with a free arm. Ships with no arm, or with no free arm to reach, say so.",
-                OrderKind.FetchForGrinder => "Each ship tows loose asteroids to the grinder ship you choose, where its clamps weld them. Ships with no Towing Tether hold and say so.",
+                OrderKind.FetchForGrinder => "Each ship tows loose asteroids to the grinder ship you choose and feeds them in. Ships with no Towing Tether hold and say so.",
                 _ => "Each ship holds where it is now.",
             };
         if (fleet.Roster.Piloted != null && g.Members.Contains(fleet.Roster.PilotedId) && !fleet.Roster.Piloted.Autopilot)

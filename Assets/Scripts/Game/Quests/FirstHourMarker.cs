@@ -4,9 +4,9 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// The First Hour's marked rock: a hollow amber square round one asteroid (or an arrow at the screen's edge when it is off screen or behind), with its
-/// distance under it. It holds the body object itself and reads where it is from its transform every frame, so a floating-origin shift changes nothing
-/// and no position is kept. Its canvas is under the windows (order 13), so the map hides it with the rest of the HUD.
+/// The First Hour's marker: a hollow amber square round the goal's asteroid, or on the station, planet or site the goal is about (or an arrow at the
+/// screen's edge when it is off screen or behind), with its distance under it (over it for a place: a station has its own name and distance under the same spot). For a rock it holds the body object itself and reads where it is from its
+/// transform every frame; a place is galactic. So a floating-origin shift changes nothing. Its canvas is under the windows (order 13), so the map hides it with the rest of the HUD.
 /// </summary>
 public sealed class FirstHourMarker : MonoBehaviour
 {
@@ -16,11 +16,22 @@ public sealed class FirstHourMarker : MonoBehaviour
     /// <summary>The body to mark, or null for none.</summary>
     public AsteroidBody Target { get; set; }
 
+    GalacticPosition place;
+    double placeRadius;
+    string placeName;
+
+    /// <summary>Marks a place instead of a body (used while Target is null): its name, and its radius when it has a surface to measure to.</summary>
+    public void MarkPlace(string name, GalacticPosition at, double radius) { Target = null; placeName = name; place = at; placeRadius = radius; }
+
+    /// <summary>Marks nothing.</summary>
+    public void Clear() { Target = null; placeName = null; }
+
     RectTransform canvasRect, root, square, pin;
     TMP_Text label;
     Canvas canvas;
     Camera cam;
     int shownKey = int.MinValue;
+    string shownWhat;
     static Sprite pinSprite;
     readonly WaypointSource waypoints = new WaypointSource();
 
@@ -76,6 +87,12 @@ public sealed class FirstHourMarker : MonoBehaviour
             waypoint = waypoints.Add(new WaypointKey(WaypointKind.FirstHour), "Asteroid", Amber, WorldOrigin.ToGalactic(body.transform.position));
             waypoint.ListName = "First Hour rock";
         }
+        else if (placeName != null)
+        {
+            waypoint = waypoints.Add(new WaypointKey(WaypointKind.FirstHour), placeName, Amber, place);
+            waypoint.ListName = "First Hour: " + placeName;
+            waypoint.Radius = placeRadius;
+        }
         bool show = waypoint != null && waypoint.Drawable && !MapScreen.IsOpen;
         if (show)
         {
@@ -86,10 +103,11 @@ public sealed class FirstHourMarker : MonoBehaviour
 
         float scale = Mathf.Max(0.01f, canvas.scaleFactor);
         Vector3 camPos = cam.transform.position;
-        Vector3 offset = body.transform.position - camPos;
-        float distance = offset.magnitude;
+        // A far place is worked out in doubles and seen along its direction, a kilometre off (WorldToScreenPoint has no use for big floats).
+        Vector3 offset = body != null ? body.transform.position - camPos : FromCamera(camPos);
+        float distance = body != null ? offset.magnitude : (float)System.Math.Max(0.0, Metres(camPos) - placeRadius);
         float width = Screen.width, height = Screen.height;
-        Vector3 screen = cam.WorldToScreenPoint(body.transform.position);
+        Vector3 screen = cam.WorldToScreenPoint(camPos + offset);
         bool behind = screen.z <= 0f;
         if (behind)
         {
@@ -103,22 +121,37 @@ public sealed class FirstHourMarker : MonoBehaviour
         if (square.gameObject.activeSelf == off) square.gameObject.SetActive(!off);
         if (pin.gameObject.activeSelf != off) pin.gameObject.SetActive(off);
         float half = 11f;
-        if (off) { pin.localRotation = Quaternion.Euler(0f, 0f, angle - 90f); label.rectTransform.anchoredPosition = new Vector2(0f, -22f); }
+        const float LabelHeight = 20f;
+        if (off) { pin.localRotation = Quaternion.Euler(0f, 0f, angle - 90f); label.rectTransform.anchoredPosition = new Vector2(0f, body != null ? -22f : 22f + LabelHeight); }
         else
         {
-            float radius = Mathf.Max(1f, (float)BodyResolution.RadiusOfMass(body.VisibleMass));
-            float side = JobMarkerMath.SquareSide(JobMarkerMath.ApparentRadius(radius, distance, cam.fieldOfView, height)) / scale;
+            float side = body != null
+                ? JobMarkerMath.SquareSide(JobMarkerMath.ApparentRadius(Mathf.Max(1f, (float)BodyResolution.RadiusOfMass(body.VisibleMass)), distance, cam.fieldOfView, height)) / scale
+                : 30f;
             half = side * 0.5f;
             square.sizeDelta = new Vector2(side, side);
-            label.rectTransform.anchoredPosition = new Vector2(0f, -half - 2f);
+            label.rectTransform.anchoredPosition = new Vector2(0f, body != null ? -half - 2f : half + 2f + LabelHeight);
         }
         waypoint.Drawn(root, label, half);
         int key = distance < 1000f ? Mathf.RoundToInt(distance) : 100000 + Mathf.RoundToInt(distance / 100f);
-        if (key != shownKey)
+        string what = body != null ? "ROCK" : "GOAL";
+        if (key != shownKey || !ReferenceEquals(what, shownWhat))
         {
             shownKey = key;
-            label.text = "ROCK  " + (distance >= 1000f ? (distance / 1000f).ToString("0.0", CultureInfo.InvariantCulture) + " km" : Mathf.RoundToInt(distance) + " m");
+            shownWhat = what;
+            label.text = what + "  " + (distance >= 1000f ? (distance / 1000f).ToString("0.0", CultureInfo.InvariantCulture) + " km" : Mathf.RoundToInt(distance) + " m");
         }
+    }
+
+    double Metres(Vector3 camPos) => GalacticPosition.Distance(WorldOrigin.ToGalactic(camPos), place);
+
+    /// <summary>From the camera toward the marked place: the real offset when near, else a kilometre along its direction.</summary>
+    Vector3 FromCamera(Vector3 camPos)
+    {
+        Double3 d = place - WorldOrigin.ToGalactic(camPos);
+        double length = d.Length;
+        if (length > 1000.0) d = d * (1000.0 / length);
+        return new Vector3((float)d.X, (float)d.Y, (float)d.Z);
     }
 
     static void Side(RectTransform parent, Vector2 min, Vector2 max, Vector2 offsetMin, Vector2 offsetMax)

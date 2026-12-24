@@ -7,6 +7,15 @@
 - Digging in a planet is much smoother, and the ground no longer shifts when you start
 - Your ship can follow its drill into the hole
 - Fixed: a drill could stop for good while it still touched rock
+- Fixed: in a game loaded far from home no menu would open, and charges and other tools wouldn't fire
+- Fetch rocks is reworked: Clamp 1 now feeds the whole rock into the grinder, wide ones too, and waits with it while the hold is full
+- Drill ships and ships on Fetch no longer go for the same rock
+- Fixed: the Towing tether couldn't reel in a rock that was drilled through its middle
+- Fixed: a wide rock in a ship's clamps could keep it from docking
+- First Hour: the last goal is now the Celestial Engine's Survey camp, and a new one has you make a part in a Factory
+- First Hour: a small rock always waits near the start, and the quest station, home planet and engine site are marked when a goal needs them
+- The trade station near the start always sells a Factory
+- Your ship no longer flies on behind the opening story card
 
 # 0.18.0 | 2026-12-23
 - Fusion converter: a new part that fuses lighter elements into heavier ones, 29 recipes from Beryllium to Uranium. Pick one on its panel (right-click it)

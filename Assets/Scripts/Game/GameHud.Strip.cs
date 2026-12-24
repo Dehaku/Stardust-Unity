@@ -252,7 +252,7 @@ public partial class GameHud
         BodyRequest request = quest != null ? quest.Request : null;
         IReadOnlyList<ActiveJob> jobs = state.Jobs.Active;
         string firstHour1 = null, firstHour2 = null;
-        bool hasFirstHour = fhTracker.Lines(state.FirstHour, state.Credits, Hex(accent), dim, out firstHour1, out firstHour2);
+        bool hasFirstHour = fhTracker.Lines(state.FirstHour, state.Stations.Engine, Hex(accent), dim, out firstHour1, out firstHour2);
         int fhLines = hasFirstHour ? 2 : 0;
         string target = TargetLine(state);
         int targetLines = target != null ? 1 : 0;

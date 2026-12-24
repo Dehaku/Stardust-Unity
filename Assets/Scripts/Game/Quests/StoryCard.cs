@@ -30,6 +30,7 @@ public sealed class StoryCard : MonoBehaviour
         card.closed = onClosed;
         card.Build(title, body, button);
         IsOpen = true;
+        ShipControls.StoryBlock = true;
     }
 
     void Build(string title, string body, string button)
@@ -77,6 +78,7 @@ public sealed class StoryCard : MonoBehaviour
         if (done) return;
         done = true;
         IsOpen = false;
+        ShipControls.StoryBlock = false;
         Action a = closed;
         closed = null;
         Destroy(gameObject);
@@ -85,6 +87,6 @@ public sealed class StoryCard : MonoBehaviour
 
     void OnDestroy()
     {
-        if (!done) { done = true; IsOpen = false; closed?.Invoke(); }
+        if (!done) { done = true; IsOpen = false; ShipControls.StoryBlock = false; closed?.Invoke(); }
     }
 }

@@ -12,7 +12,7 @@ public sealed class ShipControls : System.IDisposable
 
     static readonly System.Collections.Generic.List<ShipControls> live = new System.Collections.Generic.List<ShipControls>();
     static readonly System.Collections.Generic.Dictionary<(InputActionAsset, string, bool), ShipControls> shared = new System.Collections.Generic.Dictionary<(InputActionAsset, string, bool), ShipControls>();
-    static bool blocked, panelsBlock, craftingBlock, catalogBlock, overlayBlock, mapBlock, menuBlock, rebindBlock, dialogBlock;
+    static bool blocked, panelsBlock, craftingBlock, catalogBlock, overlayBlock, mapBlock, menuBlock, rebindBlock, dialogBlock, storyBlock;
     static bool hasOverrides;
 
     /// <summary>
@@ -117,6 +117,18 @@ public sealed class ShipControls : System.IDisposable
         }
     }
 
+    /// <summary>True while a story card is up (StoryCard): the ship behind it gets no keys.</summary>
+    public static bool StoryBlock
+    {
+        get => storyBlock;
+        set
+        {
+            if (storyBlock == value) return;
+            storyBlock = value;
+            foreach (ShipControls c in live) c.Apply();
+        }
+    }
+
     /// <summary>True while the settings menu waits for a key to bind (KeyBindings): every copy is off, the exempt ones too, so the key pressed does nothing else.</summary>
     public static bool RebindBlock
     {
@@ -142,7 +154,7 @@ public sealed class ShipControls : System.IDisposable
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() { live.Clear(); shared.Clear(); blocked = false; panelsBlock = false; craftingBlock = false; catalogBlock = false; overlayBlock = false; mapBlock = false; menuBlock = false; rebindBlock = false; dialogBlock = false; hasOverrides = false; }
+    static void ResetStatics() { live.Clear(); shared.Clear(); blocked = false; panelsBlock = false; craftingBlock = false; catalogBlock = false; overlayBlock = false; mapBlock = false; menuBlock = false; rebindBlock = false; dialogBlock = false; storyBlock = false; hasOverrides = false; }
 
     readonly InputActionAsset copy;
     readonly InputActionAsset source;
@@ -185,7 +197,7 @@ public sealed class ShipControls : System.IDisposable
 
     void Apply()
     {
-        bool off = rebindBlock || (!exempt && (blocked || panelsBlock || craftingBlock || catalogBlock || overlayBlock || mapBlock || menuBlock || dialogBlock));
+        bool off = rebindBlock || (!exempt && (blocked || panelsBlock || craftingBlock || catalogBlock || overlayBlock || mapBlock || menuBlock || dialogBlock || storyBlock));
         if (wantsEnabled && !off) map.Enable(); else map.Disable();
     }
 

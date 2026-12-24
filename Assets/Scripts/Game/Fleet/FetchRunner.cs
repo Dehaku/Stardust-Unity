@@ -4,12 +4,13 @@ using UnityEngine;
 /// <summary>
 /// Runs the Fetch asteroids for a grinder order for one fleet vessel (a tug). FetchBrain (Stardust.Core, where the rules and the tests are) says
 /// what to do; this gives it what the tug sees and flies the tug (Ship.FetchGoal): to a loose asteroid within 2 km of the grinder that the tug
-/// can tow, latches the tractor, reels it in against the nose, and tows it in front of the grinder's harvest zone: first to a staging point 45 m
-/// out on the zone's axis, then slowly up to the face with the asteroid ahead of the nose. At the face it engages the clamps of the grinder's
-/// dock group (they weld it), lets go of the tractor once they hold it, and backs clear to a holding spot off the flank until the grinder is
-/// free again. With no clamps in reach it holds the asteroid still with the tractor while the grinder works.
+/// can tow, latches the Towing tether, reels it in against the nose, and tows it in front of the grinder's harvest zone: first to a staging point
+/// 45 m out on the zone's axis, then slowly up to a post just off the face with the asteroid ahead of the nose. There it feeds the asteroid in as the
+/// grinder eats it (FetchFeed: the mouth is kept over whatever sticks out most, measured by rays on the rock itself) until it is used up, then backs
+/// clear to a holding spot off the flank. While the grinder can't take any (no power, off, a full hold) it keeps the asteroid just clear and waits.
+/// It needs no clamps; if a clamp takes the asteroid, it lets go.
 ///
-/// Floating origin: the asteroid is a BodyId looked up afresh each step; the clamp probe is kept in its ship's own frame; every goal point is
+/// Floating origin: the asteroid is a BodyId looked up afresh each step; every goal point is
 /// made from this step's transforms and handed over as a GalacticPosition; speeds come from Rigidbodies. Nothing is saved: a tug loaded
 /// mid-order looks at its surroundings and carries on from Seeking. A tug that isn't live (frozen far away) isn't run at all, so it just holds.
 /// Zero allocations per step once warm (goals are reused; the rock search is once a second).
@@ -27,7 +28,7 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
     [SerializeField, Min(0.5f)] float legSpeed = 6f;
     [Tooltip("Top speed of the final approach to the face, m/s.")]
     [SerializeField, Min(0.2f)] float finalSpeed = 1.6f;
-    [Tooltip("The asteroid counts as reeled in when its surface is within this many metres of the tractor's end.")]
+    [Tooltip("The asteroid counts as reeled in when its surface is within this many metres of the tether's end.")]
     [SerializeField, Min(1f)] float noseGap = 4f;
     [Tooltip("Metres short of the asteroid the tug stops to latch (the tether reaches 60 m).")]
     [SerializeField, Min(2f)] float standOff = 18f;
@@ -41,7 +42,7 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
 
     Ship vessel;
     int orderRevision = -1;
-    float nextSearch, nextProbe;
+    float nextSearch;
     int pickedIndex = -1;
     bool pickFound, searched;
     string pickName = "asteroid";
@@ -55,10 +56,10 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
     float lastRockRadius = 8f;
     bool weLatched;
 
-    // The nearest clamp of the grinder's group, kept in its ship's own frame.
-    Ship probeShip;
-    Vector3 probeLocal, probeFacingLocal;
-    bool hasProbe;
+    // Feeding: which way to push, and the next of its samples of the rock's front to take.
+    readonly FetchFeed feed = new FetchFeed();
+    const int RaysPerStep = 9;
+    FetchStage lastStage;
 
     // Goals (reused; their points are rewritten each step).
     readonly AutopilotGoal flyGoal = AutopilotGoal.FlyTo(GalacticPosition.Zero);
@@ -72,7 +73,7 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
     const float OutOfReachSeconds = 20f;
     /// <summary>After that, a body by the zone that isn't being ground doesn't count as the grinder being busy until this time.</summary>
     float ignoreIdleZoneUntil;
-    bool finalLeg, retreating;
+    bool finalLeg, retreating, holdFull;
     bool retreated; // it has backed out since its last tow: the way to the wait spot may cross the space before the face again
 
     public string Status { get; private set; }
@@ -107,16 +108,30 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
         return hasRock && Fetching;
     }
 
-    /// <summary>Another tug is bringing the same grinder group a body now.</summary>
-    static bool OtherDelivering(FetchRunner self, int root)
+    /// <summary>Another tug is bringing the same grinder group a body now. With only ahead, one that goes first: of two on their way, the one already
+    /// at the face, else the lower ship id (so two tugs never wait for each other).</summary>
+    static bool OtherDelivering(FetchRunner self, int root, bool ahead)
     {
         for (int i = 0; i < All.Count; i++)
         {
             FetchRunner o = All[i];
             if (o == self || o == null || o.workRoot != root || !o.Fetching) continue;
             FetchStage s = o.brain.Stage;
-            if (s == FetchStage.Towing || s == FetchStage.Clamping || s == FetchStage.Holding) return true;
+            if (s == FetchStage.Feeding) return true;
+            if (s != FetchStage.Towing) continue;
+            if (!ahead || o.finalLeg || (!self.finalLeg && o.vessel.Record.Id < self.vessel.Record.Id)) return true;
         }
+        return false;
+    }
+
+    /// <summary>A tug is going for this rock, or has it (so no harvesting ship starts on it).</summary>
+    public static bool Claims(in BodyId id) => ClaimedByOther(null, id);
+
+    /// <summary>A harvesting ship is working this rock.</summary>
+    static bool Harvested(in BodyId id)
+    {
+        List<HarvestRunner> all = HarvestRunner.All;
+        for (int i = 0; i < all.Count; i++) if (all[i] != null && all[i].TryGetStreamTarget(out BodyId its) && its.Equals(id)) return true;
         return false;
     }
 
@@ -187,7 +202,7 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
         workRoot = exists && DockGroups.Active != null ? DockGroups.Active.GroupRoot(targetId) : targetId;
 
         Ship gShip = null;
-        bool grinderWorking = false, hasClamps = false, clampHolding = false, idleGrinder = true;
+        bool grinderWorking = false, clampHolding = false, idleGrinder = true;
         for (int g = 0; g < group.Count && targetShip != null; g++)
         {
             Ship s = fleet.LiveShip(group[g]);
@@ -199,12 +214,13 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
                 if (gr.Working || gr.BodyInZone) grinderWorking = true;
                 if (gr.Working || !gr.BodyInZone || !gr.Powered || !gr.SwitchedOn) idleGrinder = false;
             }
-            if (s.Clamps != null && s.Clamps.Count > 0) hasClamps = true;
             if (s.Clamps != null && s.Clamps.HeldBodies > 0) clampHolding = true;
         }
+        string stopped = gShip != null ? WhyStopped(gShip) : null;
+        bool others = OtherDelivering(this, workRoot, false);
         // A rock clamped just out of the grinder's reach would keep it "busy" for ever: after a while the clamps let it go (and disengage, so they
         // don't grip it again at once). It is then an asteroid like any other, fetched again and set deeper.
-        if (gShip != null && idleGrinder && grinderWorking) outOfReach += dt; else outOfReach = 0f;
+        if (gShip != null && idleGrinder && grinderWorking && stopped == null && !others && brain.Stage != FetchStage.Feeding) outOfReach += dt; else outOfReach = 0f;
         if (outOfReach > OutOfReachSeconds)
         {
             outOfReach = 0f;
@@ -260,26 +276,30 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
         // Still on the crumbs of a rock that was ground up (or lost): let go, or the next rock can't be latched and the tractor drains the battery for ever.
         if (weLatched && !latched && tether != null && tether.Latched) { tether.Release("rock used up"); weLatched = false; }
 
-        // Geometry at the grinder's face (this step's transforms, used only within this step).
-        Vector3 zonePos = tugPos, u = Vector3.forward, centreWanted = tugPos, post = tugPos, staging = tugPos;
+        // Geometry at the grinder's face, on the physics poses (the transforms are drawn a little behind them); used only within this step.
+        Vector3 zonePos = tugPos, face = tugPos, u = Vector3.forward, right = Vector3.right, up = Vector3.up, rockWanted = tugPos, post = tugPos, staging = tugPos, nose = emitter;
+        float mouthHalf = 2.5f;
         Rigidbody gRoot = null;
         bool geometry = gShip != null && hasTractor;
         if (geometry)
         {
-            Transform zone = gShip.Grinder.HarvestZone;
-            zonePos = zone.position;
-            u = zone.forward;
-            float halfDepth = Mathf.Max(0.25f, zone.lossyScale.z * 0.5f);
-            if (Time.time >= nextProbe) { nextProbe = Time.time + 1f; RefreshProbe(fleet, zonePos); }
-            bool probe = hasProbe && probeShip != null && probeShip.isActiveAndEnabled;
-            Vector3 probeW = probe ? probeShip.transform.TransformPoint(probeLocal) : zonePos;
-            Vector3 faceW = probe ? probeShip.transform.TransformDirection(probeFacingLocal) : u;
-            centreWanted = FetchRules.DeliveryCentre(zonePos.ToVec3(), u.ToVec3(), halfDepth, rockR, probe, probeW.ToVec3(), faceW.ToVec3()).ToVector3();
-            float dEmit = Vector3.Dot(emitter - tugPos, body.rotation * Vector3.forward);
-            post = centreWanted + u * (dEmit + rockR + 0.75f);
-            staging = post + u * stagingMetres;
             int rootId = DockGroups.Active != null ? DockGroups.Active.GroupRoot(targetId) : targetId;
             gRoot = fleet.LiveBody(rootId) ?? gShip.Body;
+            Transform zone = gShip.Grinder.HarvestZone, drawn = gRoot.transform;
+            Quaternion ahead = gRoot.rotation * Quaternion.Inverse(drawn.rotation);
+            zonePos = gRoot.position + ahead * (zone.position - drawn.position);
+            Quaternion mouth = ahead * zone.rotation;
+            u = mouth * Vector3.forward; right = mouth * Vector3.right; up = mouth * Vector3.up;
+            face = zonePos - u * (zone.lossyScale.z * 0.5f);
+            mouthHalf = zone.lossyScale.x * 0.5f;
+
+            Quaternion turned = body.rotation * Quaternion.Inverse(v.transform.rotation);
+            nose = body.position + turned * (emitter - v.transform.position);
+            // The post: the tug facing the grinder with its nose on the mouth's axis, and the rock (its real middle, its bounding radius) a metre off the face.
+            float inFront = latched && rockRb != null ? Mathf.Min(Vector3.Distance(emitter, rockCentre), rockR + noseGap) : rockR;
+            rockWanted = face + u * (rockR + 1f);
+            post = rockWanted + u * inFront - Quaternion.LookRotation(-u, up) * (Quaternion.Inverse(body.rotation) * (nose - tugPos));
+            staging = post + u * stagingMetres;
         }
 
         // What the brain is told.
@@ -297,9 +317,10 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
             TargetName = exists ? fleet.NameOf(targetId) : "",
             SelfName = record.Name,
             TargetHasGrinder = hasGrinder,
-            GrinderBusy = grinderWorking || OtherDelivering(this, workRoot),
-            OthersBusy = OtherDelivering(this, workRoot),
-            HasClamps = hasClamps,
+            GrinderBusy = grinderWorking || others,
+            OthersBusy = OtherDelivering(this, workRoot, true),
+            GrinderStopped = stopped,
+            GrinderWorking = gShip != null && gShip.Grinder.Working,
             Clamped = clamped,
             RockValid = rockValid,
             RockTooHeavy = rockHeavy,
@@ -315,9 +336,13 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
             input.AtNose = latched && Vector3.Distance(emitter, rockCentre) - rockR <= noseGap;
             if (geometry && rockRb != null)
             {
-                input.RockToDeliver = Vector3.Distance(rockCentre, centreWanted);
+                input.RockToDeliver = Vector3.Distance(rockCentre, rockWanted);
                 input.RockSpeed = (rockRb.linearVelocity - gRoot.GetPointVelocity(rockCentre)).magnitude;
-                input.AtPost = (tugPos - post).sqrMagnitude < 6f && (body.linearVelocity - gRoot.GetPointVelocity(tugPos)).sqrMagnitude < 0.16f;
+                input.AtPost = (tugPos - post).sqrMagnitude < 6f && (body.linearVelocity - gRoot.GetPointVelocity(tugPos)).sqrMagnitude < 0.16f
+                               && Vector3.Dot(body.rotation * Vector3.forward, -u) > 0.985f;
+                Vector3 off = nose - face;
+                float ahead = Vector3.Dot(off, u);
+                input.AtFace = ahead > -1f && ahead < rockR * 2f + 15f && (off - u * ahead).magnitude < mouthHalf + rockR * 2f + 5f;
             }
         }
         if (brain.Stage == FetchStage.Seeking && geometry)
@@ -346,13 +371,6 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
                     if (tether.LatchTo(rockAst, point)) { tether.SetTetherLength(0f); weLatched = true; } // fully reeled in: the tether holds it at the nose
                 }
                 break;
-            case FetchAct.EngageClamps:
-                for (int g = 0; g < group.Count; g++)
-                {
-                    Ship s = fleet.LiveShip(group[g]);
-                    if (s != null && s.Clamps != null && s.Clamps.Count > 0) s.Clamps.EngageAll();
-                }
-                break;
             case FetchAct.ReleaseTether:
                 if (tether != null && tether.Latched && (rockAst == null || tether.LatchedBody == rockAst)) tether.Release("delivered");
                 weLatched = false;
@@ -364,10 +382,51 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
         if (hasRock && (brain.Stage == FetchStage.Seeking || brain.Stage == FetchStage.Waiting)) ClearRock(); // an asteroid is only the target from Approaching on
 
         if (!geometry) return HoldHere(body);
-        return MakeGoal(cmd.Move, v, fleet, gShip, gRoot, tugPos, zonePos, u, post, staging, rockRb, rockR, latched, rockAt, here);
+        if (cmd.Move == FetchMove.Feed)
+        {
+            holding = false; retreated = false; finalLeg = true;
+            if (lastStage != FetchStage.Feeding) feed.Reset(Mathf.Clamp(rockR, 1.5f, 10f));
+            lastStage = brain.Stage;
+            Measure(rockAst, gShip.Grinder.HarvestZone, emitter, rockR);
+            Vector3 off = nose - face;
+            Vector3 push = feed.Measured ? feed.Step(Vector3.Dot(off, right), Vector3.Dot(off, up), Vector3.Dot(off, u), mouthHalf, stopped != null).ToVector3() : Vector3.zero;
+            return Fly(tugPos, 0f, 1f, rockRb, gRoot, gRoot.GetPointVelocity(tugPos) + right * push.x + up * push.y + u * push.z, Quaternion.LookRotation(-u, up));
+        }
+        lastStage = brain.Stage;
+        return MakeGoal(cmd.Move, v, fleet, gShip, gRoot, tugPos, zonePos, u, up, post, staging, rockRb, rockR, latched, rockAt, here);
     }
 
-    static bool HeldByAnother(AsteroidBody rock, Ship self)
+    /// <summary>Why the grinder can't take rock now, as the end of "Grinder 1 ...", or null when it can.</summary>
+    string WhyStopped(Ship ship)
+    {
+        Grinder g = ship.Grinder;
+        if (!g.SwitchedOn) return "is switched off";
+        if (!g.Powered) return "has no power";
+        IMatterStore hold = ship.Storage;
+        if (hold == null) return null;
+        // The last few Mass would take minutes (the grinder slows as the room runs out), so nearly full is full, and it takes some room to go on.
+        if (hold.IsFull || hold.Free < Mathf.Max(1f, hold.Capacity * 0.005f)) holdFull = true;
+        else if (hold.Free > Mathf.Max(20f, hold.Capacity * 0.03f)) holdFull = false;
+        return holdFull ? "has a full hold" : null;
+    }
+
+    /// <summary>Takes a few samples of the rock's front: how far it sticks out ahead of the nose, by rays from the grinder's side. All on the drawn poses, which the
+    /// rock's voxels are read on too, so a moving pair measures true.</summary>
+    void Measure(AsteroidBody rock, Transform zone, Vector3 drawnNose, float reach)
+    {
+        if (rock == null) return;
+        Vector3 outward = zone.forward, right = zone.right, up = zone.up;
+        float from = reach * 2f + 3f;
+        for (int k = 0; k < RaysPerStep; k++)
+        {
+            feed.Next(out float x, out float y);
+            var ray = new Ray(drawnNose + right * x + up * y - outward * from, outward);
+            feed.Set(BodyRaycast.RaycastBody(rock, ray, from + 1.5f, out float d) ? from - d : float.NaN);
+        }
+    }
+
+    /// <summary>A Tractor beam, or the tether of a ship other than this one, holds the rock.</summary>
+    public static bool HeldByAnother(AsteroidBody rock, Ship self)
     {
         if (TractorGrip.Holds(rock)) return true;
         for (int i = 0; i < Ship.All.Count; i++)
@@ -380,7 +439,7 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
 
     // ------------------------------------------------------------------ where to fly
 
-    AutopilotGoal MakeGoal(FetchMove move, Ship v, FleetManager fleet, Ship gShip, Rigidbody gRoot, Vector3 tugPos, Vector3 zonePos, Vector3 u,
+    AutopilotGoal MakeGoal(FetchMove move, Ship v, FleetManager fleet, Ship gShip, Rigidbody gRoot, Vector3 tugPos, Vector3 zonePos, Vector3 u, Vector3 up,
         Vector3 post, Vector3 staging, Rigidbody rockRb, float rockR, bool latched, GalacticPosition rockAt, GalacticPosition here)
     {
         Rigidbody body = v.Body;
@@ -397,7 +456,7 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
                 if (!retreating && !retreated && s > -5f && s < retreatS - 6f && lateral < 18f + lastRockRadius) retreating = true;
                 else if (retreating && (s >= retreatS - 3f || lateral > 30f + lastRockRadius)) { retreating = false; retreated = true; }
                 Vector3 point = retreating ? zonePos + u * retreatS : gShip.transform.TransformPoint(FetchRules.WaitOffset(v.Record.Id, Mathf.Max(10f, gShip.Radius)).ToVector3());
-                return Fly(point, retreating ? 5f : 0f, 1f, null, null);
+                return Fly(point, retreating ? 5f : 0f, 1f, null, null, gRoot.GetPointVelocity(tugPos));
             }
             case FetchMove.ToRock:
             {
@@ -418,19 +477,18 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
                 double len = away.Length;
                 if (len - rockR - v.Radius <= 120.0) return HoldHere(body);
                 GalacticPosition stand = len > 1e-3 ? rockAt + away * ((rockR + 100.0) / len) : rockAt;
-                flyGoal.Point = stand; flyGoal.SpeedCap = 0f; flyGoal.AccelScale = 1f; flyGoal.Ignore = null; flyGoal.Ignore2 = null; flyGoal.HasFacing = false;
+                flyGoal.Point = stand; flyGoal.Velocity = Vector3.zero; flyGoal.SpeedCap = 0f; flyGoal.AccelScale = 1f; flyGoal.Ignore = null; flyGoal.Ignore2 = null; flyGoal.HasFacing = false;
                 return flyGoal;
             }
             case FetchMove.Tow:
-            case FetchMove.HoldPost:
             {
                 holding = false; retreated = false;
                 if (!finalLeg && (tugPos - staging).sqrMagnitude < 144f) finalLeg = true;
                 else if (finalLeg && (tugPos - post).magnitude > stagingMetres + 40f) finalLeg = false;
-                bool final = finalLeg || move == FetchMove.HoldPost;
+                bool final = finalLeg;
                 float tug = body.mass, load = latched && rockRb != null ? rockRb.mass : 0f;
                 float scale = tug / Mathf.Max(1f, tug + load);
-                if (move != FetchMove.HoldPost)
+                Vector3 drift = gRoot.GetPointVelocity(tugPos);
                 {
                     // Behind the grinder's face (a tug that just undocked from its rear arm, or a rock on the far side): the line to the staging
                     // point runs through the grinder group, which the flight ignores as an obstacle. Swing out to the side first, clear of it.
@@ -442,13 +500,13 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
                     {
                         finalLeg = false;
                         Vector3 dir = side.sqrMagnitude > 1f ? side.normalized : Vector3.Cross(u, Vector3.up).sqrMagnitude > 0.01f ? Vector3.Cross(u, Vector3.up).normalized : Vector3.right;
-                        if (side.magnitude < clear * 0.9f) return Fly(zonePos + dir * clear + u * along, legSpeed, scale, latched ? rockRb : null, gRoot); // out to the side
-                        return Fly(zonePos + dir * clear + u * clear, legSpeed, scale, latched ? rockRb : null, gRoot);              // then round to the front
+                        if (side.magnitude < clear * 0.9f) return Fly(zonePos + dir * clear + u * along, legSpeed, scale, latched ? rockRb : null, gRoot, drift); // out to the side
+                        return Fly(zonePos + dir * clear + u * clear, legSpeed, scale, latched ? rockRb : null, gRoot, drift);              // then round to the front
                     }
                 }
                 // On the last leg the tug faces the grinder, so the rock at its nose is between them (the post assumes it).
-                Quaternion? face = final && gShip != null ? Quaternion.LookRotation(-u, gShip.transform.up) : (Quaternion?)null;
-                return Fly(final ? post : staging, final ? finalSpeed : legSpeed, scale, latched ? rockRb : null, gRoot, face);
+                Quaternion? face = final ? Quaternion.LookRotation(-u, up) : (Quaternion?)null;
+                return Fly(final ? post : staging, final ? finalSpeed : legSpeed, scale, latched ? rockRb : null, gRoot, drift, face);
             }
             case FetchMove.ReelIn:
             default:
@@ -456,11 +514,12 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
         }
     }
 
-    AutopilotGoal Fly(Vector3 point, float speedCap, float accelScale, Rigidbody ignore, Rigidbody ignore2, Quaternion? facing = null)
+    AutopilotGoal Fly(Vector3 point, float speedCap, float accelScale, Rigidbody ignore, Rigidbody ignore2, Vector3 with, Quaternion? facing = null)
     {
         flyGoal.HasFacing = facing.HasValue;
         flyGoal.Facing = facing ?? Quaternion.identity;
         flyGoal.Point = WorldOrigin.ToGalactic(point);
+        flyGoal.Velocity = with;
         flyGoal.SpeedCap = speedCap;
         flyGoal.AccelScale = accelScale;
         flyGoal.Ignore = ignore;
@@ -477,33 +536,6 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
             holdGoal = AutopilotGoal.Hold(WorldOrigin.ToGalactic(body.worldCenterOfMass));
         }
         return holdGoal;
-    }
-
-    /// <summary>Finds the nearest built clamp of the group to the zone and keeps its probe point and facing in its ship's own frame.</summary>
-    void RefreshProbe(FleetManager fleet, Vector3 zonePos)
-    {
-        hasProbe = false; probeShip = null;
-        float best = float.PositiveInfinity;
-        for (int g = 0; g < group.Count; g++)
-        {
-            Ship s = fleet.LiveShip(group[g]);
-            if (s == null || s.Clamps == null || s.Clamps.Count == 0 || s.Assembly == null || s.Assembly.Design == null) continue;
-            IReadOnlyList<ShipPart> parts = s.Assembly.Design.Parts;
-            for (int k = 0; k < parts.Count; k++)
-            {
-                ShipPart p = parts[k];
-                if (p.Kind != PartKind.MooringClamp || !p.Built) continue;
-                CargoGeometry.ClampProbe(p, out Vec3 centre, out Vec3 half);
-                Vector3 local = new Vector3(centre.X, centre.Y, centre.Z);
-                float d = (s.transform.TransformPoint(local) - zonePos).sqrMagnitude;
-                if (d >= best) continue;
-                best = d;
-                probeShip = s; probeLocal = local;
-                Int3 f = p.Facing;
-                probeFacingLocal = new Vector3(f.X, f.Y, f.Z);
-                hasProbe = true;
-            }
-        }
     }
 
     // ------------------------------------------------------------------ finding an asteroid
@@ -527,7 +559,7 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
                 {
                     Key = sources.Count, Kind = r.Piece ? RockKind.Piece : RockKind.Asteroid,
                     Gap = Mathf.Max(0f, (float)(r.Position - grinderAt).Length - r.Radius), Mass = r.Mass,
-                    Held = held || ClaimedByOther(this, r.Id),
+                    Held = held || ClaimedByOther(this, r.Id) || Harvested(r.Id),
                     Banned = anyBanned && banned.TryGetValue(r.Id, out float until) && Time.time < until,
                 });
                 sources.Add(r);

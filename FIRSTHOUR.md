@@ -28,6 +28,13 @@ selling, Fetch, anchoring, jobs, blueprints).
   and the Hyperdrive. No goal or hint sends it to tow or fetch a rock.
 - **Grinder 1** stays put and is fed.
 
+## Decided (by the user, 2026-12-23)
+- **The last goal starts the Celestial Engine:** build the Survey camp, instead of saving 10,000 credits, so the First Hour leads straight into the
+  full play loop.
+- **"Make a part in a Factory"** comes after the blueprint goal, **a rock of about 200 Mass** always lies about 300 m from the start, and the quest
+  station, home planet and engine site are marked while a goal is about them.
+- **The starting ships don't get a Tractor beam:** it is close to an endgame part. Fetch works with the Towing tether. (Stations still sell the beam.)
+
 ## Decided by Claude (2026-12-22), open to change
 These were my calls, made while the user was away. Change any of them freely.
 - **All three starts were built, not only Standard.**
@@ -40,7 +47,7 @@ These were my calls, made while the user was away. Change any of them freely.
 - **Fleet reuses the Standard goals.** Nothing has its own shorter list.
 - **The tracker** uses the job tracker's spot at the top of the HUD.
 - **The marker:** an amber marker picks a nearby small loose rock for the grabbing goals.
-- **Clamp 1 has a tractor beam** at its nose, because the Fetch order tows with one, chemical thrusters all round with 400
+- **Clamp 1 has a Towing tether** at its nose, because the Fetch order tows with one, chemical thrusters all round with 400
   Propellant, and a second battery. On photon thrusters alone Fetch could only take rocks up to 40 Mass (`FetchRules.TowLimit`; now over
   800), and they drained its battery on the first trip.
 
@@ -55,7 +62,7 @@ These were my calls, made while the user was away. Change any of them freely.
 - A game started any other way (Play pressed in the editor, a ship reset) keeps the old six ships and has no First Hour.
 
 ## The goals
-Standard and Fleet (12 goals, 3,350 credits in all):
+Standard and Fleet (13 goals, 3,750 credits in all):
 
 | # | Chapter | Goal | Reward |
 |---|---|---|---|
@@ -65,18 +72,19 @@ Standard and Fleet (12 goals, 3,350 credits in all):
 | 4 | | Grind 200 Mass | 200 |
 | 5 | | Sell your ore | 200 |
 | 6 | Let the machines work | Order Clamp 1 to Fetch rocks | 150 |
-| 7 | | Anchor Grinder 1 | 100 |
+| 7 | | Anchor Grinder 1 (undock Tug 1 first: a grinder docked under another ship can't anchor) | 100 |
 | 8 | | Grind 2,000 Mass | 400 |
 | 9 | | Take a job at a quest station | 200 |
 | 10 | | Buy a blueprint at a quest station | 300 |
-| 11 | Our star is dying | Visit the home planet (within 2 km of its surface) | 500 |
-| 12 | | Save 10,000 credits for the survey | 1000 |
+| 11 | | Make a part in a Factory (any part; the hint suggests a Hull, whose blueprint every game starts with) | 400 |
+| 12 | Our star is dying | Visit the home planet (within 2 km of its surface) | 500 |
+| 13 | | Build the Survey camp (300 Steel and 100 Glass, handed over at the engine site) | 1000 |
 
-(Almost) Nothing has 7 goals:
+(Almost) Nothing has 8 goals:
 - Drill 100 Mass (50);
 - Sell your ore at the trade station (150);
 - Drill 1,000 Mass (300);
-- then the same last four: job, blueprint, home planet and 10,000 credits.
+- then the same last five: job, blueprint, Factory, home planet and Survey camp.
 
 ## How it works
 - **Rules** (Stardust.Core, no UnityEngine): `Core/Quests/FirstHour.cs`, tested in `Tests/EditMode/FirstHourTests.cs` and
@@ -84,6 +92,8 @@ Standard and Fleet (12 goals, 3,350 credits in all):
   - `FirstHourPlan.For(start)` gives the goals.
   - `FirstHour.Advance(facts, completed)` moves on and adds the rewards paid. Several "state" goals (undocked, latched) can complete in one
     call. Amounts such as Mass ground count only from when their goal began.
+  - `FirstHourData.version` 2 has the Factory goal: `StepOf` keeps an older save on the goal it was at. Raise the version when a goal is put in or taken out.
+  - `FirstRock` (Core) finds the place and Mass of the first rock; `AsteroidStreamer.PlaceFirstRock` adds it to a new galaxy and `FirstHour.Rock` remembers its id.
   - The enum is `FirstHourGoal`, because the Game assembly already has a `GoalKind`.
 - **Saving:** in player.json as `firstHour` (`FirstHourData`). JsonUtility always writes nested classes, so an `active` flag says whether
   there is a First Hour. `PlayerState.NewGame(start)` starts one.
@@ -99,13 +109,13 @@ Standard and Fleet (12 goals, 3,350 credits in all):
     - anchoring: `Anchor.Anchored`;
     - blueprints: the sum of `Blueprints.Top`;
     - grinding, harvesting and selling: the totals `HarvestLog.TotalGround`, `TotalHarvested` and `CargoSale.TotalCredits`;
-    - jobs: `JobLog.AcceptedCount`;
+    - jobs: `JobLog.AcceptedCount`; parts: `JobLog.PartsMade`; the Survey camp: `StationBook.Engine`;
     - the home planet: the cell (0,0,0) body in the home planet's Mass range.
 - **The rest of the UI:**
   - `FirstHourTracker`: the two HUD lines; hints show `{Action}` as the player's bound key;
-  - `FirstHourMarker`: the amber rock marker, during goals 2 and 3 (hidden once the flown ship's clamps hold a rock), for loose rocks of
-    50-500 Mass within 2 km;
-  - `StoryCard`: the opening card;
+  - `FirstHourMarker`: the amber marker. During goals 2 and 3 it is on a rock (the placed one first, else a loose one of 50-500 Mass within 2 km; hidden
+    once the flown ship's clamps hold a rock). For the job, blueprint, home planet and Survey goals it is on the place (`MarkPlace`), with its label above, clear of the station's own;
+  - `StoryCard`: the opening card; the ship gets no keys behind it (`ShipControls.StoryBlock`);
   - the start cards on `MainMenu`'s New Game page; `Profiles.CreateProfile(name, creative, start)` hands the start to the new game.
 
 ## Testing it
@@ -119,29 +129,19 @@ Standard and Fleet (12 goals, 3,350 credits in all):
   - the grind goals counted correctly from fed numbers;
   - the end message shows, and the save keeps the progress.
 
+- Tested in Play on 2026-12-24 by script, through the game's own systems: all 13 Standard goals and the end message (goal 8's Mass was fed in as a number,
+  goal 13's Steel and Glass handed over by script); docking Clamp 1 with rocks of 207 and 813 Mass in its clamps; Fetch (FLEET.md); the Fleet drills' ore
+  reaching Grinder 1; Pathfinder warping 312 km.
+
 ## Known gaps
-- **Fetch with Clamp 1 away holds the rock with the tractor,** because the grinder's group then has no clamps. An earlier test (a Tug
-  fetching, Clamp 1 docked) never got a rock into Clamp 1's clamps.
-- **Games started before 2026-12-22's change have no tractor or chemical thrusters on Clamp 1,** so it can't carry out the Fetch order there (goal 6 still completes).
-- **A wide rock in the clamps may bump the grinder** while Clamp 1 docks again (one of 105 Mass went in cleanly).
-- **Fetch without clamps leaves most of a big rock:** Clamp 1 holds it still with the tractor, so the grinder takes what its zone reaches (62 of
-  323 Mass), then the rock is given up after 25 s and left by the face.
-- **Tested in Play on 2026-12-22 by script:** goals 1-3 (the rock was placed at the clamps and the ship near the dock, so not the flying itself), and a
-  Fetch order making three trips.
-- **Not yet tested by playing:**
-  - the job goal and the home-planet visit;
-  - the Fleet drills' ore reaching Grinder 1;
-  - Pathfinder warping;
-  - goals 1-3 flown by hand, and goal 6 paying out.
-- **Flight keys still work behind the story card.**
+- **Games started before 2026-12-22's change have no Towing tether or chemical thrusters on Clamp 1,** so it can't carry out the Fetch order there (goal 6 still completes).
+- **Not yet tested by playing:** goals 1-3 flown by hand, and the (Almost) Nothing start's list from beginning to end.
 
 ## Proposed, not built
 From the 2026-12-21 overview. Ask the user before building any of them.
-- **A set opening:** a marked rock of about 200 Mass about 300 m away, a cluster within 1 km, a trade station in sight.
+- **More of a set opening:** a cluster of rocks within 1 km and a trade station in sight (the marked first rock is built).
 - **Rock value:** aiming at a rock shows "≈ 1,400 cr · about 3 min to grind", so towing feels like carrying money home.
 - **One-time hints:** for example, flying the grinder out to rocks shows "Grinder ships are heavy. Bring the rocks to it, or anchor it."
 - **Rewards along the way:** a toast for each milestone (first 1,000 Mass ground, first upgrade, progress toward Moon class), each
   pointing to the next step.
-- **The home planet named and marked,** with the Celestial Engine site on it at 0%.
-- **The bridge to the endgame:** a Survey stage on the home planet, and a small test engine fired on an asteroid as the first hour's big
-  moment (ENDGAME.md).
+- **A small test engine fired on an asteroid** as the first hour's big moment (ENDGAME.md).

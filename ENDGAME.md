@@ -88,9 +88,8 @@ Finishing the engine isn't needed to gain from them. What is built says so.
   - Everything finds it with `BigBodyLayout.HomePlanet`.
 - **The First Hour's last chapter is "Our star is dying":**
   - visit the home planet (within 2 km);
-  - save 10,000 credits "for the survey";
-  - when it ends: "THE FIRST HOUR IS DONE", "Next: the Celestial Engine. Dock at its site on the home planet."
-  - The survey is the site's stage 1.
+  - build the Survey camp, the site's first section (the user, 2026-12-23: the First Hour leads straight into the engine);
+  - when it ends: "THE FIRST HOUR IS DONE", "The Celestial Engine has begun. Its Foundations are next, at the same site."
 - **The engine site and its rules** (2026-12-22):
   - **Rules** (`Core/Engine/`, no UnityEngine, tested in `EngineProjectTests`): `EngineRules` (every section, what it takes and gives, pay, vault
     sizes, where the site is), `EngineProject` (what has been given; contracts; what is done), `EngineVault`. To change a cost or a pay rate,

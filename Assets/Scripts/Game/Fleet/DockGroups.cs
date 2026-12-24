@@ -510,6 +510,9 @@ public class DockGroups : MonoBehaviour
         foreach (int id in scratchIds) EngageStep(id);
     }
 
+    /// <summary>Facing arms nearer than this (metres) are about to dock: what one ship holds no longer bumps the other.</summary>
+    const float NearlyDocked = 15f;
+
     void EngageStep(int id)
     {
         Rigidbody bodyE = BodyOf(id);
@@ -528,7 +531,8 @@ public class DockGroups : MonoBehaviour
         int bestId = -1;
         VesselRecord self = fleet.Roster.Find(id);
         int only = self != null && self.Order.Kind == OrderKind.DockWith ? fleet.Roster.Resolve(self.Order.FollowTargetId) : -1; // a Dock order locks onto its target (or that ship's group), not whatever arm is nearer
-        float best = float.MaxValue;
+        float best = float.MaxValue, near = NearlyDocked;
+        Rigidbody nearBody = null;
         foreach (int other in OtherShips())
         {
             if (other == id || Graph.SameGroup(id, other)) continue;
@@ -545,11 +549,14 @@ public class DockGroups : MonoBehaviour
                     Vector3 faceO = to.TransformPoint(Vector(DockRules.FaceCentre(armO)));
                     Vector3 dirO = to.TransformDirection(Vector(armO.Facing));
                     float d = (faceE - faceO).magnitude;
-                    if (d > Mathf.Max(DockRules.Reach(armE.Tier), DockRules.Reach(armO.Tier)) || Vector3.Dot(dirE, dirO) > DockRules.MaxFacingDot) continue;
+                    if (Vector3.Dot(dirE, dirO) > DockRules.MaxFacingDot) continue;
+                    if (d < near) { near = d; nearBody = bodyO; }
+                    if (d > Mathf.Max(DockRules.Reach(armE.Tier), DockRules.Reach(armO.Tier))) continue;
                     if (d < best) { best = d; bestE = armE; bestO = armO; bestId = other; }
                 }
             }
         }
+        if (nearBody != null) HeldLayers.Docking(bodyE.GetComponent<Ship>(), nearBody.GetComponent<Ship>()); // a held rock may already overlap the other ship
         if (bestE != null) PullAndLock(id, bestE, bestId, bestO);
     }
 

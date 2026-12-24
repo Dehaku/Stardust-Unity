@@ -7,7 +7,8 @@ using UnityEngine;
 /// ship, rock and station must still hit it. Ships and rocks are all on the Default layer, so the body can't just leave out the ship's layer (that left
 /// out everything: a clamped rock could be flown straight through). Instead, while a ship holds a body, its part colliders, and those of every ship
 /// docked to it, move to a layer of their own (Held 1 to Held 8, one per holding group), and the held body leaves out only that layer. When the group
-/// holds nothing they go back to Default. Run every physics step, first (DefaultExecutionOrder); a weld or a release syncs at once.
+/// holds nothing they go back to Default. A group about to dock with a holding one (Docking, called by DockGroups while the arms face each other) and holding
+/// nothing itself joins that layer beforehand: a rock wider than its clamps would else bump the other ship and keep the arms apart. Run every physics step, first (DefaultExecutionOrder); a weld or a release syncs at once.
 /// With more than eight holding groups at once, groups share a layer (and could pass through each other's held bodies); a warning says so once.
 /// </summary>
 [DefaultExecutionOrder(-150)]
@@ -26,11 +27,16 @@ public sealed class HeldLayers : MonoBehaviour
     static readonly List<Collider> scratchColliders = new List<Collider>();
     static float nextRescan;
 
+    /// <summary>A group with nothing held that is about to dock with a holding one: whose layer it shares, and until when.</summary>
+    struct Approach { public Ship Holder; public float Until; }
+    const float DockingSeconds = 2f; // it outlasts a moment without engaged arms
+    static readonly Dictionary<Ship, Approach> docking = new Dictionary<Ship, Approach>();
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics()
     {
         runner = null; pool = null; warned = false;
-        layerOfRoot.Clear(); applied.Clear(); holdingRoots.Clear(); nextRescan = 0f;
+        layerOfRoot.Clear(); applied.Clear(); holdingRoots.Clear(); docking.Clear(); nextRescan = 0f;
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -74,6 +80,24 @@ public sealed class HeldLayers : MonoBehaviour
         return root;
     }
 
+    /// <summary>The arms of these two ships face each other and are about to pull together: call it every physics step meanwhile.</summary>
+    public static void Docking(Ship a, Ship b)
+    {
+        Ship ra = RootOf(a), rb = RootOf(b);
+        if (ra == null || rb == null || ra == rb) return;
+        bool holdsA = layerOfRoot.ContainsKey(ra), holdsB = layerOfRoot.ContainsKey(rb);
+        if (holdsA == holdsB) return; // neither holds anything, or both do (each keeps its own layer)
+        docking[holdsA ? rb : ra] = new Approach { Holder = holdsA ? ra : rb, Until = Time.time + DockingSeconds };
+    }
+
+    /// <summary>The Held layer this group is on: its own while it holds a body, or that of the holding group it is about to dock with.</summary>
+    static int LayerOf(Ship root)
+    {
+        if (root == null) return 0;
+        if (layerOfRoot.TryGetValue(root, out int own)) return own;
+        return docking.TryGetValue(root, out Approach d) && d.Holder != null && Time.time < d.Until && layerOfRoot.TryGetValue(d.Holder, out int shared) ? shared : 0;
+    }
+
     static void Sync(bool force)
     {
         int[] layers = Pool();
@@ -115,7 +139,7 @@ public sealed class HeldLayers : MonoBehaviour
             Ship s = ships[i];
             if (s == null) continue;
             Ship root = RootOf(s);
-            int want = root != null && layerOfRoot.TryGetValue(root, out int l) ? l : 0;
+            int want = LayerOf(root);
             int now = applied.TryGetValue(s, out int a) ? a : 0;
             if (want == now && (want == 0 || !rescan)) continue;
             Relayer(s, want, layers);
@@ -124,6 +148,9 @@ public sealed class HeldLayers : MonoBehaviour
         scratchShips.Clear();
         foreach (Ship s in applied.Keys) if (s == null) scratchShips.Add(s);
         foreach (Ship s in scratchShips) applied.Remove(s);
+        scratchShips.Clear();
+        foreach (KeyValuePair<Ship, Approach> d in docking) if (d.Key == null || Time.time >= d.Value.Until) scratchShips.Add(d.Key);
+        foreach (Ship s in scratchShips) docking.Remove(s);
 
         // Each held body leaves out its holder group's layer (or the Default layer when there are no Held layers).
         for (int i = 0; i < welds.Count; i++)

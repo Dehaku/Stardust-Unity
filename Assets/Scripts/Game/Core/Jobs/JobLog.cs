@@ -130,6 +130,8 @@ public sealed class JobLog
     public int CompletedTotal { get; private set; }
     /// <summary>Jobs accepted since this log was made (not saved; the First Hour reads the difference between looks).</summary>
     public int AcceptedCount { get; private set; }
+    /// <summary>Parts the player's own Factories have finished since the log was made (not saved, as AcceptedCount).</summary>
+    public int PartsMade { get; private set; }
 
     static string DoneKey(string stationKey, JobKind kind) => stationKey + "|" + (int)kind;
 
@@ -246,6 +248,7 @@ public sealed class JobLog
     /// </summary>
     public ActiveJob NotePartMade(PartType part)
     {
+        PartsMade++;
         foreach (ActiveJob j in active)
         {
             if (j.Task != JobKind.Craft || j.Part != part || j.Made >= j.Goal) continue;

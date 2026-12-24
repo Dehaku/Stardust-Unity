@@ -74,12 +74,18 @@ positions follow FLOATING-ORIGIN.md.
 - **Dock with:** line a free arm up with the target's free arm, approach slowly, and lock.
 - **Fetch asteroids for a grinder:**
   - `FetchBrain` and `FetchRunner` run it;
-  - any ship with a tractor beam can run it ("tug" below and in the code means that ship, not Tug 1); in the starting fleet it is Clamp 1's job;
-  - the tug finds a loose asteroid within 2 km of the grinder that it can tow, latches the tractor, reels it to the nose, and tows it to a
-    staging point 45 m out, then slowly up to the face;
-  - the grinder group's clamps weld the rock, the tug lets go and waits at a holding spot off the flank;
-  - with no clamps, the tractor holds the rock;
-  - known gap (FIRSTHOUR.md): the clamps don't always take the rock.
+  - any ship with a Towing tether can run it ("tug" below and in the code means that ship, not Tug 1); in the starting fleet it is Clamp 1's job;
+  - the tug finds a loose asteroid within 2 km of the grinder that it can tow, latches the tether, reels it to the nose, and tows it to a
+    staging point 45 m out, then slowly up to a post a metre off the face;
+  - **it feeds the rock in until it is used up** (`FetchFeed` in Core, 2026-12-24): rays from the grinder's side measure how far the rock sticks out
+    ahead of the nose, over a grid that shrinks with it. The mouth is kept over what sticks out most, so a rock wider than the mouth is milled
+    down evenly; rock stays 0.5 m and the nose 0.7 m off the face; under 0.42 m/s in all, so the grinder works at full rate. `FetchFeedTests` runs it
+    on a simulated rock. In Play: 792 of 797 Mass, 525 of 525, 44 of 44;
+  - no clamps are used (they held a rock at one fixed spot, so most of a big one was never reached). If a clamp does take the rock, the tug lets go;
+  - while the grinder is off, unpowered or full, the tug holds the rock 2.5 m off and says why; it doesn't set out for another;
+  - a rock the grinder takes nothing of for 20 s is set again once, then given up and left alone for 120 s;
+  - harvesting ships and tugs keep off each other's rocks (`FetchRunner.Claims`, `HeldByAnother`);
+  - goals beside a moving ship carry its velocity (`AutopilotGoal.Velocity`).
 - **Groups** (`FleetGroups`, the menu's Groups tab):
   - groups you make: Hold, Follow (the lead follows, the rest follow the lead), Harvest or Dock with;
   - docked groups: the order goes to the lead, which flies the rest; Sharing switches power and storage flow; Undock all.
@@ -92,6 +98,8 @@ positions follow FLOATING-ORIGIN.md.
   - it locks within 0.15 m, 5° and 0.4 m/s, then snaps exactly.
 - **What a link is:** each ship keeps its own design, record, bays and batteries. Links are data (`DockGraph`, in ships.json); a group is
   held rigidly under its root.
+- **A rock in the clamps doesn't bump the other ship** (2026-12-24): while engaged arms face each other within 15 m, a ship holding nothing shares the
+  holding ship's Held layer (`HeldLayers.Docking`), as it will once docked.
 - **Arm power:** each arm draws 10 kW per tier block while engaged or linked.
 - **Building off an arm:** "Build a new ship here" on a free arm starts a new ship of one docking arm, docked face to face.
 - **Welds:** bodies welded in cargo bays save on the ship (`WeldRecord`) and are welded back after a load (`WeldRestorer`).

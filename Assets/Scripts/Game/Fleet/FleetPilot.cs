@@ -26,6 +26,8 @@ public sealed class AutopilotGoal
     public float SpeedCap;
     /// <summary>FlyTo: what share of the ship's own acceleration it may plan its braking with (a ship towing a heavy body: its mass over the pair's). 0 or 1: all of it.</summary>
     public float AccelScale;
+    /// <summary>FlyTo: how fast the point itself moves, m/s (the ship it is beside may be drifting): added to the way there.</summary>
+    public Vector3 Velocity;
     /// <summary>FlyTo: bodies that aren't obstacles (the body being towed, the ship it is being towed to).</summary>
     public Rigidbody Ignore, Ignore2;
 
@@ -116,7 +118,8 @@ public sealed class FleetPilot
                 float accel = AccelToward(to, pos, neg, inverse) * (goal.AccelScale > 0f ? goal.AccelScale : 1f);
                 float top = goal.SpeedCap > 0f ? Mathf.Min(AutopilotMath.MaxSpeed, goal.SpeedCap) : AutopilotMath.MaxSpeed;
                 desired = Distance > 1e-3f ? to * (Mathf.Min(AutopilotMath.ApproachSpeed(Distance, accel), top) / Distance) : Vector3.zero;
-                Phase = Distance < ArrivedDistance && velocity.magnitude < 0.5f ? PilotPhase.Arrived : PilotPhase.Flying;
+                desired += goal.Velocity;
+                Phase = Distance < ArrivedDistance && (velocity - goal.Velocity).magnitude < 0.5f ? PilotPhase.Arrived : PilotPhase.Flying;
                 ignore = goal.Ignore; ignore2 = goal.Ignore2;
                 moving = true;
                 if (goal.HasFacing) { faceRotation = goal.Facing; facingFixed = true; } // e.g. a tug keeping its tractor (and the rock) toward the grinder

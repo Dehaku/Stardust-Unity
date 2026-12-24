@@ -36,6 +36,8 @@ and `Assets/Scripts/Debug/PrecisionProbe.cs`). So Unity coordinates are never th
    - Anything else drawn from world positions must handle `Shifted`: custom VFX, `Graphics.Draw*` with cached matrices, GPU or compute
      buffers of world positions, decals placed by position.
    - A line renderer rebuilt every frame from transforms needs nothing.
+   - screen-space canvases never move with a shift, also those under a moved root (`WorldOrigin.FindNestedCanvases`): a window placed in the same frame
+     as a shift once ended up kilometres off the screen.
 6. **Queued or background work** (Voxelica edits, jobs, coroutines, async generation) must convert world positions to body-local before
    it waits, or re-read them when it runs. A shift can happen in between.
 7. **Physics stays inside the bubble.** Nothing physical should be simulated more than about 3 km from Unity's origin. Distant things are

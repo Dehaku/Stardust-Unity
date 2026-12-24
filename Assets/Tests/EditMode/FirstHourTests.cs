@@ -105,7 +105,7 @@ public class FirstHourTests
     }
     [Test] public void HintsNameOnlyRealActions()
     {
-        var actions = new HashSet<string> { "Dock", "Clamp", "Tractor", "Fire", "Fleet", "Crafting", "Map", "Interact" };
+        var actions = new HashSet<string> { "Dock", "Clamp", "Tractor", "Fire", "Fleet", "Crafting", "Map", "Interact", "BuildMode" };
         foreach (StartKind k in new[] { StartKind.Standard, StartKind.Nothing })
             foreach (Goal g in FirstHourPlan.For(k))
                 for (int open = g.Hint.IndexOf('{'); open >= 0; open = g.Hint.IndexOf('{', open + 1))
@@ -142,7 +142,7 @@ public class FirstHourTests
     [Test] public void DoneAfterAllGoalsAndNothingMoreHappens()
     {
         var h = AtStep(FirstHourPlan.For(StartKind.Standard).Count - 1);
-        var f = Idle(); f.Credits = 1_000_000;
+        var f = Idle(); f.SurveyDone = true;
         Assert.AreEqual(1, Adv(h, f));
         Assert.IsTrue(h.Done);
         Assert.IsNull(h.Current);
@@ -266,9 +266,34 @@ public class FirstHourTests
     }
 
     // ---- home and credits
-    [Test] public void VisitHomeNegativeDistanceNeverCompletes()
+    [Test] public void MakePartCountsPartsFinished()
     {
         var h = AtStep(10);
+        Assert.AreEqual(FirstHourGoal.MakePart, h.Current.Kind);
+        Assert.AreEqual(0, Adv(h, Idle()));
+        var f = Idle(); f.PartsMadeDelta = 1;
+        Assert.AreEqual(1, Adv(h, f));
+        Assert.AreEqual(FirstHourGoal.VisitHome, h.Current.Kind);
+    }
+    [Test] public void AFirstHourSavedBeforeTheFactoryGoalStaysAtItsGoal()
+    {
+        // Version 1: ..., 9 BuyBlueprint, 10 VisitHome, 11 Save 10,000 credits (now the Survey camp), 12 done.
+        FirstHour Old(int step, StartKind kind) => FirstHour.FromData(new FirstHourData { version = 1, active = true, start = (int)kind, step = step });
+        Assert.AreEqual(FirstHourGoal.BuyBlueprint, Old(9, StartKind.Standard).Current.Kind);
+        Assert.AreEqual(FirstHourGoal.VisitHome, Old(10, StartKind.Standard).Current.Kind);
+        Assert.AreEqual(FirstHourGoal.SurveyCamp, Old(11, StartKind.Fleet).Current.Kind);
+        Assert.IsTrue(Old(12, StartKind.Standard).Done);
+        Assert.AreEqual(FirstHourGoal.BuyBlueprint, Old(4, StartKind.Nothing).Current.Kind);
+        Assert.AreEqual(FirstHourGoal.VisitHome, Old(5, StartKind.Nothing).Current.Kind);
+        Assert.IsTrue(Old(7, StartKind.Nothing).Done);
+        // Saved again, it is a version 2 save and doesn't move once more.
+        FirstHourData again = Old(10, StartKind.Standard).ToData();
+        Assert.AreEqual(FirstHourData.Current, again.version);
+        Assert.AreEqual(FirstHourGoal.VisitHome, FirstHour.FromData(again).Current.Kind);
+    }
+    [Test] public void VisitHomeNegativeDistanceNeverCompletes()
+    {
+        var h = AtStep(11);
         var f = Idle(); f.HomePlanetKm = -1;
         Assert.AreEqual(0, Adv(h, f));
         f.HomePlanetKm = -0.001;
@@ -276,24 +301,32 @@ public class FirstHourTests
     }
     [Test] public void VisitHomeCompletesWithinTarget()
     {
-        var h = AtStep(10);
+        var h = AtStep(11);
         var f = Idle(); f.HomePlanetKm = 2.5;
         Assert.AreEqual(0, Adv(h, f));
         f.HomePlanetKm = 2;
         Assert.AreEqual(1, Adv(h, f));
-        var h2 = AtStep(10);
+        var h2 = AtStep(11);
         f.HomePlanetKm = 0;
         Assert.AreEqual(1, Adv(h2, f));
     }
-    [Test] public void CreditsGoalUsesCurrentCredits()
+    [Test] public void TheLastGoalIsTheEnginesSurveyCamp()
     {
-        var h = AtStep(11);
-        var f = Idle(); f.Credits = 5000;
+        foreach (StartKind k in new[] { StartKind.Standard, StartKind.Nothing, StartKind.Fleet })
+        {
+            var plan = FirstHourPlan.For(k);
+            Assert.AreEqual(FirstHourGoal.SurveyCamp, plan[plan.Count - 1].Kind);
+            Assert.AreEqual(EngineRules.Of(EngineSection.SurveyCamp).Mass, plan[plan.Count - 1].Target);
+        }
+        // The hint names what the camp takes: it must follow the rules.
+        foreach (EngineNeed n in EngineRules.Of(EngineSection.SurveyCamp).Needs)
+            StringAssert.Contains(n.Mass.ToString("0") + " " + n.Name, FirstHourPlan.For(StartKind.Standard)[12].Hint);
+        var h = AtStep(12);
+        var f = Idle(); f.SurveyGiven = 200;
         Assert.AreEqual(0, Adv(h, f));
         Assert.AreEqual(0.5, h.Fraction(f), 1e-9);
-        StringAssert.StartsWith("5,000", h.ProgressText(f, System.Globalization.CultureInfo.InvariantCulture));
-        StringAssert.EndsWith("/ 10,000", h.ProgressText(f, System.Globalization.CultureInfo.InvariantCulture));
-        f.Credits = 10000;
+        Assert.AreEqual("200 / 400", h.ProgressText(f, System.Globalization.CultureInfo.InvariantCulture));
+        f.SurveyDone = true;
         Assert.AreEqual(1, Adv(h, f));
         Assert.IsTrue(h.Done);
     }
@@ -340,7 +373,7 @@ public class FirstHourTests
         var h = AtStep(9);
         var f = Idle(); f.BlueprintTiers = 3;
         Adv(h, f);
-        h.Skip();   // now VisitHome
+        h.Skip();   // now MakePart
         Assert.AreEqual(10, h.Step);
         Assert.AreEqual(-1, h.ToData().blueprintBase);
     }

@@ -138,7 +138,7 @@ public static class TradeRules
     {
         (PartKind.Hull, 10), (PartKind.Thruster, 4), (PartKind.Gyroscope, 4), (PartKind.StorageBay, 4), (PartKind.Battery, 4),
         (PartKind.SolarGenerator, 4), (PartKind.Grinder, 2), (PartKind.Fabricator, 4), (PartKind.Assembler, 4), (PartKind.Refinery, 2),
-        (PartKind.Electrolysis, 2), (PartKind.TowingTether, 2), (PartKind.Radiator, 2),
+        (PartKind.Electrolysis, 2), (PartKind.TowingTether, 2), (PartKind.Radiator, 2), (PartKind.Factory, 2), // the First Hour asks for a part made in one
     };
 
     /// <summary>
