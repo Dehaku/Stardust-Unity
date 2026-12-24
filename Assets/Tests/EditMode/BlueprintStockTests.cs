@@ -55,7 +55,7 @@ public class BlueprintStockTests
                 if (o.Part == PartKind.WarpDrive) { warp++; Assert.AreEqual(1, o.Tier); Assert.AreNotEqual(0, id, "never at the home station"); }
                 if (o.Lock < 0) open++;
             }
-            Assert.That(open, Is.InRange(8, 12), "open lines at station " + id);
+            if (id != 0) Assert.That(open, Is.InRange(8, 12), "open lines at station " + id);
             for (int slot = 0; slot < TradeRules.LockedSlots; slot++)
             {
                 List<StockOffer> locked = offers.FindAll(o => o.Lock == slot);
@@ -78,14 +78,17 @@ public class BlueprintStockTests
     }
 
     [Test]
-    public void MassHandedInRevealsTheLockedBlueprintsAndIsSaved()
+    public void StandingOpensTheLockedBlueprintsAndIsSaved()
     {
         var book = new StationBook();
         StationTrade shop = book.BlueprintShopOf("g42", 42);
         StockOffer locked = shop.LockedOffer(0);
         var state = new PlayerState(credits: 100000000);
         Assert.AreEqual(ShopResult.OutOfStock, state.Blueprints.Buy(state, locked.Part, locked.Tier, shop), "still locked");
-        shop.AddTraded(TradeRules.UnlockMass[0]);
+        shop.AddTraded(TradeRules.UnlockMass[2]);
+        Assert.AreEqual(0, shop.UnlockedSlots, "Mass opens nothing at a Quest station");
+        Assert.AreEqual(StandingRules.SlotLevels[0], book.AddStanding("g42", 3));
+        Assert.AreEqual(1, shop.UnlockedSlots, "at once");
         var again = new StationBook();
         again.Apply(book.ToData());
         StationTrade back = again.BlueprintShopOf("g42", 42);

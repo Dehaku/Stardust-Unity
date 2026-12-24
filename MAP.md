@@ -28,7 +28,7 @@ data sweeps, its warp button, or anything it draws. Positions on the map follow 
 - **What's on it:**
   - stars, sized by their real radius;
   - every planet and moon in range as small dots;
-  - gas giants, stations (live or generated), and derelicts you've seen or scanned;
+  - gas giants, stations (live or generated; a Quest station says its specialty, and your standing once you have docked there), and derelicts you've seen or scanned;
   - the flown ship (with its facing arrow), fleet vessels, and the ship's trail;
   - grids, rulers, star links, a gizmo, edge pins, a hover cube and card.
 - **Active waypoints, on the left** (2026-12-22, `MapScreen.Waypoints.cs`): a line and a switch for every HUD marker there is. A "nearest X" stays in

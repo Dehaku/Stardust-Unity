@@ -95,10 +95,12 @@ More than one agent works in this project, sometimes at the same time.
 - **Before changing an area, read its notes** (what the user asked for and decided, how it is built, tools and known gaps):
   - voxel bodies (asteroids, moons, planets: digging, cutting, splitting, generating, meshing) and the Voxelica asset: VOXELICA.md, a working
     guide with rules, recipes, checks and symptoms. The record of our edits to the asset is `Voxelica Stardust Edits.md`;
+  - ship part models: PARTSTYLE.md, the "open-works industrial" style every part is to have, and each part's fixed points;
   - sounds, music, ambience and the Noise Library: NOISELIBRARY.md;
   - the region map (M), its sweeps, warp button and memory: MAP.md;
   - the fleet, orders, docking, Transport drones and the Ship catalog: FLEET.md;
-  - the main menu, the Operations window, settings, the HUD, part panels and build mode's catalog: MENUS.md.
+  - the main menu, the Operations window, settings, the HUD, part panels and build mode's catalog: MENUS.md;
+  - Quest stations: jobs, standing, blueprints and their window: QUESTSTATIONS.md.
 - **Store assets: read ASSETINVENTORY.md.** Owned packs are searched, downloaded and imported with Asset Inventory's commands
   (`unity command global asset_inventory_*`, dry run first, then `--dry_run=false --confirmation_token <token>`). Say what will be
   downloaded or imported, and how, before doing it. Clicking Unity's "Missing signature" popup (Reimport Anyway) for the user's own
@@ -113,7 +115,7 @@ More than one agent works in this project, sometimes at the same time.
   materials; docking arms connect power and storage. Design new ship features for every ship, never player-only.
 - **Every window can be dragged** (2026-12-23): make it with `Ui.MakeWindow(rect, "Unique name", titleHeight[, minSize])`; the name keys its saved place, so never
   rename one. Code that places a window itself uses `HudArranger.SetHome`.
-- **Only Quest stations sell blueprints** (2026-12-23, `BlueprintStock`); Trade stations never. The Cargo station is shown as **Mining Station** (`StationNames`);
+- **Only Quest stations sell blueprints** (2026-12-23, `BlueprintStock`); Trade stations never. Standing, earned by jobs, opens the better ones: QUESTSTATIONS.md. The Cargo station is shown as **Mining Station** (`StationNames`);
   code, saves and scenes keep "Cargo".
 - **A tool must always pay out** (2026-12-23): a planet's voxels are 25 m wide (156,250 Mass each), more than a tool's budget or a hold. Pay such rock out as it
   is worked and remove the voxel later (`DrillRules.PaidInParts`, `OozeRules.PaidInParts`); a little free matter is better than none.

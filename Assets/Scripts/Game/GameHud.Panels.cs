@@ -19,6 +19,6 @@ public partial class GameHud
         if (avoidRects != null) foreach (RectTransform rect in avoidRects) if (PointerIn(rect, pointer)) return true;
         return WindowFrame.Over(pointer) || (toolsBar != null && toolsBar.PointerOver(pointer)) || WaypointMenu.PointerOver(pointer) || EngineSiteMenu.PointerOver(pointer) || HudStrip.PointerOver(pointer) || PointerIn(heatPanel, pointer) || PointerIn(fuelPanel, pointer) || PointerIn(powerPanel, pointer)
             || PointerIn(bayPanel, pointer) || PointerIn(buildersPanel, pointer) || PointerIn(shopPanel, pointer) || PointerIn(questPanel, pointer)
-            || CraftingWindow.PointerOver || HoldDrawer.PointerOver || ExchangePanel.PointerOver(pointer) || EnginePanel.PointerOver(pointer) || FleetMenu.PointerOver(pointer) || PointerIn(buildPalette, pointer) || PointerIn(buildStats, pointer);
+            || CraftingWindow.PointerOver || HoldDrawer.PointerOver || ExchangePanel.PointerOver(pointer) || QuestPanel.PointerOver(pointer) || EnginePanel.PointerOver(pointer) || FleetMenu.PointerOver(pointer) || PointerIn(buildPalette, pointer) || PointerIn(buildStats, pointer);
     }
 }

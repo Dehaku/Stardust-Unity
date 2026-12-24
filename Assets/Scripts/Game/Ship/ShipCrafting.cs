@@ -35,6 +35,7 @@ public class ShipCrafting : MonoBehaviour, IPartPanelSource
         bay.SetupOf = SetupOf;
         bay.PartStateOf = p => player != null && player.Record != null && p != null ? player.Record.Parts.Get(p) : null;
         bay.CanBuild = CanBuild;
+        bay.PartMade = p => QuestDesk.State?.Jobs.NotePartMade(p); // craft orders count what the player's Factories make
     }
 
     /// <summary>The player owns the part's blueprint (in Creative mode, every one).</summary>
@@ -342,5 +343,7 @@ public class ShipCrafting : MonoBehaviour, IPartPanelSource
         using var profileFixedUpdate = ProfileFixedUpdate.Auto();
         if (player == null || player.Record == null) return;
         bay.Step(Time.fixedDeltaTime, player.Record.Crafting, player.Storage, assembly.Power, assembly.Heat);
+        for (int i = 0; i < bay.Machines.Count; i++) // a machine glows while it works
+            assembly.ViewOf(bay.Machines[i].Part)?.SetFlame(bay.Machines[i].Status == MachineStatus.Working ? 1f : 0f);
     }
 }

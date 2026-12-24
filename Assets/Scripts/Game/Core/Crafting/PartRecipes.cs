@@ -195,7 +195,7 @@ public sealed class Blueprints
     {
         if (!ForSale(kind, tier)) return ShopResult.NotForSale;
         if (trade != null && !trade.SellsBlueprint(kind, tier)) return ShopResult.OutOfStock;
-        int price = Price(kind, tier);
+        int price = trade != null ? trade.BlueprintPrice(kind, tier) : Price(kind, tier);
         if (state.Credits < price) return ShopResult.CannotAfford;
         state.AddCredits(-price);
         if (trade != null) { trade.Earn(price); trade.AddTraded(PartDef.Of(kind).MassAt(tier)); }

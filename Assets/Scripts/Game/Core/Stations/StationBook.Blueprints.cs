@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-/// <summary>The Quest stations' part of StationBook: each one's blueprint shop (BlueprintStock) and the Mass handed in there, made when first dealt with.</summary>
+/// <summary>The Quest stations' part of StationBook: each one's blueprint shop (BlueprintStock), made when first dealt with.</summary>
 public sealed partial class StationBook
 {
     readonly Dictionary<string, StationTrade> blueprintShops = new Dictionary<string, StationTrade>();
@@ -9,7 +9,7 @@ public sealed partial class StationBook
     /// <summary>The blueprint shop of a Quest station (made on first use). Key is its StationKey, GeneratedId its layout id (0 for the home station).</summary>
     public StationTrade BlueprintShopOf(string key, long generatedId)
     {
-        if (!blueprintShops.TryGetValue(key, out StationTrade shop)) blueprintShops[key] = shop = new StationTrade(key, generatedId, true);
+        if (!blueprintShops.TryGetValue(key, out StationTrade shop)) Settle(blueprintShops[key] = shop = new StationTrade(key, generatedId, true));
         return shop;
     }
 

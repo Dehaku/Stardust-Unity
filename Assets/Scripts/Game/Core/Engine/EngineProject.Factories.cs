@@ -96,6 +96,9 @@ public sealed partial class EngineProject
         return 0.0;
     }
 
+    /// <summary>Told each part the Works finishes: they are the player's own Factories, so craft orders count them.</summary>
+    public Action<PartType> PartMade { get; set; }
+
     bool MakePart(PartType part)
     {
         IReadOnlyList<RecipePart> needs = PartRecipes.For(part.Kind);
@@ -106,6 +109,7 @@ public sealed partial class EngineProject
         if (Any(shortage)) return false;
         Vault.SetHeld(stock);
         Vault.DepositPart(part, 1, Vec3.Zero, true); // it weighs what it was made of
+        PartMade?.Invoke(part);
         return true;
     }
 

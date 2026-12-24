@@ -371,7 +371,7 @@ public partial class CraftingWindow
             StationTrade shop = BlueprintDock();
             bool sold = shop == null || shop.SellsBlueprint(kind, partTier);
             bool open = shop != null && sold;
-            Button buyBp = Ui.Button(box, "Buy T" + partTier + " blueprint  ·  " + Blueprints.Price(kind, partTier).ToString("N0", Ui.Culture) + " cr",
+            Button buyBp = Ui.Button(box, "Buy T" + partTier + " blueprint  ·  " + (open ? shop.BlueprintPrice(kind, partTier) : Blueprints.Price(kind, partTier)).ToString("N0", Ui.Culture) + " cr",
                                      open ? UiButton.Primary : UiButton.Normal, () => player.TryBuyBlueprint(kind, partTier), 17f);
             ((RectTransform)buyBp.transform).TopLeft(0f, y, 320f, 36f);
             buyBp.interactable = open;

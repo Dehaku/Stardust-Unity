@@ -4,7 +4,7 @@ using UnityEngine;
 
 /// <summary>
 /// The Quest station: posts a Body delivery request ("a body of at least N Mass containing X") and pays 2x the whole
-/// body's value for a body that meets it. Requests come from a seeded generator and are made from an asteroid that is loaded
+/// body's value (more with standing: StandingRules.BodyPay) for a body that meets it. Requests come from a seeded generator and are made from an asteroid that is loaded
 /// when they are posted (never a moon or planet: at most QuestGenerator.MaxBodyMass), so one could satisfy it then. A request
 /// stays until it is delivered: flying away (the bodies unload) or grinding the body down doesn't replace it, as there are
 /// always more asteroids out there. Nothing is posted until at least one asteroid has been counted. The first request of a
@@ -48,19 +48,10 @@ public class QuestStation : Station
     /// <summary>This station's blueprint shop in the player's save (null without a player).</summary>
     public StationTrade BlueprintShop(PlayerState state) => state != null ? state.Stations.BlueprintShopOf(JobKey, GeneratedId) : null;
 
-    /// <summary>Counts Mass handed in here (a body, a delivery job's matter): it reveals the locked blueprints, which the player is told.</summary>
-    public void CountHandedIn(PlayerState state, float mass)
-    {
-        StationTrade shop = BlueprintShop(state);
-        if (shop == null) return;
-        int before = shop.UnlockedSlots;
-        shop.AddTraded(mass);
-        for (int slot = before; slot < shop.UnlockedSlots; slot++)
-        {
-            StockOffer o = shop.LockedOffer(slot);
-            if (o != null && Player.Active != null) Player.Active.Say($"{StationName} now sells the {PartDef.Of(o.Part).NameAt(o.Tier)} blueprint");
-        }
-    }
+    /// <summary>What a body pays against its value here, at the player's standing.</summary>
+    float BodyPay => Player.Active != null && Player.Active.State != null ? StandingRules.BodyPay(Player.Active.State.Stations.QuestOf(JobKey).Level) : Economy.QuestPayMultiplier;
+    /// <summary>The same in words: "2.25x its value".</summary>
+    public string BodyPayText => BodyPay.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "x its value";
 
     /// <summary>The current request, or null while no body has been counted yet.</summary>
     public BodyRequest Request { get; private set; }
@@ -167,17 +158,16 @@ public class QuestStation : Station
             quote.Message = why;
             return quote;
         }
-        quote.Credits = Economy.QuestPayout(contents);
+        quote.Credits = Economy.QuestPayout(contents, BodyPay);
         return quote;
     }
 
     public override BodyReceipt PayForBody(PlayerState state, AsteroidBody body, BodyContents contents)
     {
-        BodyReceipt receipt = BodyDelivery.Quest(body != null ? body.name : "Body", contents, Request);
+        BodyReceipt receipt = BodyDelivery.Quest(body != null ? body.name : "Body", contents, Request, BodyPay);
         if (receipt == null) return null;
         state.Accept(receipt);
-        CountHandedIn(state, receipt.TotalMass);
-        state.Jobs.NoteBodyDone(JobKey, StationName, Request != null ? "Deliver " + Request.Describe() : null, receipt.TotalCredits, "2x body value");
+        state.Jobs.NoteBodyDone(JobKey, StationName, Request != null ? "Deliver " + Request.Describe() : null, receipt.TotalCredits, BodyPayText);
         CompletedCount++;
         ignored = body;
         BodyRequest done = Request;

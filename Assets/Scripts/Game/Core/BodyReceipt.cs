@@ -37,11 +37,11 @@ public static class BodyDelivery
     public static BodyReceipt Cargo(string bodyName, BodyContents contents)
         => Make(bodyName, contents, DeliveryKind.Cargo, Economy.CargoBuyRate, null);
 
-    /// <summary>What the Quest station pays for a body that meets the request: 2 x its value. Null if it doesn't meet it.</summary>
-    public static BodyReceipt Quest(string bodyName, BodyContents contents, BodyRequest request)
+    /// <summary>What the Quest station pays for a body that meets the request: 2 x its value, more with standing (StandingRules.BodyPay). Null if it doesn't meet it.</summary>
+    public static BodyReceipt Quest(string bodyName, BodyContents contents, BodyRequest request, float multiplier = Economy.QuestPayMultiplier)
     {
         if (request == null || !request.Matches(contents)) return null;
-        return Make(bodyName, contents, DeliveryKind.Quest, Economy.QuestPayMultiplier, request);
+        return Make(bodyName, contents, DeliveryKind.Quest, multiplier, request);
     }
 
     /// <summary>A body fed to the Celestial Engine's ground grinder: no pay, what was in it goes to the vault.</summary>

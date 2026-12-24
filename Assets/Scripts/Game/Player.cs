@@ -433,7 +433,7 @@ public class Player : MonoBehaviour
         string closed = BlueprintShopClosedReason;
         if (closed != null) return Refuse(closed);
         string name = PartDef.Of(kind).NameAt(tier);
-        int price = Blueprints.Price(kind, tier);
+        int price = BlueprintShop.BlueprintPrice(kind, tier); // with the standing's discount
         switch (State.Blueprints.Buy(State, kind, tier, BlueprintShop))
         {
             case ShopResult.Ok: break;
@@ -724,7 +724,7 @@ public class Player : MonoBehaviour
 
     /// <summary>
     /// What the Interact key does: opens the Crafting window's Cargo tab at the Trade station (to sell and buy there), delivers a body inside
-    /// the dock radius at the Mining and Quest stations (with none to deliver, a Quest station opens its Jobs tab, where its blueprints are too).
+    /// the dock radius at the Mining and Quest stations (with none to deliver, a Quest station opens its window: QuestPanel).
     /// Says why (through Notice and Refused) when it can't. Returns whether business was done.
     /// </summary>
     public bool TryInteract()
@@ -750,7 +750,7 @@ public class Player : MonoBehaviour
         if (Station is QuestStation)
         {
             RefreshDelivery(true);
-            if (Delivery.State != DeliveryState.Ready && Delivery.State != DeliveryState.Scanning) { CraftingWindow.OpenJobs(); return true; }
+            if (Delivery.State != DeliveryState.Ready && Delivery.State != DeliveryState.Scanning) { QuestPanel.Open((QuestStation)Station); return true; }
         }
         if (Station is EngineSite && Delivery.State != DeliveryState.Ready) { EnginePanel.Open(); return true; }
         return TryDeliver();

@@ -137,6 +137,8 @@ public sealed class CraftingBay
 
     /// <summary>Whether a Factory may make a part (the player owns its blueprint). Null: every part.</summary>
     public Func<PartType, bool> CanBuild { get; set; }
+    /// <summary>Told each part a Factory finishes (craft orders count them).</summary>
+    public Action<PartType> PartMade { get; set; }
 
     /// <summary>Factories working on each part this step, by PartType.Slot.</summary>
     readonly int[] partLoad = new int[PartType.SlotCount];
@@ -304,6 +306,7 @@ public sealed class CraftingBay
         state.JobDone = 0f;
         m.PartProgress = 1f;
         settings.CreditPart(part, 1);
+        PartMade?.Invoke(part);
     }
 
     /// <summary>The part the Factory works on, and the order it is for (-1: a stock rule or Manual). False when nothing is wanted.</summary>

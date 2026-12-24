@@ -242,7 +242,7 @@ public partial class GameHud
         else strip.ModeChip.Show(false);
     }
 
-    /// <summary>The job tracker: the nearest Quest station's body request, then each accepted job (title, progress, station and how far), at most five lines.</summary>
+    /// <summary>The job tracker: the nearest Quest station's body request, then each accepted job (title, progress, station and how far) and the target blueprint, at most five lines.</summary>
     void StripTracker(PlayerState state)
     {
         trackerLines.Clear();
@@ -254,8 +254,10 @@ public partial class GameHud
         string firstHour1 = null, firstHour2 = null;
         bool hasFirstHour = fhTracker.Lines(state.FirstHour, state.Credits, Hex(accent), dim, out firstHour1, out firstHour2);
         int fhLines = hasFirstHour ? 2 : 0;
-        int total = fhLines + (request != null ? 1 : 0) + jobs.Count;
-        int room = HudStripRules.TrackerShown(total) - fhLines; // the First Hour's lines come first and count toward the limit
+        string target = TargetLine(state);
+        int targetLines = target != null ? 1 : 0;
+        int total = fhLines + (request != null ? 1 : 0) + jobs.Count + targetLines;
+        int room = HudStripRules.TrackerShown(total) - fhLines - targetLines; // the First Hour's lines and the target's count toward the limit
         if (hasFirstHour) { trackerLines.Add(firstHour1); trackerLines.Add(firstHour2); }
         if (room < 0) room = 0;
         if (request != null && room > 0)
@@ -268,16 +270,45 @@ public partial class GameHud
         {
             ActiveJob job = jobs[i];
             stripSb.Clear();
-            stripSb.Append(CraftingWindow.JobTitle(job, true)).Append("  <b>").Append(job.Progress.ToString("0", Culture)).Append('/').Append(job.Total.ToString(Culture)).Append("</b>");
+            stripSb.Append(QuestDesk.Title(job, true)).Append("  <b>").Append(job.Progress.ToString("0", Culture)).Append('/').Append(job.Total.ToString(Culture)).Append("</b>");
             stripSb.Append("  <color=#").Append(dim).Append("> ").Append(job.StationName);
             QuestStation at_ = JobStation(job.StationKey);
             if (at_ != null) stripSb.Append(' ').Append(HudStripRules.Distance(Vector3.Distance(at, at_.MarkerPosition)));
             stripSb.Append("</color>");
             trackerLines.Add(stripSb.ToString());
         }
+        if (target != null) trackerLines.Add(target);
         int more = HudStripRules.TrackerMore(total);
         if (more > 0) trackerLines.Add("<color=#" + dim + ">+" + more + " more  -  Jobs tab</color>");
         strip.SetTracker(trackerLines);
+    }
+
+    BlueprintTarget targetSeen;
+    int targetCredits, targetPoints;
+    bool targetVisited;
+    string targetHead;
+
+    /// <summary>The target blueprint's line: what is still needed, then the station and how far (when it was visited). Null when there is no target.</summary>
+    string TargetLine(PlayerState state)
+    {
+        BlueprintTarget t = state.Stations.Target;
+        if (t == null || state.Blueprints.Has(t.Part)) return null;
+        QuestRecord q = state.Stations.QuestOf(t.StationKey);
+        if (t != targetSeen || state.Credits != targetCredits || q.Points != targetPoints || q.Visited != targetVisited)
+        {
+            targetSeen = t; targetCredits = state.Credits; targetPoints = q.Points; targetVisited = q.Visited;
+            targetHead = BlueprintFinder.TargetProgress(state, out PartType part, out _, out string need, out _) ? "Target: " + part.Name + " blueprint  <b>" + need + "</b>" : null;
+        }
+        if (targetHead == null) return null;
+        stripSb.Clear();
+        stripSb.Append(targetHead);
+        if (q.Name != q.Key) // a station never docked at has only its key for a name
+        {
+            stripSb.Append("  <color=#").Append(Hex(DimText)).Append("> ").Append(q.Name);
+            if (q.Visited) stripSb.Append(' ').Append(HudStripRules.Distance(GalacticPosition.Distance(WorldOrigin.ToGalactic(ship.transform.position), q.At)));
+            stripSb.Append("</color>");
+        }
+        return stripSb.ToString();
     }
 
     static QuestStation JobStation(string key)

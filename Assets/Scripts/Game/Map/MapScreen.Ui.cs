@@ -329,7 +329,7 @@ public sealed partial class MapScreen
             case MapPickKind.Star: return "Star";
             case MapPickKind.Giant: return "Gas giant";
             case MapPickKind.Body: return "Mass " + CompactMass(pick.Body.Mass); // the name already says planet or moon
-            case MapPickKind.Station: return pick.Gen != null ? StationNames.Kind(pick.Gen.Role) : pick.Station != null ? pick.Station.Kind == StationKind.Cargo ? StationNames.Kind(StationRole.Cargo) : pick.Station.Kind + " station" : "Station";
+            case MapPickKind.Station: return StationKindText(pick);
             case MapPickKind.Ship: return "The ship you fly";
             case MapPickKind.Vessel: return "Fleet vessel";
             case MapPickKind.Derelict: return DerelictLooted(pick.Wreck) ? "Derelict ship, looted" : "Derelict ship";
@@ -338,6 +338,26 @@ public sealed partial class MapScreen
             case MapPickKind.Waypoint: return WaypointRules.TypeName(pick.Way);
         }
         return "";
+    }
+
+    /// <summary>"Mining station"; a Quest station adds its specialty (none for General) and, once docked at, its standing: "Quest station  ·  Power  ·  Known".</summary>
+    static string StationKindText(MapPick pick)
+    {
+        if (pick.Gen != null)
+            return StationNames.Kind(pick.Gen.Role) + (pick.Gen.Role == StationRole.Quest ? QuestSpecialty("g" + pick.Gen.Id, pick.Gen.Id) : "");
+        if (pick.Station == null) return "Station";
+        if (pick.Station is QuestStation quest) return StationNames.Kind(StationRole.Quest) + QuestSpecialty(quest.JobKey, quest.GeneratedId);
+        return pick.Station.Kind == StationKind.Cargo ? StationNames.Kind(StationRole.Cargo) : pick.Station.Kind + " station";
+    }
+
+    static string QuestSpecialty(string key, long id)
+    {
+        string theme = StationThemes.Name(StationThemes.Of(id));
+        string text = theme.Length > 0 ? "  ·  " + theme : "";
+        PlayerState state = Player.Active != null ? Player.Active.State : null;
+        QuestRecord q = state != null ? state.Stations.QuestOf(key) : null;
+        if (q != null && q.Visited) text += "  ·  " + StandingRules.NameOf(q.Level);
+        return text;
     }
 
     static string CompactMass(double mass) =>
@@ -653,7 +673,14 @@ public sealed partial class MapScreen
     {
         if (!hovered.Valid || !PickAt(hovered, out GalacticPosition at) || PointerOverUi()) { if (hoverCard.gameObject.activeSelf) hoverCard.gameObject.SetActive(false); return; }
         if (!hoverCard.gameObject.activeSelf) hoverCard.gameObject.SetActive(true);
-        hoverTitle.text = ShownName(hovered) + "  <size=75%><color=#8fa3b3>" + KindOf(hovered) + "</color></size>";
+        string title = ShownName(hovered) + "  <size=75%><color=#8fa3b3>" + KindOf(hovered) + "</color></size>";
+        if (title != hoverTitle.text)
+        {
+            hoverTitle.text = title;
+            float wide = Mathf.Clamp(hoverTitle.GetPreferredValues(title).x + 28f, 300f, 480f); // a Quest station's specialty makes a long title
+            hoverCard.sizeDelta = new Vector2(wide, hoverCard.sizeDelta.y);
+            hoverTitle.rectTransform.sizeDelta = new Vector2(wide - 28f, hoverTitle.rectTransform.sizeDelta.y);
+        }
         hoverInfo.text = InfoOf(hovered, at, false);
         float x = mouse.x / uiScale + 20f, y = mouse.y / uiScale - 16f;
         float w = hoverCard.sizeDelta.x, h = hoverCard.sizeDelta.y, maxX = screenW / uiScale - w - 8f;

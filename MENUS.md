@@ -50,7 +50,7 @@ the main menu's background scenes in VIGNETTES.md, and the First Hour goal list 
 - **Name:** it was the crafting window, renamed when Jobs joined (2026-12-19).
 - **Tabs:**
   - **Make:** orders (drag to reorder), stock rules, and recipes with what the cargo can make;
-  - **Parts:** every part by tier, with buy and sell at a Trade station, its blueprint (bought at a Quest station, in the Jobs tab's BLUEPRINTS, since 2026-12-23), and making it; Scrap (2026-12-22) returns all of the recipe's matter,
+  - **Parts:** every part by tier, with buy and sell at a Trade station, its blueprint (bought at a Quest station, in its own window; the Jobs tab's finder says where, since 2026-12-23), and making it; Scrap (2026-12-22) returns all of the recipe's matter,
     anywhere, all or nothing (`Core/Crafting/PartScrap.cs`);
   - **Machines:** Manual and Auto Factories and crafting machines;
   - **Cargo:**
@@ -67,8 +67,8 @@ the main menu's background scenes in VIGNETTES.md, and the First Hour goal list 
   - **Scan:** the Sensor Array's pulse for one matter (1 MJ at 100 kW);
   - **Archives:** every matter and part, searchable, and how to get each; worked out from the game's tables, formulas rather than per-tier
     lists. Alt+click a part on a ship, or a matter, to open its page;
-  - **Jobs:** Delivery and Clearing offers from Quest stations, the Body delivery request, and a jobs history (accepted and finished times,
-    promised and paid reward);
+  - **Jobs:** the jobs taken, what the Quest stations nearby offer, a jobs history (accepted and finished times, promised and paid reward), and the
+    blueprint finder. Quest stations and their own window (T when docked, `QuestPanel`): QUESTSTATIONS.md;
   - **Settings:** a button that opens the settings menu.
 - **Remembered:** the last tab and the cargo sort (`CraftingPrefs`), and the Fleet menu's tab and ship per game (`FleetPrefs`), in PlayerPrefs.
 - **Tab looks (2026-12-14):** tabs have borders, are evenly spaced and are aligned.
@@ -77,7 +77,7 @@ the main menu's background scenes in VIGNETTES.md, and the First Hour goal list 
 - **The engine:** Kamgam's Settings Generator (chosen 2026-12-19 over Ilumisoft for the web build) keeps and applies the values in
   `GameSettings`, saved in PlayerPrefs. `SettingsMenu` draws them in the game's own uGUI.
 - **Pages:**
-  - **General:** HUD bar at the bottom (on by default), First Hour goals (show and skip), Music every (2-30 min), Collect garbage early (web);
+  - **General:** HUD bar at the bottom (on by default), Original part models (off; PARTSTYLE.md), First Hour goals (show and skip), Music every (2-30 min), Collect garbage early (web);
   - **Keys:** a list of every control, read from the live bindings;
   - **Graphics:** quality, render scale, MSAA, shadows, the seven rock and ice switches (`BodyLook`), full screen;
   - **Audio:** master, ambience and music volume, and the audio history (NOISELIBRARY.md);
@@ -128,6 +128,14 @@ the main menu's background scenes in VIGNETTES.md, and the First Hour goal list 
 ## The Celestial Engine's window (`Game/Engine/EnginePanel*.cs`; T while docked at the site)
 - Pages: Project (sections, and handing matter over), Contracts, Vault, Works. Built like the Exchange panel (canvas order 17, closes with Esc or on leaving).
 - Rows are pooled (`LineList`, `Line`) and refilled four times a second; a text or button is only touched when it changed. New pages use them too.
+
+## The Quest station's window (`Game/Stations/QuestPanel*.cs`; T while docked at one, 2026-12-23)
+- The standing across the top; then three columns: jobs, blueprints, and the picked blueprint's details. Built like the Exchange panel (canvas order 17).
+- All its business (offers, handing in, prizes, the target) is `QuestDesk`'s, shared with the Jobs tab: change it there, not in the window.
+- The part's picture is `PartPicture`: the prefab drawn once into a texture on layer 30, with the star's light off for that one call. Use it for any
+  other window that wants to show a part.
+- **A button that can't be used looks grey** (the user, 2026-12-23): `Ui.GreyButton`, which `Ui.Button` and `FleetUi.MakeButton` make, dims as a whole
+  whenever `interactable` is false. Never dim one by hand.
 
 ## Part panels and build mode
 - **Part panels** (`Game/Panels/`):

@@ -1,8 +1,11 @@
 using System;
 using System.Globalization;
 
-/// <summary>The kinds of job a Quest station gives (POIS.md "Quests"). Volatile packages come later (they need the bay explosion).</summary>
-public enum JobKind { Delivery, Clearing, Body }
+/// <summary>
+/// The kinds of job a Quest station gives (POIS.md "Quests"): Craft is parts built by the player's own Factories, Chain is three linked jobs. Saved as
+/// numbers: new ones go at the end. Volatile packages come later (they need the bay explosion).
+/// </summary>
+public enum JobKind { Delivery, Clearing, Body, Craft, Chain }
 
 /// <summary>A job a station offers right now: the same offer every time for the same station and the same count of jobs it has had done.</summary>
 public sealed class JobOffer
@@ -20,10 +23,17 @@ public sealed class JobOffer
     public bool PaysPart;
     /// <summary>The producer part it pays when PaysPart.</summary>
     public PartKind RewardPart;
+    /// <summary>Craft: the part to build and how many.</summary>
+    public PartType Part;
+    public int Count;
+    /// <summary>It pays this blueprint instead of credits (the credits after all when the player owns it by then).</summary>
+    public bool PaysBlueprint;
+    public PartType Blueprint;
+    /// <summary>Chain: its jobs in order, and the blueprints one can be picked from at the end. Reward is what the steps pay together.</summary>
+    public JobStep[] Steps;
+    public PartType[] Choices;
 
-    public string Title => Kind == JobKind.Delivery
-        ? "Deliver " + GoalMass.ToString("N0", CultureInfo.InvariantCulture) + " Mass of " + MatterInfo.DisplayName(Wanted)
-        : Kind == JobKind.Clearing ? "Clear the " + BodyCount + " nearest asteroids" : "Deliver a body";
+    public string Title => Kind == JobKind.Chain ? Steps.Length + " linked jobs" : JobRules.TitleOf(Kind, Wanted, GoalMass, BodyCount, Part, Count);
 }
 
 /// <summary>
@@ -52,6 +62,18 @@ public static class JobRules
     /// <summary>The tier of the producer a job pays.</summary>
     public const int ProducerTier = 1;
 
+    /// <summary>A job's plain title ("Deliver 50 Mass of Iron", "Build 3 × T1 Battery").</summary>
+    public static string TitleOf(JobKind kind, Matter wanted, int mass, int bodies, PartType part, int count)
+    {
+        switch (kind)
+        {
+            case JobKind.Delivery: return "Deliver " + mass.ToString("N0", CultureInfo.InvariantCulture) + " Mass of " + MatterInfo.DisplayName(wanted);
+            case JobKind.Clearing: return "Clear the " + bodies + " nearest asteroids";
+            case JobKind.Craft: return "Build " + count + " × " + part.Name;
+            default: return "Deliver a body";
+        }
+    }
+
     /// <summary>The chance the next offer pays a producer: ProducerChance times how much bigger than the default it is (Scale), so 1 in 25 at first and up to 3 in 25 later.</summary>
     public static float ProducerChanceFor(int completed) => ProducerChance * Scale(completed);
 
@@ -77,12 +99,12 @@ public static class JobRules
     public static bool CanAskFor(Matter matter) => MatterInfo.IsOre(matter);
 
     /// <summary>
-    /// The offer of a kind a station makes, seeded from the station's seed and how many of that kind it has had done. Body delivery is
-    /// not made here (the station's own request is that job); asking for it gives null.
+    /// The offer of a kind a station makes, seeded from the station's seed and how many of that kind it has had done. Only
+    /// Delivery and Clearing are made here, at the first standing level (QuestOffers makes the rest); asking for another gives null.
     /// </summary>
     public static JobOffer MakeOffer(JobKind kind, long stationSeed, int completed)
     {
-        if (kind == JobKind.Body) return null;
+        if (kind != JobKind.Delivery && kind != JobKind.Clearing) return null;
         var rng = new Rng(SeedHash.Hash(stationSeed, 7919, (long)kind, completed));
         float scale = Scale(completed);
         if (kind == JobKind.Clearing)

@@ -54,7 +54,7 @@ public static class FleetUi
         RectTransform rt = At(name, parent, position, size);
         Image image = Box(rt, FieldColor, true);
         Frame(image);
-        var button = rt.gameObject.AddComponent<Button>();
+        var button = rt.gameObject.AddComponent<Ui.GreyButton>();
         button.targetGraphic = image;
         ColorBlock colors = button.colors;
         colors.normalColor = Color.white; colors.highlightedColor = new Color(1.4f, 1.4f, 1.4f); colors.pressedColor = new Color(0.8f, 0.8f, 0.8f);

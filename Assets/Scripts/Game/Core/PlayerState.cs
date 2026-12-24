@@ -4,7 +4,7 @@ using System;
 /// What the player owns, not any ship: credits, the part inventory, creative mode, the galaxy seed and the free sensor. A ship's storage,
 /// its crafting settings and its parts' state belong to the ship (milestone 18). Plain C# with no scene references.
 /// </summary>
-public sealed class PlayerState
+public sealed partial class PlayerState
 {
     public int Credits { get; private set; }
     /// <summary>
@@ -32,6 +32,7 @@ public sealed class PlayerState
     public PlayerState(int credits = Economy.StartingCredits)
     {
         Credits = credits;
+        HookQuests();
     }
 
     /// <summary>The rank of a ship of this hull Mass carrying this cargo.</summary>
@@ -53,6 +54,7 @@ public sealed class PlayerState
         SensorGiven = false;
         Jobs.Clear();
         Stations.Clear();
+        questNews.Clear();
         Waypoints.Clear();
     }
 
@@ -88,6 +90,7 @@ public sealed class PlayerState
         SensorGiven = data.sensorGiven;
         Jobs.Apply(data.jobs);  // a save from before jobs has none
         Stations.Apply(data.stations);
+        if (data.stations == null || Stations.QuestsMissing) Stations.StandingFromJobs(Jobs); // a save from before standing
         Waypoints.Apply(data.waypoints); // a save from before the player's own waypoints has none
         FirstHour = FirstHour.FromData(data.firstHour); // a save from before the start choice has none
         GiveStarterSensor();   // a save from before the Sensor Array gets one

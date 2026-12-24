@@ -30,7 +30,7 @@ public static class Economy
     public static int CargoStationPrice(BodyContents contents) => Credits(BodyValue(contents) * CargoBuyRate);
 
     /// <summary>What a Body delivery quest pays: 2 x the whole body's value (the caller checks the request is met).</summary>
-    public static int QuestPayout(BodyContents contents) => Credits(BodyValue(contents) * QuestPayMultiplier);
+    public static int QuestPayout(BodyContents contents, float multiplier = QuestPayMultiplier) => Credits(BodyValue(contents) * multiplier);
 
     /// <summary>Each step of making something (a material, then the part made of it) multiplies its price by this: the effort and electricity (ECONOMY.md).</summary>
     public const float MadeMarkup = 1.2f;

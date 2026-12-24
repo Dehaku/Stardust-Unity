@@ -171,7 +171,7 @@ public sealed class WaypointMenu : MonoBehaviour
         if (ship != null && ship.Build != null && ship.Build.Active) bits |= 32;
         if (CraftingWindow.Showing) bits |= 64;
         if (FleetMenu.AnyOpen) bits |= 128;
-        if (ExchangePanel.IsOpen) bits |= 256;
+        if (ExchangePanel.IsOpen || QuestPanel.IsOpen) bits |= 256;
         if (HoldDrawer.IsOpen) bits |= 512;
         if (EnginePanel.IsOpen) bits |= 1024;
         return bits;

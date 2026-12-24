@@ -243,16 +243,39 @@ public static partial class Ui
 
     // ------------------------------------------------------------------ buttons
 
+    /// <summary>
+    /// A Button that looks greyed out as a whole (back, outline, label and anything else on it) while it can't be used, whoever sets `interactable` and
+    /// whatever its Style. The dimming is a CanvasGroup's, added the first time it is needed, so it never touches the colours Style gives.
+    /// </summary>
+    public sealed class GreyButton : Button
+    {
+        /// <summary>Low, as the project blends in linear colour: white at 0.3 still reads as a middle grey.</summary>
+        const float GreyAlpha = 0.3f;
+        CanvasGroup group;
+
+        protected override void DoStateTransition(SelectionState state, bool instant)
+        {
+            base.DoStateTransition(state, instant);
+            bool grey = state == SelectionState.Disabled;
+            if (group == null)
+            {
+                if (!grey) return;
+                if (!TryGetComponent(out group)) group = gameObject.AddComponent<CanvasGroup>();
+            }
+            group.alpha = grey ? GreyAlpha : 1f;
+        }
+    }
+
     /// <summary>A button with a label (place it with the rect helpers).</summary>
     public static Button Button(Transform parent, string label, UiButton style, Action click, float size = 19f)
     {
         RectTransform rt = Node("Button " + label, parent);
         Image back = Frame(rt, Color.white, Color.white, true, style == UiButton.Chip || style == UiButton.ChipOn ? 0.6f : 0.8f);
-        var b = rt.gameObject.AddComponent<Button>();
+        var b = rt.gameObject.AddComponent<GreyButton>();
         b.targetGraphic = back;
         ColorBlock colors = b.colors;
         colors.normalColor = Color.white; colors.highlightedColor = new Color(1.35f, 1.35f, 1.35f); colors.pressedColor = new Color(0.8f, 0.8f, 0.8f);
-        colors.selectedColor = Color.white; colors.disabledColor = new Color(1f, 1f, 1f, 0.4f); colors.colorMultiplier = 1.5f;
+        colors.selectedColor = Color.white; colors.disabledColor = new Color(0.5f, 0.5f, 0.5f, 1f); colors.colorMultiplier = 1.5f;
         b.colors = colors;
         b.navigation = new Navigation { mode = Navigation.Mode.None };
         TMP_Text text = Label(rt, label, size, Text, UiWeight.SemiBold, TextAlignmentOptions.Midline);

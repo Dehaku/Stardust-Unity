@@ -411,7 +411,7 @@ public partial class GameHud : MonoBehaviour
             case DeliveryState.Ready:
                 main = $"[T]  DELIVER {quote.BodyName.ToUpperInvariant()}";
                 sub = quest
-                    ? $"Pays {quote.Credits.ToString("N0", Culture)} credits: 2x its value of {quote.Value.ToString("N0", Culture)}"
+                    ? $"Pays {quote.Credits.ToString("N0", Culture)} credits: {((QuestStation)station).BodyPayText} of {quote.Value.ToString("N0", Culture)}"
                     : $"Pays {quote.Credits.ToString("N0", Culture)} credits: {Mathf.RoundToInt(Economy.CargoBuyRate * 100f)}% of its value of {quote.Value.ToString("N0", Culture)}";
                 color = good;
                 break;

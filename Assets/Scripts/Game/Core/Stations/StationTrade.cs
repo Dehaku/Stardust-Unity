@@ -6,7 +6,7 @@ using System.Collections.Generic;
 /// traded with it. Everything recovers over real time (StationBook.Now), also while the game is closed: the pool refills toward its maximum
 /// over TradeRules.CreditRefillSeconds, and a stock line over TradeRules.RestockSeconds. What the station sells comes from its id (TradeRules.Generate).
 /// A new station is full. A Quest station's blueprint shop is one too: its lines are BlueprintStock's, its credit pool is never used, and the Mass that
-/// reveals its locked slots is what the player hands in there. Plain C#; StationBook keeps one per station and saves them.
+/// is only counted: the player's standing opens its locked slots (SetStanding). Plain C#; StationBook keeps one per station and saves them.
 /// </summary>
 public sealed class StationTrade
 {
@@ -22,6 +22,8 @@ public sealed class StationTrade
     double credits;
     long creditTicks;
     float traded;
+    int slotsOpen = -1; // a blueprint shop's, from the standing; -1: by the Mass traded
+    float discount;
 
     /// <summary>This station's key in StationBook.</summary>
     public string Key { get; }
@@ -93,7 +95,18 @@ public sealed class StationTrade
     public void AddTraded(float mass) { if (mass > 0f) traded += mass; }
 
     /// <summary>How many of the 3 locked slots are revealed.</summary>
-    public int UnlockedSlots
+    public int UnlockedSlots => slotsOpen >= 0 ? slotsOpen : SlotsByMass;
+
+    /// <summary>A Quest station's blueprint shop: how many slots the player's standing opens, and what it takes off every price (0.06 is 6%).</summary>
+    internal void SetStanding(int slots, float off) { slotsOpen = slots; discount = off; }
+
+    /// <summary>What a blueprint costs here, with the standing's discount.</summary>
+    public int BlueprintPrice(PartKind kind, int tier) => (int)Math.Round(Blueprints.Price(kind, tier) * (1.0 - discount));
+    /// <summary>The share the standing takes off.</summary>
+    public float Discount => discount;
+
+    /// <summary>The slots the Mass traded alone reveals (a Trade station's rule).</summary>
+    internal int SlotsByMass
     {
         get
         {
@@ -113,7 +126,7 @@ public sealed class StationTrade
         return null;
     }
 
-    bool Open(StockOffer o) => o != null && (o.Lock < 0 || traded >= TradeRules.UnlockMass[o.Lock]);
+    bool Open(StockOffer o) => o != null && (o.Lock < UnlockedSlots);
 
     // ------------------------------------------------------------------ stock
 

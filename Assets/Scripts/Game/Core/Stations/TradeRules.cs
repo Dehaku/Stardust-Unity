@@ -20,6 +20,8 @@ public sealed class StockOffer
     public int Max;
     /// <summary>-1 for an open line, else the locked slot (0 to 2) that reveals it.</summary>
     public int Lock = -1;
+    /// <summary>A rare find: a high tier that nearer stations don't sell.</summary>
+    public bool Rare;
 }
 
 /// <summary>A small deterministic random source (SplitMix64), so a station's stock is the same on every machine for its id.</summary>

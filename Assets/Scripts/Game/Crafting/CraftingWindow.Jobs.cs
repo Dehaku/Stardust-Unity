@@ -5,12 +5,10 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// The Jobs tab: what the Quest stations nearby ask for, and the jobs you have taken (up to JobRules.MaxActive). Each station offers a Delivery job
-/// (bring it this much of a matter; pays 2x the price per Mass, partial deliveries count) and a Clearing job (harvest its N nearest asteroids), both
-/// seeded from the station and how many it has had done (JobRules.MakeOffer), and shows its Body delivery request, which is always on (tow a body
-/// into its bay; it needs no accepting). Accepted jobs live in PlayerState.Jobs and are saved with the player. A Delivery is handed in from the
-/// flown ship's hold when it is docked at that station. A Clearing job names its bodies by BodyId when it is accepted and is paid, here, when the last
-/// is used up (ground away, harvested, delivered): JobsTick looks once a second, window open or not.
+/// The Jobs tab: the jobs you have taken (up to JobRules.MaxActive), what the Quest stations nearby offer (QuestDesk, QuestOffers), and the history. Accepted
+/// jobs live in PlayerState.Jobs and are saved with the player. Deliveries and craft orders are handed in from the flown ship's cargo when it is docked at the
+/// station. A Clearing job names its bodies by BodyId when it is accepted and is paid, here, when the last is used up (ground away, harvested, delivered):
+/// JobsTick looks once a second, window open or not. A station's own window (QuestPanel) shows the same jobs with its blueprints.
 /// </summary>
 public partial class CraftingWindow
 {
@@ -19,7 +17,6 @@ public partial class CraftingWindow
 
     readonly List<QuestStation> jobStations = new List<QuestStation>();
     readonly List<ActiveJob> jobsFinished = new List<ActiveJob>();
-    readonly List<AsteroidStreamer.NearAsteroid> jobNear = new List<AsteroidStreamer.NearAsteroid>();
     float nextJobTick;
 
     static PlayerState JobState => Player.Active != null ? Player.Active.State : null;
@@ -31,6 +28,7 @@ public partial class CraftingWindow
     {
         if (Time.unscaledTime < nextJobTick) return;
         nextJobTick = Time.unscaledTime + 1f;
+        QuestDesk.Tick();
         PlayerState state = JobState;
         AsteroidStreamer streamer = AsteroidStreamer.Active;
         if (state == null || streamer == null || !streamer.Initialised || state.Jobs.Active.Count == 0) return;
@@ -40,50 +38,15 @@ public partial class CraftingWindow
         state.AddCredits(credits);
         foreach (ActiveJob job in jobsFinished)
         {
-            FindJobStation(job.StationKey)?.NoteJobDone();
-            Player.Active.Say("Job complete: " + JobTitle(job, false) + "  " + (job.PaysPart ? "+ " + new PartType(job.RewardPart, JobRules.ProducerTier).Name : "+" + job.Reward.ToString("N0", CultureInfo.InvariantCulture) + " credits"));
+            QuestDesk.Find(job.StationKey)?.NoteJobDone();
+            Player.Active.Say("Job complete: " + QuestDesk.Title(job, false) + (job.Paid > 0 ? "  +" + job.Paid.ToString("N0", CultureInfo.InvariantCulture) + " credits" : ""));
         }
-        GiveOwedParts(state);
+        QuestDesk.GiveOwedParts();
+        QuestDesk.Tell();
         Player.Active.Save();
     }
 
     // ------------------------------------------------------------------ helpers
-
-    /// <summary>
-    /// Hands over the parts finished jobs won (a Specialized producer): into the flown ship's cargo when it has room, else into the player's
-    /// part list (Player moves those into a ship's bays as soon as there is room).
-    /// </summary>
-    void GiveOwedParts(PlayerState state)
-    {
-        if (state == null) return;
-        foreach (PartType part in state.Jobs.TakeOwedParts())
-        {
-            IPartStore cargo = crafting != null ? crafting.Parts : null;
-            Ship ship = Pilot.Ship;
-            Vec3 at = Vec3.Zero;
-            if (ship != null && ship.Assembly != null && ship.Assembly.Design != null)
-            {
-                ShipPart cockpit = ship.Assembly.Design.Find(PartKind.Cockpit);
-                if (cockpit != null) at = cockpit.Center;
-            }
-            if (cargo != null && cargo.HasRoomFor(part) && cargo.DepositPart(part, 1, at, true)) Player.Active.Say(part.Name + " is in your cargo");
-            else
-            {
-                state.Parts.Give(part.Kind, 1, part.Tier);
-                Player.Active.Say(part.Name + " is waiting for room in your cargo");
-            }
-        }
-    }
-
-    /// <summary>The reward as the job lists show it: credits, or the producer's name.</summary>
-    static string RewardText(bool paysPart, PartKind part, int credits) =>
-        paysPart ? PartDef.Of(part).Name : credits.ToString("N0", CultureInfo.InvariantCulture) + " cr";
-
-    static QuestStation FindJobStation(string key)
-    {
-        foreach (Station s in Station.All) if (s is QuestStation q && q != null && q.JobKey == key) return q;
-        return null;
-    }
 
     /// <summary>The loaded Quest stations within range of the flown ship, nearest first.</summary>
     static void GatherJobStations(List<QuestStation> into)
@@ -106,17 +69,6 @@ public partial class CraftingWindow
     {
         Ship ship = Pilot.Ship;
         return ship != null ? Dist(Vector3.Distance(ship.transform.position, q.MarkerPosition)) : "";
-    }
-
-    /// <summary>A job title ("Deliver 50 Mass of Iron"); the HUD tracker uses it too.</summary>
-    internal static string JobTitle(ActiveJob job, bool colored)
-    {
-        if (job.Kind == JobKind.Delivery)
-        {
-            string name = MatterInfo.DisplayName(job.Wanted);
-            return "Deliver " + job.Goal.ToString("N0", CultureInfo.InvariantCulture) + " Mass of " + (colored ? "<color=#" + MatterHex(job.Wanted) + ">" + name + "</color>" : name);
-        }
-        return "Clear the " + job.Bodies.Count + " nearest asteroids";
     }
 
     /// <summary>Where a direction (in the ship's own frame) lies, in words.</summary>
@@ -175,7 +127,7 @@ public partial class CraftingWindow
         unchecked
         {
             int h = 17;
-            foreach (ActiveJob j in state.Jobs.Active) h = h * 31 + j.Id * 3 + (j.Shown ? 1 : 0);
+            foreach (ActiveJob j in state.Jobs.Active) h = (h * 31 + j.Id * 3 + (j.Shown ? 1 : 0)) * 31 + j.Step * 2 + (state.Jobs.PaysInKind(j) ? 1 : 0);
             return h;
         }
     }
@@ -188,14 +140,7 @@ public partial class CraftingWindow
         unchecked
         {
             int h = 19 + (state.Jobs.IsFull ? 1 : 0);
-            foreach (QuestStation q in jobStations)
-            {
-                h = h * 31 + q.JobKey.GetHashCode();
-                h = h * 31 + state.Jobs.Completed(q.JobKey, JobKind.Delivery) * 5 + state.Jobs.Completed(q.JobKey, JobKind.Clearing);
-                h = h * 31 + (state.Jobs.Find(q.JobKey, JobKind.Delivery) != null ? 1 : 0) + (state.Jobs.Find(q.JobKey, JobKind.Clearing) != null ? 2 : 0);
-                BodyRequest request = q.Request;
-                h = h * 31 + (request != null ? request.MinMass * 64 + (int)request.Wanted : 0);
-            }
+            foreach (QuestStation q in jobStations) h = h * 31 + QuestDesk.OffersSig(q);
             return h;
         }
     }
@@ -239,7 +184,7 @@ public partial class CraftingWindow
             case JobOutcome.Failed: tag = "FAILED"; hex = Ui.HexBad; break;
             default: tag = "EXPIRED"; hex = Ui.HexBad; break;
         }
-        string kind = r.Kind == JobKind.Clearing ? "CLEARING" : r.Kind == JobKind.Body ? "BODY DELIVERY" : "DELIVERY";
+        string kind = QuestDesk.KindName(r.Kind);
         RectTransform row = Ui.Row(region.Root, 72f, Ui.Card, Ui.CardEdge);
         Ui.Label(row, Ui.Colored("<b>" + tag + "</b>", hex) + "  " + Ui.Colored(kind, Ui.HexFaint), 15f, Ui.Text, UiWeight.SemiBold).rectTransform.TopBand(14f, 200f, 6f, 20f);
         Ui.Label(row, r.Title, 18f, Ui.Text, UiWeight.Bold).rectTransform.TopBand(14f, 200f, 24f, 24f);
@@ -261,8 +206,8 @@ public partial class CraftingWindow
         if (state == null) return;
         if (state.Jobs.Active.Count == 0)
         {
-            Ui.Note(region.Root, "No jobs taken. Pick one from a Quest station's offers on the right: a Delivery (bring it matter), a Clearing (harvest the asteroids nearest it) " +
-                                 "or its Body delivery request, which is always on.", 80f);
+            Ui.Note(region.Root, "No jobs taken. Pick one from a Quest station's offers on the right: matter, parts from your Factory, or asteroids to clear. " +
+                                 "Its Body delivery request is always on.", 80f);
             return;
         }
         foreach (ActiveJob job in state.Jobs.Active) ActiveJobCard(region, job);
@@ -274,10 +219,11 @@ public partial class CraftingWindow
         bool expanded = clearing && job.Shown; // also what JobMarkers draws: a green square round each body
         float height = 138f + (expanded ? job.Bodies.Count * 24f + 8f : 0f);
         RectTransform card = Ui.Row(region.Root, height, Ui.Card, Ui.CardEdge);
-        Caption(card, clearing ? "CLEARING" : "DELIVERY").rectTransform.TopLeft(14f, 10f, 200f, 18f);
-        Ui.Label(card, JobTitle(job, true), 21f, Ui.Text, UiWeight.Bold).rectTransform.TopBand(14f, 190f, 28f, 28f);
-        Ui.Label(card, RewardText(job.PaysPart, job.RewardPart, job.Reward), job.PaysPart ? 18f : 21f, Ui.Gold, UiWeight.Bold, TextAlignmentOptions.MidlineRight)
-            .rectTransform.TopRight(14f, 28f, 170f, 28f);
+        Caption(card, QuestDesk.KindName(job.Kind) + (job.Steps != null ? "  ·  STEP " + (job.Step + 1) + " OF " + job.Steps.Length : "")).rectTransform.TopLeft(14f, 10f, 260f, 18f);
+        Ui.Label(card, QuestDesk.Title(job, true), 21f, Ui.Text, UiWeight.Bold).rectTransform.TopBand(14f, job.PaysPart || job.PaysBlueprint ? 270f : 190f, 28f, 28f);
+        bool inKind = JobState.Jobs.PaysInKind(job);
+        Ui.Label(card, QuestDesk.RewardText(job), inKind ? 16f : 21f, Ui.Gold, UiWeight.Bold, TextAlignmentOptions.MidlineRight)
+            .rectTransform.TopRight(14f, 28f, inKind ? 250f : 170f, 28f);
 
         TMP_Text where = Ui.Label(card, "", 17f, Ui.Dim, UiWeight.Medium);
         where.rectTransform.TopBand(14f, 230f, 58f, 22f);
@@ -290,19 +236,26 @@ public partial class CraftingWindow
         hint.rectTransform.TopBand(14f, 260f, 104f, 28f);
         ConfirmClick sure = null; // two clicks: an abandoned job is gone
         Button abandon = Ui.Button(card, "Abandon", UiButton.Ghost, () => sure.Click(), 17f);
-        sure = new ConfirmClick(abandon, "Abandon", () => AbandonJob(job), null, 0f);
+        sure = new ConfirmClick(abandon, "Abandon", () => QuestDesk.Abandon(job), null, 0f);
         ((RectTransform)abandon.transform).TopRight(14f, 102f, 110f, 30f);
         Button act = null;
         if (clearing)
         {
-            act = Ui.Button(card, expanded ? "Hide bodies" : "Show bodies", expanded ? UiButton.ChipOn : UiButton.Chip, () =>
+            act = Ui.Button(card, expanded ? "Hide bodies" : "Show bodies", expanded ? UiButton.ChipOn : UiButton.Normal, () =>
             {
                 job.Shown = !job.Shown;
                 if (Player.Active != null) Player.Active.Save();
             }, 16f);
         }
-        else act = Ui.Button(card, "Deliver", UiButton.Primary, () => DeliverJob(job), 17f);
+        else act = Ui.Button(card, "Deliver", UiButton.Primary, () => QuestDesk.HandIn(job), 17f);
         ((RectTransform)act.transform).TopRight(132f, 102f, 130f, 30f);
+        Button order = null;
+        if (job.Task == JobKind.Craft)
+        {
+            order = Ui.Button(card, "Order parts", UiButton.Normal, () => QuestDesk.OrderParts(job), 16f);
+            ((RectTransform)order.transform).TopRight(270f, 102f, 120f, 30f);
+            hint.rectTransform.TopBand(14f, 398f, 104f, 28f);
+        }
 
         var bodyLines = new List<TMP_Text>();
         if (expanded)
@@ -316,7 +269,7 @@ public partial class CraftingWindow
         region.Refresh.Add(() =>
         {
             sure.Tick();
-            QuestStation station = FindJobStation(job.StationKey);
+            QuestStation station = QuestDesk.Find(job.StationKey);
             where.text = job.StationName + Ui.Colored("  ·  " + (station != null ? StationDistance(station) : "too far to be loaded"), Ui.HexFaint);
             if (clearing)
             {
@@ -330,50 +283,15 @@ public partial class CraftingWindow
                 }
                 return;
             }
-            progress.text = Ui.Num(job.Delivered) + " / " + job.Goal.ToString("N0", CultureInfo.InvariantCulture) + " Mass " + MatterInfo.DisplayName(job.Wanted);
+            bool craft = job.Task == JobKind.Craft;
+            progress.text = craft ? job.Made + " built, " + Ui.Num(job.Delivered) + " / " + job.Goal + " handed in"
+                : Ui.Num(job.Delivered) + " / " + job.Goal.ToString("N0", CultureInfo.InvariantCulture) + " Mass " + MatterInfo.DisplayName(job.Wanted);
+            if (order != null) order.interactable = job.Made < job.Goal;
             bar.Show(job.Delivered, 0f, job.Goal, job.Goal, Ui.Good);
-            bool ok = CanDeliver(job, station, out string why);
+            bool ok = QuestDesk.CanHandIn(job, out string why);
             hint.text = ok ? Ui.Colored(why, Ui.HexGood) : why;
             act.interactable = ok;
         });
-    }
-
-    /// <summary>Whether the flown ship can hand this Delivery in right now; Why is the reason it can't, or what it would hand in.</summary>
-    bool CanDeliver(ActiveJob job, QuestStation station, out string why)
-    {
-        Player player = Player.Active;
-        if (station == null) { why = "Fly to " + job.StationName + " to deliver"; return false; }
-        if (player == null || player.Station != station || player.Dock == DockStatus.NoStation || player.Dock == DockStatus.Far) { why = "Dock at " + station.StationName + " to deliver"; return false; }
-        if (player.Dock == DockStatus.TooFast) { why = "Too fast: slow below " + station.MaxDockSpeed.ToString("0") + " m/s"; return false; }
-        float have = crafting != null && crafting.Storage != null ? crafting.Storage.Amount(job.Wanted) : 0f;
-        if (!(have > 0f)) { why = "No " + MatterInfo.DisplayName(job.Wanted) + " in the hold"; return false; }
-        float give = Mathf.Min(have, job.Goal - job.Delivered);
-        why = "Hands in " + Ui.Num(give) + " Mass";
-        return true;
-    }
-
-    void DeliverJob(ActiveJob job)
-    {
-        PlayerState state = JobState;
-        QuestStation station = FindJobStation(job.StationKey);
-        if (state == null || crafting == null || crafting.Storage == null || !CanDeliver(job, station, out _)) return;
-        int pay = state.Jobs.Deliver(job, crafting.Storage, out float taken);
-        if (!(taken > 0f)) return;
-        state.AddCredits(pay);
-        bool finished = state.Jobs.Get(job.Id) == null;
-        if (finished) station.NoteJobDone();
-        station.CountHandedIn(state, taken);
-        Player.Active.Say("Delivered " + Ui.Num(taken) + " " + MatterInfo.DisplayName(job.Wanted) + (job.PaysPart ? "" : ": +" + pay.ToString("N0", CultureInfo.InvariantCulture) + " credits") + (finished ? ". Job complete" : ""));
-        GiveOwedParts(state);
-        Player.Active.Save();
-    }
-
-    void AbandonJob(ActiveJob job)
-    {
-        PlayerState state = JobState;
-        if (state == null || !state.Jobs.Abandon(job.Id)) return;
-        Player.Active.Say("Abandoned: " + JobTitle(job, false));
-        Player.Active.Save();
     }
 
     // ------------------------------------------------------------------ offers
@@ -393,12 +311,14 @@ public partial class CraftingWindow
         {
             QuestStation station = q;
             RectTransform head = Ui.Row(region.Root, 34f, new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f));
-            Ui.Label(head, station.StationName, 20f, Ui.Accent, UiWeight.Bold).rectTransform.TopBand(4f, 160f, 4f, 28f);
+            QuestRecord standing = QuestDesk.RecordOf(station);
+            string theme = StationThemes.Name(standing.Theme);
+            Ui.Label(head, station.StationName + Ui.Colored("  " + (theme.Length > 0 ? theme + "  ·  " : "") + StandingRules.NameOf(standing.Level), Ui.HexDim), 20f, Ui.Accent, UiWeight.Bold)
+                .rectTransform.TopBand(4f, 160f, 4f, 28f);
             TMP_Text far = Ui.Label(head, "", 17f, Ui.Dim, UiWeight.Medium, TextAlignmentOptions.MidlineRight);
             far.rectTransform.TopRight(4f, 4f, 150f, 28f);
             region.Refresh.Add(() => far.text = station != null ? StationDistance(station) : "");
-            OfferRow(region, station, JobRules.MakeOffer(JobKind.Delivery, station.JobSeed, state.Jobs.Completed(station.JobKey, JobKind.Delivery)));
-            OfferRow(region, station, JobRules.MakeOffer(JobKind.Clearing, station.JobSeed, state.Jobs.Completed(station.JobKey, JobKind.Clearing)));
+            foreach (JobOffer offer in QuestDesk.Offers(station, true)) OfferRow(region, station, offer);
             BodyOfferRow(region, station);
         }
     }
@@ -406,17 +326,15 @@ public partial class CraftingWindow
     void OfferRow(Region region, QuestStation station, JobOffer offer)
     {
         PlayerState state = JobState;
-        bool clearing = offer.Kind == JobKind.Clearing;
         ActiveJob taken = state.Jobs.Find(station.JobKey, offer.Kind);
+        bool prize = offer.PaysPart || offer.PaysBlueprint;
         RectTransform row = Ui.Row(region.Root, 80f, Ui.Card, Ui.CardEdge);
-        Caption(row, clearing ? "CLEARING" : "DELIVERY").rectTransform.TopLeft(14f, 8f, 200f, 18f);
-        string title = clearing ? offer.Title : "Deliver " + offer.GoalMass.ToString("N0", CultureInfo.InvariantCulture) + " Mass of <color=#" + MatterHex(offer.Wanted) + ">" + MatterInfo.DisplayName(offer.Wanted) + "</color>";
-        Ui.Label(row, title, 20f, Ui.Text, UiWeight.Bold).rectTransform.TopBand(14f, 300f, 26f, 28f);
-        string how = offer.PaysPart ? "Pays a rare part instead of credits, when done" : clearing ? "Harvest them all: pays when the last is gone" : "2x the price per Mass; partial deliveries count";
-        Ui.Label(row, how, 16f, offer.PaysPart ? Ui.Gold : Ui.Dim, UiWeight.Medium).rectTransform.TopBand(14f, 300f, 52f, 22f);
-        Ui.Label(row, RewardText(offer.PaysPart, offer.RewardPart, offer.Reward), offer.PaysPart ? 17f : 20f, Ui.Gold, UiWeight.Bold, TextAlignmentOptions.MidlineRight)
-            .rectTransform.TopRight(150f, 12f, 130f, 28f);
-        Button accept = Ui.Button(row, taken != null ? "Taken" : "Accept", taken != null ? UiButton.Ghost : UiButton.Primary, () => AcceptJob(station, offer), 18f);
+        Caption(row, QuestDesk.KindName(offer.Kind)).rectTransform.TopLeft(14f, 8f, 200f, 18f);
+        Ui.Label(row, QuestDesk.Title(offer, true), 20f, Ui.Text, UiWeight.Bold).rectTransform.TopBand(14f, 300f, 26f, 28f);
+        Ui.Label(row, QuestDesk.HowText(offer), 16f, prize || offer.Kind == JobKind.Chain ? Ui.Gold : Ui.Dim, UiWeight.Medium).rectTransform.TopBand(14f, 300f, 52f, 22f);
+        Ui.Label(row, QuestDesk.RewardText(offer), prize ? 15f : 20f, Ui.Gold, UiWeight.Bold, TextAlignmentOptions.MidlineRight)
+            .rectTransform.TopRight(150f, 12f, prize ? 230f : 130f, 28f);
+        Button accept = Ui.Button(row, taken != null ? "Taken" : "Accept", taken != null ? UiButton.Ghost : UiButton.Primary, () => QuestDesk.Accept(station, offer), 18f);
         ((RectTransform)accept.transform).TopRight(14f, 22f, 124f, 36f);
         accept.interactable = taken == null && !state.Jobs.IsFull;
     }
@@ -429,26 +347,7 @@ public partial class CraftingWindow
         string title = request == null ? "Waiting for a survey of the bodies..."
             : "Deliver a body of at least " + request.MinMass.ToString("N0", CultureInfo.InvariantCulture) + " Mass with <color=#" + MatterHex(request.Wanted) + ">" + MatterInfo.DisplayName(request.Wanted) + "</color>";
         Ui.Label(row, title, 20f, request == null ? Ui.Dim : Ui.Text, UiWeight.Bold).rectTransform.TopBand(14f, 170f, 26f, 28f);
-        Ui.Label(row, "Always on: tow it into the station's bay. Pays 2x the whole body's value", 16f, Ui.Dim, UiWeight.Medium).rectTransform.TopBand(14f, 170f, 52f, 22f);
+        Ui.Label(row, "Always on: tow it into the station's bay. Pays " + station.BodyPayText, 16f, Ui.Dim, UiWeight.Medium).rectTransform.TopBand(14f, 170f, 52f, 22f);
         Ui.Label(row, "always on", 17f, Ui.Faint, UiWeight.SemiBold, TextAlignmentOptions.MidlineRight).rectTransform.TopRight(14f, 26f, 140f, 28f);
-    }
-
-    void AcceptJob(QuestStation station, JobOffer offer)
-    {
-        PlayerState state = JobState;
-        if (state == null || station == null) return;
-        List<string> bodies = null;
-        if (offer.Kind == JobKind.Clearing)
-        {
-            AsteroidStreamer streamer = AsteroidStreamer.Active;
-            if (streamer == null || !streamer.Initialised) { Player.Active.Say("No asteroids are surveyed here yet"); return; }
-            streamer.NearestAsteroids(WorldOrigin.ToGalactic(station.MarkerPosition), offer.BodyCount, id => state.Jobs.IsTarget(id.Key), jobNear);
-            bodies = new List<string>(jobNear.Count);
-            foreach (AsteroidStreamer.NearAsteroid a in jobNear) bodies.Add(a.Id.Key);
-        }
-        ActiveJob job = state.Jobs.Accept(offer, station.JobKey, station.StationName, bodies, out string why);
-        if (job == null) { Player.Active.Say(why); return; }
-        Player.Active.Say("Job taken: " + JobTitle(job, false) + " for " + station.StationName);
-        Player.Active.Save();
     }
 }

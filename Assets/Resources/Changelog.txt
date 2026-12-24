@@ -7,6 +7,9 @@
 - Fission converter: splits elements into lighter ones, 14 recipes
 - Converters take a gigawatt for full speed but run on whatever you give them, or on spare power only, and stop at the stock limits you set
 - About 1 Trade station in 4 sells each converter
+- New models for 48 ship parts: open frames with their machinery on show. Settings > General > Original part models brings the old ones back
+- The grinder has new bolted teeth on open bearing mounts
+- Storage bays are sealed cargo vaults now, with a bigger design at tier 2 and again at tier 4
 - Tractor beam: a new part that grips asteroids and ships and moves them without tugging your ship. F grips and lets go, R and G pull and push, hold F to steer the target with your flight keys
 - Its readout on the target shows how fast it moves, down to fractions of a millimetre a second
 - Press R twice and the beam feeds the rock to your grinder. The lathe switch on its panel (right-click it) turns the rock slowly as it is eaten
@@ -25,7 +28,13 @@
 - Every window can be dragged by its title bar and stays where you put it (double-click the bar to put it back)
 - Waypoints: add your own to fields and anything on the map, and rename them; Pilot a ship from its waypoint
 - Every waypoint shows on the map, comets included
-- Quest stations sell the blueprints now (Operations, Jobs tab), and Trade stations no longer do. Hand in Mass there to unlock the better ones
+- Quest stations sell the blueprints now, and Trade stations no longer do. Press T when docked for their own window: jobs on one side, blueprints on the other
+- Standing: every job raises your level at that Quest station, which opens better blueprints, bigger and better-paid jobs and a small discount
+- New jobs: craft orders (parts your own Factories build) and chains of three that end in a choice of one blueprint from three. Some jobs pay a blueprint instead of credits
+- Quest stations have a specialty (Mining, Power, Propulsion or Industry), shown on the map, and a few distant ones sell a rare find
+- Blueprint finder in Operations, Jobs tab: search what the Quest stations you have visited sell, and add a waypoint
+- Pick a target blueprint: the station's jobs lean toward it and the HUD shows how close you are
+- Buttons you can't use are greyed out
 - The Cargo station is now the Mining station
 - Transport drones and Harvest ships can deliver to the Celestial Engine: into its vault, or handed over for pay
 - Fixed: the ooze beam and the drill got nothing out of planets and moons

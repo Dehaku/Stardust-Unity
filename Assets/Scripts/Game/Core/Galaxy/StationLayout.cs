@@ -286,6 +286,13 @@ public sealed class StationLayout
                + SeedHash.FloorMod(cell.Z + h, CellsPerAxis);
     }
 
+    /// <summary>The cell a station's id was made from.</summary>
+    public static Long3 CellOfId(long id)
+    {
+        long n = id - FirstId, h = CellsPerAxis / 2;
+        return new Long3(n / (CellsPerAxis * CellsPerAxis) - h, n / CellsPerAxis % CellsPerAxis - h, n % CellsPerAxis - h);
+    }
+
     static StationRole RollRole(ref Rng rng)
     {
         double roll = rng.NextDouble() * (TradeWeight + CargoWeight + QuestWeight);
