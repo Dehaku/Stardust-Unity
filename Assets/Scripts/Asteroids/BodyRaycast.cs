@@ -39,6 +39,8 @@ public static class BodyRaycast
     static VoxelGenerator chunk;
     static int depth, width;
     static float voxelSize;
+    static float coarseSize;
+    static int coarseWidth, fineAcross; // fine voxels along a split one's side (LocalDetail), 1 when the chunk has none
 
     /// <summary>The nearest hit along the ray within range, looking through Ignore (and triggers).</summary>
     public static bool Raycast(Ray ray, float range, Rigidbody ignore, out BodyHit hit)
@@ -135,7 +137,10 @@ public static class BodyRaycast
         depth = AsteroidCutter.EditDepth(g);
         width = g.GetBlockWidth(depth);
         voxelSize = g.GetVoxelSize(depth);
-        float step = 0.5f * voxelSize / Mathf.Max(1e-9f, d.magnitude);
+        coarseSize = voxelSize;
+        coarseWidth = width;
+        fineAcross = LocalDetail.Any(g) ? 1 << LocalDetail.LevelsOf(g) : 1;
+        float coarseStep = 0.5f * voxelSize / Mathf.Max(1e-9f, d.magnitude), step = coarseStep;
 
         // Start half a step before the box, so rock right at the box's face is still entered from outside (the
         // density there comes from the neighbouring chunk, or is empty when there isn't one).
@@ -171,12 +176,20 @@ public static class BodyRaycast
             if (last) return false;
             prev = cur;
             tPrev = tCur;
+            // Half a voxel at a time, whichever voxels the ray is among now (Density has just set Voxel Size to theirs).
+            step = coarseStep * voxelSize / coarseSize;
         }
     }
 
     /// <summary>The density at a point in the current chunk's local space, blended from the eight voxel corners around it.</summary>
     static float Density(Vector3 local)
     {
+        if (fineAcross > 1)
+        {
+            bool fine = LocalDetail.FineAt(chunk, local);
+            voxelSize = fine ? coarseSize / fineAcross : coarseSize;
+            width = fine ? coarseWidth * fineAcross : coarseWidth;
+        }
         Vector3 f = local / voxelSize;
         int x = Mathf.FloorToInt(f.x), y = Mathf.FloorToInt(f.y), z = Mathf.FloorToInt(f.z);
         float u = f.x - x, v = f.y - y, w = f.z - z;
@@ -196,10 +209,8 @@ public static class BodyRaycast
         if (z < 0) { h.z = -1; z += width; } else if (z >= width) { h.z = 1; z -= width; }
         VoxelGenerator g = h == Vector3Int.zero ? chunk : body.ChunkAt(chunk.ChunkHash + h);
         if (g == null || !Readable(g)) return 0f;
-        float root = g.RootSize;
-        int ix = Fraktalia.VoxelGen.NativeVoxelTree.ConvertLocalToInner((x + 0.5f) * voxelSize, root);
-        int iy = Fraktalia.VoxelGen.NativeVoxelTree.ConvertLocalToInner((y + 0.5f) * voxelSize, root);
-        int iz = Fraktalia.VoxelGen.NativeVoxelTree.ConvertLocalToInner((z + 0.5f) * voxelSize, root);
-        return g.Data[0]._PeekVoxelId_InnerCoordinate(ix, iy, iz, (byte)depth);
+        // At the voxel's lower corner, where the hull draws its value: a split voxel's first child is there, not at its centre.
+        int size = Fraktalia.VoxelGen.NativeVoxelTree.INNERWIDTH / width;
+        return g.Data[0]._PeekVoxelId_InnerCoordinate(x * size, y * size, z * size, (byte)depth);
     }
 }

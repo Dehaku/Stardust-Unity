@@ -265,3 +265,10 @@ How memory behaves there:
   - Checked by rebuilding every cell from scratch after eight cuts on four bodies: no piece differed (vertices and normals; texture data too on four of the cuts).
   - A 10 ms budget instead of 5 was no faster. Left to try: pieces wholly on one side of the cut could be handed over instead of rebuilt.
   - Not measured in a web build yet.
+- **2026-12-23, fine voxels where a tool digs** (`LocalDetail`, VOXELICA.md 5a). Editor, 60 fps cap, the 199 m planet (7.1 m voxels, 1.8 m where fine):
+  - Making a cell fine: 8 to 25 ms, once for each new spot (a moon's three or four at once: 25 to 60 ms). A crater is on screen 0.4 s after the shot.
+  - A tier 2 drill at work: 95% of frames under 44 ms (22 ms with fine voxels off), 47 of 585 over 33 ms (5 of 690 off). A grinder: 95% under 23 ms (the same
+    off), 14 of 679 over 33 ms (7 of 694 off). Each bite meshes a whole cell of 32^3 voxels again; that is the cost to bring down next.
+  - Helped: one rebuild for each bite instead of two; a drill step every 0.25 s in fine rock, not 0.1; the skirts' search for edges in a Burst job (15 ms to 7 at worst).
+  - A split with fine cells froze 105 to 184 ms in most runs, once 603 ms when the whole machine was slow; the same planet with none took 52-55 (2026-12-22).
+  - Saves with three or four fine cells: 1.0 MB (planet) and 2.3 MB (moon). Memory not measured. Nothing measured in a web build yet.

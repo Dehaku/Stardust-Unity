@@ -2,6 +2,9 @@ using System.Collections.Generic;
 using Fraktalia.Core.Collections;
 using Fraktalia.VoxelGen;
 using Fraktalia.VoxelGen.Visualisation;
+using Unity.Burst;
+using Unity.Collections;
+using Unity.Jobs;
 using UnityEngine;
 
 /// <summary>
@@ -16,6 +19,9 @@ using UnityEngine;
 /// The skirt's vertices copy their edge's normal (the surface's, facing out) and material layers, so it shades
 /// like the rock around it; AsteroidOre.shader lights a face by its normal, not by which way it's wound.
 ///
+/// Cells of one chunk get the same where they are meshed at different widths (a fine cell beside a coarse one, LocalDetail). Their surfaces agree
+/// at the coarse voxels and differ by a hair between them, so those skirts are short.
+///
 /// Hooked in at Voxelica's mesh apply (ModularUniformVisualHull.BeforeCellApplied/AfterCellApplied, a Stardust
 /// edit): the skirt is added just before a cell's mesh is written and taken out of the hull's data right after.
 /// </summary>
@@ -25,10 +31,11 @@ public static class ChunkSkirts
     public static bool Enabled = true;
     /// <summary>Skirt depth in voxels of the coarser of the two chunks' LODs.</summary>
     public static float DepthInVoxels = 1.5f;
+    /// <summary>The same between a fine and a coarse cell at the same LOD.</summary>
+    public static float FineDepthInVoxels = 0.4f;
 
     struct Saved { public int vertices, triangles; }
     static readonly Dictionary<NativeMeshData, Saved> saved = new Dictionary<NativeMeshData, Saved>();
-    static readonly List<(int a, int b, int axis, float sign, float depth)> edges = new List<(int, int, int, float, float)>();
 
 #if UNITY_EDITOR
     [UnityEditor.InitializeOnLoadMethod]
@@ -48,13 +55,13 @@ public static class ChunkSkirts
     {
         ChunkCavity.Apply(data); // cavity first, so skirt vertices copy their edge's value (UV5)
         if (!Enabled) return;
-        using (Marker.Auto()) Build(hull, data);
+        using (Marker.Auto()) Build(hull, cellIndex, data);
     }
 
-    static void Build(ModularUniformVisualHull hull, NativeMeshData data)
+    static void Build(ModularUniformVisualHull hull, int cellIndex, NativeMeshData data)
     {
         VoxelGenerator engine = hull.engine;
-        if (engine == null || engine.Neighbours == null) return;
+        if (engine == null || (engine.Neighbours == null && hull.CellDetail == null)) return;
         int vertexCount = data.verticeArray.Length;
         int triangleCount = data.triangleArray_original.Length;
         if (vertexCount == 0 || triangleCount == 0 || data.normalArray.Length != vertexCount) return;
@@ -73,43 +80,42 @@ public static class ChunkSkirts
             {
                 float plane = side == 0 ? 0f : engine.RootSize;
                 bool onBorder = side == 0 ? start[axis] < eps : start[axis] + cellSize > engine.RootSize - eps;
-                if (!onBorder) continue;
+                if (!onBorder)
+                {
+                    if (hull.CellDetail == null) continue;
+                    int step = axis == 0 ? 1 : axis == 1 ? hull.Cell_Subdivision : hull.Cell_Subdivision * hull.Cell_Subdivision;
+                    if (hull.DetailOf(cellIndex + (side == 0 ? -step : step)) == hull.DetailOf(cellIndex)) continue;
+                    faces.Set(axis * 2 + side, start[axis] + side * cellSize, FineDepthInVoxels * voxel * (1 << ownLod));
+                    any = true;
+                    continue;
+                }
+                if (engine.Neighbours == null) continue;
                 Vector3Int offset = Vector3Int.zero;
                 offset[axis] = side == 0 ? -1 : 1;
                 VoxelGenerator neighbour = engine.Neighbours[BodyChunks.NeighbourIndex(offset)];
                 if (neighbour == null) continue;
                 int lod = Mathf.Max(ownLod, Mathf.Max(0, neighbour.CurrentLOD));
-                faces.Set(axis * 2 + side, plane, DepthInVoxels * voxel * (1 << lod));
+                // Between two fine cells the crack is that much narrower. A skirt for wide voxels would come out through the thin rim of a small crater.
+                int across = axis == 0 ? 1 : axis == 1 ? hull.Cell_Subdivision : hull.Cell_Subdivision * hull.Cell_Subdivision;
+                int opposite = cellIndex + (side == 0 ? 1 : -1) * across * (hull.Cell_Subdivision - 1);
+                int detail = Mathf.Min(hull.DetailOf(cellIndex), LocalDetail.DetailOfCell(neighbour, opposite));
+                faces.Set(axis * 2 + side, plane, DepthInVoxels * voxel * (1 << lod) / (1 << detail));
                 any = true;
             }
         }
         if (!any) return;
 
         // Every triangle edge with both ends on one of those faces.
-        edges.Clear();
-        for (int t = 0; t + 2 < triangleCount; t += 3)
-        {
-            for (int e = 0; e < 3; e++)
-            {
-                int a = data.triangleArray_original[t + e];
-                int b = data.triangleArray_original[t + (e + 1) % 3];
-                Vector3 pa = data.verticeArray[a], pb = data.verticeArray[b];
-                for (int f = 0; f < 6; f++)
-                {
-                    if (!faces.Has(f)) continue;
-                    int axis = f / 2;
-                    float plane = faces.Plane(f);
-                    if (Mathf.Abs(pa[axis] - plane) > eps || Mathf.Abs(pb[axis] - plane) > eps) continue;
-                    edges.Add((a, b, axis, f % 2 == 0 ? 1f : -1f, faces.Depth(f)));
-                }
-            }
-        }
-        if (edges.Count == 0) return;
+        using var edges = new NativeList<Vector3Int>(256, Allocator.TempJob);
+        new FindEdgesJob { Vertices = data.verticeArray.AsArray(), Triangles = data.triangleArray_original.AsArray(), Faces = faces, Eps = eps, Edges = edges }.Run();
+        if (edges.Length == 0) return;
 
         saved[data] = new Saved { vertices = vertexCount, triangles = triangleCount };
         float nudge = voxel * 0.02f; // a hair into its own chunk, so two skirts on one border don't flicker against each other
-        foreach (var (a, b, axis, sign, depth) in edges)
+        for (int i = 0; i < edges.Length; i++)
         {
+            int a = edges[i].x, b = edges[i].y, face = edges[i].z, axis = face / 2;
+            float sign = face % 2 == 0 ? 1f : -1f, depth = faces.Depth(face);
             // Into the rock, within the border plane: against the surface normal, with the across-border part removed.
             Vector3 normal = (data.normalArray[a] + data.normalArray[b]).normalized;
             Vector3 down = -normal;
@@ -126,6 +132,35 @@ public static class ChunkSkirts
             AddVertex(data, a, vertexCount, data.verticeArray[a] + inward + down);
             data.triangleArray_original.Add(v); data.triangleArray_original.Add(v + 1); data.triangleArray_original.Add(v + 2);
             data.triangleArray_original.Add(v); data.triangleArray_original.Add(v + 2); data.triangleArray_original.Add(v + 3);
+        }
+    }
+
+    /// <summary>The edges on the faces, as (vertex, vertex, face). A job because a fine cell has tens of thousands of them to look through.</summary>
+    [BurstCompile]
+    struct FindEdgesJob : IJob
+    {
+        [ReadOnly] public NativeArray<Vector3> Vertices;
+        [ReadOnly] public NativeArray<int> Triangles;
+        public Span6 Faces;
+        public float Eps;
+        public NativeList<Vector3Int> Edges;
+
+        public void Execute()
+        {
+            for (int f = 0; f < 6; f++)
+            {
+                if (!Faces.Has(f)) continue;
+                int axis = f / 2;
+                float plane = Faces.Plane(f);
+                for (int t = 0; t + 2 < Triangles.Length; t += 3)
+                {
+                    int a = Triangles[t], b = Triangles[t + 1], c = Triangles[t + 2];
+                    bool ia = Mathf.Abs(Vertices[a][axis] - plane) <= Eps, ib = Mathf.Abs(Vertices[b][axis] - plane) <= Eps, ic = Mathf.Abs(Vertices[c][axis] - plane) <= Eps;
+                    if (ia && ib) Edges.Add(new Vector3Int(a, b, f));
+                    if (ib && ic) Edges.Add(new Vector3Int(b, c, f));
+                    if (ic && ia) Edges.Add(new Vector3Int(c, a, f));
+                }
+            }
         }
     }
 

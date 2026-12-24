@@ -310,6 +310,21 @@ public class AsteroidBody : MonoBehaviour
         counter = null; // what it had summed may already be out of date
     }
 
+    /// <summary>
+    /// Cells turned fine (LocalDetail) and count for this much more or less Mass than their coarse voxels did. No rock came or went, so nobody is paid for it:
+    /// every slot changes in proportion.
+    /// </summary>
+    public void AdjustForDetail(float change)
+    {
+        NoteEdited();
+        if (counter != null) MarkForRecount(); // what it has summed is out of date
+        if (!counted || visibleMass <= 0f || change == 0f) return;
+        float factor = Mathf.Max(0f, visibleMass + change) / visibleMass;
+        for (int s = 0; s < slotMass.Length; s++) slotMass[s] *= factor;
+        visibleMass *= factor;
+        ApplyMass();
+    }
+
     /// <summary>The grinder took this much Mass from each palette slot; keeps the ledger current without a recount.</summary>
     public void RemoveMass(float[] perSlot, int slots)
     {
@@ -568,7 +583,7 @@ public class AsteroidBody : MonoBehaviour
             {
                 Results = results, ZStart = next, Width = width, Depth = (byte)depth, VoxelSize = voxelSize, RootSize = g.RootSize, Slots = slots,
                 Offset = offset,
-                Density = g.Data[0],
+                Density = g.Data[0], Across = LocalDetail.Any(g) ? 1 << LocalDetail.LevelsOf(g) : 1,
                 S0 = Tree(0), S1 = Tree(1), S2 = Tree(2), S3 = Tree(3), S4 = Tree(4), S5 = Tree(5),
                 S6 = Tree(6), S7 = Tree(7), S8 = Tree(8), S9 = Tree(9), S10 = Tree(10), S11 = Tree(11),
             };
@@ -685,6 +700,8 @@ public class AsteroidBody : MonoBehaviour
         public byte Depth;
         public float VoxelSize, RootSize;
         public Vector3 Offset;
+        /// <summary>How many fine voxels lie along one side of a split one (LocalDetail); 1 when the chunk has none.</summary>
+        public int Across;
 
         float Share(int slot, int x, int y, int z)
         {
@@ -703,6 +720,27 @@ public class AsteroidBody : MonoBehaviour
                 case 10: return S10._PeekVoxelId_InnerCoordinate(x, y, z, Depth);
                 default: return S11._PeekVoxelId_InnerCoordinate(x, y, z, Depth);
             }
+        }
+
+        /// <summary>Adds one voxel's rock, Part of a coarse voxel big. False when it has none.</summary>
+        bool Add(int ix, int iy, int iz, float px, float py, float pz, float part, ref FixedList64Bytes<float> sums, ref FixedList64Bytes<float> share, ref float visibleSum,
+            ref double mx, ref double my, ref double mz, ref double mxx, ref double myy, ref double mzz, ref double mxy, ref double myz, ref double mzx)
+        {
+            int d = Density._PeekVoxelId_InnerCoordinate(ix, iy, iz, Depth);
+            if (d <= SurfaceLevel) return false;
+            float visible = (d - SurfaceLevel) * part;
+            visibleSum += visible;
+            mx += visible * px; my += visible * py; mz += visible * pz;
+            mxx += visible * px * px; myy += visible * py * py; mzz += visible * pz * pz;
+            mxy += visible * px * py; myz += visible * py * pz; mzx += visible * pz * px;
+
+            // Shares, normalised so the slots split the voxel's Mass exactly.
+            float sum = 0f;
+            for (int s = 0; s < Slots; s++) { share[s] = Share(s, ix, iy, iz); sum += share[s]; }
+            if (sum <= 0f) { sums[0] += visible; return true; }
+            float k = visible / sum;
+            for (int s = 0; s < Slots; s++) sums[s] += share[s] * k;
+            return true;
         }
 
         public void Execute(int index)
@@ -725,23 +763,24 @@ public class AsteroidBody : MonoBehaviour
                 for (int y = 0; y < Width; y++)
                 {
                     int iy = NativeVoxelTree.ConvertLocalToInner((y + 0.5f) * VoxelSize, RootSize);
-                    int d = Density._PeekVoxelId_InnerCoordinate(ix, iy, iz, Depth);
-                    if (d <= SurfaceLevel) continue;
-                    float visible = d - SurfaceLevel;
-                    visibleSum += visible;
-                    voxels += 1f;
-
                     float py = Offset.y + y * VoxelSize;
-                    mx += visible * px; my += visible * py; mz += visible * pz;
-                    mxx += visible * px * px; myy += visible * py * py; mzz += visible * pz * pz;
-                    mxy += visible * px * py; myz += visible * py * pz; mzx += visible * pz * px;
-
-                    // Shares, normalised so the slots split the voxel's Mass exactly.
-                    float sum = 0f;
-                    for (int s = 0; s < Slots; s++) { share[s] = Share(s, ix, iy, iz); sum += share[s]; }
-                    if (sum <= 0f) { sums[0] += visible; continue; }
-                    float k = visible / sum;
-                    for (int s = 0; s < Slots; s++) sums[s] += share[s] * k;
+                    if (Across > 1 && LocalDetail.NodeAt(Density, ix, iy, iz, Depth).HasChildren())
+                    {
+                        // A split voxel: each of its fine ones, as the share of a coarse voxel it is. The voxel counts once if any of it is rock.
+                        int whole = NativeVoxelTree.INNERWIDTH / Width, part = whole / Across;
+                        float size = VoxelSize / Across, share1 = 1f / (Across * Across * Across);
+                        bool rock = false;
+                        for (int c = 0; c < Across; c++)
+                        for (int b = 0; b < Across; b++)
+                        for (int a = 0; a < Across; a++)
+                            rock |= Add(x * whole + a * part + part / 2, y * whole + b * part + part / 2, zIndex * whole + c * part + part / 2,
+                                px + a * size, py + b * size, pz + c * size, share1, ref sums, ref share, ref visibleSum,
+                                ref mx, ref my, ref mz, ref mxx, ref myy, ref mzz, ref mxy, ref myz, ref mzx);
+                        if (rock) voxels += 1f;
+                        continue;
+                    }
+                    if (Add(ix, iy, iz, px, py, pz, 1f, ref sums, ref share, ref visibleSum, ref mx, ref my, ref mz, ref mxx, ref myy, ref mzz, ref mxy, ref myz, ref mzx))
+                        voxels += 1f;
                 }
             }
 

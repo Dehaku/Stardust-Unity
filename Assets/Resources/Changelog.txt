@@ -41,6 +41,8 @@
 - Fixed: the drill's dampener field could spin your ship wildly beside a planet
 - Web: the Unity logo no longer holds up the start by two seconds
 - Web: fewer freezes just after loading and at the first rock, warp or Organic Goo; that work is now done behind the loading screen
+- Drills, grinders, Mass cannon shots and charges dig finer, rounder holes in moons and planets, down to a quarter of the old size
+- Craters no longer show square patches of plain rock where there is ore
 
 # 0.17.0 | 2026-12-22
 - New games offer three starts: (Almost) Nothing, Standard (a parked grinder with its Clamp ship and Tug) and Fleet

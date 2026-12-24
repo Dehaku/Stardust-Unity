@@ -96,6 +96,8 @@ namespace Fraktalia.VoxelGen.Visualisation
                 jobs[coreindex].uv4Array = data.uv4Array;
                 jobs[coreindex].uv5Array = data.uv5Array;
                 jobs[coreindex].DontClear = DontClear;
+                // Stardust edit: a fine cell (CellDetail) has many vertices in one of the layers' wide voxels: blend the layers between voxels there.
+                jobs[coreindex].Blend = HullGenerator.DetailOf(cellIndex) > 0 ? cellSize / HullGenerator.width : 0f;
 
                 // Stardust edit: freshness.
                 jobs[coreindex].texturedata_fresh = default;
@@ -235,6 +237,24 @@ namespace Fraktalia.VoxelGen.Visualisation
 
             public bool DontClear;
 
+            // Stardust edit: the width of the layers' voxels to blend between, or 0 to take the voxel each vertex is in. In a coarse cell the triangles
+            // are about a voxel wide and blend the layers themselves; in a fine cell the voxels would show as hard-edged squares.
+            public float Blend;
+
+            float Layer(ref NativeVoxelTree tree, Vector3 v)
+            {
+                if (Blend <= 0f) return tree._PeekVoxelId(v.x, v.y, v.z, 10, 0);
+                float x = Mathf.Floor(v.x / Blend), y = Mathf.Floor(v.y / Blend), z = Mathf.Floor(v.z / Blend);
+                float u = v.x / Blend - x, t = v.y / Blend - y, w = v.z / Blend - z, sum = 0f;
+                for (int c = 0; c < 8; c++)
+                {
+                    int a = c & 1, b = (c >> 1) & 1, d = c >> 2;
+                    float weight = (a != 0 ? u : 1f - u) * (b != 0 ? t : 1f - t) * (d != 0 ? w : 1f - w);
+                    if (weight > 0f) sum += weight * tree._PeekVoxelId((x + a + 0.5f) * Blend, (y + b + 0.5f) * Blend, (z + d + 0.5f) * Blend, 10, 0);
+                }
+                return sum;
+            }
+
             public void Execute(int i)
             {
                 // Stardust edit: the lists are already sized (and cleared unless Don't Clear) before scheduling,
@@ -247,40 +267,40 @@ namespace Fraktalia.VoxelGen.Visualisation
                     Vector4 uvDataLayer5 = uv5Array[i];
 
                     if (texturedata_layer1.IsCreated)
-                        uvDataLayer3.x = texturedata_layer1._PeekVoxelId(vertex.x, vertex.y, vertex.z, 10, 0);
+                        uvDataLayer3.x = Layer(ref texturedata_layer1, vertex);
 
                     if (texturedata_layer2.IsCreated)
-                        uvDataLayer3.y = texturedata_layer2._PeekVoxelId(vertex.x, vertex.y, vertex.z, 10, 0);
+                        uvDataLayer3.y = Layer(ref texturedata_layer2, vertex);
 
                     if (texturedata_layer3.IsCreated)
-                        uvDataLayer3.z = texturedata_layer3._PeekVoxelId(vertex.x, vertex.y, vertex.z, 10, 0);
+                        uvDataLayer3.z = Layer(ref texturedata_layer3, vertex);
 
                     if (texturedata_layer4.IsCreated)
-                        uvDataLayer3.w = texturedata_layer4._PeekVoxelId(vertex.x, vertex.y, vertex.z, 10, 0);
+                        uvDataLayer3.w = Layer(ref texturedata_layer4, vertex);
              
                     if (texturedata_layer5.IsCreated)
-                        uvDataLayer4.x = texturedata_layer5._PeekVoxelId(vertex.x, vertex.y, vertex.z, 10, 0);
+                        uvDataLayer4.x = Layer(ref texturedata_layer5, vertex);
 
                     if (texturedata_layer6.IsCreated)
-                        uvDataLayer4.y = texturedata_layer6._PeekVoxelId(vertex.x, vertex.y, vertex.z, 10, 0);
+                        uvDataLayer4.y = Layer(ref texturedata_layer6, vertex);
 
                     if (texturedata_layer7.IsCreated)
-                        uvDataLayer4.z = texturedata_layer7._PeekVoxelId(vertex.x, vertex.y, vertex.z, 10, 0);
+                        uvDataLayer4.z = Layer(ref texturedata_layer7, vertex);
 
                     if (texturedata_layer8.IsCreated)
-                        uvDataLayer4.w = texturedata_layer8._PeekVoxelId(vertex.x, vertex.y, vertex.z, 10, 0);
+                        uvDataLayer4.w = Layer(ref texturedata_layer8, vertex);
 
                     if (texturedata_layer9.IsCreated)
-                        uvDataLayer5.x = texturedata_layer9._PeekVoxelId(vertex.x, vertex.y, vertex.z, 10, 0);
+                        uvDataLayer5.x = Layer(ref texturedata_layer9, vertex);
 
                     if (texturedata_layer10.IsCreated)
-                        uvDataLayer5.y = texturedata_layer10._PeekVoxelId(vertex.x, vertex.y, vertex.z, 10, 0);
+                        uvDataLayer5.y = Layer(ref texturedata_layer10, vertex);
 
                     if (texturedata_layer11.IsCreated)
-                        uvDataLayer5.z = texturedata_layer11._PeekVoxelId(vertex.x, vertex.y, vertex.z, 10, 0);
+                        uvDataLayer5.z = Layer(ref texturedata_layer11, vertex);
 
                     if (texturedata_layer12.IsCreated)
-                        uvDataLayer5.w = texturedata_layer12._PeekVoxelId(vertex.x, vertex.y, vertex.z, 10, 0);
+                        uvDataLayer5.w = Layer(ref texturedata_layer12, vertex);
 
                     
                     

@@ -349,6 +349,18 @@ offset.x = NativeVoxelTree.CalculateInnerOffset(cellIndex % Cell_Subdivision, Ce
 - **`MathUtilities.Bools2Int` with five flags** (`Assets/Fraktalia/0_Core/CoreScripts/Math/MathUtilities.cs`), without the `params` array the hulls' checksum made every frame. **This file is not tracked in the repo:** a fresh clone compiles and works without the edit, but makes that garbage again.
 - **Freshness** (`SurfaceModifier_MultiTexture_V2.FreshnessDimension`): the body's freshness layer (`BodyFresh`) goes to UV channel 5's y.
 
+### 1.19 Some cells meshed finer than the rest (2026-12-23)
+
+**Files:** `ModularUniformVisualHull.cs` (`CellDetail`, `DetailOf`, `CellWidth`, `CalculateUniformGrid`, `finishCalculation`), `Module_MarchingCubes_CPU.cs` (each cell's own width), `VoxelPiece.cs` (`Detail`), `SurfaceModifier_MultiTexture_V2.cs` (`Blend`, `Layer`).
+
+**Why:** a tool's dig on a moon or planet needs smaller voxels than the rest of the body (`LocalDetail`, VOXELICA.md section 5a). The hull had one width for every cell.
+
+**Change:**
+- `CellDetail` holds a byte per cell: how many times its voxels are halved. Null, the normal case, changes nothing. A core's grid grows when it gets a finer cell, and the cell's width, border and voxel size come from `CellWidth` instead of `width`.
+- In a finer cell the ore layers are still in wide voxels, so taking the one each vertex is in showed square patches; there `Layer` blends the eight nearest.
+
+**Check after re-applying:** near a planet, fire a small charge or drill: the hole is round and smooth, its ores blend, and bodies with no digs look as before.
+
 ### Not ours
 
 `Assets/Fraktalia/VoxelGenerator/Scripts/Internal/VoxelTree/NativeVoxelTree.cs.orig` and

@@ -242,8 +242,9 @@ public class ColliderBaker : MonoBehaviour
 
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var request = new Request { piece = piece, version = state.version, change = change };
-        request.voxel = AsteroidPoly.VoxelSize(piece.GetComponentInParent<Fraktalia.VoxelGen.VoxelGenerator>());
-        request.cell = Mathf.Max(0.01f, AsteroidPoly.ColliderCellSize, request.voxel); // no smaller than a voxel
+        request.voxel = AsteroidPoly.VoxelSize(piece.GetComponentInParent<Fraktalia.VoxelGen.VoxelGenerator>()) / (1 << piece.Detail);
+        // No smaller than a voxel; two of a fine cell's (LocalDetail), which would otherwise be 16 times the pieces.
+        request.cell = Mathf.Max(0.01f, AsteroidPoly.ColliderCellSize, piece.Detail > 0 ? request.voxel * 2f : request.voxel);
         request.vertices = freeVertexLists.Count > 0 ? freeVertexLists.Pop() : new List<Vector3>();
         request.triangles = freeTriangleLists.Count > 0 ? freeTriangleLists.Pop() : new List<int>();
         mesh.GetVertices(request.vertices); // a copy: the hull may build the next mesh before the cutting is done

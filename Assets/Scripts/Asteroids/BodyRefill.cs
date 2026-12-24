@@ -92,6 +92,10 @@ public static partial class BodyRefill
         return width > 0;
     }
 
+    /// <summary>The body's grid at its fine voxels (LocalDetail): reading it anywhere is right, coarse voxels just read the same several times over.</summary>
+    public static BodyGrid FineGrid(in BodyGrid grid, int levels) =>
+        new BodyGrid(grid.Depth + levels, grid.Width << levels, grid.PerAxis, grid.Slots, grid.Voxel / (1 << levels), grid.Root, grid.Half);
+
     /// <summary>The body's voxel spacing in metres (the world scale applied), or 0 when it can't be read yet.</summary>
     public static float SpacingOf(AsteroidBody body) => GridOf(body, out BodyGrid grid) ? grid.Voxel * body.transform.lossyScale.x : 0f;
 
@@ -192,6 +196,19 @@ public static partial class BodyRefill
         return CannonMakeup.FromAmounts(kinds, amounts);
     }
 
+    /// <summary>Whether rock that stays touches this voxel of the block.</summary>
+    static bool BesideRock(VoxelBlock block, bool[] removed, int x, int y, int z)
+    {
+        for (int c = Mathf.Max(0, z - 1); c <= Mathf.Min(block.Nz - 1, z + 1); c++)
+        for (int b = Mathf.Max(0, y - 1); b <= Mathf.Min(block.Ny - 1, y + 1); b++)
+        for (int a = Mathf.Max(0, x - 1); a <= Mathf.Min(block.Nx - 1, x + 1); a++)
+        {
+            int i = block.Index(a, b, c);
+            if (!removed[i] && block.Density[i] > 0) return true;
+        }
+        return false;
+    }
+
     /// <summary>
     /// Cuts a set of the block's voxels out of the body (every layer set to zero there), marks the cells round them for a rebuild, and asks
     /// for a recount. The caller has checked the body can be edited (Ready).
@@ -212,7 +229,11 @@ public static partial class BodyRefill
             var local = new Vector3(gx - hx * grid.Width, gy - hy * grid.Width, gz - hz * grid.Width) * grid.Voxel;
             var centre = local + Vector3.one * (grid.Voxel * 0.5f);
             int freshDimension = BodyFresh.Dimension(chunk);
-            for (int layer = 0; layer < chunk.DimensionCount; layer++) if (layer != freshDimension) chunk._SetVoxel(centre, (byte)grid.Depth, 0, layer);
+            chunk._SetVoxel(centre, (byte)grid.Depth, 0, 0);
+            // The ore layers are cleared too, except where the crater's wall still reads them (it would show patches of bare rock), and except in fine voxels:
+            // their ore is still the wide voxel's one value, and clearing a part of it would split it for nothing.
+            bool keepOres = grid.Depth > AsteroidCutter.EditDepth(chunk) || BesideRock(block, removed, x, y, z);
+            if (!keepOres) for (int layer = 1; layer < chunk.DimensionCount; layer++) if (layer != freshDimension) chunk._SetVoxel(centre, (byte)grid.Depth, 0, layer);
             if (touched.TryGetValue(chunk, out var box)) touched[chunk] = (Vector3.Min(box.min, local), Vector3.Max(box.max, local));
             else touched[chunk] = (local, local);
         }
@@ -277,6 +298,10 @@ public static partial class BodyRefill
 
         var field = new BlastField(blasts);
         field.Bounds(out Vec3 lo, out Vec3 hi);
+        // Finer voxels where the blast digs, on a body with wide ones; it goes off once they are in.
+        Vector3 middle = (lo.ToVector3() + hi.ToVector3()) * 0.5f;
+        if (!LocalDetail.Prepare(parent, parent.transform.TransformPoint(middle), (hi.ToVector3() - lo.ToVector3()).magnitude * 0.5f, out bool fine)) { result.Outcome = RefillOutcome.Busy; return result; }
+        if (fine) grid = FineGrid(grid, LocalDetail.LevelsFor(grid.Voxel));
         BodyRead read = Read(parent, grid, lo.ToVector3(), hi.ToVector3(), out bool busy);
         if (busy) { result.Outcome = RefillOutcome.Busy; return result; }
         if (read == null) { result.Outcome = RefillOutcome.Nothing; return result; }

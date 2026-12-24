@@ -63,18 +63,17 @@ namespace Fraktalia.VoxelGen.Visualisation
 
 		public override IEnumerator beginCalculationasync(float cellSize, float voxelSize)
 		{ 
-            voxelSize = voxelSize * Mathf.Pow(2, HullGenerator.CurrentLOD);
-			int lodwidth = HullGenerator.LODSize[HullGenerator.CurrentLOD];
-			SIZE = lodwidth * lodwidth * lodwidth * 3 * 5;
-			BorderedWidth = lodwidth + 3;
-			int LODLength = BorderedWidth * BorderedWidth * BorderedWidth;
             int Cell_Subdivision = HullGenerator.Cell_Subdivision;
-			int innerVoxelSize = NativeVoxelTree.INNERWIDTH / (Cell_Subdivision * lodwidth); // Stardust edit: in whole numbers (see ModularUniformVisualHull.CalculateUniformGrid)
 
             for (int coreindex = 0; coreindex < HullGenerator.activeCores; coreindex++)
 			{
 				int cellindex = HullGenerator.activeCells[coreindex];
 				if (HullGenerator.WorkInformations[cellindex].CurrentWorktype != ModularUniformVisualHull.WorkType.GenerateGeometry) continue;
+
+                // Stardust edit: each cell has its own width (ModularUniformVisualHull.CellDetail); these were worked out once for the whole batch.
+                int lodwidth = HullGenerator.CellWidth(cellindex);
+                BorderedWidth = lodwidth + 3;
+                int innerVoxelSize = NativeVoxelTree.INNERWIDTH / (Cell_Subdivision * lodwidth); // Stardust edit: in whole numbers (see ModularUniformVisualHull.CalculateUniformGrid)
 
                 // Stardust edit: finish the previous job on this core first, this hull's and any other hull's (see
                 // sharedCoreHandles). With a frame budget above 0 a rebuild can be paused mid-way, and CleanUp then starts

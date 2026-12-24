@@ -31,6 +31,8 @@ namespace Fraktalia.VoxelGen.Visualisation
         public ComputeBuffer _counterBuffer;
 		public bool isGPU = false;
 		public bool supressClear = false;
+		/// <summary>Stardust edit: how much finer than the rest of its hull this cell was meshed (ModularUniformVisualHull.CellDetail).</summary>
+		[NonSerialized] public int Detail;
 
 		//last time this chunk was modified. Can be used by anything which reads the mesh and needs to update. 
 		double _timeOfLastChange;

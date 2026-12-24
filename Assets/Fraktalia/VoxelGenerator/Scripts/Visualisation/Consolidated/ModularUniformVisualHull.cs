@@ -251,6 +251,12 @@ namespace Fraktalia.VoxelGen.Visualisation
 		NativeCreateUniformGrid_V3[] calculators;
 		[HideInInspector] public List<int> LODSize;
 		private JobHandle voxeltogpuhandle;
+		// Stardust edit: how much finer than the rest each cell is meshed: 0 is the hull's own width, n is 2^n times as many voxels a side. Null: no
+		// cell is. Set by LocalDetail, which also puts the finer voxels in the tree. It outlives CleanUp (the voxels do too).
+		[NonSerialized] public byte[] CellDetail;
+		public int DetailOf(int cellIndex) => CellDetail != null && (uint)cellIndex < (uint)CellDetail.Length ? CellDetail[cellIndex] : 0;
+		/// <summary>Stardust edit: voxels along one side of this cell at the LOD it is meshed at now.</summary>
+		public int CellWidth(int cellIndex) => LODSize[Mathf.Clamp(CurrentLOD, 0, LODSize.Count - 1)] << DetailOf(cellIndex);
 		[HideInInspector]
 		public int activeCores = 0;
 		[HideInInspector]
@@ -712,14 +718,6 @@ namespace Fraktalia.VoxelGen.Visualisation
 
 		private IEnumerator CalculateUniformGrid()
 		{
-			int lod = Mathf.Clamp(CurrentLOD, 0, LODSize.Count - 1);
-			float lodvoxelSize = voxelSize * Mathf.Pow(2, lod);
-			int lodwidth = LODSize[lod];
-
-			BorderedWidth = lodwidth + 3;
-			int LODLength = BorderedWidth * BorderedWidth * BorderedWidth;
-			int innerVoxelSize = NativeVoxelTree.INNERWIDTH / (Cell_Subdivision * lodwidth); // Stardust edit: in whole numbers (was ConvertLocalToInner, see the offset below)
-
 			if (!voxeltogpuhandle.IsCompleted)
 			{
 				voxeltogpuhandle.Complete();
@@ -744,6 +742,17 @@ namespace Fraktalia.VoxelGen.Visualisation
 
 				if (DebugMode)
 					Debug.Log("Generate Geometry");
+
+				// Stardust edit: each cell has its own width (CellDetail); these were worked out once for the whole batch.
+				int lodwidth = CellWidth(cellIndex);
+				BorderedWidth = lodwidth + 3;
+				int LODLength = BorderedWidth * BorderedWidth * BorderedWidth;
+				int innerVoxelSize = NativeVoxelTree.INNERWIDTH / (Cell_Subdivision * lodwidth); // Stardust edit: in whole numbers (was ConvertLocalToInner, see the offset below)
+				if (UniformGrid[cores].Length < LODLength)
+				{
+					UniformGrid[cores] = ContainerStaticLibrary.GetArray_float(LODLength, cores);
+					calculators[cores].UniformGridResult = UniformGrid[cores];
+				}
 
 				NativeMeshData data = nativeMeshData[cellIndex];
 				Vector3 start = data.positionOffset[0];
@@ -812,6 +821,7 @@ namespace Fraktalia.VoxelGen.Visualisation
 				
 				WorkInformations[cellIndex].CurrentWorktype = WorkType.Nothing;
 				VoxelPiece piece = VoxelMeshes[cellIndex];
+				piece.Detail = DetailOf(cellIndex); // Stardust edit
 				BeforeCellApplied?.Invoke(this, cellIndex, data); // Stardust edit
 				piece.Clear();
 				if (data.verticeArray.Length != 0)

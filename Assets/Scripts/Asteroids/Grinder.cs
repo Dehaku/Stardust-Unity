@@ -432,6 +432,13 @@ public class Grinder : MonoBehaviour, IPartPanelSource
                 pendingTime[generator] = time;
                 continue;
             }
+            // A moon's or planet's rock gets finer voxels where the face bites it (LocalDetail); the time carries over until they are in.
+            if (Touching(generator) && !LocalDetail.Prepare(owningBody, harvestZone.position, harvestZone.lossyScale.magnitude * 0.5f))
+            {
+                pendingTime[generator] = time;
+                NoteContact(state);
+                continue;
+            }
             pendingTime[generator] = 0f;
 
             float mass = HarvestFrom(generator, Allowed(time), false, out int count, out bool rockShows);
@@ -619,7 +626,8 @@ public class Grinder : MonoBehaviour, IPartPanelSource
     {
         voxelsWithRock = 0;
         rockShows = false;
-        int depth = AsteroidCutter.EditDepth(generator);
+        // In the voxels there are at the zone. (A zone that reaches fine and coarse ones works in whichever its middle is among.)
+        int depth = LocalDetail.DepthAt(generator, Vector3.Max(Vector3.zero, Vector3.Min(generator.transform.InverseTransformPoint(harvestZone.position), Vector3.one * (generator.RootSize * 0.9999f))));
         int width = generator.GetBlockWidth(depth);
         float voxelSize = generator.GetVoxelSize(depth);
         float metres = voxelSize * generator.transform.lossyScale.x;
@@ -697,6 +705,7 @@ public class Grinder : MonoBehaviour, IPartPanelSource
         if (meltChanged)
         {
             Vector3 half = (meltMax - meltMin) * 0.5f + Vector3.one * voxelSize;
+            if (LocalDetail.FineAt(generator, (meltMin + meltMax) * 0.5f)) generator.SupressPostProcess = true; // a fine cell is dear to mesh, and the second pass comes out the same
             generator.SetRegionsDirty((meltMin + meltMax) * 0.5f, half, half, 0);
         }
         if (mass > 0f)

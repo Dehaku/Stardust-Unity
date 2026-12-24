@@ -42,8 +42,9 @@ public static class AsteroidCutter
         foreach (VoxelGenerator generator in body != null ? body.Chunks : (System.Collections.Generic.IReadOnlyList<VoxelGenerator>)new[] { hit })
         {
             if (generator == null || !generator.IsInitialized || !BodyChunks.Touches(generator, worldPoint, radius)) continue;
+            if (mode == VoxelModifyMode.Subtractive && LocalDetail.Any(generator)) { FineCut.Sphere(generator, worldPoint, radius); any = true; continue; }
             // Edit at the same depth the hull meshes at; finer edits wouldn't show, coarser ones would be blocky.
-            int depth = EditDepth(generator);
+            int depth = LocalDetail.DepthAt(generator, generator.transform.InverseTransformPoint(worldPoint));
             // Voxelica converts the world point into the generator's local space, so moving and spinning bodies are fine.
             VoxelUtility.ModifyVoxelsSphere(generator, worldPoint, Quaternion.identity, radius, depth, 255, mode);
             // The same edit marks the cut and a thin shell round it fresh (set, never additive). Added rock counts as fresh too.
@@ -102,7 +103,9 @@ public static class AsteroidCutter
         float shift = generator.RootSize / (1 << depth) * 0.5f;
         int fresh = BodyFresh.Dimension(generator);
         cleared.Clear();
-        Split(generator, n, d + Vector3.Dot(Vector3.one * shift, n), 0, Vector3.zero, generator.RootSize, depth, fresh);
+        // A slice makes no voxel finer (LocalDetail), but where some already are, it cuts them one by one.
+        int fine = LocalDetail.Any(generator) ? depth + LocalDetail.LevelsOf(generator) : depth;
+        Split(generator, n, d + Vector3.Dot(Vector3.one * shift, n), 0, Vector3.zero, generator.RootSize, depth, fresh, fine, d);
         int edits = cleared.Count;
 
         if (edits > 0)
@@ -123,8 +126,14 @@ public static class AsteroidCutter
     static readonly System.Collections.Generic.List<NativeVoxelModificationData> cleared = new System.Collections.Generic.List<NativeVoxelModificationData>();
     static void Clear(Vector3 centre, int level) => cleared.Add(new NativeVoxelModificationData { X = centre.x, Y = centre.y, Z = centre.z, Depth = (byte)level, ID = 0 });
 
-    static void Split(VoxelGenerator generator, Vector3 n, float d, int level, Vector3 corner, float size, int finest, int fresh)
+    // Finest is the depth of a coarse voxel, FineDepth that of a split one's (the same when the chunk has none), and Plane the plane without the half-voxel shift.
+    static void Split(VoxelGenerator generator, Vector3 n, float d, int level, Vector3 corner, float size, int finest, int fresh, int fineDepth, float plane)
     {
+        if (level == finest && fineDepth > finest && LocalDetail.FineAt(generator, corner + Vector3.one * (size * 0.5f)))
+        {
+            finest = fineDepth;
+            d = plane + 0.5f * size / (1 << (fineDepth - level)) * (n.x + n.y + n.z);
+        }
         // Signed distance of the cell's centre, and how far its corners reach along the normal.
         Vector3 centre = corner + Vector3.one * (size * 0.5f);
         float distance = Vector3.Dot(centre, n) - d;
@@ -150,7 +159,7 @@ public static class AsteroidCutter
 
         float h = size * 0.5f;
         for (int i = 0; i < 8; i++)
-            Split(generator, n, d, level + 1, corner + new Vector3((i & 1) * h, ((i >> 1) & 1) * h, ((i >> 2) & 1) * h), h, finest, fresh);
+            Split(generator, n, d, level + 1, corner + new Vector3((i & 1) * h, ((i >> 1) & 1) * h, ((i >> 2) & 1) * h), h, finest, fresh, fineDepth, plane);
     }
 
     /// <summary>The voxel depth the body's hull meshes at, which is the depth edits should use.</summary>

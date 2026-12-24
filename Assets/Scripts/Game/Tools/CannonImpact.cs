@@ -1,3 +1,4 @@
+using Fraktalia.VoxelGen;
 using UnityEngine;
 
 /// <summary>
@@ -30,8 +31,6 @@ public static class CannonImpact
         public float CraterRadiusScale;
     }
 
-    static readonly System.Collections.Generic.List<ChipBody> made = new System.Collections.Generic.List<ChipBody>();
-
     /// <summary>Lands a slug moving at Velocity (world) on what the ray hit.</summary>
     public static void Strike(BodyHit hit, Vector3 velocity, Shot shot)
     {
@@ -51,22 +50,21 @@ public static class CannonImpact
         {
             // The body's own voxel size (a guess from its Mass was 19.5 m on the 10 m-voxel Planet). The Mass sets the radius (widened by the
             // scale), but never under the smallest crater that takes out rock at this voxel size.
-            float spacing = hit.chunk != null ? AsteroidPoly.VoxelSize(hit.chunk) : AsteroidPoly.SpacingFor(hit.body);
+            // On a body with wide voxels that is the fine ones the crater gets (LocalDetail).
+            float spacing = hit.chunk != null ? LocalDetail.DigSpacing(hit.body) : AsteroidPoly.SpacingFor(hit.body);
             float radius = Mathf.Max(CannonRules.CraterRadius(shot.CraterMass, 0f) * (shot.CraterRadiusScale > 0f ? shot.CraterRadiusScale : 1f),
                 CannonRules.CraterRadius(0f, spacing));
             Vector3 centre = point - normal * (radius * CannonRules.CraterDepth);
 
             CannonMakeup makeup = CannonSampling.Makeup(hit.body, centre, radius); // before the cut: it is this rock that comes out
-            float before = hit.body.VisibleMass;
-            bool counted = hit.body.HasComposition;
-            bool cut = hit.chunk != null ? AsteroidCutter.Cut(hit.chunk, centre, radius) : hit.collider != null && AsteroidCutter.Cut(hit.collider, centre, radius);
-            if (cut)
+            VoxelGenerator chunk = hit.chunk != null ? hit.chunk : AsteroidCutter.FindGenerator(hit.collider);
+            if (chunk != null)
             {
                 // The chips fly at once with the crater's nominal Mass; the ledger trims them to what the body's recount says really came off.
-                made.Clear();
-                ChipSpray.Burst(hit.body, point, normal, shot.CraterMass, shot.ChipSpeed, makeup, made);
-                if (counted) CannonChipLedger.Add(hit.body, before, shot.CraterMass, made);
-                made.Clear();
+                var chips = new System.Collections.Generic.List<ChipBody>();
+                ChipSpray.Burst(hit.body, point, normal, shot.CraterMass, shot.ChipSpeed, makeup, chips);
+                bool counted = hit.body.HasComposition;
+                PendingCrater.Cut(chunk, centre, radius, (body, before) => { if (counted) CannonChipLedger.Add(body, before, shot.CraterMass, chips); });
             }
 
             Color rock = AsteroidOres.UiColor(makeup.Dominant);

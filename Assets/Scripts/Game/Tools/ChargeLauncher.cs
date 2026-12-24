@@ -384,7 +384,7 @@ public class ChargeLauncher : MonoBehaviour, IPartPanelSource
             u.HitRadius = nominal;
             if (hit.body != null)
             {
-                float spacing = BodyRefill.SpacingOf(hit.body);
+                float spacing = LocalDetail.DigSpacing(hit.body);
                 if (spacing > 0f)
                 {
                     u.HitRadius = ChargeRules.EffectiveRadius(nominal, spacing);

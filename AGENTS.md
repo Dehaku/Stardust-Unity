@@ -149,6 +149,8 @@ More than one agent works in this project, sometimes at the same time.
   runs one, and only the one picked on its panel: never add them to `Recipes`, and never let orders, stock rules, other machines, prices or the
   Celestial Engine read them. Speed follows power (1 GW is full speed at tier 1, 10 MW is 1%), and they never empty the batteries
   (`PowerNetwork.DrawUpTo`). They are not the Fission and Fusion generators. Models: `Blender/converter_parts.py`.
+- **Finer voxels where you dig** (prototype, 2026-12-23, `LocalDetail`): drills, grinders, Mass cannon craters and charges split a moon's or planet's voxels up to 4x finer, only
+  where they touch. Slices stay coarse except through spots already fine. New digging tools call `LocalDetail.Prepare` first: VOXELICA.md section 5a.
 - **Tractor beam** (2026-12-23, `PartKind.TractorProjector`, `TractorGrip`, rules in `TractorRules`): grips bodies and ships and pushes **only the target**;
   this ship never feels it. The Towing tether stays as the cheap cable. F grips or lets go, holding F steers the target with the flight keys, R twice feeds it
   to a grinder in the docked group. Its panel's lathe switch turns the rock slowly while it is eaten. The speed readout on the target must show even

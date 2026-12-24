@@ -88,6 +88,7 @@ public class DrillWork : MonoBehaviour, IPartPanelSource
         public Vector3 ChipAt, ChipNormal;
         public DrillView View;
         public bool TouchingNow;
+        public bool FineRock;             // it bites a fine cell (LocalDetail): each step meshes that whole cell again, so it takes fewer, bigger ones
     }
 
     struct Candidate { public VoxelGenerator Chunk; public Vector3 Centre; }
@@ -102,6 +103,8 @@ public class DrillWork : MonoBehaviour, IPartPanelSource
     float bitRadius;            // half the drill's width: voxels within this of its axis are in front of the bit
     /// <summary>How much a metre off the bit's width counts against a voxel, on top of its distance: the drill bores ahead, the width of its bit, before it widens the hole.</summary>
     const float OffBitPenalty = 2f;
+    /// <summary>Seconds between steps in a fine cell; less than DrillRules.WorkHold, so it counts as working between them.</summary>
+    const float FineStepSeconds = 0.25f;
     readonly float[] shares = new float[AsteroidOres.MaxSlots];
     readonly float[] takenPerSlot = new float[AsteroidOres.MaxSlots];
     readonly Queue<(float time, float mass)> recent = new Queue<(float, float)>();
@@ -181,7 +184,7 @@ public class DrillWork : MonoBehaviour, IPartPanelSource
             else
             {
                 assembly.Heat?.Produce(u.Part, PartHeat.WorkKW(u.Part) * (Time.time < u.WorkUntil ? 1f : 0.25f));
-                if (u.Timer >= stepInterval)
+                if (u.Timer >= (u.FineRock ? Mathf.Max(stepInterval, FineStepSeconds) : stepInterval))
                 {
                     float seconds = u.Timer;
                     u.Timer = 0f;
@@ -254,6 +257,16 @@ public class DrillWork : MonoBehaviour, IPartPanelSource
         // A chunk Voxelica is still editing can't be read: wait, the time stays in the budget (up to its limit).
         foreach (VoxelGenerator g in touchedChunks)
             if (g == null || !g.IsInitialized || g.Locked || g.VoxelTreeDirty || g.Data == null) { u.Budget.Add(seconds, rate, DrillRules.BankLimit(rate, 0f)); return; }
+
+        // On a moon or planet the rock round the bit gets finer voxels first (LocalDetail); until they are in, the time stays in the budget too.
+        bool fineReady = true;
+        u.FineRock = false;
+        foreach (VoxelGenerator g in touchedChunks)
+        {
+            fineReady &= LocalDetail.Prepare(g.GetComponentInParent<AsteroidBody>(), contact, bitRadius + DrillRules.TouchMargin, out bool fine);
+            u.FineRock |= fine;
+        }
+        if (!fineReady) { u.Budget.Add(seconds, rate, DrillRules.BankLimit(rate, 0f)); return; }
 
         Matrix4x4 shipToPhysics = Matrix4x4.TRS(shipBody.position, shipBody.rotation, transform.lossyScale);
         ShipAssembly.PoseOf(u.Part.Kind, u.Part.Tier, u.Part.Rotation, u.Part.Origin, out Vector3 local, out _);
@@ -341,7 +354,7 @@ public class DrillWork : MonoBehaviour, IPartPanelSource
                 }
                 VoxelGenerator g = u.Chunk;
                 if (g == null || !g.IsInitialized || g.Data == null) { u.HasVoxel = false; continue; }
-                depth = AsteroidCutter.EditDepth(g);
+                depth = LocalDetail.DepthAt(g, u.Centre);
                 Vector3Int inner = VoxelGenerator.ConvertLocalToInner(u.Centre, g.RootSize);
                 density = g.Data[0]._PeekVoxelId_InnerCoordinate(inner.x, inner.y, inner.z, (byte)depth);
                 if (!DrillRules.IsSolid(density)) { u.HasVoxel = false; continue; }
@@ -367,15 +380,17 @@ public class DrillWork : MonoBehaviour, IPartPanelSource
         int reads = 0;
         foreach (VoxelGenerator g in touchedChunks)
         {
+            Transform t = g.transform;
+            Vector3 at = t.InverseTransformPoint(contact);
+            // In the voxels there are at the contact. The reach stays that of the body's wide ones: the collider over a narrow hole is as coarse as ever,
+            // so the bit is held that far off its bottom.
             int depth = AsteroidCutter.EditDepth(g);
+            float reach = DrillRules.Reach(g.GetVoxelSize(depth) * t.lossyScale.x);
+            if (LocalDetail.FineAt(g, Vector3.Max(Vector3.zero, Vector3.Min(at, Vector3.one * (g.RootSize * 0.9999f))))) depth += LocalDetail.LevelsOf(g);
             int width = g.GetBlockWidth(depth);
             float voxelSize = g.GetVoxelSize(depth);
-            float metres = voxelSize * g.transform.lossyScale.x;
-            float reach = DrillRules.Reach(metres);
-            Transform t = g.transform;
 
             // A cube round the contact (its half side the reach), in the chunk's space.
-            Vector3 at = t.InverseTransformPoint(contact);
             float r = reach / Mathf.Max(1e-6f, t.lossyScale.x);
             Vector3Int from = VoxelIndex(at - Vector3.one * r, voxelSize, width, true), to = VoxelIndex(at + Vector3.one * r, voxelSize, width, false);
             for (int x = from.x; x <= to.x; x++)
@@ -443,6 +458,7 @@ public class DrillWork : MonoBehaviour, IPartPanelSource
         g._SetVoxelAdditive(centre, (byte)depth, -removeDensity, 0);
         float voxelSize = g.GetVoxelSize(depth);
         BodyFresh.MarkVoxel(g, centre, depth, voxelSize); // the hole's wall is freshly cut (same edit, set mode)
+        if (LocalDetail.FineAt(g, centre)) g.SupressPostProcess = true; // a fine cell is dear to mesh, and the second pass comes out the same (VOXELICA.md)
         g.SetRegionsDirty(centre, Vector3.one * voxelSize, Vector3.one * voxelSize, 0);
     }
 

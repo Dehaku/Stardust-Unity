@@ -179,6 +179,7 @@ public static class AsteroidSplitter
 
             VoxelGenerator copy;
             using (CloneMarker.Auto()) copy = CopyChunk(chunk, root.transform);
+            LocalDetail.Copy(chunk, copy);
             using (FillMarker.Auto()) FillLayers(copy);
             using (CutMarker.Auto())
             {

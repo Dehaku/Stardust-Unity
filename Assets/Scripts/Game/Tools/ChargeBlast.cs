@@ -42,7 +42,7 @@ public static class ChargeBlast
         RefillResult result = null;
         if (host != null)
         {
-            float spacing = BodyRefill.SpacingOf(host);
+            float spacing = LocalDetail.DigSpacing(host);
             if (spacing <= 0f) return false; // not generated yet
             placed.Clear();
             ownBlasts.Clear();
@@ -107,7 +107,7 @@ public static class ChargeBlast
     static float RadiusOf(Charge c, AsteroidBody host)
     {
         if (host == null) return c.NominalRadius;
-        return ChargeRules.EffectiveRadius(c.NominalRadius, BodyRefill.SpacingOf(host));
+        return ChargeRules.EffectiveRadius(c.NominalRadius, LocalDetail.DigSpacing(host));
     }
 
     // ------------------------------------------------------------------ effects

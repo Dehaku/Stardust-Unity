@@ -597,4 +597,21 @@ public class BigBodyTests
         for (int i = cells.Count - 1; i >= 0; i--) Compare(first[cells[i]], b.BodiesOfCell(cells[i]), "forced " + cells[i]);
         Assert.IsTrue(first.Values.Any(v => v.Length > 0), "something was forced");
     }
+
+    [Test]
+    public void DiggingHalvesOnlyWideVoxelsAndNeverPastAnAsteroids()
+    {
+        Assert.AreEqual(0, BodyResolution.HalvingsFor(0.5), "asteroid");
+        Assert.AreEqual(0, BodyResolution.HalvingsFor(0.95));
+        Assert.AreEqual(1, BodyResolution.HalvingsFor(1.0));
+        Assert.AreEqual(1, BodyResolution.HalvingsFor(1.25), "small moon");
+        Assert.AreEqual(2, BodyResolution.HalvingsFor(2.0));
+        Assert.AreEqual(2, BodyResolution.HalvingsFor(7.1), "planet");
+        Assert.AreEqual(2, BodyResolution.HalvingsFor(25.0), "never more than twice");
+        for (double mass = 10.0; mass < 1e11; mass *= 1.7)
+        {
+            double spacing = BodyResolution.SpacingFor(mass);
+            Assert.GreaterOrEqual(spacing / (1 << BodyResolution.HalvingsFor(spacing)), BodyResolution.AsteroidSpacing * 0.98, "Mass " + mass);
+        }
+    }
 }
