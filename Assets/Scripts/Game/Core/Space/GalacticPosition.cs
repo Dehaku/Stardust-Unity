@@ -92,5 +92,6 @@ public struct GalacticPositionData
     public long sx, sy, sz;
     public double x, y, z;
 
-    public GalacticPosition ToPosition() => new GalacticPosition(new Long3(sx, sy, sz), new Double3(x, y, z));
+    public GalacticPosition ToPosition() => new GalacticPosition(new Long3(sx, sy, sz), new Double3(Fine(x), Fine(y), Fine(z)));
+    static double Fine(double d) => double.IsNaN(d) || double.IsInfinity(d) ? 0.0 : d; // a damaged save's: carried into sectors it would be nowhere at all
 }

@@ -343,8 +343,14 @@ offset.x = NativeVoxelTree.CalculateInnerOffset(cellIndex % Cell_Subdivision, Ce
 
 **Check after re-applying:** leave a scene while its bodies generate; the next scene's bodies must still appear.
 
+**Also (2026-12-24):** a generator that failed or was still queued when it was let go is unlocked again, or its body stayed locked for good.
+
 ### 1.18 Smaller edits
 
+- **A chunk being cleaned up queues no meshing** (`VoxelGenerator.updateRegions`, 2026-12-24): `CleanUp` runs the update routine to its end, which handed the last
+  edits to hulls already cleaned. Those made new patches on an object being switched off and then read past `WorkInformations` (`IndexOutOfRangeException`; a web build
+  doesn't check array bounds for us). Check after re-applying: dig a moon and leave for the main menu at once, several times.
+- **`ContainerStaticLibrary.OnBeforeCleanUp` is unsubscribed** in `VoxelGenerator.CleanUp`, and before subscribing (2026-12-24): the event kept every chunk ever made in memory.
 - **Idle generators do nothing** (`VoxelGenerator.updateVoxelTrees`): with no edits, regions or dirty hulls it skips its two inner routines, which made garbage for every loaded body every frame. `StardustYield.Wait` is one shared object for the routines to yield, for the same reason.
 - **`MathUtilities.Bools2Int` with five flags** (`Assets/Fraktalia/0_Core/CoreScripts/Math/MathUtilities.cs`), without the `params` array the hulls' checksum made every frame. **This file is not tracked in the repo:** a fresh clone compiles and works without the edit, but makes that garbage again.
 - **Freshness** (`SurfaceModifier_MultiTexture_V2.FreshnessDimension`): the body's freshness layer (`BodyFresh`) goes to UV channel 5's y.
@@ -500,6 +506,10 @@ Every body is a root object (Rigidbody, AsteroidBody, palette) with one or more 
   - thickened to half a voxel where the piece is thinner than that. A surface patch is thickened inward, against its triangles' facing; a needle is thickened both ways.
   
   So a flat cut face now gets a collider half a voxel deep; before, it got none. Tested on 8,000+ random flat, needle, speck and near-duplicate point sets: PhysX accepted every one that passed, with no errors.
+
+  **2026-12-24:** the merge compared rounded grid cells, so two points either side of a cell border stayed as close as 0.0001 of a cell, thickening could make new near-duplicates, and
+  points that aren't numbers passed. Of 40,000 random sets a third went to PhysX with such points: the likely cause of the editor crash of 2026-12-23. Points are now merged by real distance
+  (`WeldNear`), before and after thickening, sets with NaN or huge points are refused, and every request is centred on its own middle. 80,000 sets baked with no PhysX error.
 - **Pieces PhysX still refuses** (rare: one piece in a whole session of generating and splitting the planet, 2026-12-04) are not degenerate. The one caught was 12 well-spread points, 1.46 m across and 0.24 m thick, at about 22 m from the mesh origin on grid-aligned values. The same points moved anywhere else (even 32 m out), or nudged by 1 mm, cook fine, so it's the exact float values, not something MakeCookable can foresee. They say so only by logging an error on the cooking thread. Each worker notes which mesh it's cooking; an error logged meanwhile marks it (`Application.logMessageReceivedThreaded`). Marked meshes are left out instead of being put on a collider, which would cook them again on the main thread and log the errors again. `ColliderBaker.FailedBakes` counts them; `FailedSamples` keeps the vertices of the last 16, to work out what MakeCookable missed.
 - **Sleep:** changing a body's colliders wakes it and restarts PhysX's countdown to sleep. A body rebuilding changes some every frame, so it never got to sleep, and an awake body costs PhysX time for every one of its pieces every step. Measured: ~0.45 µs per piece per step whether moving or not, so ~9–12 ms per step for two planet halves (~19,000 pieces), against ~0.5 ms asleep. After assigning, the baker puts a body back to sleep if it was asleep, or slow enough that PhysX would sleep it anyway (kinetic energy per unit mass under `sleepThreshold`).
 - **Proximity: pieces are only on where something could touch them** (2026-12-05). Every collider change on an awake body costs PhysX time in proportion to how many pieces that body has on. Grinding the planet (13,874 pieces, woken by the tractor) cost 46 ms of `Physics.Simulate` plus 22 ms of fetch a frame. Now, in `FixedUpdate`, each body keeps only the pieces near something else switched on:

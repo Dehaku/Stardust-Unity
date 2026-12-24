@@ -59,6 +59,10 @@ More than one agent works in this project, sometimes at the same time.
 - Only when a test must use the real saves (for example migration): copy the whole save folder somewhere first and put exactly that copy back
   afterwards. Never restore an older backup by habit.
 - Settings and HUD preferences live in PlayerPrefs, which Dev Saves doesn't move. Put back anything a test changed there.
+- **Statics outlive a game** (2026-12-24): `ResetStatics` methods run once per app start, not when the player leaves for the main menu and opens another
+  save. A static that holds one game's state must also be cleared in `SceneFlow.ForgetLastGame`. Pressing Play in the editor hides the mistake: test by leaving
+  to the menu and entering a game again, in one Play.
+- A save file that can't be read is kept (`.broken`) and its `.bak` used; one bad ship, rock or handler must not stop the others. Keep both rules in new save code.
 - Play dirties three materials (`PartHeatGlow`, `PartPaintCold`, `PartPaintHot` in `Assets/Prefabs/Stardust/Materials`): `git checkout` them
   after a test unless you meant to change them.
 - Scripted new-game tests: after leaving a game for the main menu, wait about 15 s before creating or selecting a profile; the old game is

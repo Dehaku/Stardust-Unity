@@ -306,7 +306,11 @@ public sealed partial class AsteroidStreamer
     {
         if (!initialised || records == null) return;
         foreach (Rock rock in live.ToArray())
-            if (rock.IsLive && rock.Body != null) Retire(rock, false, true);
+        {
+            if (!rock.IsLive || rock.Body == null) continue;
+            try { Retire(rock, false, true); }
+            catch (Exception e) { Debug.LogException(e); } // the others are still saved
+        }
         if (records.Dirty) store.Save(records);
     }
 

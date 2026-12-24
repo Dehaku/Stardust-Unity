@@ -77,6 +77,55 @@ public class SaveProfilesTests
     }
 
     [Test]
+    public void ADamagedFileIsReplacedByItsBackupAndKept()
+    {
+        string id = profiles.Create("Test", Now);
+        string folder = profiles.FolderOf(id);
+        WriteGame(folder);
+        string ships = Path.Combine(folder, "ships.json");
+        SaveProfiles.SafeWrite(ships, ShipsJson()); // the one before it becomes the .bak
+        string cut = ShipsJson().Substring(0, 30);
+        File.WriteAllText(ships, cut);
+        Assert.AreEqual(ProfileStatus.Corrupt, profiles.Inspect(id).Status);
+
+        CollectionAssert.AreEqual(new[] { "ships.json" }, profiles.RestoreBackups(folder, Now));
+
+        Assert.AreEqual(ProfileStatus.Ok, profiles.Inspect(id).Status);
+        Assert.AreEqual(cut, File.ReadAllText(ships + ".broken"));
+        Assert.IsEmpty(profiles.RestoreBackups(folder, Now)); // nothing left to do
+    }
+
+    [Test]
+    public void AReadableFileOfAnotherVersionAndADamagedBackupAreLeftAlone()
+    {
+        string id = profiles.Create("Test", Now);
+        string folder = profiles.FolderOf(id);
+        WriteGame(folder, PlayerJson(1), "{ not");
+        File.WriteAllText(Path.Combine(folder, "player.json.bak"), PlayerJson());
+        File.WriteAllText(Path.Combine(folder, "ships.json.bak"), "");
+        Assert.IsEmpty(profiles.RestoreBackups(folder, Now));
+        Assert.AreEqual(PlayerJson(1), File.ReadAllText(Path.Combine(folder, "player.json")));
+        Assert.AreEqual("{ not", File.ReadAllText(Path.Combine(folder, "ships.json")));
+    }
+
+    [Test]
+    public void ABodyNeedsASizeAndAMaterialToBeMade()
+    {
+        var spec = new BodySpec { mass = 10f, spacing = 0.5f, bodySize = 32f, palette = new[] { 0 } };
+        Assert.IsTrue(spec.Usable);
+        Assert.IsFalse(new BodySpec { spacing = 0.5f, bodySize = 0f, palette = new[] { 0 } }.Usable);
+        Assert.IsFalse(new BodySpec { spacing = 0.5f, bodySize = float.NaN, palette = new[] { 0 } }.Usable);
+        Assert.IsFalse(new BodySpec { spacing = 0.5f, bodySize = 32f, palette = new int[0] }.Usable);
+    }
+
+    [Test]
+    public void ADamagedPositionIsStillAPlace()
+    {
+        GalacticPosition p = new GalacticPositionData { sx = 3, x = double.NaN, y = double.PositiveInfinity, z = 5 }.ToPosition();
+        Assert.IsTrue((p - new GalacticPositionData { sx = 3, z = 5 }.ToPosition()).Length < 1e-9);
+    }
+
+    [Test]
     public void NoMigrationWithoutARootSaveOrWhenProfilesExist()
     {
         Assert.IsFalse(profiles.NeedsMigration());

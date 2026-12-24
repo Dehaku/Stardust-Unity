@@ -167,9 +167,10 @@ public partial class GameHud : MonoBehaviour
         player = Player.Active;
         orbit = s.GetComponent<OrbitCamera>();
         build = s.Build;
-        player.Sold += OnSold;
-        player.BodyDelivered += OnBodyDelivered;
-        player.Notice += OnNotice;
+        // Once each, even when the ship it was hooked to went without an Unhook.
+        player.Sold -= OnSold; player.Sold += OnSold;
+        player.BodyDelivered -= OnBodyDelivered; player.BodyDelivered += OnBodyDelivered;
+        player.Notice -= OnNotice; player.Notice += OnNotice;
         BuildCatalog.Ensure(); // build mode's part catalog window, made in code
         if (strip == null) strip = HudStrip.Create();
         if (marker != null) marker.gameObject.SetActive(false); // the template

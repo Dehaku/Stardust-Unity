@@ -26,6 +26,8 @@ public sealed class SendAllQueue : MonoBehaviour
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics() { queues.Clear(); notes.Clear(); instance = null; }
+    /// <summary>Drops every queue: the game they belong to is over.</summary>
+    internal static void Forget() { queues.Clear(); notes.Clear(); }
 
     /// <summary>Whether this ship has a queue running for this matter.</summary>
     public static bool Running(int shipId, int matter) => queues.TryGetValue(shipId, out Entry e) && e.Matter == matter;

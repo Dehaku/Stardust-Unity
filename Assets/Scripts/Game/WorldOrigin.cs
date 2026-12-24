@@ -147,7 +147,13 @@ public class WorldOrigin : MonoBehaviour
         ShiftCount++;
         LastShiftFrame = Time.frameCount;
         HitchLog.Tag("origin shift");
-        Shifted?.Invoke(delta);
+        // One that throws must not leave the ones after it at their old places.
+        if (Shifted != null)
+            foreach (Delegate each in Shifted.GetInvocationList())
+            {
+                try { ((Action<Vector3>)each)(delta); }
+                catch (Exception e) { UnityEngine.Debug.LogException(e); }
+            }
         LastShiftMs = (float)watch.Elapsed.TotalMilliseconds;
     }
 

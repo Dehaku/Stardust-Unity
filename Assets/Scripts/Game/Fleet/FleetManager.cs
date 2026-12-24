@@ -987,7 +987,12 @@ public class FleetManager : MonoBehaviour
             if (loadedData == null) throw new InvalidDataException("not a version 3 ships save");
             FleetRoster loaded = ShipsSave.FromData(loadedData, out string note);
             if (loaded == null) throw new InvalidDataException(note);
-            if (note != null) Debug.LogWarning($"[Stardust] Ships save: {note}");
+            if (note != null)
+            {
+                // A ship that can't be read is left out, and the next save is written without it: the file is kept first.
+                string kept = SaveProfiles.Backup(SavePath, "broken", DateTime.UtcNow);
+                Profiles.Warn($"Some ships couldn't be loaded. {note}." + (kept != null ? $" The save as it was is kept as {Path.GetFileName(kept)}." : ""));
+            }
             if (loaded.Piloted == null) throw new InvalidDataException("no piloted ship");
             drillShipGiven = loadedData.drillShipGiven;
             dockShipsGiven = loadedData.dockShipsGiven;
@@ -1155,6 +1160,7 @@ public class FleetManager : MonoBehaviour
         id = Roster.Resolve(id);
         if (Roster.Find(id) == null) return "No such ship";
         if (id == Roster.PilotedId) return "Pilot another ship first";
+        if (id == Pilot.PendingId || id == pilotTarget) return "Switching ships";
         if (scuttling.Contains(id)) return "Already being scuttled";
         if (carried.ContainsKey(id)) return "Jumping with you";
         return null;
@@ -1183,6 +1189,8 @@ public class FleetManager : MonoBehaviour
     internal void RemoveShip(int id)
     {
         scuttling.Remove(id);
+        if (id == Roster.PilotedId) { Debug.LogWarning("[Stardust] The ship being flown can't be removed."); return; } // the refusals keep it from getting here
+        if (docks != null && docks.IsDocked(id)) docks.Undock(id); // an arm that caught it while it was coming apart
         carried.Remove(id);
         wantedFrozen.Remove(id);
         restorer?.Forget(id);

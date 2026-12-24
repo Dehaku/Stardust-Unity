@@ -308,6 +308,7 @@ public class AsteroidBody : MonoBehaviour
     {
         needsRecount = true;
         counter = null; // what it had summed may already be out of date
+        if (emptyChunks.Count > 0) { emptyChunks.Clear(); pruneAfterCount = true; } // so may what it found empty: rock may have been added there since
     }
 
     /// <summary>
@@ -554,9 +555,9 @@ public class AsteroidBody : MonoBehaviour
             Frames++;
             while (!Done)
             {
-                if (!started) BeginChunk();
                 VoxelGenerator g = chunks[chunk];
-                if (g == null || !g.IsInitialized || g.Data == null) { chunk++; started = false; continue; }
+                if (g == null || !g.IsInitialized || g.Data == null) { chunk++; started = false; continue; } // before BeginChunk, which reads it: a chunk can go while a count waits
+                if (!started) BeginChunk();
 
                 int wanted = Mathf.Min(slicesPerStep, width - next);
                 var run = System.Diagnostics.Stopwatch.StartNew();

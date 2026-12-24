@@ -654,7 +654,18 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
             Rock rock = loadQueue[0];
             loadQueue.RemoveAt(0);
             if (rock.IsLive || records.IsConsumed(rock.Id) || !rocks.ContainsKey(rock.Id)) continue;
-            if (!SpawnBody(rock)) continue;
+            bool spawned;
+            try { spawned = SpawnBody(rock); }
+            catch (Exception e)
+            {
+                // Left out from now on: tried again it would fail again, and with it all loading and saving.
+                Debug.LogException(e);
+                Debug.LogWarning($"[Stardust] {rock.Id.Key} couldn't be made; it is left out.");
+                for (int i = holder.childCount - 1; i >= 0; i--) Destroy(holder.GetChild(i).gameObject);
+                if (!rock.IsLive) { RemoveRock(rock); continue; }
+                spawned = true;
+            }
+            if (!spawned) continue;
             made++;
             generating++;
             lastSpawnFrame = frame;
@@ -672,6 +683,7 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
     {
         BodyRecord record = rock.Record;
         BodySpec spec = record != null ? record.Spec : rock.Source.ToSpec();
+        if (spec == null || !spec.Usable) throw new InvalidOperationException("its saved shape is damaged"); // Spawn leaves it out; its record is kept
         GalacticPosition at = rock.Position;
 
         HitchLog.Tag(rock.Big ? "make moon/planet" : "make asteroid");

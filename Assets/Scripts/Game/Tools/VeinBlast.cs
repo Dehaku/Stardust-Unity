@@ -44,11 +44,14 @@ public static class VeinBlast
         Color dust = Color.Lerp(new Color(rock.r, rock.g, rock.b), Grey, 0.45f);
         // The flash and boom are sized to the blast, but no smaller than the charge's own.
         float radius = Mathf.Max(result.Radius, charge.NominalRadius);
-        ChargeBlast.Explode(result.Centre, normal, radius, dust);
-        ChargeBlast.HurtSphere(result.Centre, result.Radius);
+        try
+        {
+            ChargeBlast.Explode(result.Centre, normal, radius, dust);
+            ChargeBlast.HurtSphere(result.Centre, result.Radius);
+        }
+        finally { charge.Spend(); } // the rock is cut: it must not go off again next frame
         Debug.Log($"[Charge] {charge.Kind} charge on {host.name}: {result.Bodies.Count} bodies ({result.BodyMass:0} Mass, {result.Matter}), " +
                   $"{result.Destroyed} voxels destroyed, {result.Chips} chips, blast {result.Radius:0.0} m.");
-        charge.Spend();
         return true;
     }
 

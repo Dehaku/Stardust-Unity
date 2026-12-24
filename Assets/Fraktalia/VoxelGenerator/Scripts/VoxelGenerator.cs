@@ -336,6 +336,7 @@ namespace Fraktalia.VoxelGen
 				SetAllRegionsDirty();
 			IsInitialized = true;
 
+			ContainerStaticLibrary.OnBeforeCleanUp -= ContainerStaticLibrary_OnBeforeCleanUp; // Stardust edit: once, however often it is generated
 			ContainerStaticLibrary.OnBeforeCleanUp += ContainerStaticLibrary_OnBeforeCleanUp;
 
 			ActiveGenerators.Add(this.GetEntityId(), this);
@@ -1057,6 +1058,8 @@ namespace Fraktalia.VoxelGen
 		public void updateRegions()
 		{
 			if (VoxelTreeDirty) return;
+			// Stardust edit: a generator being cleaned up has nothing left to mesh. Its hulls may be cleaned already: queueing cells or adding patches ran past their arrays.
+			if (!IsInitialized) { regionstoupdate.Clear(); return; }
 
 			while (regionstoupdate.Count > 0)
 			{
@@ -1604,6 +1607,7 @@ namespace Fraktalia.VoxelGen
 			}
 
 			IsInitialized = false;
+			ContainerStaticLibrary.OnBeforeCleanUp -= ContainerStaticLibrary_OnBeforeCleanUp; // Stardust edit: the event kept every chunk ever made in memory
 			// Stardust edit: the data and its pending edits are gone, so nothing is dirty any more. Left set (a cleanup
 			// in the middle of an update, e.g. a script reload while bodies generate), WorldGenerator.Generate refuses
 			// the generator from then on, and the flag survives editor reloads.

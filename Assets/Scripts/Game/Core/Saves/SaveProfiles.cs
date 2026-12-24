@@ -118,6 +118,32 @@ public sealed class SaveProfiles
     }
 
     /// <summary>
+    /// Puts the .bak SafeWrite left back in place of a game file that can't be read (cut short, empty), so one bad write doesn't cost the game. The bad file is
+    /// kept as .broken first. A file that reads, whatever its version, is left alone. Returns the names of the files put back.
+    /// </summary>
+    public List<string> RestoreBackups(string folder, DateTime nowUtc)
+    {
+        var restored = new List<string>();
+        RestoreBackup<PlayerData>(folder, PlayerFile, nowUtc, restored);
+        RestoreBackup<ShipsSaveData>(folder, ShipsFile, nowUtc, restored);
+        RestoreBackup<WorldSaveData>(folder, WorldFile, nowUtc, restored);
+        return restored;
+    }
+
+    void RestoreBackup<T>(string folder, string file, DateTime nowUtc, List<string> restored) where T : class
+    {
+        try
+        {
+            string path = Path.Combine(folder, file), bak = path + ".bak";
+            if (!File.Exists(path) || !File.Exists(bak) || TryRead(path, out T _) == null || TryRead(bak, out T _) != null) return;
+            if (Backup(path, "broken", nowUtc) == null) return;
+            File.Copy(bak, path, true);
+            restored.Add(file);
+        }
+        catch (Exception) { /* the file stays as it was, and is judged as it is */ }
+    }
+
+    /// <summary>
     /// Copies a file (when it exists) to path.&lt;tag&gt;, or path.&lt;tag&gt;-&lt;stamp&gt; when that name is taken, so a copy is never overwritten.
     /// Returns the copy's path, or null when there was nothing to copy or it failed.
     /// </summary>

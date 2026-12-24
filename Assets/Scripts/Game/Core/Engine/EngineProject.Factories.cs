@@ -240,7 +240,7 @@ public sealed partial class EngineProject
             {
                 if (s == null || !(s.want > 0.0) || orders.Count >= FactoryCount) continue;
                 var o = new EngineOrder { Want = s.want, Made = Math.Max(0.0, s.made) };
-                if (!string.IsNullOrEmpty(s.part)) { if (!Enum.TryParse(s.part, out PartKind kind)) continue; o.IsPart = true; o.Part = new PartType(kind, s.tier); }
+                if (!string.IsNullOrEmpty(s.part)) { if (!PartKindNames.TryParse(s.part, out PartKind kind)) continue; o.IsPart = true; o.Part = new PartType(kind, s.tier); }
                 else if (Enum.TryParse(s.matter, out Matter m) && Recipes.For(m) != null) o.Matter = m;
                 else continue;
                 orders.Add(o);

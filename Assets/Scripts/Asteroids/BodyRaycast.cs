@@ -132,6 +132,7 @@ public static class BodyRaycast
             t1 = Mathf.Min(t1, tb);
             if (t0 > t1) return false;
         }
+        if (!(t0 <= t1)) return false; // not a number: the walk below would never end
 
         body = b;
         chunk = g;

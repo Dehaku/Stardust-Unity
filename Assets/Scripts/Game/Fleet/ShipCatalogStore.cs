@@ -26,14 +26,32 @@ public static class ShipCatalogStore
     static void Load()
     {
         if (data != null) return;
-        try
+        data = Read(SavePath, out string why);
+        if (data == null && why != null)
         {
-            if (File.Exists(SavePath)) data = JsonUtility.FromJson<ShipCatalogData>(File.ReadAllText(SavePath));
+            // Damaged: keep it before the next change writes over it, and use the copy from the save before it when that one reads.
+            string kept = SaveProfiles.Backup(SavePath, "broken", DateTime.UtcNow);
+            data = Read(SavePath + ".bak", out _);
+            Profiles.Warn($"The Ship catalog couldn't be read ({why})" + (data != null ? ", so the copy from the save before it is used." : ".") +
+                          (kept != null ? $" The damaged file was kept as {Path.GetFileName(kept)}." : ""));
         }
-        catch (Exception e) { Debug.LogWarning($"[Stardust] Couldn't read the Ship catalog: {e.Message}"); }
         if (data == null) data = new ShipCatalogData();
         if (data.ships == null) data.ships = new List<CatalogShipData>();
         data.ships.RemoveAll(s => s == null || s.ship == null || s.ship.design == null);
+    }
+
+    /// <summary>The catalog in a file. Null when there is none, or, with the reason, when it can't be read.</summary>
+    static ShipCatalogData Read(string path, out string why)
+    {
+        why = null;
+        try
+        {
+            if (!File.Exists(path)) return null;
+            var read = JsonUtility.FromJson<ShipCatalogData>(File.ReadAllText(path));
+            if (read == null) why = "it is empty";
+            return read;
+        }
+        catch (Exception e) { why = e.Message; return null; }
     }
 
     static void Write()
@@ -41,11 +59,8 @@ public static class ShipCatalogStore
         Revision++;
         try
         {
-            string temp = SavePath + ".tmp";
             HitchLog.Tag("save catalog");
-            File.WriteAllText(temp, JsonUtility.ToJson(data, false));
-            if (File.Exists(SavePath)) File.Delete(SavePath);
-            File.Move(temp, SavePath);
+            SaveProfiles.SafeWrite(SavePath, JsonUtility.ToJson(data, false));
         }
         catch (Exception e) { Debug.LogWarning($"[Stardust] Couldn't save the Ship catalog: {e.Message}"); }
     }

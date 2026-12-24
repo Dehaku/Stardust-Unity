@@ -26,7 +26,7 @@ public static class CannonChipLedger
     static readonly List<Group> groups = new List<Group>();
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() => groups.Clear();
+    internal static void ResetStatics() => groups.Clear();
 
     /// <summary>Notes a shot's chips: Before is the body's Mass just before the cut, Nominal the Mass the chips were thrown with.</summary>
     public static void Add(AsteroidBody body, float before, float nominal, List<ChipBody> chips)

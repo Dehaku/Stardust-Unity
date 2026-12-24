@@ -199,7 +199,11 @@ namespace Fraktalia.VoxelGen.World
 				if (CurrentWorkingRoutine == null || CurrentWorkingRoutine == ActiveCoroutine)
 				{
 					ActiveCoroutine = processWorldGeneration();
-					if (workStack.Count > 0) workStack.Pop(); // the request that failed; again and again it would throw every frame
+					if (workStack.Count > 0)
+					{
+						VoxelGenerator failed = workStack.Pop(); // the request that failed; again and again it would throw every frame
+						if (failed) failed.Locked = false; // left locked it never updates again: its body can't be cut or saved, and holds up the loading of others
+					}
 				}
 				ReleaseWork();
 			}
@@ -460,6 +464,7 @@ namespace Fraktalia.VoxelGen.World
 			}
 
 			Permutation.CleanUp();
+			foreach (VoxelGenerator waiting in workStack) if (waiting) waiting.Locked = false; // Stardust edit: Generate locked them when they were asked for
 			workStack.Clear();
 			//if (modificationReservoir != null) modificationReservoir.CleanData();
 

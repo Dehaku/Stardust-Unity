@@ -66,13 +66,16 @@ public static class ChargeBlast
 
         Color dust = DustColour(result);
         var charges = new List<Charge>(group);
-        foreach (Charge c in charges)
+        try
         {
-            if (c == null) continue;
-            Explode(c.transform.position, c.Normal, RadiusOf(c, host), dust);
+            foreach (Charge c in charges)
+            {
+                if (c == null) continue;
+                Explode(c.transform.position, c.Normal, RadiusOf(c, host), dust);
+            }
+            Hurt(charges, host);
         }
-        Hurt(charges, host);
-        foreach (Charge c in charges) if (c != null) c.Spend();
+        finally { foreach (Charge c in charges) if (c != null) c.Spend(); } // the rock is cut: whatever goes wrong after, they must not go off again next frame
         return true;
     }
 

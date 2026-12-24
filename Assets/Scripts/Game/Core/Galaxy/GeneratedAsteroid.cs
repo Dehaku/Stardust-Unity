@@ -96,6 +96,9 @@ public sealed class BodySpec
     /// <summary>The World Generator's seed: the same text gives the same shape and the same ore veins.</summary>
     public string worldSeed;
 
+    /// <summary>A body can be made from this: a size, a voxel size and at least one material (a damaged save may lack them).</summary>
+    public bool Usable => bodySize > 0f && !float.IsInfinity(bodySize) && spacing > 0f && !float.IsInfinity(spacing) && palette != null && palette.Length > 0;
+
     /// <summary>The furthest the shape reaches from the body's centre, in metres (the rule BodyLayout.BoundingRadius follows).</summary>
     public float BoundingRadius => (radiusFraction + (float)BodyResolution.NoiseReach * lumpiness) * bodySize + (float)BodyResolution.SurfaceReachVoxels * spacing;
     /// <summary>The shape's own radius before noise, in metres.</summary>

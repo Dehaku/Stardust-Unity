@@ -31,10 +31,12 @@ mergeInto(LibraryManager.library, {
       var file = input.files && input.files[0];
       if (input.parentNode) input.parentNode.removeChild(input);
       if (!file) return;
+      if (file.size > 512 * 1024 * 1024) { alert('That file is too big to be a Stardust save.'); return; }
       var reader = new FileReader();
       reader.onload = function () {
         var bytes = new Uint8Array(reader.result);
         var data = _malloc(Math.max(1, bytes.length)) >>> 0; // unsigned: it can be past 2 GB
+        if (!data) { alert('There is not enough memory to read that file.'); return; }
         HEAPU8.set(bytes, data);
         var name = stringToNewUTF8(file.name);
         {{{ makeDynCall('viii', 'callback') }}}(name, data, bytes.length);

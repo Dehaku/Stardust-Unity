@@ -143,7 +143,7 @@ public class ShipAssembly : MonoBehaviour, IPartPanelSource
     public Func<ShipPart, float> CargoMassOf { get; set; }
     /// <summary>The Mass the storage bays held when the Rigidbody was last set (matter and parts, in Mass). Included in Stats.Mass.</summary>
     public float CargoMass => appliedCargo;
-    /// <summary>The ship's Mass changed because its cargo did (RefreshCargo). Part changes raise Changed instead.</summary>
+    /// <summary>The ship's Mass changed because its cargo did (RefreshCargo); DockGroups counts a docked ship's in the one that carries it. Part changes raise Changed instead.</summary>
     public event Action MassChanged;
     readonly List<CarriedLoad> cargoLoads = new List<CarriedLoad>();
     float appliedCargo;
@@ -201,8 +201,6 @@ public class ShipAssembly : MonoBehaviour, IPartPanelSource
         ApplyToBody();
         if (moving) { body.linearVelocity = v; body.angularVelocity = w; } // heavier or lighter, not pushed
         MassChanged?.Invoke();
-        // A ship docked to another is counted in that one's Mass from its stats (DockGroups refreshes on Changed).
-        if (body != null && body.isKinematic && transform.parent != null) Changed?.Invoke();
         return true;
     }
 

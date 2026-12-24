@@ -201,9 +201,15 @@ public class BodySaves : MonoBehaviour
     {
         count = null;
         if (!File.Exists(path)) return "no save";
-        using var file = File.OpenRead(path);
-        using var reader = new BinaryReader(file);
-        if (!ReadHeader(reader, out string fingerprint, out _, out count, out int chunks, out _)) return "save from another version";
+        string fingerprint;
+        int chunks;
+        try
+        {
+            using var file = File.OpenRead(path);
+            using var reader = new BinaryReader(file);
+            if (!ReadHeader(reader, out fingerprint, out _, out count, out chunks, out _)) return "save from another version";
+        }
+        catch (System.Exception e) { return "its save is damaged (" + e.Message + ")"; }
         int bodyChunks = 0;
         foreach (Transform child in body.transform) if (child.TryGetComponent(out VoxelGenerator _)) bodyChunks++;
         if (chunks != bodyChunks) return $"save has {chunks} chunks, body has {bodyChunks}";
@@ -226,7 +232,9 @@ public class BodySaves : MonoBehaviour
         if (version != 1 && version != Version) return false;
         fingerprint = reader.ReadString();
         savedAt = reader.ReadString();
-        count = new AsteroidBody.SavedCount { slotMass = new float[reader.ReadInt32()] };
+        int slotCount = reader.ReadInt32();
+        if (slotCount < 0 || slotCount > 256) throw new InvalidDataException("a count that can't be right");
+        count = new AsteroidBody.SavedCount { slotMass = new float[slotCount] };
         for (int i = 0; i < count.slotMass.Length; i++) count.slotMass[i] = reader.ReadSingle();
         count.visibleMass = reader.ReadSingle();
         count.visibleVoxels = reader.ReadInt32();
@@ -234,6 +242,11 @@ public class BodySaves : MonoBehaviour
         count.inertia = ReadVector(reader);
         count.inertiaRotation = new Quaternion(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
         chunks = reader.ReadInt32();
+        // These go to the body's Rigidbody and its Mass: a damaged file must not hand it anything that isn't a number.
+        float all = count.visibleMass + count.centreOfMass.sqrMagnitude + count.inertia.sqrMagnitude +
+                    count.inertiaRotation.x + count.inertiaRotation.y + count.inertiaRotation.z + count.inertiaRotation.w;
+        foreach (float mass in count.slotMass) all += mass;
+        if (float.IsNaN(all) || float.IsInfinity(count.visibleMass)) throw new InvalidDataException("a Mass that isn't a number");
         return true;
     }
 
@@ -515,10 +528,15 @@ public class BodySaves : MonoBehaviour
     /// </summary>
     public static BodyLoad BeginLoad(AsteroidBody body, string path)
     {
-        if (body == null || !File.Exists(path)) return null;
+        if (body == null) return null;
         AsteroidBody.SavedCount count;
         try
         {
+            if (!File.Exists(path))
+            {
+                if (!File.Exists(path + ".tmp")) return null;
+                File.Move(path + ".tmp", path); // the game ended between taking the old one away and putting this one in its place
+            }
             using var file = File.OpenRead(path);
             using var reader = new BinaryReader(file);
             if (!ReadHeader(reader, out _, out _, out count, out _, out _)) return null;
@@ -618,11 +636,22 @@ public class BodySaves : MonoBehaviour
                 }
                 packed.WriteTo(file);
             }
-            if (File.Exists(path)) File.Delete(path);
-            File.Move(temp, path);
+            SwapIn(temp, path);
             Size = new FileInfo(path).Length;
             return true;
         }
+    }
+
+    /// <summary>Puts a finished file in another's place. In one step where the system can, so there is always a whole one (deleting first, a crash lost the body).</summary>
+    static void SwapIn(string temp, string path)
+    {
+        if (!File.Exists(path)) { File.Move(temp, path); return; }
+#if !(UNITY_WEBGL && !UNITY_EDITOR)
+        try { File.Replace(temp, path, null); return; }
+        catch (System.Exception) { /* not on this disk */ }
+#endif
+        File.Delete(path);
+        File.Move(temp, path);
     }
 
     /// <summary>Writes which of a chunk's voxels are split, and the tree under each in every layer (LocalDetail). False, and nothing written, when it has none.</summary>

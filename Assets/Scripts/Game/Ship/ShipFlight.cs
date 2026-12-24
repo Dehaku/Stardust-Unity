@@ -147,6 +147,7 @@ public class ShipFlight : MonoBehaviour
     void OnEnable()
     {
         if (assembly != null) assembly.Changed += OnPartsChanged;
+        partsStale = true; // parts built or lost while this was off (a docked ship's is) were not heard of
         if (controls == null) return;
         actions = ShipControls.Shared(controls, actionMap);
         aMove = actions["Move"]; aVertical = actions["Vertical"]; aRoll = actions["Roll"]; aTurn = actions["Turn"];

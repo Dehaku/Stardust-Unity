@@ -3,6 +3,12 @@
 // Lines starting with // are notes for us and are not shown. Keep the top version the same as Player Settings' version.
 
 # 0.19.0 | 2026-12-24
+- Fixed: a rare crash while rocks were being cut into very thin or tiny pieces
+- Fixed: scuttling a ship and flying it at the same time could leave you with no ship
+- Fixed: a ship changed while docked could stop flying properly once it undocked
+- Fixed: leaving for the main menu in the middle of digging, warping or a sped-up sun could upset the next game
+- A damaged save file is replaced by its last good backup when you open the game, and the damaged one is kept. One bad rock or ship no longer stops the rest from loading
+- Less memory used the longer you play: rocks that are gone are let go completely
 - Our sun is dying: every hour you play it moves on a stage, from yellow to a huge dark red giant, and after six hours it collapses
 - Solar generators near home make less with every stage, and the home planet freezes over
 - Solar flares: a minute's warning, then heat on every part facing the sun and drained batteries. Hide behind a planet, a moon or a big rock

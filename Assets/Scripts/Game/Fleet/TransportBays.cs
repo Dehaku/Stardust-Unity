@@ -10,7 +10,7 @@ public static class TransportBays
     static readonly Dictionary<int, Dictionary<int, float>> readyAtByShip = new Dictionary<int, Dictionary<int, float>>();
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() => readyAtByShip.Clear();
+    internal static void ResetStatics() => readyAtByShip.Clear();
 
     /// <summary>
     /// When each of a ship's bays (by part id) is ready again: one table per ship, shared by its Harvest order and every launch by hand (the

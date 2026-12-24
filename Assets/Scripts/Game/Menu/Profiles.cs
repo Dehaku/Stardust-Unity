@@ -58,6 +58,19 @@ public static class Profiles
         catch (Exception e) { Debug.LogWarning($"[Stardust] Couldn't copy the old save into a profile: {e.Message}"); }
     }
 
+    /// <summary>Puts back the last good copy of any game file that can't be read, in every profile (the menu calls this before listing).</summary>
+    public static void RepairAll()
+    {
+        try { foreach (string id in Store.Ids()) Repair(Store.FolderOf(id)); }
+        catch (Exception e) { Debug.LogWarning($"[Stardust] Couldn't check the saves: {e.Message}"); }
+    }
+
+    static void Repair(string folder)
+    {
+        foreach (string file in Store.RestoreBackups(folder, DateTime.UtcNow))
+            Warn($"{file} was damaged, so the copy from the save before it is used. The damaged file was kept beside it.");
+    }
+
     static void Ensure()
     {
         if (current != null) return;
@@ -77,6 +90,7 @@ public static class Profiles
                 else current = Store.Create("Profile 1", DateTime.UtcNow);
             }
             PlayerPrefs.SetString(SaveRoot.Key(PrefKey), current);
+            Repair(Store.FolderOf(current)); // Play pressed in the game scene: no menu has looked
         }
         catch (Exception e)
         {

@@ -34,7 +34,7 @@ public sealed class WorldStore
         try
         {
             if (!File.Exists(FilePath)) return null;
-            return JsonUtility.FromJson<WorldSaveData>(File.ReadAllText(FilePath));
+            return JsonUtility.FromJson<WorldSaveData>(File.ReadAllText(FilePath)) ?? throw new InvalidDataException("it is empty");
         }
         catch (Exception e)
         {

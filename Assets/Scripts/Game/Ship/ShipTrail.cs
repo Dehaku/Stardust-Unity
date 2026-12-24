@@ -35,7 +35,7 @@ public sealed class ShipTrail : MonoBehaviour
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() { segments.Clear(); segmentViews.Clear(); flat.Clear(); flatStale = true; tracked = null; inJump = false; }
+    internal static void ResetStatics() { segments.Clear(); segmentViews.Clear(); flat.Clear(); flatStale = true; tracked = null; inJump = false; }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Create()

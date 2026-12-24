@@ -39,6 +39,7 @@ public sealed class MainMenu : MonoBehaviour
 
     void Awake()
     {
+        SceneFlow.ForgetLastGame();
         Time.timeScale = 1f;
         Cursor.visible = true;
         Cursor.lockState = CursorLockMode.None;
@@ -222,6 +223,7 @@ public sealed class MainMenu : MonoBehaviour
     void RefreshProfiles(bool first)
     {
         Profiles.MigrateIfNeeded(); // a save from before profiles becomes "Profile 1" (a copy)
+        Profiles.RepairAll();
         List<ProfileEntry> list;
         try { list = Profiles.Store.List(); }
         catch (Exception e) { Debug.LogWarning($"[Stardust] Couldn't list the profiles: {e.Message}"); list = new List<ProfileEntry>(); }

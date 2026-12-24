@@ -61,6 +61,7 @@ public class Pilot : MonoBehaviour
         if (current != null && current.Hyper != null && current.Hyper.Running) return "Switch the hyperdrive off first";
         if (current != null && current.Warp != null && current.Warp.Active) return "Warping";
         if (target.Carried) return "That ship is jumping with you";
+        if (FleetManager.Active != null && FleetManager.Active.IsScuttling(target.Id)) return "Being scuttled";
         return null;
     }
 

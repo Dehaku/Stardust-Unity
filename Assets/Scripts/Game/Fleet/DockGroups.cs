@@ -30,7 +30,7 @@ public class DockGroups : MonoBehaviour
         /// <summary>The member's own colliders are switched off while it is held; copies on the root's body (children of Proxies) stand in, so a hit anywhere pushes the whole group.</summary>
         public GameObject Proxies;
         public ShipAssembly Assembly;
-        public System.Action Changed;
+        public System.Action Changed, MassChanged;
         public readonly List<Collider> Switched = new List<Collider>();
     }
 
@@ -44,8 +44,8 @@ public class DockGroups : MonoBehaviour
     /// <summary>Arms are pulling this ship toward another this step (ShipFlight holds its flight assist off meanwhile).</summary>
     public bool IsPulling(int id) => pulling.Contains(id);
     readonly Dictionary<int, Member> members = new Dictionary<int, Member>();
-    readonly List<(Collider a, Collider b)> ignored = new List<(Collider, Collider)>();
-    readonly HashSet<int> changed = new HashSet<int>();
+    readonly HashSet<(Collider a, Collider b)> ignored = new HashSet<(Collider, Collider)>();
+    readonly HashSet<int> changed = new HashSet<int>(), massChanged = new HashSet<int>();
     readonly List<int> scratchIds = new List<int>(), scratchGroup = new List<int>();
     readonly Dictionary<int, DockPose> poses = new Dictionary<int, DockPose>();
     readonly List<DockLink> scratchLinks = new List<DockLink>();
@@ -157,8 +157,24 @@ public class DockGroups : MonoBehaviour
             poolsDirty = true; // the groups changed: their drones are shared again at once
         }
         if (changed.Count > 0) RefreshChanged();
+        if (massChanged.Count > 0) RefreshMass();
         UpdateEngaged();
         DrawPower();
+    }
+
+    /// <summary>A held ship's cargo changed: only the mass the root carries does. (A filling hold does this four times a second; its colliders stay as they are.)</summary>
+    void RefreshMass()
+    {
+        foreach (int id in massChanged) if (members.TryGetValue(id, out Member m) && m.Body != null) Carry(m);
+        massChanged.Clear();
+    }
+
+    static void Carry(Member m)
+    {
+        ShipAssembly a = m.Assembly;
+        if (a == null || a.Stats == null || m.RootAssembly == null) return;
+        Transform t = m.Body.transform;
+        m.RootAssembly.SetCarried(m, a.Stats.Mass, t.localPosition + t.localRotation * Vector(a.Stats.Com), a.Extent * 0.5f);
     }
 
     /// <summary>A held ship's parts changed (one was built or destroyed): its stand-in colliders and the mass the root carries are made again.</summary>
@@ -174,12 +190,11 @@ public class DockGroups : MonoBehaviour
             m.Switched.Clear();
             if (m.Proxies != null) DestroyImmediate(m.Proxies);
             MakeProxies(m, m.RootBody);
-            Transform t = m.Body.transform;
-            ShipAssembly a = m.Assembly;
-            if (a != null && a.Stats != null && m.RootAssembly != null) m.RootAssembly.SetCarried(m, a.Stats.Mass, t.localPosition + t.localRotation * Vector(a.Stats.Com), a.Extent * 0.5f);
+            Carry(m);
             Graph.Group(id, scratchGroup);
             IgnoreRocksOfGroup(scratchGroup, m.RootBody);
         }
+        ignored.RemoveWhere(p => p.a == null || p.b == null); // the pairs of the stand-ins just replaced
         Physics.SyncTransforms();
     }
 
@@ -208,6 +223,7 @@ public class DockGroups : MonoBehaviour
             if (m.RootAssembly != null) m.RootAssembly.ClearCarried(m);
             if (m.Proxies != null) DestroyImmediate(m.Proxies);
             if (m.Assembly != null && m.Changed != null) m.Assembly.Changed -= m.Changed;
+            if (m.Assembly != null && m.MassChanged != null) m.Assembly.MassChanged -= m.MassChanged;
             foreach (Collider c in m.Switched) if (c != null) c.enabled = true;
             if (m.Body == null) continue;
             Vector3 point = m.Body.worldCenterOfMass;
@@ -281,7 +297,13 @@ public class DockGroups : MonoBehaviour
 
             // The colliders first, before anything is parented: ships in a group never collide with each other.
             var colliders = new List<Collider[]>();
-            foreach (int id in group) colliders.Add(BodyOf(id).GetComponentsInChildren<Collider>(false));
+            // A held ship's own boxes are left out: MakeProxies switches them off below. (Every box of one ship against every box of another is a million pairs for two big ones.)
+            foreach (int id in group)
+            {
+                Rigidbody own = BodyOf(id);
+                Collider[] all = own.GetComponentsInChildren<Collider>(false);
+                colliders.Add(id == root ? all : System.Array.FindAll(all, c => !StoodIn(c, own)));
+            }
             for (int i = 0; i < colliders.Count; i++)
                 for (int j = i + 1; j < colliders.Count; j++)
                     foreach (Collider a in colliders[i])
@@ -309,6 +331,8 @@ public class DockGroups : MonoBehaviour
                 int memberId = id;
                 m.Changed = () => changed.Add(memberId);
                 assembly.Changed += m.Changed;
+                m.MassChanged = () => massChanged.Add(memberId);
+                assembly.MassChanged += m.MassChanged;
                 MakeProxies(m, rootBody);
                 if (body.TryGetComponent(out Ship v)) v.SetDocked(true);
                 Vector3 centre = t + q * Vector(assembly.Stats.Com);
@@ -325,6 +349,9 @@ public class DockGroups : MonoBehaviour
         Physics.SyncTransforms();
     }
 
+    /// <summary>A held ship's collider that a copy on the root stands in for (MakeProxies).</summary>
+    static bool StoodIn(Collider c, Rigidbody own) => c is BoxCollider && c.enabled && !c.isTrigger && c.attachedRigidbody == own;
+
     /// <summary>Copies each solid box collider of a held ship onto the root's body (same world pose) and switches the original off.</summary>
     void MakeProxies(Member m, Rigidbody rootBody)
     {
@@ -332,7 +359,8 @@ public class DockGroups : MonoBehaviour
         m.Proxies.transform.SetParent(rootBody.transform, false);
         foreach (Collider c in m.Body.GetComponentsInChildren<Collider>(false))
         {
-            if (!(c is BoxCollider box) || !c.enabled || c.isTrigger || c.attachedRigidbody != m.Body) continue;
+            if (!StoodIn(c, m.Body)) continue;
+            var box = (BoxCollider)c;
             var go = new GameObject("proxy");
             go.layer = c.gameObject.layer;
             go.transform.SetPositionAndRotation(c.transform.position, c.transform.rotation);

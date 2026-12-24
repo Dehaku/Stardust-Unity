@@ -113,7 +113,7 @@ public static class ShipCatalog
         if (entry?.ship?.design != null)
             foreach (ShipPartData p in entry.ship.design.parts)
             {
-                if (p == null || !Enum.TryParse(p.kind, out PartKind kind)) continue;
+                if (p == null || !PartKindNames.TryParse(p.kind, out PartKind kind)) continue;
                 int tier = Math.Max(1, p.tier);
                 counts.TryGetValue((kind, tier), out int n);
                 counts[(kind, tier)] = n + 1;

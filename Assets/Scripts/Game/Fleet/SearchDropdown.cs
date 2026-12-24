@@ -48,6 +48,7 @@ public class SearchDropdown : MonoBehaviour
         var d = b.gameObject.AddComponent<SearchDropdown>();
         d.button = b; d.caption = caption; d.width = size.x;
         d.BuildPopup(size, openUp);
+        all.RemoveAll(x => x == null); // those of windows built again since
         all.Add(d);
         b.onClick.AddListener(d.Toggle);
         return d;

@@ -261,12 +261,10 @@ public class ColliderBaker : MonoBehaviour
         request.triangles = freeTriangleLists.Count > 0 ? freeTriangleLists.Pop() : new List<int>();
         mesh.GetVertices(request.vertices); // a copy: the hull may build the next mesh before the cutting is done
         mesh.GetTriangles(request.triangles, 0);
-        if (piece.Detail > 0)
-        {
-            Vector3 middle = mesh.bounds.center;
-            request.origin = new Vector3(Mathf.Round(middle.x), Mathf.Round(middle.y), Mathf.Round(middle.z));
-            for (int i = 0; i < request.vertices.Count; i++) request.vertices[i] -= request.origin;
-        }
+        // Round the piece's own middle: far from zero a float is coarse beside a small piece, and PhysX's hull builder fails (or crashes) on that.
+        Vector3 middle = mesh.bounds.center;
+        request.origin = new Vector3(Mathf.Round(middle.x), Mathf.Round(middle.y), Mathf.Round(middle.z));
+        if (request.origin != Vector3.zero) for (int i = 0; i < request.vertices.Count; i++) request.vertices[i] -= request.origin;
         cutting.Add(request);
         lastQueueMs = (float)clock.Elapsed.TotalMilliseconds;
         return true;
@@ -419,6 +417,7 @@ public class ColliderBaker : MonoBehaviour
     static readonly Dictionary<Vector3Int, int> welded = new Dictionary<Vector3Int, int>();
     static readonly List<Vector3> weldedPoints = new List<Vector3>();
     static readonly List<int> weldedTriangles = new List<int>();
+    static readonly List<int> moved = new List<int>();
     static readonly int[] remapped = new int[3];
 
     /// <summary>
@@ -444,6 +443,7 @@ public class ColliderBaker : MonoBehaviour
             for (int k = 0; k < 3; k++)
             {
                 Vector3 p = points[triangles[t + k]];
+                if (!(p.sqrMagnitude < 1e12f)) return false; // not a number, or nowhere near the body
                 var key = new Vector3Int(Mathf.RoundToInt(p.x * inv), Mathf.RoundToInt(p.y * inv), Mathf.RoundToInt(p.z * inv));
                 if (!welded.TryGetValue(key, out int index)) { index = weldedPoints.Count; welded[key] = index; weldedPoints.Add(p); }
                 remapped[k] = index;
@@ -451,6 +451,7 @@ public class ColliderBaker : MonoBehaviour
             if (remapped[0] == remapped[1] || remapped[1] == remapped[2] || remapped[2] == remapped[0]) continue;
             weldedTriangles.Add(remapped[0]); weldedTriangles.Add(remapped[1]); weldedTriangles.Add(remapped[2]);
         }
+        WeldNear(cell * 0.01f); // the rounding above misses a pair either side of a step
         if (weldedPoints.Count < 2) return false;
 
         // 2. The piece's main axis (its two farthest-apart points, roughly) and the two across it.
@@ -484,12 +485,46 @@ public class ColliderBaker : MonoBehaviour
         int original = weldedPoints.Count, originalTriangles = weldedTriangles.Count;
         if (max2 - min2 < minThickness) Extrude(e2, facing, minThickness, original, originalTriangles);
         if (max1 - min1 < minThickness) Extrude(e1, facing, minThickness, weldedPoints.Count, weldedTriangles.Count);
+        WeldNear(cell * 0.01f); // a slab nearly half a voxel thick has its copy land almost on its own back
         if (weldedPoints.Count < 4) return false;
 
         points.Clear(); points.AddRange(weldedPoints);
         triangles.Clear(); triangles.AddRange(weldedTriangles);
         if (triangles.Count == 0) { triangles.Add(0); triangles.Add(1); triangles.Add(2); }
         return true;
+    }
+
+    /// <summary>
+    /// Merges any two welded points closer than this, and drops the triangles that leaves without an area. Point against point: a collider cell holds a few dozen.
+    /// </summary>
+    static void WeldNear(float distance)
+    {
+        int count = weldedPoints.Count, kept = 0;
+        float near = distance * distance;
+        moved.Clear();
+        for (int i = 0; i < count; i++)
+        {
+            Vector3 p = weldedPoints[i];
+            int to = -1;
+            for (int j = 0; j < kept; j++)
+            {
+                Vector3 q = weldedPoints[j];
+                float x = p.x - q.x, y = p.y - q.y, z = p.z - q.z;
+                if (x * x + y * y + z * z < near) { to = j; break; }
+            }
+            if (to < 0) { to = kept++; weldedPoints[to] = p; }
+            moved.Add(to);
+        }
+        if (kept == count) return;
+        weldedPoints.RemoveRange(kept, count - kept);
+        int w = 0;
+        for (int t = 0; t + 2 < weldedTriangles.Count; t += 3)
+        {
+            int a = moved[weldedTriangles[t]], b = moved[weldedTriangles[t + 1]], c = moved[weldedTriangles[t + 2]];
+            if (a == b || b == c || c == a) continue;
+            weldedTriangles[w++] = a; weldedTriangles[w++] = b; weldedTriangles[w++] = c;
+        }
+        weldedTriangles.RemoveRange(w, weldedTriangles.Count - w);
     }
 
     /// <summary>Adds a copy of the first Count points moved Depth along -Direction (into the rock), or half of it each way if the facing doesn't say which side the rock is.</summary>
