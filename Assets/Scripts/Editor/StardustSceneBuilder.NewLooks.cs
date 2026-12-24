@@ -10,7 +10,7 @@ using UnityEngine;
 public static partial class StardustSceneBuilder
 {
     const string NewLookFolder = "Parts/New", NewMaterialFolder = "New/";
-    static readonly string[] NewLookFamilies = { "structure", "drives", "tools", "industry", "heat", "shredder" };
+    static readonly string[] NewLookFamilies = { "structure", "drives", "tools", "industry", "heat", "shredder", "shield" };
 
     /// <summary>A part's own colours: the frame's muted tint, the paint and the light. The scripts in Blender/ have the same numbers, for their previews.</summary>
     readonly struct LookColours
@@ -40,6 +40,7 @@ public static partial class StardustSceneBuilder
         [PartKind.FissionGenerator] = new LookColours(0.41f, 0.42f, 0.45f, 0.66f, 0.67f, 0.7f, 1f, 0.42f, 0.06f, 1.1f),
         [PartKind.FusionGenerator] = new LookColours(0.42f, 0.47f, 0.54f, 0.5f, 0.64f, 0.82f, 0.45f, 0.78f, 1f, 1.1f),
         [PartKind.Scoop] = new LookColours(0.44f, 0.46f, 0.49f, 0.62f, 0.65f, 0.68f, 0.5f, 0.88f, 1f, 1.1f),
+        [PartKind.ShieldGenerator] = new LookColours(0.36f, 0.42f, 0.52f, 0.1f, 0.45f, 0.8f, 0.25f, 0.75f, 1f, 1.3f),
         [PartKind.Fabricator] = new LookColours(0.4f, 0.46f, 0.54f, 0.22f, 0.52f, 1f, 0.45f, 0.78f, 1f, 1.6f),
         [PartKind.Assembler] = new LookColours(0.34f, 0.38f, 0.5f, 0.06f, 0.14f, 0.75f, 0.3f, 0.5f, 1f, 1.6f),
         [PartKind.Factory] = new LookColours(0.48f, 0.43f, 0.38f, 1f, 0.36f, 0.04f, 1f, 0.55f, 0.15f, 1.6f),

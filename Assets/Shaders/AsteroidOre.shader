@@ -84,6 +84,9 @@ Shader "Stardust/AsteroidOre"
             float4 _BodyRimColour;  // rgb colour, a strength
             float4 _BodyFillDir;    // xyz world direction toward the fill source, w strength
             float4 _BodyFillColour; // rgb
+            // The home planet freezing over as its star dies (set every frame by SunRunner): its middle and reach in Unity space, and how far it has gone (0 to 1).
+            float4 _BodyFrost;
+            float _BodyFrostAmount;
 
             struct Attributes
             {
@@ -311,6 +314,20 @@ Shader "Stardust/AsteroidOre"
                     half3 mean = SAMPLE_TEXTURE2D_ARRAY_LOD(_MatterArray, sampler_MatterArray, float2(0.5, 0.5), domSlice, 9).rgb;
                     float ratio = Luminance(big) / max(Luminance(mean), 0.03);
                     albedo *= lerp(1.0, clamp(ratio, 0.55, 1.6), 0.7 * saturate(domW));
+                }
+
+                // Ice over the ground: from the poles down as the light goes, patchy at its edge, less in freshly cut rock.
+                [branch] if (_BodyFrostAmount > 0.001 && distance(input.positionWS, _BodyFrost.xyz) < _BodyFrost.w)
+                {
+                    float3 up = normalize(input.positionWS - _BodyFrost.xyz);
+                    float patches = wantMacro ? noise[4].x * 0.6 + noise[5].x * 0.4 : 0.5;
+                    float ice01 = smoothstep(0.0, 0.25, _BodyFrostAmount * 1.5 - (1.0 - abs(up.y)) * 0.7 - patches * 0.55);
+                    ice01 *= saturate(dot(normalWS, up) * 1.5 + 0.35) * (_BodyFreshCuts > 0.5 ? 1.0 - 0.8 * fresh : 1.0);
+                    albedo = lerp(albedo, half3(0.62, 0.72, 0.82), 0.9 * ice01);
+                    metallic *= 1.0 - ice01;
+                    smoothness = lerp(smoothness, 0.55, ice01);
+                    glint *= 1.0 - ice01;
+                    glow *= 1.0 - ice01;
                 }
 
                 float cavity = _BodyCavity > 0.5 ? saturate(input.cavity.x) : 0.0;

@@ -16,7 +16,7 @@ public static class StationThemes
     {
         PartKind.Battery, PartKind.SolarGenerator, PartKind.ThermalGenerator, PartKind.CombustionHeater, PartKind.RadioisotopeHeater, PartKind.FissionGenerator,
         PartKind.FusionGenerator, PartKind.Radiator, PartKind.HeatSink, PartKind.CoolantPump, PartKind.CryoniteCoolantPump, PartKind.Insulation,
-        PartKind.FusionConverter, PartKind.FissionConverter,
+        PartKind.FusionConverter, PartKind.FissionConverter, PartKind.ShieldGenerator,
     };
     static readonly PartKind[] propulsion =
     {

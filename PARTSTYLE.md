@@ -34,7 +34,7 @@ The look came from `Blender/converter_parts.py` and `Blender/tractor_part.py`; b
 
 ## Making one
 - Models are Python, one script a family, on the shared kit `Blender/part_kit.py` (read its docstrings; everything is in Unity's part space: +Z front, +Y up):
-  `parts_structure.py`, `parts_drives.py`, `parts_tools.py`, `parts_industry.py`, `parts_heat.py`, `parts_shredder.py` (the grinder's teeth). Each part is one function.
+  `parts_structure.py`, `parts_drives.py`, `parts_tools.py`, `parts_industry.py`, `parts_heat.py`, `parts_shredder.py` (the grinder's teeth), `parts_shield.py`. Each part is one function.
 - `blender -b --factory-startup --python Blender/parts_tools.py -- - <preview folder> Drill,OozeBeam` checks and renders only those; with an FBX path in
   place of `-` and no names it exports the family (to `Assets/Prefabs/Stardust/Models/`).
 - **Look at every render** and fix what is weak: front and back are shown. Most parts take three or four rounds.
@@ -103,4 +103,5 @@ Sizes are 1 x 1 x 1 unless said. "Reach" is how far it may pass its box. Keep th
 | FusionGenerator (3 x 3 x 3) | A ring of plasma through field coils and a central solenoid. `Glow` pale blue |
 | CoolantPump, CryoniteCoolantPump | Takes heat at the back (`RingCold`, look "cold"), gives it at the front (`RingHot`, look "hot"): flanges on both faces, a motor and impeller casing between. `Glow`: coolant in sight glasses, cyan and icy white. The Cryonite one is clearly the stronger |
 | Scoop (3 x 3 x 1) | A funnel facing front with vanes, copper compressor. `Glow`: the lip and throat |
+| ShieldGenerator (3 x 3 x 3) | A core in a globe of three coils, a dish held out on each side, in an open cage. `Glow` pale blue: core and dish lenses (`parts_shield.py`) |
 | FusionConverter, FissionConverter | Done (`converter_parts.py`) |

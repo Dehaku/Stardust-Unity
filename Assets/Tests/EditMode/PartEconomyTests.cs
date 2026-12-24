@@ -149,7 +149,7 @@ public class PartEconomyTests
         if (r == null) return Economy.BasePrice(m); // an element or a natural material (tested against ECONOMY.md's table)
         double sum = 0.0;
         foreach (RecipePart p in r.Parts) sum += p.Share * FromElements(p.Matter);
-        bool rare = m == Matter.Moovium || m == Matter.Gravitite || m == Matter.Helium3 || m == Matter.Cryonite;
+        bool rare = m == Matter.Moovium || m == Matter.Gravitite || m == Matter.Helium3 || m == Matter.Cryonite || m == Matter.Neutronium || m == Matter.Voidglass;
         return sum * 1.2 * (rare ? 10.0 : 1.0);
     }
 

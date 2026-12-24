@@ -44,6 +44,7 @@ public class HeatGenerators : MonoBehaviour, IPartPanelSource
         assembly = GetComponent<ShipAssembly>(); flight = GetComponent<ShipFlight>(); vessel = GetComponent<Ship>(); power = GetComponent<ShipPower>();
         if (GetComponent<ShipScoops>() == null) gameObject.AddComponent<ShipScoops>(); // every ship that runs heat parts runs its Scoops too
         if (GetComponent<ShipProducers>() == null) gameObject.AddComponent<ShipProducers>(); // and its Specialized producers
+        if (GetComponent<ShipFlare>() == null) gameObject.AddComponent<ShipFlare>(); // and feels the sun's flares
         if (GetComponent<ShipConverters>() == null) gameObject.AddComponent<ShipConverters>(); // and its Fusion and Fission converters
     }
     void OnEnable() { if (assembly != null) { assembly.Changed += Rescan; Rescan(); } }
@@ -109,7 +110,7 @@ public class HeatGenerators : MonoBehaviour, IPartPanelSource
         {
             PartKey key = PartKey.Of(p);
             reactorKW[key] = 0f; reactorFuel[key] = 0f;
-            Matter fuel = ReactorRules.Fuel(p.Kind);
+            Matter fuel = ReactorRules.FuelFrom(p.Kind, tank, out float rich); // a Mass of Neutronium goes further
             float held = tank == null ? float.MaxValue : tank.Amount(fuel);
             bool on = vessel == null || vessel.IsOn(p), shutdown = heat.IsShutdown(p), hasFuel = held > 0f;
             if (!on || shutdown || !hasFuel)
@@ -146,9 +147,9 @@ public class HeatGenerators : MonoBehaviour, IPartPanelSource
             }
             bool overridden = OverrideOf(p);
             float throttle = ReactorRules.Throttle(heat.Temperature(p), MaxPowerOf(p), hasFuel, running, shutdown, overridden);
-            float wanted = Mathf.Min(ReactorRules.FuelWanted(p.Kind, throttle, p.OutputScale, dt), held);
+            float wanted = Mathf.Min(ReactorRules.FuelWanted(p.Kind, throttle, p.OutputScale, dt) / rich, held);
             float given = tank != null ? tank.Take(fuel, wanted) : wanted;
-            float made = ReactorRules.HeatKJ(p.Kind, throttle, p.OutputScale, dt, ReactorRules.FuelWanted(p.Kind, throttle, p.OutputScale, dt), given);
+            float made = ReactorRules.HeatKJ(p.Kind, throttle, p.OutputScale, dt, ReactorRules.FuelWanted(p.Kind, throttle, p.OutputScale, dt), given * rich);
             if (made > 0f) heat.Produce(p, made / dt);
             reactorKW[key] = made / dt;
             reactorFuel[key] = given / dt;
@@ -220,6 +221,7 @@ public class HeatGenerators : MonoBehaviour, IPartPanelSource
                 if (!part.Built) return "-";
                 IMatterStore tank = vessel != null ? vessel.Storage : null;
                 string rate = (Get(reactorFuel, key) * 3600f).ToString("0.#", culture) + " an hour";
+                if (tank != null && ReactorRules.FuelFrom(part.Kind, tank, out _) != fuel) return rate + "  <size=80%><color=#7B8794>of Neutronium, " + tank.Amount(Matter.Neutronium).ToString("0.#", culture) + " in the hold</color></size>";
                 return tank == null ? rate + " (free)" : rate + "  <size=80%><color=#7B8794>" + tank.Amount(fuel).ToString("0.#", culture) + " in the hold</color></size>";
             });
             if (ReactorRules.NeedsIgnition(part.Kind))

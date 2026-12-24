@@ -322,11 +322,21 @@ public sealed partial class MapScreen
         return "";
     }
 
+    /// <summary>A star as it is now: the home star changes while the map is open.</summary>
+    static Star NowOf(Star star) => (Envelopes.Stars != null ? Envelopes.Stars.InCell(star.Cell) : null) ?? star;
+
+    /// <summary>"Blue giant"; for the dying home star its stage too.</summary>
+    static string StarText(Star star)
+    {
+        star = NowOf(star);
+        return SunRunner.IsHome(star) && SunRunner.Clock != null ? star.KindName + ", " + SunText.Short(SunRunner.Clock) : star.KindName;
+    }
+
     string KindOf(MapPick pick)
     {
         switch (pick.Kind)
         {
-            case MapPickKind.Star: return "Star";
+            case MapPickKind.Star: return StarText(pick.Star);
             case MapPickKind.Giant: return "Gas giant";
             case MapPickKind.Body: return "Mass " + CompactMass(pick.Body.Mass); // the name already says planet or moon
             case MapPickKind.Station: return StationKindText(pick);
@@ -653,7 +663,7 @@ public sealed partial class MapScreen
     void RefreshScoopCard()
     {
         BodyEnvelope envelope = !selected.Valid ? null
-            : selected.Kind == MapPickKind.Star && selected.Star != null ? selected.Star.Envelope
+            : selected.Kind == MapPickKind.Star && selected.Star != null ? NowOf(selected.Star).Envelope
             : selected.Kind == MapPickKind.Giant && selected.Giant != null ? selected.Giant.Envelope : null;
         bool on = envelope != null;
         if (scoopCard.gameObject.activeSelf != on) scoopCard.gameObject.SetActive(on);

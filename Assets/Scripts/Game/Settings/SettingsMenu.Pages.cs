@@ -92,6 +92,7 @@ public sealed partial class SettingsMenu
         Header(list, "MUSIC");
         SliderRow(list, r, "Music every", "How often a music track plays in a game, in minutes (the ambient beds always play).", GameSettings.MusicEvery,
                   2f, 30f, 1f, v => Mathf.RoundToInt(v) + " min");
+        SunRows(list, r);
         Header(list, "MEMORY");
         SwitchRow(list, r, "Collect garbage early", "Web version: frees unused memory now and then at a calm moment (a short pause), so the game doesn't run out of memory in a long session.", GameSettings.PacedGc);
     }

@@ -37,7 +37,7 @@ public class ShipPower : MonoBehaviour, IPowerRequester, IPartPanelSource
     readonly List<ShipPart> thermals = new List<ShipPart>();
     readonly Dictionary<int, float> thermalByPart = new Dictionary<int, float>();
     float solarKW, thermalKW, thermalMax;
-    float starCheckTimer, lightMultiplier = 1f;
+    float starCheckTimer, lightMultiplier = 1f, shaded;
     // The stars in view (EnvelopeRules.Starlight, refreshed a few times a second) and the same lights in the ship's frame (rebuilt as it turns).
     readonly List<Star> nearStars = new List<Star>();
     readonly List<EnvelopeBody> nearBodies = new List<EnvelopeBody>();
@@ -171,6 +171,8 @@ public class ShipPower : MonoBehaviour, IPowerRequester, IPartPanelSource
     /// a star's light range (60 km for a yellow star), more near it (EnvelopeRules.Starlight), falling as the inverse square far away.
     /// </summary>
     public float LightMultiplier { get { CheckStar(); return lightMultiplier; } }
+    /// <summary>0 to 1: the share of the starlight that planets, moons and gas giants keep off the ship.</summary>
+    public float Shaded { get { CheckStar(); return shaded; } }
     /// <summary>How many stars are lighting the ship now.</summary>
     public int LightingStars { get { CheckStar(); return lights.Count; } }
 
@@ -189,7 +191,25 @@ public class ShipPower : MonoBehaviour, IPowerRequester, IPartPanelSource
         layout.Around(at, nearStars);
         nearBodies.Clear();
         foreach (Star s in nearStars) nearBodies.Add(s.AsBody);
-        lightMultiplier = (float)EnvelopeRules.Starlight(at, nearBodies, lights);
+        EnvelopeRules.Starlight(at, nearBodies, lights);
+        // What stands in the way takes its share, and a flare from the home star makes the panels surge.
+        double total = 0.0, open = 0.0;
+        for (int i = lights.Count - 1; i >= 0; i--)
+        {
+            EnvelopeRules.StarLight l = lights[i];
+            Star star = null;
+            foreach (Star s in nearStars) if (s.Id == l.Id) { star = s; break; }
+            double strength = l.Strength * (1.0 - SunShadow.Hidden(at, star));
+            open += l.Strength;
+            total += strength;
+            if (SunRunner.IsHome(star)) strength *= 1.0 + FlareRules.SolarSurge * SunRunner.FlareAt(at);
+            if (strength < EnvelopeRules.MinStarlight) lights.RemoveAt(i);
+            else lights[i] = new EnvelopeRules.StarLight(l.Id, l.Toward, strength, l.Distance);
+        }
+        shaded = open > 0.0 ? (float)(1.0 - total / open) : 0f;
+        total = 0.0;
+        for (int i = 0; i < lights.Count; i++) total += lights[i].Strength;
+        lightMultiplier = (float)total;
     }
 
     /// <summary>The lights on the ship in its own frame (rebuilt once a frame, or when forced): each star's direction turned into the ship's frame, else the sun light (no galaxy yet: a test scene).</summary>
@@ -280,7 +300,7 @@ public class ShipPower : MonoBehaviour, IPowerRequester, IPartPanelSource
                 panel.Section("Solar generator");
                 panel.Readout("Output", () => part.Built ? SolarKWOf(part).ToString("0.0", culture) + " kW  <size=80%><color=#7B8794>of " + part.PowerOutput.ToString("0.0", culture) + "</color></size>" : "Not built yet");
                 panel.Readout("Facing the stars", () => part.Built ? Mathf.RoundToInt(SolarExposureOf(part) * 100f) + "%" : "-");
-                panel.Readout("Starlight", () => "x" + LightMultiplier.ToString("0.0", culture) + (LightMultiplier > 1.05f ? "  <size=80%><color=#7B8794>near a star</color></size>" : LightingStars > 1 ? "  <size=80%><color=#7B8794>" + LightingStars + " stars</color></size>" : ""));
+                panel.Readout("Starlight", () => "x" + LightMultiplier.ToString("0.0", culture) + (Shaded > 0.05f ? "  <size=80%><color=#FFB45A>" + Mathf.RoundToInt(Shaded * 100f) + "% shaded by a body in the way</color></size>" : LightMultiplier > 1.05f ? "  <size=80%><color=#7B8794>near a star</color></size>" : LightingStars > 1 ? "  <size=80%><color=#7B8794>" + LightingStars + " stars</color></size>" : ""));
                 break;
             case PartKind.ThermalGenerator:
                 panel.Section("Thermal generator");

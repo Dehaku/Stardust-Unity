@@ -128,6 +128,8 @@ public static class Archive
             foreach (RecipePart p in c.Outputs) if (p.Matter == m && !splits.Contains(MatterInfo.DisplayName(c.Inputs[0].Matter))) splits.Add(MatterInfo.DisplayName(c.Inputs[0].Matter));
         if (splits.Count > 0) lines.Add($"A Fission converter gets it out of {string.Join(", ", splits)}.");
 
+        if (m == Matter.Neutronium) lines.Add("Scoops gather it at neutron stars, a little at a time.");
+        if (m == Matter.Neutronium || m == Matter.Voidglass) lines.Add("About 1 Trade station in 4 sells some.");
         if (MatterShop.IsForSale(m)) lines.Add($"Trade stations sell it: {MatterShop.UnitPrice(m):0.0#} cr a Mass.");
 
         if (m == Matter.OrganicGoo)
@@ -174,6 +176,7 @@ public static class Archive
         foreach (Conversion c in Conversions.Fission) if (c.Inputs[0].Matter == m) lines.Add($"A Fission converter splits it into {Conversions.Names(c.Outputs)}.");
 
         if (m == Matter.Propellant) lines.Add("Thrusters burn it.");
+        if (m == Matter.Neutronium) lines.Add($"A Fission generator burns it when the hold has no Uranium: {ReactorRules.NeutroniumRichness:0}x the heat a Mass.");
         if (m == Matter.OrganicGoo)
         {
             lines.Add($"The Ooze beam runs on it: {OozeRules.GooPerBlockPerSecond:0.##} a second for each block, only while it melts.");
@@ -205,6 +208,8 @@ public static class Archive
         }
         if (Conversions.IsConverter(kind) || kind == PartKind.TractorProjector)
             lines.Add($"About 1 Trade station in 4 sells it (tiers 1 to 3, {PartShop.BuyPrice(kind, 1):N0} cr at tier 1).");
+        else if (kind == PartKind.ShieldGenerator)
+            lines.Add($"The home Trade station and about half the others sell it (tiers 1 to 3, {PartShop.BuyPrice(kind, 1):N0} cr at tier 1).");
         else if (kind == PartKind.WarpDrive)
             lines.Add($"Only about 1 Trade station in 4 sells it (tiers 1 to 3, {PartShop.BuyPrice(kind, 1):N0} cr at tier 1), and about 1 Quest station in 4 its tier 1 blueprint.");
         else

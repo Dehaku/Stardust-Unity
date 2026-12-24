@@ -65,7 +65,7 @@ public partial class GameHud
 
             double surface = Math.Max(0.0, distance - star.Radius);
             int shown = surface >= 1000.0 ? (int)(Math.Round(surface / 100.0) * 100.0) : (int)(Math.Round(surface / 10.0) * 10.0);
-            int stamp = shown ^ (star.Id.GetHashCode() * 31);
+            int stamp = shown ^ (star.Id.GetHashCode() * 31) ^ (def.Name.GetHashCode() * 17);
             if (stamp == view.shownDistance) continue;
             view.shownDistance = stamp;
             sb.Clear();

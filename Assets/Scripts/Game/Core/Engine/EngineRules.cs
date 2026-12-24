@@ -54,6 +54,9 @@ public static class EngineRules
     public const float PayRate = 0.5f;
     /// <summary>What a council contract pays for the matter it asks for.</summary>
     public const float ContractRate = 0.7f;
+    /// <summary>What it pays more for each stage the sun has gone through (DyingSun): the council grows desperate, but a station still pays more (the user's rule).</summary>
+    public const float ContractRatePerSunStage = 0.015f;
+    public static float ContractRateAt(int sunStage) => ContractRate + ContractRatePerSunStage * Math.Max(0, Math.Min(DyingSun.CollapseStage, sunStage));
 
     static EngineNeed Planetcrete(double mass) => new EngineNeed("Planetcrete (Basalt or Regolith)", mass, Matter.Basalt, Matter.Regolith);
 

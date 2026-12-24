@@ -260,14 +260,17 @@ public sealed partial class MapScreen
 
     // ------------------------------------------------------------------ stars
 
+    int starsVersion;
+
     void RefreshStars()
     {
         StarLayout layout = Envelopes.Stars;
         if (layout == null) return;
         double range = scanRangeKm * 1000.0 + StarMarginMetres;
-        if (starsStale || layout != starLayout || range != starsRange || GalacticPosition.Distance(starsAt, cam.Centre) > StarRelookMetres)
+        if (starsStale || layout != starLayout || layout.Version != starsVersion || range != starsRange || GalacticPosition.Distance(starsAt, cam.Centre) > StarRelookMetres)
         {
             starLayout = layout;
+            starsVersion = layout.Version;
             starsRange = range;
             starsAt = cam.Centre;
             starsStale = false;

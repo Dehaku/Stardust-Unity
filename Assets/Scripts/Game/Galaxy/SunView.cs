@@ -40,6 +40,10 @@ public sealed partial class SunView : MonoBehaviour
     static readonly int SeedId = Shader.PropertyToID("_Seed");
     static readonly int IntensityId = Shader.PropertyToID("_Intensity");
     static readonly int RadiiId = Shader.PropertyToID("_Radii");
+    static readonly int SpotsId = Shader.PropertyToID("_SpotAmount");
+    static readonly int FalloffId = Shader.PropertyToID("_Falloff");
+    /// <summary>A neutron star's corona, in its own small radii.</summary>
+    const float NeutronCoronaRadii = 14f;
 
     Mesh sphere, quad;
     Material surface, corona;
@@ -95,7 +99,7 @@ public sealed partial class SunView : MonoBehaviour
         float flareSize = 0f;
         for (int i = 0; i < Nearby.Count; i++)
         {
-            Star star = Nearby[i];
+            Star star = stars.InCell(Nearby[i].Cell) ?? Nearby[i]; // the home star as it is this very frame (SunRunner)
             Double3 toStar = star.Centre - eyeAt; // exact: both are galactic
             double distance = toStar.Length;
             if (distance < 1e-3) continue;
@@ -126,22 +130,30 @@ public sealed partial class SunView : MonoBehaviour
         block.Clear();
         block.SetColor(ColorId, colour);
         block.SetFloat(SeedId, seed);
-        block.SetFloat(IntensityId, SurfaceIntensity(star.Kind));
+        bool home = SunRunner.IsHome(star);
+        float lively = home ? HomeGlow() : 1f; // its flicker, its flares and the flash of its end
+        block.SetFloat(IntensityId, SurfaceIntensity(star.Kind) * lively);
+        block.SetFloat(SpotsId, home ? SunRunner.Look.Spots : star.Kind == StarKind.NeutronStar ? 0f : 0.5f);
         var parameters = new RenderParams(surface) { matProps = block, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, layer = 0 };
         Graphics.RenderMesh(parameters, sphere, 0, Matrix4x4.TRS(at, Quaternion.identity, Vector3.one * size));
 
         block.Clear();
         block.SetColor(ColorId, colour);
         block.SetFloat(SeedId, seed);
-        block.SetFloat(IntensityId, SurfaceIntensity(star.Kind) * 0.45f);
-        block.SetFloat(RadiiId, CoronaRadii);
+        block.SetFloat(IntensityId, SurfaceIntensity(star.Kind) * 0.45f * lively);
+        // A flare throws the corona far out, and a dead star's is wide for its size or it would be a speck.
+        float radii = star.Kind == StarKind.NeutronStar ? NeutronCoronaRadii * (1f + (home ? 5f * SunRunner.Look.Flash : 0f)) : CoronaRadii * (1f + (home ? 0.8f * Mathf.Min(1.5f, SunRunner.FlareLevel) : 0f));
+        block.SetFloat(RadiiId, radii);
+        block.SetFloat(FalloffId, star.Kind == StarKind.NeutronStar ? 0.7f : home ? 3.2f / (1f + 1.5f * SunRunner.FlareLevel) : 3.2f);
         var coronaParameters = new RenderParams(corona) { matProps = block, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, layer = 0 };
         Quaternion facing = Quaternion.LookRotation(-direction, eye.up);
-        Graphics.RenderMesh(coronaParameters, quad, 0, Matrix4x4.TRS(at, facing, Vector3.one * (size * CoronaRadii * 2f)));
+        Graphics.RenderMesh(coronaParameters, quad, 0, Matrix4x4.TRS(at, facing, Vector3.one * (size * radii * 2f)));
+        if (star.Kind == StarKind.NeutronStar) DrawBeams(star, at, size, eye.GetComponent<Camera>());
+        if (home && SunRunner.Look.Flash > 0f) DrawShockwave(at, size);
     }
 
     /// <summary>HDR brightness of a kind's surface (bloom lights it).</summary>
-    static float SurfaceIntensity(StarKind kind) => kind == StarKind.RedDwarf ? 1.2f : kind == StarKind.Yellow ? 1.5f : 2.0f;
+    static float SurfaceIntensity(StarKind kind) => kind == StarKind.RedDwarf ? 1.2f : kind == StarKind.Yellow ? 1.5f : kind == StarKind.NeutronStar ? 5f : 2.0f;
 
     // ------------------------------------------------------------------ resources
 
@@ -153,7 +165,7 @@ public sealed partial class SunView : MonoBehaviour
         if (corona == null) corona = LoadMaterial("Sun/SunCorona", "Stardust/SunCorona");
     }
 
-    static Material LoadMaterial(string resource, string shaderName)
+    internal static Material LoadMaterial(string resource, string shaderName)
     {
         Material material = Resources.Load<Material>(resource);
         if (material != null) return material;
@@ -163,7 +175,7 @@ public sealed partial class SunView : MonoBehaviour
     }
 
     /// <summary>A unit sphere (so a vertex's position is its direction, which the shader uses), longitude by latitude.</summary>
-    static Mesh MakeSphere(int segments, int rings)
+    internal static Mesh MakeSphere(int segments, int rings)
     {
         var vertices = new Vector3[(segments + 1) * (rings + 1)];
         var triangles = new int[segments * rings * 6];

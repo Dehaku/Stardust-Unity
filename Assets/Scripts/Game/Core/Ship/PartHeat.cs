@@ -36,7 +36,7 @@ public static class PartHeat
     {
         switch (kind)
         {
-            case PartKind.Gyroscope: case PartKind.Battery: case PartKind.TowingTether: case PartKind.TractorProjector: case PartKind.BuilderBay: case PartKind.Cockpit:
+            case PartKind.Gyroscope: case PartKind.Battery: case PartKind.TowingTether: case PartKind.TractorProjector: case PartKind.ShieldGenerator: case PartKind.BuilderBay: case PartKind.Cockpit:
             case PartKind.PhotonThruster: case PartKind.Fabricator: case PartKind.Assembler: case PartKind.Electrolysis: case PartKind.Factory:
             case PartKind.MooviumOmniThruster: case PartKind.PhotonOmniThruster: case PartKind.MooviumThruster:
             case PartKind.MooviumProducer: case PartKind.GravititeProducer: case PartKind.Helium3Producer: case PartKind.CryoniteProducer:
@@ -105,7 +105,7 @@ public static class PartHeat
             case PartKind.WarpDrive: return HighKW;
             case PartKind.MassCannon: case PartKind.ChargeLauncher: return LowKW;
             case PartKind.PhotonThruster: case PartKind.Fabricator: case PartKind.Assembler: case PartKind.Refinery: case PartKind.Drill: case PartKind.Factory: return MediumKW;
-            case PartKind.MooviumThruster: return MediumKW;
+            case PartKind.MooviumThruster: case PartKind.ShieldGenerator: return MediumKW;
             case PartKind.FusionConverter: case PartKind.FissionConverter: return ConverterRules.FullHeatKW;
             // An omni-thruster, each way it pushes: its share of its normal thruster's heat.
             case PartKind.PropellantOmniThruster: return HighKW * PartDef.OmniShare;

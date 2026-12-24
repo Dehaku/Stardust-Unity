@@ -322,9 +322,11 @@ public partial class GameHud : MonoBehaviour
         // Only a ship with a grinder has a grinder to go offline (a tug or a clamp ship with no storage isn't warned).
         bool grinds = ship.Assembly == null || ship.Assembly.Stats == null || ship.Assembly.Stats.HasGrinder;
         bool full = grinds && ship.Storage.IsFull;
-        string grindWarn = full ? null : GrinderWarning();
+        string flareWarn = FlareWarning();
+        if (flareWarn != null) full = false; // a flare comes first
+        string grindWarn = full ? null : flareWarn ?? GrinderWarning();
         // Kept for F1's Messages tab too (once while it stays up).
-        MessageLog.Standing("grinder", full ? (ship.Storage.Capacity <= 0f ? "NO STORAGE BAY: GRINDER OFFLINE" : "STORAGE FULL: GRINDER OFFLINE") : grindWarn, MessageKind.Warning);
+        MessageLog.Standing("grinder", full ? (ship.Storage.Capacity <= 0f ? "NO STORAGE BAY: GRINDER OFFLINE" : "STORAGE FULL: GRINDER OFFLINE") : flareWarn == null ? grindWarn : null, MessageKind.Warning);
         if (warning != null)
         {
             warning.gameObject.SetActive(full || grindWarn != null);

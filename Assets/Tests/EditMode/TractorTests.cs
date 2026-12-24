@@ -207,6 +207,7 @@ public class TractorTests
             foreach (StockOffer o in TradeRules.Generate(id, "s" + id))
             {
                 bool beam = o.Kind == StockKind.Part && o.Part == PartKind.TractorProjector;
+                if (TradeRules.IsSunLine(o)) continue; // added after it
                 if (beam) has = true; else Assert.IsFalse(has, "an older line after the beam's");
             }
             if (has) stocking++;

@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 
-/// <summary>The three kinds of star. Hotter ones are bigger, hotter to approach, brighter and richer in Helium-3.</summary>
-public enum StarKind { RedDwarf, Yellow, BlueGiant }
+/// <summary>The kinds of star. Of the first three, hotter ones are bigger, hotter to approach, brighter and richer in Helium-3. A neutron star is a dead one: tiny, fierce close in, and the place to scoop Neutronium.</summary>
+public enum StarKind { RedDwarf, Yellow, BlueGiant, NeutronStar }
 
 /// <summary>A star kind's numbers (BODIES.md: stars are 100 billion Mass and up, radius 1.3 to 13 km). Placeholder tuning.</summary>
 public sealed class StarKindDef
@@ -38,6 +38,8 @@ public sealed class StarKindDef
         new StarKindDef(StarKind.RedDwarf, "Red dwarf", 50, 1500, 3000, 3000, 5000, 3, 1.0, 0.004, 1.00f, 0.42f, 0.22f, 30000.0),
         new StarKindDef(StarKind.Yellow, "Yellow star", 35, 3000, 5000, 5500, 10000, 9, 2.0, 0.010, 1.00f, 0.88f, 0.62f, 60000.0),
         new StarKindDef(StarKind.BlueGiant, "Blue giant", 15, 7000, 11000, 20000, 20000, 20, 5.0, 0.030, 0.62f, 0.74f, 1.00f, 120000.0),
+        // Never rolled (weight 0): StarLayout turns a few of the other stars into them, and the home star ends as one (DyingSun).
+        new StarKindDef(StarKind.NeutronStar, "Neutron star", 0, 150, 250, 60000, 4000, 12, 6.0, 0.020, 0.74f, 0.88f, 1.00f, 40000.0),
     };
 
     public static StarKindDef Of(StarKind kind) => All[(int)kind];
@@ -55,10 +57,15 @@ public sealed class Star
     public readonly Long3 Cell;
     /// <summary>Its name as four packed list positions (BodyNames); follows from the galaxy seed and its id, so it is never saved.</summary>
     public readonly uint NameCode;
+    readonly StarKindDef def;
+    readonly double clearRadius;
     string name;
 
-    public Star(long id, StarKind kind, GalacticPosition centre, double radius, BodyEnvelope envelope, Long3 cell, uint nameCode = 0)
+    /// <summary>With no def it is its kind's; with no clearRadius it is worked out from the def (the dying sun and the neutron stars give their own).</summary>
+    public Star(long id, StarKind kind, GalacticPosition centre, double radius, BodyEnvelope envelope, Long3 cell, uint nameCode = 0, StarKindDef def = null, double clearRadius = 0)
     {
+        this.def = def ?? StarKindDef.Of(kind);
+        this.clearRadius = clearRadius > 0 ? clearRadius : radius + this.def.HardAltitude;
         NameCode = nameCode;
         Id = id; Kind = kind; Centre = centre; Radius = radius; Envelope = envelope; Cell = cell;
     }
@@ -67,13 +74,16 @@ public sealed class Star
     public override bool Equals(object obj) => obj is Star o && o.Id == Id;
     public override int GetHashCode() => Id.GetHashCode();
 
-    public StarKindDef Def => StarKindDef.Of(Kind);
-    /// <summary>"Yellow star", "Blue giant" or "Red dwarf".</summary>
+    public StarKindDef Def => def;
+    /// <summary>"Yellow star", "Blue giant", "Neutron star"...</summary>
     public string KindName => Def.Name;
     /// <summary>Its own name (BodyNames), built the first time it is asked for and kept.</summary>
     public string Name => name ??= BodyNames.Name(NameCode);
-    /// <summary>Nothing else is generated within this of its centre: its surface plus its hard altitude (fields, moons and planets keep out).</summary>
-    public double ClearRadius => Radius + Def.HardAltitude;
+    /// <summary>
+    /// Nothing else is generated within this of its centre: its surface plus its hard altitude (fields, moons and planets keep out). A star that has died
+    /// keeps the one it had, so nothing around it moves.
+    /// </summary>
+    public double ClearRadius => clearRadius;
     public EnvelopeBody AsBody => new EnvelopeBody(Id, Centre, Radius, Envelope, KindName);
 }
 
@@ -115,6 +125,15 @@ public sealed class StarLayout : IEnvelopeSource
 
     public StarLayout(long galaxySeed) { seed = galaxySeed; }
 
+    /// <summary>
+    /// The home star as it is now (DyingSun), given back in place of the one the seed makes; null: the seed's. Only for what the game shows and feels:
+    /// the static queries, which generate the world, always use the seed's, so a dying sun moves nothing.
+    /// </summary>
+    public Star HomeOverride { get => homeOverride; set { if (ReferenceEquals(homeOverride, value)) return; homeOverride = value; Version++; } }
+    Star homeOverride;
+    /// <summary>Goes up when a star changes: whoever keeps stars looks again.</summary>
+    public int Version { get; private set; }
+
     /// <summary>The star cell holding a position.</summary>
     public static Long3 CellOf(GalacticPosition p) =>
         new Long3(CellIndex(p.Sector.X), CellIndex(p.Sector.Y), CellIndex(p.Sector.Z));
@@ -131,6 +150,7 @@ public sealed class StarLayout : IEnvelopeSource
     /// <summary>The star in a cell, or null.</summary>
     public Star InCell(Long3 cell)
     {
+        if (HomeOverride != null && cell == Long3.Zero) return HomeOverride;
         if (cache.TryGetValue(cell, out Star s)) return s;
         if (cache.Count >= MaxCached) EvictFar(cell);
         s = StarOfCell(seed, cell);
@@ -245,8 +265,38 @@ public sealed class StarLayout : IEnvelopeSource
         else if (room > 0)
             offset = new Double3(rng.Range(-room, room), rng.Range(-room, room), rng.Range(-room, room));
         long id = FirstId + IdOf(cell);
-        return new Star(id, kind, centreOfCell + offset, radius, EnvelopeOf(def, ref rng), cell, BodyNames.CodeFor(seed, BodyNames.Kind.Star, id));
+        uint nameCode = BodyNames.CodeFor(seed, BodyNames.Kind.Star, id);
+        if (!home && IsNeutron(seed, cell))
+        {
+            // One that has died: its place, name and clear zone are the old star's, so the world around it is as it was.
+            StarKindDef dead = StarKindDef.Of(StarKind.NeutronStar);
+            double small = dead.MinRadius + (dead.MaxRadius - dead.MinRadius) * SeedHash.Unit(SeedHash.Hash(seed, 0x4E53, cell.X, cell.Y, cell.Z));
+            var left = new BodyEnvelope(dead.SurfaceC, dead.HardAltitude, dead.LightBoost, dead.ScoopMax, ScoopFalloff(dead), NeutronMix(), dead.LightRange);
+            return new Star(id, StarKind.NeutronStar, centreOfCell + offset, small, left, cell, nameCode, dead, clear);
+        }
+        return new Star(id, kind, centreOfCell + offset, radius, EnvelopeOf(def, ref rng), cell, nameCode);
     }
+
+    /// <summary>The share of the stars (never the home one) that are neutron stars: about one in a home's worth of neighbours.</summary>
+    public const double NeutronChance = 0.1;
+    /// <summary>Whether a cell's star, if it has one, is a neutron star: its own hash, so it changes no other roll.</summary>
+    static bool IsNeutron(long seed, Long3 cell) => SeedHash.Unit(SeedHash.Hash(seed, 0x4E45555452, cell.X, cell.Y, cell.Z)) < NeutronChance;
+
+    /// <summary>Neutronium's share of what is scooped at a neutron star.</summary>
+    public const float NeutroniumShare = 0.05f;
+    public static List<KeyValuePair<Matter, float>> NeutronMix()
+    {
+        float he3 = (float)StarKindDef.Of(StarKind.NeutronStar).Helium3Share, gas = 1f - he3 - NeutroniumShare - 0.05f;
+        return new List<KeyValuePair<Matter, float>>
+        {
+            new KeyValuePair<Matter, float>(Matter.Hydrogen, gas * 0.4f), new KeyValuePair<Matter, float>(Matter.Helium, gas * 0.6f),
+            new KeyValuePair<Matter, float>(Matter.Helium3, he3), new KeyValuePair<Matter, float>(Matter.Neutronium, NeutroniumShare),
+            new KeyValuePair<Matter, float>(Matter.Iron, 0.05f),
+        };
+    }
+
+    /// <summary>Scooping fades twice as slowly as the heat, so the richest scooping is always a trade against how hot it gets.</summary>
+    public static double ScoopFalloff(StarKindDef def) => 2.0 * def.HardAltitude / Math.Log((def.SurfaceC - PartHeat.AmbientC) / (BodyEnvelope.HardC - PartHeat.AmbientC));
 
     static long IdOf(Long3 cell)
     {
@@ -285,8 +335,6 @@ public sealed class StarLayout : IEnvelopeSource
         int first = rng.Range(0, Traces.Length);
         for (int i = 0; i < traces; i++)
             mix.Add(new KeyValuePair<Matter, float>(Traces[(first + i * 3) % Traces.Length], (float)(TraceShare / traces)));
-        // Scooping fades twice as slowly as the heat, so the richest scooping is always a trade against how hot it gets.
-        double heatFalloff = def.HardAltitude / Math.Log((def.SurfaceC - PartHeat.AmbientC) / (BodyEnvelope.HardC - PartHeat.AmbientC));
-        return new BodyEnvelope(def.SurfaceC, def.HardAltitude, def.LightBoost, def.ScoopMax, heatFalloff * 2.0, mix, def.LightRange);
+        return new BodyEnvelope(def.SurfaceC, def.HardAltitude, def.LightBoost, def.ScoopMax, ScoopFalloff(def), mix, def.LightRange);
     }
 }

@@ -23,4 +23,6 @@ public enum Matter
     Helium3, Cryonite,
     // Made only by warping (WarpRules.ConvertToGoo): untradeable, and the Ooze beam runs on it.
     OrganicGoo,
+    // Rare materials: Neutronium (scooped at neutron stars, or made; a Fission generator burns it when the Uranium is gone) and Voidglass (Shield generators).
+    Neutronium, Voidglass,
 }

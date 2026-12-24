@@ -160,6 +160,8 @@ More than one agent works in this project, sometimes at the same time.
 - **Omni-thrusters** (2026-12-22): every one has 1/6 of the push of the normal thruster of its kind (`PartDef.OmniShare`; power, fuel and heat too) and needs no clear line
   to space. The Moovium thruster and Moovium omni-thruster come only from the Celestial Engine (`PartDef.EngineUnlock`); stations never sell them.
 - **The endgame is the Celestial Engine** (2026-12-21): "Our star is dying"; the home planet is flown to a new star. **Read ENDGAME.md** for what is decided, built and only proposed, and the megaprojects.
+- **The sun dies by play time** (2026-12-24): one stage an hour, a neutron star at hour 6, no game over, flares on every ship, no fleet order to hide. Debug buttons: Settings > General. Never keep a `Star` without
+  watching `StarLayout.Version`: the home one changes. Details: ENDGAME.md, "The dying sun".
 - **Background audio** (2026-12-21, `BackgroundAudio`): in a game, ambient beds (`Resources/Audio/Ambience`) always play quietly, each crossfading into a random
   next one over its last 8 s; a random music track (`Resources/Audio/Music`) plays every 12 minutes (Settings > General) and ducks the beds. Settings > Audio has both volumes and the history.
 

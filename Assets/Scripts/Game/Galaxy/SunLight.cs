@@ -49,6 +49,7 @@ public sealed partial class SunView
         if (fromStar.sqrMagnitude < 0.5f) return;
         // A bit stronger close in, weaker far away, never dark.
         float target = Mathf.Clamp(Mathf.Pow(ReferenceAltitude / Mathf.Max((float)altitude, 1000f), 0.35f), MinLightScale, MaxLightScale);
+        if (SunRunner.IsHome(star)) target *= HomeLight();
         float follow = 1f - Mathf.Exp(-LightFollow * Time.unscaledDeltaTime);
         lightScale = Mathf.Lerp(lightScale, target, follow);
         Quaternion aim = Quaternion.LookRotation(fromStar);

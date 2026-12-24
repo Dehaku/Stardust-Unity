@@ -27,7 +27,7 @@ public static class PalettePages
             PartKind.MooviumProducer, PartKind.GravititeProducer, PartKind.Helium3Producer, PartKind.CryoniteProducer,
             PartKind.FusionConverter, PartKind.FissionConverter),
         new Page("Heat and power", PartKind.Radiator, PartKind.HeatSink, PartKind.Insulation, PartKind.ThermalGenerator, PartKind.CombustionHeater, PartKind.RadioisotopeHeater, PartKind.FissionGenerator,
-            PartKind.FusionGenerator, PartKind.CoolantPump, PartKind.CryoniteCoolantPump),
+            PartKind.FusionGenerator, PartKind.CoolantPump, PartKind.CryoniteCoolantPump, PartKind.ShieldGenerator),
     };
 
     public static int Count => pages.Length;

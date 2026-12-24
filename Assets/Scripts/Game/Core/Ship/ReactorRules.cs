@@ -41,6 +41,19 @@ public static class ReactorRules
     /// <summary>What the reactor burns: Uranium for Fission, Helium-3 for Fusion.</summary>
     public static Matter Fuel(PartKind kind) => kind == PartKind.FusionGenerator ? Matter.Helium3 : Matter.Uranium;
 
+    /// <summary>A Mass of Neutronium gives this many times the heat of a Mass of Uranium.</summary>
+    public const float NeutroniumRichness = 10f;
+
+    /// <summary>What the reactor burns from a hold with this much of each: its own fuel, or for Fission Neutronium once the Uranium is gone. Richness: how many times its own fuel's heat a Mass gives.</summary>
+    public static Matter FuelFrom(PartKind kind, IMatterStore tank, out float richness)
+    {
+        richness = 1f;
+        Matter own = Fuel(kind);
+        if (kind != PartKind.FissionGenerator || tank == null || tank.Amount(own) > 0f || !(tank.Amount(Matter.Neutronium) > 0f)) return own;
+        richness = NeutroniumRichness;
+        return Matter.Neutronium;
+    }
+
     /// <summary>A tier 1 reactor's fuel per second at full heat.</summary>
     public static float FuelPerSecond(PartKind kind) => kind == PartKind.FusionGenerator ? FusionFuelPerSecond : kind == PartKind.FissionGenerator ? FissionFuelPerSecond : 0f;
 

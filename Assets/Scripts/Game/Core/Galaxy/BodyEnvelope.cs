@@ -46,9 +46,18 @@ public sealed class BodyEnvelope
     /// <summary>Past this altitude nothing here is noticeable (heat, light or scooping): a cheap cut-off for searches.</summary>
     public readonly double Reach;
 
+    /// <summary>
+    /// The dying sun (DyingSun): its light is that of the star it was (lightOf) at the same place, times lightShare, whatever its own size and heat are
+    /// now. Grown is how much larger its radius is than that star's, in metres.
+    /// </summary>
+    readonly BodyEnvelope lightOf;
+    readonly double grown, lightShare;
+
     public BodyEnvelope(double surfaceC, double hardAltitude, double lightBoost, double scoopMax, double scoopFalloff,
-                        IReadOnlyList<KeyValuePair<Matter, float>> mix, double lightRange = DefaultLightRange)
+                        IReadOnlyList<KeyValuePair<Matter, float>> mix, double lightRange = DefaultLightRange,
+                        BodyEnvelope lightOf = null, double grown = 0, double lightShare = 1)
     {
+        this.lightOf = lightOf; this.grown = grown; this.lightShare = Math.Max(0.0, lightShare);
         LightRange = Math.Max(1.0, lightRange);
         SurfaceC = surfaceC;
         HardAltitude = Math.Max(1.0, hardAltitude);
@@ -71,7 +80,8 @@ public sealed class BodyEnvelope
         SurfaceC > PartHeat.AmbientC ? PartHeat.AmbientC + (SurfaceC - PartHeat.AmbientC) * HeatFraction(altitude) : PartHeat.AmbientC;
 
     /// <summary>How many times its usual output a Solar generator facing this body makes at this altitude (1 when it gives no light).</summary>
-    public double SolarMultiplier(double altitude) => 1.0 + LightBoost * Math.Sqrt(HeatFraction(altitude));
+    public double SolarMultiplier(double altitude) =>
+        lightOf != null ? lightOf.SolarMultiplier(altitude + grown) * lightShare : 1.0 + LightBoost * Math.Sqrt(HeatFraction(altitude));
 
     /// <summary>
     /// How strongly this body lights a panel square on to it, from a distance to its centre and an altitude (0 when it gives no light): the old
@@ -80,6 +90,7 @@ public sealed class BodyEnvelope
     /// </summary>
     public double Starlight(double distance, double altitude)
     {
+        if (lightOf != null) return lightOf.Starlight(distance, altitude + grown) * lightShare;
         if (LightBoost <= 0) return 0.0;
         double d = Math.Max(distance, 1.0);
         double basis = d <= LightRange ? 1.0 : (LightRange / d) * (LightRange / d);

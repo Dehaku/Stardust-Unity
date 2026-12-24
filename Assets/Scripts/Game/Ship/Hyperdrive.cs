@@ -506,15 +506,16 @@ public class Hyperdrive : MonoBehaviour, IPartPanelSource
     StarLayout starsFor;
     Long3 starCell;
     bool starZonesBuilt;
+    int starVersion;
 
     IReadOnlyList<LockZone> StarZones(GalacticPosition at)
     {
         StarLayout stars = Envelopes.Stars;
         if (stars == null) return starZones;
         Long3 cell = StarLayout.CellOf(at);
-        if (!starZonesBuilt || stars != starsFor || cell != starCell)
+        if (!starZonesBuilt || stars != starsFor || cell != starCell || stars.Version != starVersion)
         {
-            starsFor = stars; starCell = cell; starZonesBuilt = true;
+            starsFor = stars; starVersion = stars.Version; starCell = cell; starZonesBuilt = true;
             stars.Around(at, starScratch);
             starZones.Clear();
             foreach (Star s in starScratch) starZones.Add(MassLock.OfStar(s));

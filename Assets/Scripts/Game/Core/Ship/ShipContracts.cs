@@ -19,6 +19,8 @@ public enum PowerUser
     Gyroscopes,
     /// <summary>Coolant pumps: high, so the heat keeps moving away from the reactors.</summary>
     CoolantPumps,
+    /// <summary>Shield generators while a flare is on its way or blowing: only then, and before anything that can wait.</summary>
+    Shields,
     TowingTether,
     /// <summary>Mooring clamps holding a body.</summary>
     Clamps,

@@ -26,7 +26,7 @@ data sweeps, its warp button, or anything it draws. Positions on the map follow 
 
 ## What it shows and how you use it
 - **What's on it:**
-  - stars, sized by their real radius;
+  - stars, sized by their real radius (the home star changes as it dies: its card says the stage and the time to the next, ENDGAME.md);
   - every planet and moon in range as small dots;
   - gas giants, stations (live or generated; a Quest station says its specialty, and your standing once you have docked there), and derelicts you've seen or scanned;
   - the flown ship (with its facing arrow), fleet vessels, and the ship's trail;

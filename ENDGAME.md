@@ -78,7 +78,7 @@ Finishing the engine isn't needed to gain from them. What is built says so.
 ## Built so far
 - **The story card:** a new game from the New Game page opens with "Our star is dying". The text is in `Game/Quests/FirstHourRunner.cs`
   (`IntroBody`):
-  - the sun is failing, and our world has a few generations at most;
+  - the sun is failing: it was thought to have generations left, and now it is hours;
   - the council's last plan is to build the Celestial Engine and fly the home planet to a new star;
   - "It starts small": a grinder, a clamp ship, a tug, rocks and a trade station.
 - **The home planet:** the galaxy's home cell, at galactic zero, always has a planet and a moon 3 to 7 km from zero (`BigBodyLayout`).
@@ -110,6 +110,21 @@ Finishing the engine isn't needed to gain from them. What is built says so.
   - **Small choices made while building** (change them if the user says so): the Survey camp's own 400 Mass is unpaid; three contracts at
     first; a new one 10 minutes after one is filled or turned down; Moovium blueprints come at every tier; the hold's reserves are kept back when handing over or storing; in Creative a section can
     be finished for free from its row.
+- **The dying sun** (the user, 2026-12-24: by time, one stage an hour, debug buttons in Settings, neutron stars too, no fleet "take shelter" order):
+  - **Clock:** play time in that game (`SunClock`, saved in player.json as `sun`; older saves start at stage 0). `DyingSun.StageSeconds` is the hour; a stage's look
+    comes in over 150 s. The table of stages is `DyingSun.Stages`: yellow, flickering, orange, deep orange, red giant, dying red giant, then the collapse at
+    hour 6. Light for Solar generators near home goes 100, 95, 85, 70, 55, 40%, then 8%. There is no game over: the sandbox carries on round a neutron star.
+  - **How it reaches the game:** `SunRunner` puts the sun as it is now in `StarLayout.HomeOverride`, so light, heat, scooping, the map, warp and the HUD all follow. Anything that keeps a
+    `Star` must look again when `StarLayout.Version` changes. The swollen sun is worked out so home never gets hotter than `DyingSun.HomeLimitC`.
+  - **Flares** (`FlareRules`, `ShipFlare` on every ship): a minute's warning, 30 s of heat on parts facing the sun and battery drain (never the last tenth). Stage 1's are
+    harmless. Weaker with distance, half on ships over 2 km from the flown one. Solar generators surge and Scoops gather Helium-3 from them.
+  - **Shade** (`SunShadow`): planets, moons and gas giants now block starlight and star heat from ships at all times; big rocks also shelter from a flare.
+  - **Shield generator** (`PartKind.ShieldGenerator`, 3 x 3 x 3, 100 kW, `Blender/parts_shield.py`): comes up by itself for a flare and covers 25 m (+10 m a tier), other ships
+    too. It stops flares only, not collisions or crush. The home Trade station sells it and about half the others. Made with Voidglass.
+  - **Neutron stars:** what our sun becomes, and about 1 in 10 other stars (`StarLayout.NeutronChance`, nothing else moved). Scoops gather **Neutronium** there: backup
+    Fission fuel, ten times the heat per Mass.
+  - **The home planet freezes over** from the poles (`_BodyFrost` in `AsteroidOre.shader`), and council contracts pay 1.5% more a stage (70% to 79%, still under a station's 80%).
+  - **Not built:** Ignition, so nothing the player does stops the clock yet; sounds for flares and the collapse (Noise Library, the user picks).
 - **Already in the game and useful here:**
   - planets are galactic positions (`GalacticPosition`), so moving one means moving its data and its far-away view;
   - gas giants are scooped (Hydrogen giants give natural Helium-3);
@@ -118,7 +133,7 @@ Finishing the engine isn't needed to gain from them. What is built says so.
 ## Proposed (not yet chosen by the user)
 Ideas from 2026-12-21. Ask before building any of them.
 1. **The opening and the home planet:** the lore card (built), and the home planet named and marked, with the engine site on it at 0%.
-2. **The star gets worse as you progress:** flares, cooling and a dimming sky show the pressure. No hard fail state.
+2. (Built 2026-12-24: "The dying sun" above.)
 3. **A staged engine on the planet:** Survey, Foundations, Thrust frame, Fuel, Ignition. Each stage costs materials and adds visible
    structure to the planet.
    - **The order, agreed 2026-12-22,** each section unlocking its benefit the moment it is done. Costs go up ten times a stage, about 60 million

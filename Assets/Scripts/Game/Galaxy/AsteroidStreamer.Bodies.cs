@@ -145,6 +145,16 @@ public sealed partial class AsteroidStreamer
 
     // ------------------------------------------------------------------ stand-ins
 
+    /// <summary>Every known moon and planet: where it is and its mean radius (SunShadow).</summary>
+    public void BigBodiesInto(List<(GalacticPosition At, double Radius)> into)
+    {
+        foreach (Rock rock in bigRocks)
+            if (!records.IsConsumed(rock.Id)) into.Add((rock.IsLive && rock.Body != null ? WorldOrigin.ToGalactic(rock.Body.transform.position) : rock.Position, rock.MeanRadius));
+    }
+
+    /// <summary>The colour the home planet turns to as it freezes (SunRunner.Frost), the same as the body shader's from far away.</summary>
+    static readonly Vector4 FrozenColour = new Vector4(0.5f, 0.57f, 0.65f, 1f);
+
     void DrawBigStandIns(Camera cam)
     {
         bigDrawn = 0;
@@ -163,6 +173,7 @@ public sealed partial class AsteroidStreamer
             if (alpha <= 0f) continue;
             int budget = 1;
             Vector4 colour = StandColourOf(rock, ref budget);
+            if (SunRunner.Frost > 0f && SunRunner.IsHomePlanet(rock.Id)) colour = Vector4.Lerp(colour, FrozenColour, 0.85f * SunRunner.Frost);
             colour.w = alpha;
             var rotation = new Quaternion(rock.Rotation.X, rock.Rotation.Y, rock.Rotation.Z, rock.Rotation.W);
             DrawBigStandIn(eye, eyeAt, near, most, rock.Position, rotation, rock.MeanRadius, rock.Source.Mass >= BigBodyLayout.PlanetMinMass, rock.Variant, colour);

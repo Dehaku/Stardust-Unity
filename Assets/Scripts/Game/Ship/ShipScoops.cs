@@ -67,6 +67,15 @@ public class ShipScoops : MonoBehaviour, IPartPanelSource
             double r = b.Envelope.ScoopRate(b.Altitude(at));
             if (r > best) { best = r; Source = b.Name; }
         }
+        // A solar flare blows gas past the ship: more to gather, with Helium-3 in it.
+        float wind = SunRunner.FlareAt(at) * FlareRules.ScoopRate;
+        if (wind > 0f) wind *= 1f - SunShadow.Hidden(at, SunRunner.Home);
+        if (wind > 0f)
+        {
+            foreach (KeyValuePair<Matter, float> kv in FlareRules.ScoopMix) perSecond[(int)kv.Key] += wind * kv.Value;
+            RatePerScoop += wind;
+            if (wind > best) Source = "a solar flare";
+        }
 
         IMatterStore hold = vessel != null ? vessel.Storage : null;
         IShipHeat heat = assembly.Heat;

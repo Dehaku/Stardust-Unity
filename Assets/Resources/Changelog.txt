@@ -3,6 +3,15 @@
 // Lines starting with // are notes for us and are not shown. Keep the top version the same as Player Settings' version.
 
 # 0.19.0 | 2026-12-24
+- Our sun is dying: every hour you play it moves on a stage, from yellow to a huge dark red giant, and after six hours it collapses
+- Solar generators near home make less with every stage, and the home planet freezes over
+- Solar flares: a minute's warning, then heat on every part facing the sun and drained batteries. Hide behind a planet, a moon or a big rock
+- Flares pay too: Solar generators surge and Scoops gather more, with Helium-3
+- Shield generator: a new part that raises a bubble against flares by itself, for every ship inside it. Your home trade station sells it
+- Neutron stars: about 1 star in 10. Scoops gather Neutronium there, Fission fuel that lasts ten times as long
+- Planets, moons and gas giants now block sunlight and a star's heat
+- Council contracts pay more as the sun dies
+- Settings > General has debug buttons for the sun: next stage, faster clock, flare, collapse
 - Drills, grinders, Mass cannon shots and charges now dig half-metre voxels in every moon and planet, however big: round holes and shafts instead of wide dents
 - Digging in a planet is much smoother, and the ground no longer shifts when you start
 - Your ship can follow its drill into the hole

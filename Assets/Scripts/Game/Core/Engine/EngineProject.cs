@@ -149,7 +149,7 @@ public sealed partial class EngineProject
             if (filled) Close(c);
         }
         double price = Economy.BasePrice(matter);
-        double pay = d.Contract * price * EngineRules.ContractRate + (mass - d.Contract) * price * EngineRules.PayRate + centsCarried;
+        double pay = d.Contract * price * ContractRate + (mass - d.Contract) * price * EngineRules.PayRate + centsCarried;
         d.Credits = (int)Math.Min(int.MaxValue / 2, Math.Floor(pay + 1e-6));
         if (commit) { centsCarried = Math.Max(0.0, Math.Min(1.0, pay - d.Credits)); Announce(d.Finished); }
         return d;
@@ -185,6 +185,11 @@ public sealed partial class EngineProject
     // ------------------------------------------------------------------ the council's contracts
 
     public IReadOnlyList<EngineContract> Contracts => contracts;
+
+    /// <summary>The sun's stage now (SunRunner keeps it; not saved here): the council pays more as it dies.</summary>
+    public int SunStage { get; set; }
+    /// <summary>What a contract pays now, as a share of the matter's price.</summary>
+    public float ContractRate => EngineRules.ContractRateAt(SunStage);
 
     /// <summary>Adds the slots that finished projects have opened. A slot is never taken away.</summary>
     void GrowContracts() { while (contracts.Count < EngineRules.ContractSlots(ProjectsDone)) contracts.Add(new EngineContract()); }

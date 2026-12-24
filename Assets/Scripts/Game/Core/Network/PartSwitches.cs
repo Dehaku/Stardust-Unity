@@ -38,6 +38,7 @@ public static class PartSwitches
             case PartKind.CryoniteProducer:
             case PartKind.FusionConverter:
             case PartKind.FissionConverter:
+            case PartKind.ShieldGenerator:
                 return true;
             default:
                 return false;
@@ -75,6 +76,7 @@ public static class PartSwitches
             case PartKind.CryoniteProducer: return "Cryonite producers";
             case PartKind.FusionConverter: return "fusion converters";
             case PartKind.FissionConverter: return "fission converters";
+            case PartKind.ShieldGenerator: return "shield generators";
             default: return kind.ToString().ToLowerInvariant() + "s";
         }
     }

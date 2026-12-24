@@ -741,6 +741,7 @@ public static partial class StardustSceneBuilder
         m.ByKind[(int)PartKind.FusionConverter] = LitMaterial("PartFusionConverter", new Color(0.4f, 0.38f, 0.5f), "floortile09.png", "floortile09_n.png", 0.7f, 0.55f);
         m.ByKind[(int)PartKind.FissionConverter] = LitMaterial("PartFissionConverter", new Color(0.34f, 0.38f, 0.33f), "floortile4.png", "floortile4_n.png", 0.7f, 0.5f);
         m.ByKind[(int)PartKind.TractorProjector] = LitMaterial("PartTractorBeam", new Color(0.56f, 0.62f, 0.7f), null, null, 0.75f, 0.55f);
+        m.ByKind[(int)PartKind.ShieldGenerator] = LitMaterial("PartShieldGenerator", new Color(0.42f, 0.56f, 0.75f), "floortile09.png", "floortile09_n.png", 0.7f, 0.55f);
         m.ByKind[(int)PartKind.TransportBay] = LitMaterial("PartTransportBay", new Color(0.5f, 0.62f, 0.7f), "floortile4.png", "floortile4_n.png", 0.6f, 0.5f);
         m.Nozzle = LitMaterial("PartNozzle", new Color(1f, 0.55f, 0.2f), null, null, 0.2f, 0.4f, new Color(1f, 0.4f, 0.1f) * 1.5f);
         m.NozzleBlocked = LitMaterial("PartNozzleBlocked", new Color(0.9f, 0.1f, 0.08f), null, null, 0.2f, 0.4f, new Color(1f, 0.05f, 0.03f) * 2f);
@@ -804,6 +805,7 @@ public static partial class StardustSceneBuilder
             PartLookProducers(def, t, view, m, ref drawn);
             PartLookConverters(def, t, view, m, ref drawn);
             PartLookTractor(def, t, view, m, ref drawn);
+            PartLookShield(def, t, view, m, ref drawn);
             if (!drawn) Prim(PrimitiveType.Cube, t, "Body", Vector3.zero, Quaternion.identity, size, body);
             if (!drawn) switch (def.Kind)
             {

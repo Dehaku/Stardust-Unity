@@ -102,6 +102,7 @@ public sealed partial class SunView
 
         // How much of the star is hidden by things in front of it (the disc is at least a few pixels wide, so a point star still samples).
         float clearNow = DiscClear(cam, sun, Mathf.Max(sunSky * 0.5f, 0.004f), front);
+        if (clearNow > 0f) clearNow *= 1f - SunShadow.Hidden(WorldOrigin.ToGalactic(eye.position), star); // a planet too far away to have colliders
         if (star != flareStar) { flareStar = star; flareClear = clearNow; }
         else flareClear = Mathf.Lerp(flareClear, clearNow, 1f - Mathf.Exp(-14f * Time.unscaledDeltaTime));
         if (flareClear <= 0.002f) return;

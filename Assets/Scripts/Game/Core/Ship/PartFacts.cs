@@ -108,6 +108,10 @@ public static class PartFacts
                 Add("Pushes", "with " + Num(TractorRules.Force(o)) + " N, on the target only", Num(TractorRules.BaseForce) + " N" + Out + "; no weight limit, heavy things just move slowly");
                 Add("Range", Num(TractorRules.Range(tier)) + " m", Num(TractorRules.BaseRange) + " m + " + Num(TractorRules.RangePerTier) + " m per tier above 1");
                 break;
+            case PartKind.ShieldGenerator:
+                Add("Covers", "everything within " + Num(ShieldRules.Range(tier)) + " m", Num(ShieldRules.Range(1)) + " m + " + Num(ShieldRules.Range(2) - ShieldRules.Range(1)) + " m per tier above 1; other ships too");
+                Add("Stops", "a solar flare's heat and drain", "comes up by itself " + Num((float)ShieldRules.ReadySeconds) + " s before a flare arrives");
+                break;
             case PartKind.CargoBay:
                 Add("Holds a body up to", Grid(PartDef.Inner(d.SizeAt(tier))), "its size less one block each side (hollow inside)");
                 break;
@@ -162,6 +166,8 @@ public static class PartFacts
                 Add("Heat", "up to " + Num(ReactorRules.FullKW(kind) * o) + " kW", Num(ReactorRules.FullKW(kind)) + " kW" + Out + ", only as much as is taken away");
                 Add(MatterInfo.DisplayName(ReactorRules.Fuel(kind)), Num(ReactorRules.FuelPerSecond(kind) * o * 3600f) + " an hour at full heat",
                     Num(ReactorRules.FuelPerSecond(kind)) + " a second" + Out + ", in step with the heat");
+                if (kind == PartKind.FissionGenerator)
+                    Add("Neutronium", Num(ReactorRules.FuelPerSecond(kind) * o * 3600f / ReactorRules.NeutroniumRichness) + " an hour, when the Uranium is gone", "a Mass of it gives " + Num(ReactorRules.NeutroniumRichness) + "x as much heat");
                 if (ReactorRules.NeedsIgnition(kind))
                     Add("Ignition", Num(ReactorRules.IgnitionKJ * o) + " kJ from the batteries", Num(ReactorRules.IgnitionKJ) + " kJ" + Out + ", again after it goes out");
                 Add("Holds", Num(ThermalRules.HoldLowC) + " to " + Num(ThermalRules.HoldHighC) + " °C", "always");
@@ -247,6 +253,7 @@ public static class PartFacts
             case PartKind.Grinder: return "while grinding";
             case PartKind.TowingTether: return "while latched";
             case PartKind.TractorProjector: return "while gripping";
+            case PartKind.ShieldGenerator: return "while its shield is up";
             case PartKind.MooringClamp: return "while clamped";
             case PartKind.CargoBay: return "";
             case PartKind.LaserCutter: return "while cutting";

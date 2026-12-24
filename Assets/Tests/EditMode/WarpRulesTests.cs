@@ -288,6 +288,7 @@ public class WarpRulesTests
             foreach (StockOffer o in offers)
             {
                 bool warp = o.Kind != StockKind.Matter && o.Part == PartKind.WarpDrive;
+                if (TradeRules.IsSunLine(o)) continue; // the last ones
                 if (warp) seenWarp = true;
                 else if (o.Kind == StockKind.Part && (Conversions.IsConverter(o.Part) || o.Part == PartKind.TractorProjector)) continue; // added after it, in their own streams
                 else Assert.IsFalse(seenWarp, "an ordinary line after a Warp Drive line");

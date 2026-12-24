@@ -260,6 +260,9 @@ public class ShipHeat : MonoBehaviour, IShipHeat, IPartPanelSource
         GalacticPosition at = WorldOrigin.ToGalactic(transform.position);
         Envelopes.Near(at, nearBodies);
         double env = EnvelopeRules.EnvironmentC(at, nearBodies, out Double3 toward, out int source);
+        // A planet, a moon or a gas giant in the way keeps a star's heat off.
+        if (source >= 0 && StarLayout.IsStarId(nearBodies[source].Id))
+            env = PartHeat.AmbientC + (env - PartHeat.AmbientC) * (1.0 - SunShadow.Hidden(at, nearBodies[source].Centre, nearBodies[source].Radius));
         thermal.EnvironmentC = (float)env;
         heatSource = source >= 0 ? nearBodies[source].Name : null;
         if (env < PartHeat.AmbientC + BodyEnvelope.NegligibleC)

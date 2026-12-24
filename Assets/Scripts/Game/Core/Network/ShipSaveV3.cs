@@ -79,6 +79,8 @@ public sealed class PlayerData
     public FirstHourData firstHour;
     /// <summary>The waypoints the player made (absent in a save from before them).</summary>
     public PlayerWaypointsData waypoints;
+    /// <summary>The dying sun's age and flares (absent in a save from before it: that sun starts healthy).</summary>
+    public SunClockData sun;
 }
 
 /// <summary>Reads the version 3 save files from their text. A file of another version or one that can't be parsed gives null (the game starts new); it never throws.</summary>

@@ -103,6 +103,7 @@ public static class PartRecipes
         Set(PartKind.FusionConverter, Matter.SuperconductorCoil, Matter.CircuitBoard, Matter.Tungsten);
         Set(PartKind.FissionConverter, Matter.SuperconductorCoil, Matter.Boron, Matter.Lead);
         Set(PartKind.TractorProjector, Matter.Moovium);
+        Set(PartKind.ShieldGenerator, Matter.SuperconductorCoil, Matter.Voidglass);
         return t;
     }
 

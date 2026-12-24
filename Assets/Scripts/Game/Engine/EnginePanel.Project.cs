@@ -70,7 +70,7 @@ public sealed partial class EnginePanel
         Ui.Style(fromHold, giveFromVault ? UiButton.Chip : UiButton.ChipOn);
         Ui.Style(fromVault, giveFromVault ? UiButton.ChipOn : UiButton.Chip);
         bool paid = p.Done(EngineSection.SurveyCamp);
-        Put(giveNote, paid ? $"The site pays {EngineRules.PayRate * 100f:0}% of the price for any matter, needed or not, and {EngineRules.ContractRate * 100f:0}% for what a contract asks for. Trade stations pay {Economy.StationBuyRate * 100f:0}%."
+        Put(giveNote, paid ? $"The site pays {EngineRules.PayRate * 100f:0}% of the price for any matter, needed or not, and {p.ContractRate * 100f:0}% for what a contract asks for. Trade stations pay {Economy.StationBuyRate * 100f:0}%."
                            : "Until the Survey camp stands nobody can pay: the site only takes what the camp needs.");
         bool reach = giveFromVault || here; // the vault is at the site already
         IMatterStore from = giveFromVault ? p.Vault : Hold(player);
@@ -119,7 +119,7 @@ public sealed partial class EnginePanel
     void RefreshContracts(Player player, EngineProject p)
     {
         bool camp = p.Done(EngineSection.SurveyCamp);
-        Put(contractNote, camp ? $"The council pays {EngineRules.ContractRate * 100f:0}% of the price for these instead of {EngineRules.PayRate * 100f:0}%. What a section also needs goes into it as well. A new contract comes {TradeRules.Duration(EngineRules.ContractSeconds)} after one is filled or turned down." + (here ? "" : " " + DockFirstAmber.Replace("this", "what is in your hold") + ".")
+        Put(contractNote, camp ? $"The council pays {p.ContractRate * 100f:0}% of the price for these instead of {EngineRules.PayRate * 100f:0}%. What a section also needs goes into it as well. A new contract comes {TradeRules.Duration(EngineRules.ContractSeconds)} after one is filled or turned down." + (p.SunStage > 0 ? " It pays more with every stage of the dying sun." : "") + (here ? "" : " " + DockFirstAmber.Replace("this", "what is in your hold") + ".")
                                : "The council posts contracts once the Survey camp stands.");
         IMatterStore hold = Hold(player);
         contractLines.Begin();
@@ -139,7 +139,7 @@ public sealed partial class EnginePanel
             double left = c.Left;
             float have = hold != null ? hold.Amount(m) : 0f, stored = p.Vault.Amount(m);
             l.Set($"{N(c.Mass)} {MatterInfo.DisplayName(m)}", $"{N(Math.Floor(c.Given))} given, {N(Math.Ceiling(left))} to go     {N(have)} in the hold" + (p.Vault.Room > 0.0 ? $", {N(stored)} in the vault" : ""),
-                  $"<color=#FFD54D>{Economy.Credits((float)(c.Mass * Economy.BasePrice(m) * EngineRules.ContractRate)).ToString("N0", Ui.Culture)} cr in all</color>", (float)(c.Given / Math.Max(1.0, c.Mass)));
+                  $"<color=#FFD54D>{Economy.Credits((float)(c.Mass * Economy.BasePrice(m) * p.ContractRate)).ToString("N0", Ui.Culture)} cr in all</color>", (float)(c.Given / Math.Max(1.0, c.Mass)));
             l.Button(0, "Turn down", () => { p.Decline(slot); player.Save(); }, true, UiButton.Ghost);
             l.Button(1, p.Vault.Room > 0.0 ? "From the vault" : null, () => EngineRunner.HandOver(p.Vault, m, left), stored > 0f);
             l.Button(2, "From the hold", () => { if (Docked) EngineRunner.HandOver(hold, m, left); }, here && EngineRunner.MayGive(player, hold, m) > 0.0, UiButton.Primary);

@@ -119,7 +119,7 @@ public class StarTests
     public void StarFrequencyIsAboutTheChanceAndEveryKindAppearsByWeight()
     {
         int cells = 0, stars = 0;
-        var kinds = new int[3];
+        var kinds = new int[StarKindDef.All.Count()];
         for (long z = -14; z <= 15; z++)
             for (long y = -14; y <= 15; y++)
                 for (long x = -14; x <= 15; x++)
@@ -138,7 +138,9 @@ public class StarTests
         foreach (StarKindDef d in StarKindDef.All)
         {
             Assert.Greater(kinds[(int)d.Kind], 0, d.Name);
-            Assert.That(kinds[(int)d.Kind] / (double)stars, Is.InRange(d.Weight / total - 0.03, d.Weight / total + 0.03), d.Name);
+            // A tenth of what the weights give are dead: neutron stars, which have no weight of their own.
+            double share = d.Kind == StarKind.NeutronStar ? StarLayout.NeutronChance : d.Weight / total * (1.0 - StarLayout.NeutronChance);
+            Assert.That(kinds[(int)d.Kind] / (double)stars, Is.InRange(share - 0.03, share + 0.03), d.Name);
         }
     }
 

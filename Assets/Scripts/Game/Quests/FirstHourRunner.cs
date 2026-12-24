@@ -15,7 +15,7 @@ public sealed class FirstHourRunner : MonoBehaviour
     const float RockMin = 50f, RockMax = 500f, RockRange = 2000f;
     const string IntroTitle = "Our star is dying";
     const string IntroBody =
-        "Our sun has begun to fail. Its light thins a little every year, and the astronomers give our world a few generations at most.\n\n" +
+        "Our sun has begun to fail. The astronomers once gave our world a few generations; now they count in hours. It will redden, swell and flare, and then it will go out.\n\n" +
         "The council has one plan left: build the Celestial Engine, and fly the home planet to a new star.\n\n" +
         "It starts small. A grinder, a clamp ship to feed it, a tug to move them, a field of rocks, and a trade station in sight. Turn rock into credits, credits into ships, and ships into the engine that saves us.";
 

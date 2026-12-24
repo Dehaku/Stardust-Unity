@@ -127,6 +127,11 @@ public static class TradeRules
     /// <summary>The share of trade stations (not the home station) that sell each of the Fusion and Fission converters.</summary>
     public const double ConverterStationChance = 0.25;
 
+    /// <summary>The share of trade stations (the home one always does) that sell the Shield generator, and of the others that sell Voidglass or Neutronium.</summary>
+    public const double ShieldStationChance = 0.5, RareLineChance = 0.25;
+    /// <summary>What was added to the stock last, in its own stream (tests that check the older lines leave it out).</summary>
+    public static bool IsSunLine(StockOffer o) => o.Kind == StockKind.Part ? o.Part == PartKind.ShieldGenerator : o.Kind == StockKind.Matter && (o.Matter == Matter.Voidglass || o.Matter == Matter.Neutronium);
+
     /// <summary>
     /// The part kinds that existed before the Warp Drive. The random rolls pick among them only, so adding the Warp Drive (rolled apart, in
     /// its own stream) and the kinds after it leaves every existing station's stock as it was.
@@ -288,6 +293,20 @@ public static class TradeRules
                 Part(PartKind.TractorProjector, 2, beamRng.Range(1, 2));
                 Part(PartKind.TractorProjector, 3, 1);
             }
+        }
+
+        // What the dying sun calls for, last of all in its own stream: the home station always has a Shield generator, half the others do, and some
+        // sell the Voidglass to make one or a little Neutronium.
+        {
+            var sunRng = new TradeRng(Seed(generatedId, key) ^ 0x534F4C4152464C52L);
+            if (home || sunRng.Next01() < ShieldStationChance)
+            {
+                Part(PartKind.ShieldGenerator, 1, sunRng.Range(2, 4));
+                Part(PartKind.ShieldGenerator, 2, sunRng.Range(1, 2));
+                Part(PartKind.ShieldGenerator, 3, 1);
+            }
+            if (!home && sunRng.Next01() < RareLineChance) MatterLine(Matter.Voidglass, sunRng.Range(200, 1000));
+            if (!home && sunRng.Next01() < RareLineChance) MatterLine(Matter.Neutronium, sunRng.Range(50, 200));
         }
         return offers;
     }
