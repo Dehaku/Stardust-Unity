@@ -85,9 +85,11 @@ public class ColliderBaker : MonoBehaviour
         public int version;
         public double bakedChange = -1;
         public double pendingChange = -1;                           // the mesh being cut or baked for it (see Handle)
+        public bool again;                                          // its mesh changed since: the newest one goes next (patches, see Handle)
         public readonly List<Mesh> meshes = new List<Mesh>();
         public readonly List<MeshCollider> colliders = new List<MeshCollider>(); // one slot per mesh; a slot stays empty until its piece is first switched on
         public Transform holder;                                    // the child the colliders sit on
+        public Vector3 origin;                                      // where that child is, in the piece's space (see Request)
 
         // Proximity (see FixedUpdate).
         public VoxelPiece piece;
@@ -125,6 +127,11 @@ public class ColliderBaker : MonoBehaviour
         public int partsInFlight;  // bake jobs still holding some of its meshes
         public bool cutDone, cancelled, queued;
         public float cell, voxel;  // the cube width, and the body's voxel (no cube is smaller)
+        /// <summary>
+        /// What the pieces' points are measured from. A patch of fine voxels (LocalDetail) has its own middle: its pieces are a metre wide and up to 1,600 m
+        /// from the chunk's corner, where a float is a tenth of a millimetre coarse, and on points that rough PhysX's hull builder fails, or crashes.
+        /// </summary>
+        public Vector3 origin;
         public List<Vector3> vertices;   // the hull mesh as it was when asked
         public List<int> triangles;
         public Dictionary<Vector3Int, List<int>> buckets;
@@ -236,19 +243,30 @@ public class ColliderBaker : MonoBehaviour
         double change = piece.timeOfLastChange;
         // The same mesh as last time: an LOD switch re-asking, or Voxelica asking twice for one rebuild (the second would cut it all again).
         if (wanted && ((state.bakedChange == change && state.meshes.Count > 0) || state.pendingChange == change)) return true;
+        // A drill changes its patch (LocalDetail) many times a second, sooner than one is cut and baked. Starting over each time, the hole would get no
+        // collider until the drill stopped: the one under way is finished first, and the newest mesh goes after it.
+        if (wanted && piece.Detail > 0 && state.pendingChange >= 0) { state.again = true; return true; }
+        state.again = false;
         state.version++; // anything still being cut or baked for this piece is now out of date
         state.pendingChange = wanted ? change : -1;
-        if (!wanted) { Assign(piece, state, null); state.bakedChange = -1; return true; }
+        if (!wanted) { Assign(piece, state, null, state.origin); state.bakedChange = -1; return true; }
 
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var request = new Request { piece = piece, version = state.version, change = change };
         request.voxel = AsteroidPoly.VoxelSize(piece.GetComponentInParent<Fraktalia.VoxelGen.VoxelGenerator>()) / (1 << piece.Detail);
-        // No smaller than a voxel; two of a fine cell's (LocalDetail), which would otherwise be 16 times the pieces.
-        request.cell = Mathf.Max(0.01f, AsteroidPoly.ColliderCellSize, piece.Detail > 0 ? request.voxel * 2f : request.voxel);
+        // No smaller than a voxel. In a patch of fine voxels (LocalDetail) two of them whatever the setting: each cell becomes one convex piece, and one as
+        // wide as a drill's hole would lie over it like a lid.
+        request.cell = piece.Detail > 0 ? request.voxel * 2f : Mathf.Max(0.01f, AsteroidPoly.ColliderCellSize, request.voxel);
         request.vertices = freeVertexLists.Count > 0 ? freeVertexLists.Pop() : new List<Vector3>();
         request.triangles = freeTriangleLists.Count > 0 ? freeTriangleLists.Pop() : new List<int>();
         mesh.GetVertices(request.vertices); // a copy: the hull may build the next mesh before the cutting is done
         mesh.GetTriangles(request.triangles, 0);
+        if (piece.Detail > 0)
+        {
+            Vector3 middle = mesh.bounds.center;
+            request.origin = new Vector3(Mathf.Round(middle.x), Mathf.Round(middle.y), Mathf.Round(middle.z));
+            for (int i = 0; i < request.vertices.Count; i++) request.vertices[i] -= request.origin;
+        }
         cutting.Add(request);
         lastQueueMs = (float)clock.Elapsed.TotalMilliseconds;
         return true;
@@ -562,10 +580,12 @@ public class ColliderBaker : MonoBehaviour
                 Rigidbody body = r.piece.GetComponentInParent<Rigidbody>();
                 if (body != null && !body.isKinematic && !sleepers.Contains(body) && (body.IsSleeping() || BelowSleepEnergy(body))) sleepers.Add(body);
                 int assigning = r.meshes.Count;
-                using (AssignMarker.Auto()) Assign(r.piece, state, r.meshes);
+                using (AssignMarker.Auto()) Assign(r.piece, state, r.meshes, r.origin);
                 if (assignClock != null) PerfTrace.Note($"assign {PieceName(r.piece)} {assigning} pieces, {state.onCount} on, {assignClock.Elapsed.TotalMilliseconds:0.0} ms");
                 state.bakedChange = r.change;
+                state.pendingChange = -1;
                 piecesBaked++;
+                if (state.again) { state.again = false; Handle(r.piece, true); }
             }
             else Bury(r.meshes); // superseded, or the piece is gone
         }
@@ -598,7 +618,7 @@ public class ColliderBaker : MonoBehaviour
     /// a tenth of a second and left PhysX with as many shapes to add and remove. Proximity (Apply) makes the others when something comes
     /// near. The piece's own collider is switched off.
     /// </summary>
-    void Assign(VoxelPiece piece, PieceState state, List<Mesh> meshes)
+    void Assign(VoxelPiece piece, PieceState state, List<Mesh> meshes, Vector3 origin)
     {
         int count = meshes != null ? meshes.Count : 0;
         MeshCollider own = piece.meshcollider;
@@ -612,9 +632,10 @@ public class ColliderBaker : MonoBehaviour
         state.keepUntil.Clear();
         state.isOn.Clear();
         state.hasBounds = false;
-        // The colliders sit on a child at the piece's own place.
+        // The colliders sit on a child of the piece, at its own place or a patch's middle.
+        if (state.origin != origin) { state.origin = origin; if (state.holder != null) state.holder.localPosition = origin; }
         Matrix4x4 toGenerator = state.generator != null && count > 0
-            ? state.generator.transform.worldToLocalMatrix * piece.transform.localToWorldMatrix
+            ? state.generator.transform.worldToLocalMatrix * piece.transform.localToWorldMatrix * Matrix4x4.Translate(origin)
             : Matrix4x4.identity;
         float now = Time.time;
         state.baked = count;
@@ -678,6 +699,7 @@ public class ColliderBaker : MonoBehaviour
                 state.holder.gameObject.hideFlags = piece.gameObject.hideFlags;
                 state.holder.SetParent(piece.transform, false);
             }
+            state.holder.localPosition = state.origin;
         }
         MeshCollider own = piece.meshcollider;
         MeshCollider extra = state.holder.gameObject.AddComponent<MeshCollider>();
@@ -716,9 +738,10 @@ public class ColliderBaker : MonoBehaviour
     {
         if (instance == null || piece == null || !instance.states.TryGetValue(piece, out PieceState state)) return;
         state.version++; // anything still baking for it is out of date too
-        instance.Assign(piece, state, null);
+        instance.Assign(piece, state, null, state.origin);
         state.bakedChange = -1;
         state.pendingChange = -1;
+        state.again = false;
     }
 
     void Release(VoxelPiece piece)

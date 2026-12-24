@@ -73,7 +73,7 @@ cell, with `i = x + y*n + z*n*n`. Voxel size = `RootSize / (Cell_Subdivision * w
 ## 3. Rules
 
 **Reading and writing voxels**
-- **Edit at `LocalDetail.DepthAt(chunk, local)`**, the depth the hull meshes at there (`AsteroidCutter.EditDepth(chunk)`, or deeper in a fine cell).
+- **Edit at `LocalDetail.DepthAt(chunk, local)`**, the depth the hull meshes at there (`AsteroidCutter.EditDepth(chunk)`, or deeper in fine rock).
   Finer doesn't show; coarser is blocky, and replaces everything under that node. That is also the fast way to clear or fill a big region: one entry at a coarse depth.
 - **A value is drawn at its voxel's lower corner, not its centre** (log 2.10). Maths against the visible surface starts at the corner. Address the
   voxel by its centre when writing.
@@ -142,23 +142,29 @@ the colliders off pieces that reach past the cut (`AsteroidSplitter.DropStalePie
 
 **Hide a piece:** `renderer.forceRenderingOff`, never `enabled = false`; Voxelica and `ColliderBaker` switch `enabled` themselves.
 
-## 5a. Fine cells: smaller voxels where a tool digs (prototype, 2026-12-23)
+## 5a. Fine voxels where a tool digs (prototype, 2026-12-24)
 
-The octree lets one voxel have children, so a big body can be fine in a few places. `LocalDetail.Prepare(body, world, radius)` splits the voxels of the
-hull cells a dig reaches: up to 4 times finer, never under 0.5 m. Asteroids are at 0.5 m already and never change.
+The octree lets one voxel have children, so a big body can be fine in a few places. `LocalDetail.Prepare(body, world, radius)` splits the wide voxels a dig
+reaches into voxels of 0.4 to 0.8 m, whatever the body's size: up to 6 halvings (`BodyResolution.FinestDug`, `MostHalvings`). Asteroids never change.
+Each wide voxel that is split is left out of its hull cell's mesh, and **patches** draw it: cubes of 16^3 fine voxels with their own mesh and collider,
+made only where the surface is. So a bite meshes one small patch, not the whole cell; that is what made half a metre affordable.
 
-- **Before a dig:** call `Prepare`; if it returns false, don't dig this step, ask again. An additive edit queued with the refine would be lost.
+- **Before a dig:** call `Prepare`; if it returns false, don't dig this step, ask again. An additive edit queued with the split would be lost.
 - **Sizes:** `LocalDetail.DigSpacing(body)` is the voxel width a dig will get. `FineCut.Sphere` cuts a smooth round hole; `PendingCrater.Cut` does it as soon as it can.
-- **Slices stay coarse** (the user, 2026-12-23), except through cells already fine: `CutAway` goes to the fine depth there, and `AsteroidSplitter` copies the fine
-  cells to the new half (`LocalDetail.Copy`).
-- **Set `SupressPostProcess`** with every dig in a fine cell: it has up to 32^3 voxels, and meshing it twice was half the cost.
-- **How it joins up:** a fine voxel's value is a blend of the wide ones round it, and one voxel round each fine cell is split too, so the ground does not
-  jump. `ModularUniformVisualHull.CellDetail` tells the mesher which cells are finer; `ChunkSkirts` covers the hairline to a coarse neighbour. A small step
-  can still be seen there from close by.
-- **Mass:** splitting changes a body's count a little (a planet's by up to 0.1%, either way), and `AdjustForDetail` puts that in the ledger at once.
-- **Limits:** `LocalDetail.MaxCells` for each body, half as many in a web build. Past it, digs work as before, in wide voxels. Cells with no rock left are given back.
-- **Saves:** the coarse body is saved as always, then the fine voxels after it; older builds read the first part and ignore the rest.
-- **Not done:** Vein and Seam charges (`BodyExtract`), the Ooze beam, and craters from bodies that collide. They still dig in wide voxels.
+- **The ground must not move when it is split:** fine values are the distance to the triangles the wide voxels were drawn with (`ModularUniformVisualHull.WideVoxel`),
+  not a blend of their corners, which was up to 3.7 m off. The first child keeps the wide voxel's own value, because wide cells beside it read that one.
+- **Edges:** `ChunkSkirts` hangs a skirt from a patch's outer faces and from the hole in the wide mesh, and shortens it where there is no rock behind it.
+- **Patch colliders are built round the patch's own middle** (`ColliderBaker.Request.origin`). Metre-wide pieces a kilometre from the chunk's corner made PhysX's
+  hull builder fail ("convex hull init failed"), and once crashed the editor. A piece spans two fine voxels, so a flat one can lie over a narrow hole: a tool
+  that touches it may have to look further for rock (`DrillWork.FarReach`).
+- **Slices stay coarse** (the user, 2026-12-23), except through voxels already fine; `AsteroidSplitter` copies those to the new half (`LocalDetail.Copy`).
+- **Set `SupressPostProcess`** with every dig in fine rock: meshing it twice was half the cost.
+- **Mass:** splitting changes a body's count a little, either way, and `AdjustForDetail` puts that in the ledger at once.
+- **Limits:** `LocalDetail.MaxPatches` for each body, 250 in a web build and 600 elsewhere. Past it, digs work in wide voxels. Fine chunks stay at LOD 0 within 300 m.
+- **Saves:** the coarse body as always, then the fine voxels ("FIN2"); older builds ignore that part. The first version's "FINE" saves still load: `Upgrade` makes
+  what nobody dug wide again and splits the rest further. Without that step an old save became 4,660 patches.
+- **Not done:** Vein and Seam charges (`BodyExtract`), the Ooze beam, and craters from bodies that collide still dig in wide voxels. A charge freezes about 0.2 s
+  when it goes off (`BodyRefill.Read`, `BlastCarve`, `ChunkFill`, all managed code). Not tried in a web build yet.
 
 ## 6. Measuring and checking
 

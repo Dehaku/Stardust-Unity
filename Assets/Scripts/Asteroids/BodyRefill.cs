@@ -301,7 +301,7 @@ public static partial class BodyRefill
         // Finer voxels where the blast digs, on a body with wide ones; it goes off once they are in.
         Vector3 middle = (lo.ToVector3() + hi.ToVector3()) * 0.5f;
         if (!LocalDetail.Prepare(parent, parent.transform.TransformPoint(middle), (hi.ToVector3() - lo.ToVector3()).magnitude * 0.5f, out bool fine)) { result.Outcome = RefillOutcome.Busy; return result; }
-        if (fine) grid = FineGrid(grid, LocalDetail.LevelsFor(grid.Voxel));
+        if (fine) grid = FineGrid(grid, LocalDetail.LevelsOf(parent.Generator));
         BodyRead read = Read(parent, grid, lo.ToVector3(), hi.ToVector3(), out bool busy);
         if (busy) { result.Outcome = RefillOutcome.Busy; return result; }
         if (read == null) { result.Outcome = RefillOutcome.Nothing; return result; }

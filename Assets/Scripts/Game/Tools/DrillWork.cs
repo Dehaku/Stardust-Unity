@@ -88,7 +88,6 @@ public class DrillWork : MonoBehaviour, IPartPanelSource
         public Vector3 ChipAt, ChipNormal;
         public DrillView View;
         public bool TouchingNow;
-        public bool FineRock;             // it bites a fine cell (LocalDetail): each step meshes that whole cell again, so it takes fewer, bigger ones
     }
 
     struct Candidate { public VoxelGenerator Chunk; public Vector3 Centre; }
@@ -103,8 +102,6 @@ public class DrillWork : MonoBehaviour, IPartPanelSource
     float bitRadius;            // half the drill's width: voxels within this of its axis are in front of the bit
     /// <summary>How much a metre off the bit's width counts against a voxel, on top of its distance: the drill bores ahead, the width of its bit, before it widens the hole.</summary>
     const float OffBitPenalty = 2f;
-    /// <summary>Seconds between steps in a fine cell; less than DrillRules.WorkHold, so it counts as working between them.</summary>
-    const float FineStepSeconds = 0.25f;
     readonly float[] shares = new float[AsteroidOres.MaxSlots];
     readonly float[] takenPerSlot = new float[AsteroidOres.MaxSlots];
     readonly Queue<(float time, float mass)> recent = new Queue<(float, float)>();
@@ -184,7 +181,7 @@ public class DrillWork : MonoBehaviour, IPartPanelSource
             else
             {
                 assembly.Heat?.Produce(u.Part, PartHeat.WorkKW(u.Part) * (Time.time < u.WorkUntil ? 1f : 0.25f));
-                if (u.Timer >= (u.FineRock ? Mathf.Max(stepInterval, FineStepSeconds) : stepInterval))
+                if (u.Timer >= stepInterval)
                 {
                     float seconds = u.Timer;
                     u.Timer = 0f;
@@ -198,15 +195,23 @@ public class DrillWork : MonoBehaviour, IPartPanelSource
         Stall = anyWork ? DrillStall.None : stall;
     }
 
+    /// <summary>
+    /// How much further round its box a drill works in a moon's or planet's fine rock (LocalDetail), in metres, once it touches nothing: parts beside the
+    /// bit rest on the rim of its hole there, and without this the ship could never go in. A cell, so a hole gets as wide as what is next to the drill.
+    /// </summary>
+    const float RimMargin = 1f;
+
     /// <summary>The part's box (turned with the ship, from the physics pose, a little bigger) overlaps something. Fills TouchedChunks with the voxel chunks it touches.</summary>
-    bool Overlaps(Unit u, out bool chip)
+    bool Overlaps(Unit u, out bool chip) => Overlaps(u, DrillRules.TouchMargin, false, out chip) || Overlaps(u, DrillRules.TouchMargin + RimMargin, true, out _);
+
+    bool Overlaps(Unit u, float margin, bool fineOnly, out bool chip)
     {
         chip = false;
         touchedChunks.Clear();
         Matrix4x4 shipToPhysics = Matrix4x4.TRS(shipBody.position, shipBody.rotation, transform.lossyScale);
         ShipAssembly.PoseOf(u.Part.Kind, u.Part.Tier, u.Part.Rotation, u.Part.Origin, out Vector3 local, out _);
         Vector3 centre = shipToPhysics.MultiplyPoint3x4(local);
-        Vector3 half = u.Part.Footprint.ToVector3() * 0.5f + Vector3.one * DrillRules.TouchMargin;
+        Vector3 half = u.Part.Footprint.ToVector3() * 0.5f + Vector3.one * margin;
         int n = Physics.OverlapBoxNonAlloc(centre, half, overlaps, shipBody.rotation, ~0, QueryTriggerInteraction.Ignore);
         Vector3 tip = Tip(u, centre);
         contact = tip;
@@ -220,6 +225,7 @@ public class DrillWork : MonoBehaviour, IPartPanelSource
             if (g != null)
             {
                 AsteroidBody b = g.GetComponentInParent<AsteroidBody>();
+                if (fineOnly && !LocalDetail.Any(g)) continue;
                 if (b != null && BodyWeld.IsHeld(b)) continue;      // a body in somebody's cargo bay or clamp is not a target
                 touchedChunks.Add(g);
                 // Where it touches: the surface point nearest the tip (ClosestPoint works on boxes, spheres, capsules and convex meshes, which every
@@ -229,7 +235,7 @@ public class DrillWork : MonoBehaviour, IPartPanelSource
                 float d = (p - tip).sqrMagnitude;
                 if (d < nearest) { nearest = d; contact = p; }
             }
-            else if (c.GetComponentInParent<ChipBody>() != null) chip = true;
+            else if (!fineOnly && c.GetComponentInParent<ChipBody>() != null) chip = true;
         }
         return touchedChunks.Count > 0 || chip;
     }
@@ -260,12 +266,8 @@ public class DrillWork : MonoBehaviour, IPartPanelSource
 
         // On a moon or planet the rock round the bit gets finer voxels first (LocalDetail); until they are in, the time stays in the budget too.
         bool fineReady = true;
-        u.FineRock = false;
         foreach (VoxelGenerator g in touchedChunks)
-        {
-            fineReady &= LocalDetail.Prepare(g.GetComponentInParent<AsteroidBody>(), contact, bitRadius + DrillRules.TouchMargin, out bool fine);
-            u.FineRock |= fine;
-        }
+            fineReady &= LocalDetail.Prepare(g.GetComponentInParent<AsteroidBody>(), contact, bitRadius + DrillRules.TouchMargin);
         if (!fineReady) { u.Budget.Add(seconds, rate, DrillRules.BankLimit(rate, 0f)); return; }
 
         Matrix4x4 shipToPhysics = Matrix4x4.TRS(shipBody.position, shipBody.rotation, transform.lossyScale);
@@ -362,18 +364,28 @@ public class DrillWork : MonoBehaviour, IPartPanelSource
                 voxelMetres = g.GetVoxelSize(depth) * g.transform.lossyScale.x;
                 return true;
             }
-            if (attempt == 0) Search(u);
+            if (attempt == 0)
+            {
+                Search(u, 1f);
+                if (u.Queue.Count == 0) Search(u, FarReach);
+            }
             if (u.Queue.Count == 0) return false;
         }
         return false;
     }
 
     /// <summary>
+    /// How many times its usual reach a drill looks in fine rock (LocalDetail) when there is nothing within it. A collider piece there spans two voxels, and
+    /// being convex it can lie flat across a hole well above the rock that is left: the bit rested on it with nothing to drill, and stopped for good.
+    /// </summary>
+    const float FarReach = 2.5f;
+
+    /// <summary>
     /// Finds the nearest solid voxels to the contact point in every touched chunk and queues them, nearest first. Within reach of the contact, a voxel
     /// beside the bit (farther from its axis than half its width) counts as farther by OffBitPenalty times how far out it is, so the drill bores a hole
     /// its own width ahead of the bit rather than a wide shallow dish; with nothing left in front of the bit it takes what is beside it.
     /// </summary>
-    void Search(Unit u)
+    void Search(Unit u, float reachTimes)
     {
         candidates.Clear();
         nearest.Clear();
@@ -382,11 +394,10 @@ public class DrillWork : MonoBehaviour, IPartPanelSource
         {
             Transform t = g.transform;
             Vector3 at = t.InverseTransformPoint(contact);
-            // In the voxels there are at the contact. The reach stays that of the body's wide ones: the collider over a narrow hole is as coarse as ever,
-            // so the bit is held that far off its bottom.
-            int depth = AsteroidCutter.EditDepth(g);
-            float reach = DrillRules.Reach(g.GetVoxelSize(depth) * t.lossyScale.x);
-            if (LocalDetail.FineAt(g, Vector3.Max(Vector3.zero, Vector3.Min(at, Vector3.one * (g.RootSize * 0.9999f))))) depth += LocalDetail.LevelsOf(g);
+            // In the voxels there are at the contact (fine ones have colliders as fine).
+            int depth = LocalDetail.DepthAt(g, Vector3.Max(Vector3.zero, Vector3.Min(at, Vector3.one * (g.RootSize * 0.9999f))));
+            if (reachTimes > 1f && !LocalDetail.FineAt(g, at)) continue;
+            float reach = DrillRules.Reach(g.GetVoxelSize(depth) * t.lossyScale.x) * reachTimes;
             int width = g.GetBlockWidth(depth);
             float voxelSize = g.GetVoxelSize(depth);
 
@@ -458,7 +469,7 @@ public class DrillWork : MonoBehaviour, IPartPanelSource
         g._SetVoxelAdditive(centre, (byte)depth, -removeDensity, 0);
         float voxelSize = g.GetVoxelSize(depth);
         BodyFresh.MarkVoxel(g, centre, depth, voxelSize); // the hole's wall is freshly cut (same edit, set mode)
-        if (LocalDetail.FineAt(g, centre)) g.SupressPostProcess = true; // a fine cell is dear to mesh, and the second pass comes out the same (VOXELICA.md)
+        if (LocalDetail.FineAt(g, centre)) g.SupressPostProcess = true; // the second pass comes out the same (VOXELICA.md)
         g.SetRegionsDirty(centre, Vector3.one * voxelSize, Vector3.one * voxelSize, 0);
     }
 

@@ -705,7 +705,7 @@ public class Grinder : MonoBehaviour, IPartPanelSource
         if (meltChanged)
         {
             Vector3 half = (meltMax - meltMin) * 0.5f + Vector3.one * voxelSize;
-            if (LocalDetail.FineAt(generator, (meltMin + meltMax) * 0.5f)) generator.SupressPostProcess = true; // a fine cell is dear to mesh, and the second pass comes out the same
+            if (LocalDetail.FineAt(generator, (meltMin + meltMax) * 0.5f)) generator.SupressPostProcess = true; // the second pass comes out the same
             generator.SetRegionsDirty((meltMin + meltMax) * 0.5f, half, half, 0);
         }
         if (mass > 0f)

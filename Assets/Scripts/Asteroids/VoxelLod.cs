@@ -85,9 +85,13 @@ public class VoxelLod : MonoBehaviour
         }
     }
 
+    /// <summary>How near a chunk with fine voxels (LocalDetail) keeps full detail, in metres: a hole a few metres wide is a speck from further off.</summary>
+    const float FineDistance = 300f;
+
     int Wanted(VoxelGenerator chunk, int current)
     {
         float distance = Distance(chunk);
+        if (distance < FineDistance && LocalDetail.Any(chunk)) return 0; // fine voxels are drawn at full detail only
         int raw = LodAt(distance);
         if (raw > current) return Mathf.Max(current, LodAt(distance * (1f - hysteresis)));
         if (raw < current) return Mathf.Min(current, LodAt(distance * (1f + hysteresis)));

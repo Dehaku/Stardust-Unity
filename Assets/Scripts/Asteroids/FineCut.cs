@@ -76,9 +76,13 @@ public static class FineCut
             for (int i = 0; i < Fine.Length; i++)
             {
                 Vector3Int v = Fine[i] * Step;
-                for (int z = 0; z < Across; z++)
-                for (int y = 0; y < Across; y++)
-                for (int x = 0; x < Across; x++)
+                // Only the part of the voxel the sphere reaches: a planet's wide voxel is 64 fine ones across.
+                Vector3 from = (Centre - (Vector3)Fine[i] * Voxel) / size;
+                float far = Radius * (1f + Roughness) / size + 3f;
+                Vector3Int lo = Vector3Int.Max(Vector3Int.zero, Vector3Int.FloorToInt(from - Vector3.one * far)), hi = Vector3Int.Min(Vector3Int.one * (Across - 1), Vector3Int.CeilToInt(from + Vector3.one * far));
+                for (int z = lo.z; z <= hi.z; z++)
+                for (int y = lo.y; y <= hi.y; y++)
+                for (int x = lo.x; x <= hi.x; x++)
                 {
                     // Where the hull draws this voxel's value: its lower corner.
                     Vector3 p = (Vector3)Fine[i] * Voxel + new Vector3(x, y, z) * size - Centre;

@@ -349,17 +349,18 @@ offset.x = NativeVoxelTree.CalculateInnerOffset(cellIndex % Cell_Subdivision, Ce
 - **`MathUtilities.Bools2Int` with five flags** (`Assets/Fraktalia/0_Core/CoreScripts/Math/MathUtilities.cs`), without the `params` array the hulls' checksum made every frame. **This file is not tracked in the repo:** a fresh clone compiles and works without the edit, but makes that garbage again.
 - **Freshness** (`SurfaceModifier_MultiTexture_V2.FreshnessDimension`): the body's freshness layer (`BodyFresh`) goes to UV channel 5's y.
 
-### 1.19 Some cells meshed finer than the rest (2026-12-23)
+### 1.19 Patches: small pieces of a hull meshed finer than the rest (2026-12-24)
 
-**Files:** `ModularUniformVisualHull.cs` (`CellDetail`, `DetailOf`, `CellWidth`, `CalculateUniformGrid`, `finishCalculation`), `Module_MarchingCubes_CPU.cs` (each cell's own width), `VoxelPiece.cs` (`Detail`), `SurfaceModifier_MultiTexture_V2.cs` (`Blend`, `Layer`).
+**Files:** `ModularUniformVisualHull.cs` (`Covered`, `CoveredWidth`, `CoveredLevels`, `Patches`, `StaleCells`, `AddPatch`, `ResetPatches`, `QueuePatches`, `SkipAt`, `MarkSkipped`, `PatchGridJob`, `WideVoxel`, `PatchSurface`, `CalculateUniformGrid`), `Module_MarchingCubes_CPU.cs` (each cell's own size, start and border; `SkipAt`), `VoxelPiece.cs` (`Detail`), `SurfaceModifier_MultiTexture_V2.cs` (`Blend`, `Layer`, `WideVoxel`).
 
-**Why:** a tool's dig on a moon or planet needs smaller voxels than the rest of the body (`LocalDetail`, VOXELICA.md section 5a). The hull had one width for every cell.
+**Why:** a tool's dig on a moon or planet needs far smaller voxels than the rest of the body (`LocalDetail`, VOXELICA.md section 5a). The hull had one width for every cell.
 
 **Change:**
-- `CellDetail` holds a byte per cell: how many times its voxels are halved. Null, the normal case, changes nothing. A core's grid grows when it gets a finer cell, and the cell's width, border and voxel size come from `CellWidth` instead of `width`.
-- In a finer cell the ore layers are still in wide voxels, so taking the one each vertex is in showed square patches; there `Layer` blends the eight nearest.
+- `Covered` is a mask of the wide voxels that are split. The wide cells skip them (`SkipAt`), and patches draw them: extra cells, numbered from `CellCount`, of 16^3 fine voxels each. Null, the normal case, changes nothing.
+- `WideVoxel` gives a point's distance to the triangles marching cubes drew in a wide voxel. `LocalDetail` fills the fine voxels from it, and a patch's border reads it past the split voxels, so the two meshes meet.
+- The ore layers of patches, and of every body with voxels of 0.79 m or wider, are blended from the eight nearest voxels (`Blend`), so colours don't change at a patch's edge.
 
-**Check after re-applying:** near a planet, fire a small charge or drill: the hole is round and smooth, its ores blend, and bodies with no digs look as before.
+**Check after re-applying:** near a planet, fire a small charge or drill: the hole is round and smooth, the ground round it doesn't move and shows no gaps, its ores blend, and bodies with no digs keep their shape.
 
 ### Not ours
 

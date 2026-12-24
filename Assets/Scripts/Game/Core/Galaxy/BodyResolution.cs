@@ -45,14 +45,15 @@ public static class BodyResolution
     /// <summary>The voxel spacing a body of this Mass is made at, in metres (see the class summary).</summary>
     public static double SpacingFor(double mass) => Quantize(Math.Max(AsteroidSpacing, RadiusOfMass(mass) / VoxelsPerRadius));
 
-    /// <summary>The most times a body's voxels are halved where a tool digs (LocalDetail).</summary>
-    public const int MostHalvings = 2;
+    /// <summary>The finest voxels a tool's dig gets on a body with wide ones, in metres (LocalDetail), and the most halvings to get there (a planet's 50 m).</summary>
+    public const double FinestDug = 0.4;
+    public const int MostHalvings = 6;
 
-    /// <summary>How many times voxels this wide (metres) are halved where a tool digs: never to less than an asteroid's own, so an asteroid's are not.</summary>
+    /// <summary>How many times voxels this wide (metres) are halved where a tool digs: to between 0.4 and 0.8 m, about an asteroid's own. An asteroid's are not.</summary>
     public static int HalvingsFor(double spacing)
     {
         int halvings = 0;
-        while (halvings < MostHalvings && spacing * 0.5 >= AsteroidSpacing * 0.99) { spacing *= 0.5; halvings++; }
+        while (halvings < MostHalvings && spacing * 0.5 >= FinestDug * 0.99) { spacing *= 0.5; halvings++; }
         return halvings;
     }
 

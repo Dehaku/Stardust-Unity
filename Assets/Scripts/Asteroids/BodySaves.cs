@@ -37,7 +37,8 @@ public class BodySaves : MonoBehaviour
     static readonly byte[] Magic = { (byte)'S', (byte)'D', (byte)'B', (byte)'S' };
     // A body with finer voxels in places (LocalDetail) has them after its last chunk, behind this mark. A version of the game that doesn't know about them
     // stops reading before it, and gets the body at its usual voxels.
-    const int FineMark = 0x454E4946; // "FINE"
+    const int FineMark = 0x324E4946; // "FIN2": each split voxel as the tree has it
+    const int FirstFineMark = 0x454E4946; // "FINE": every fine voxel, at most 4 a side (still read)
 
     [Tooltip("Load bodies from their saves when play starts. Off: every body generates, as without this component.")]
     [SerializeField] bool loadInPlay = true;
@@ -248,9 +249,8 @@ public class BodySaves : MonoBehaviour
         public float RootSize;
         public int Subdivision, Dimensions;
         public NativeVoxelModificationData_Inner[][] Layers;
-        /// <summary>The chunk's fine cells (LocalDetail.SetState), and each layer's fine voxels as edit entries. Null: none.</summary>
+        /// <summary>Which of the chunk's voxels are split (LocalDetail.SetState), and each layer's fine voxels as edit entries. Null: none.</summary>
         public int FineLevels;
-        public byte[] FineCells;
         public ulong[] FineMask;
         public NativeVoxelModificationData_Inner[][] FineLayers;
         public int LeafDepth;
@@ -293,18 +293,19 @@ public class BodySaves : MonoBehaviour
         return result;
     }
 
-    /// <summary>Reads what follows the chunks: their fine cells, if the save has any.</summary>
+    /// <summary>Reads what follows the chunks: their fine voxels, if the save has any.</summary>
     static void ReadFine(BinaryReader reader, List<ChunkData> chunks)
     {
         byte[] mark = reader.ReadBytes(4);
-        if (mark.Length < 4 || System.BitConverter.ToInt32(mark, 0) != FineMark) return;
+        int kind = mark.Length < 4 ? 0 : System.BitConverter.ToInt32(mark, 0);
+        if (kind != FineMark && kind != FirstFineMark) return;
         int count = reader.ReadInt32();
         for (int c = 0; c < count; c++)
         {
             var hash = new Vector3Int(reader.ReadInt32(), reader.ReadInt32(), reader.ReadInt32());
             ChunkData chunk = chunks.Find(k => k.Hash == hash) ?? throw new IOException("fine voxels for a chunk the save doesn't have");
             chunk.FineLevels = reader.ReadInt32();
-            chunk.FineCells = reader.ReadBytes(reader.ReadInt32());
+            if (kind == FirstFineMark) reader.ReadBytes(reader.ReadInt32()); // which cells were meshed finer
             chunk.FineMask = new ulong[reader.ReadInt32()];
             for (int i = 0; i < chunk.FineMask.Length; i++) chunk.FineMask[i] = reader.ReadUInt64();
             int across = 1 << chunk.FineLevels, perVoxel = across * across * across, width = 1 << chunk.LeafDepth;
@@ -312,6 +313,17 @@ public class BodySaves : MonoBehaviour
             for (int d = 0; d < chunk.Dimensions; d++)
             {
                 int voxels = reader.ReadInt32();
+                if (kind == FineMark)
+                {
+                    var list = new List<NativeVoxelModificationData_Inner>();
+                    for (int v = 0; v < voxels; v++)
+                    {
+                        int at = reader.ReadInt32();
+                        ReadTree(reader, chunk, at % width, at / width % width, at / width / width, chunk.LeafDepth, list);
+                    }
+                    chunk.FineLayers[d] = list.ToArray();
+                    continue;
+                }
                 var entries = chunk.FineLayers[d] = new NativeVoxelModificationData_Inner[voxels * perVoxel];
                 for (int v = 0, e = 0; v < voxels; v++)
                 {
@@ -323,6 +335,14 @@ public class BodySaves : MonoBehaviour
                 }
             }
         }
+    }
+
+    /// <summary>A split voxel's tree: 1 and its eight children, or 0 and its value.</summary>
+    static void ReadTree(BinaryReader reader, ChunkData chunk, int x, int y, int z, int depth, List<NativeVoxelModificationData_Inner> entries)
+    {
+        if (reader.ReadByte() == 0) { entries.Add(Entry(x, y, z, (byte)depth, reader.ReadByte(), chunk)); return; }
+        if (depth >= NativeVoxelTree.MaxDepth) throw new IOException("a fine voxel split too far");
+        for (int c = 0; c < 8; c++) ReadTree(reader, chunk, x * 2 + (c & 1), y * 2 + ((c >> 1) & 1), z * 2 + (c >> 2), depth + 1, entries);
     }
 
     /// <summary>A version 1 layer: its baseline and every block that differs from it, with its place and depth.</summary>
@@ -430,7 +450,7 @@ public class BodySaves : MonoBehaviour
                 g._SetVoxels_Inner(entries, d);
                 entries.Dispose();
             }
-            if (chunk.FineLayers != null && LocalDetail.SetState(g, chunk.FineLevels, chunk.FineCells, chunk.FineMask))
+            if (chunk.FineLayers != null && LocalDetail.SetState(g, chunk.FineLevels, chunk.FineMask))
                 for (int d = 0; d < chunk.Dimensions && d < g.DimensionCount; d++)
                 {
                     if (chunk.FineLayers[d].Length == 0) continue;
@@ -605,58 +625,60 @@ public class BodySaves : MonoBehaviour
         }
     }
 
-    /// <summary>Writes a chunk's fine cells and every split voxel of each layer (LocalDetail). False, and nothing written, when it has none.</summary>
+    /// <summary>Writes which of a chunk's voxels are split, and the tree under each in every layer (LocalDetail). False, and nothing written, when it has none.</summary>
     static bool WriteFine(BinaryWriter writer, VoxelGenerator g)
     {
-        if (!LocalDetail.TryGetState(g, out int levels, out byte[] cells, out ulong[] mask)) return false;
+        if (!LocalDetail.TryGetState(g, out int levels, out ulong[] mask)) return false;
         writer.Write(g.ChunkHash.x); writer.Write(g.ChunkHash.y); writer.Write(g.ChunkHash.z);
         writer.Write(levels);
-        writer.Write(cells.Length);
-        writer.Write(cells);
         writer.Write(mask.Length);
         foreach (ulong bits in mask) writer.Write(bits);
-        int depth = AsteroidCutter.EditDepth(g), across = 1 << levels, perVoxel = across * across * across;
+        int depth = AsteroidCutter.EditDepth(g);
         var bitsets = new NativeArray<ulong>(mask, Allocator.TempJob);
         for (int d = 0; d < g.DimensionCount; d++)
         {
             var indices = new NativeList<int>(1024, Allocator.TempJob);
             var values = new NativeList<byte>(65536, Allocator.TempJob);
-            new ReadFineJob { Tree = g.Data[d], Mask = bitsets, Width = g.GetBlockWidth(depth), Depth = depth, Across = across, Indices = indices, Values = values }.Run();
+            new ReadFineJob { Tree = g.Data[d], Mask = bitsets, Width = g.GetBlockWidth(depth), Depth = depth, Count = indices, Values = values }.Run();
             writer.Write(indices.Length);
-            for (int i = 0; i < indices.Length; i++)
-            {
-                writer.Write(indices[i]);
-                writer.Write(values.AsArray().GetSubArray(i * perVoxel, perVoxel).AsReadOnlySpan());
-            }
+            writer.Write(values.AsArray().AsReadOnlySpan());
             indices.Dispose(); values.Dispose();
         }
         bitsets.Dispose();
         return true;
     }
 
-    /// <summary>Every voxel that is split in this layer's tree (a marked one whose fine voxels are all alike is one leaf, and is in the coarse layer): its index and its fine voxels.</summary>
+    /// <summary>Every voxel that is split in this layer's tree (a marked one whose fine voxels are all alike is one leaf, and is in the coarse layer): its index, then its tree (ReadTree).</summary>
     [BurstCompile]
     struct ReadFineJob : IJob
     {
         [Unity.Collections.LowLevel.Unsafe.NativeDisableContainerSafetyRestriction] public NativeVoxelTree Tree;
         [ReadOnly] public NativeArray<ulong> Mask;
-        public int Width, Depth, Across;
-        public NativeList<int> Indices;
+        public int Width, Depth;
+        public NativeList<int> Count;
         public NativeList<byte> Values;
 
         public void Execute()
         {
-            int step = NativeVoxelTree.INNERWIDTH / Width, part = step / Across;
+            int step = NativeVoxelTree.INNERWIDTH / Width;
+            var stack = new NativeList<NativeVoxelNode>(128, Allocator.Temp);
             for (int i = 0; i < Width * Width * Width; i++)
             {
                 if ((Mask[i >> 6] & (1UL << (i & 63))) == 0) continue;
                 int x = i % Width * step, y = i / Width % Width * step, z = i / Width / Width * step;
-                if (!LocalDetail.NodeAt(Tree, x, y, z, Depth).HasChildren()) continue;
-                Indices.Add(i);
-                for (int c = 0; c < Across; c++)
-                for (int b = 0; b < Across; b++)
-                for (int a = 0; a < Across; a++)
-                    Values.Add((byte)Tree._PeekVoxelId_InnerCoordinate(x + a * part, y + b * part, z + c * part, 16));
+                NativeVoxelNode top = LocalDetail.NodeAt(Tree, x, y, z, Depth);
+                if (!top.HasChildren()) continue;
+                Count.Add(i);
+                for (int b = 0; b < 4; b++) Values.Add((byte)(i >> (b * 8)));
+                stack.Add(top);
+                while (stack.Length > 0)
+                {
+                    NativeVoxelNode node = stack[stack.Length - 1];
+                    stack.RemoveAt(stack.Length - 1);
+                    if (!node.HasChildren()) { Values.Add(0); Values.Add((byte)node._voxelID); continue; }
+                    Values.Add(1);
+                    for (int c = 7; c >= 0; c--) stack.Add(node.GetChildFast(c));
+                }
             }
         }
     }

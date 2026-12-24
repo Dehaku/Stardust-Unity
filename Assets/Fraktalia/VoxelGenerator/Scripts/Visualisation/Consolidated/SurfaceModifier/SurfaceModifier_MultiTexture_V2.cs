@@ -60,6 +60,9 @@ namespace Fraktalia.VoxelGen.Visualisation
         [Tooltip("When enabled, preserve existing UV channel entries and overwrite them by vertex index instead of clearing the arrays.")]
         public bool DontClear = false;
 
+        /// <summary>Stardust edit: voxels this wide (metres) or wider get their layers blended (the ones LocalDetail may split).</summary>
+        const float WideVoxel = 0.79f;
+
         [NonSerialized]
         public JobHandle[] handles;
 
@@ -96,8 +99,10 @@ namespace Fraktalia.VoxelGen.Visualisation
                 jobs[coreindex].uv4Array = data.uv4Array;
                 jobs[coreindex].uv5Array = data.uv5Array;
                 jobs[coreindex].DontClear = DontClear;
-                // Stardust edit: a fine cell (CellDetail) has many vertices in one of the layers' wide voxels: blend the layers between voxels there.
-                jobs[coreindex].Blend = HullGenerator.DetailOf(cellIndex) > 0 ? cellSize / HullGenerator.width : 0f;
+                // Stardust edit: a patch of fine voxels has many vertices in one of the layers' wide voxels: blend the layers between voxels there. On every
+                // body with wide voxels the cells do the same, or the ore would change along a patch's edge.
+                float wide = cellSize / HullGenerator.width;
+                jobs[coreindex].Blend = HullGenerator.DetailOf(cellIndex) > 0 || wide * HullGenerator.transform.lossyScale.x >= WideVoxel ? wide : 0f;
 
                 // Stardust edit: freshness.
                 jobs[coreindex].texturedata_fresh = default;
@@ -237,8 +242,8 @@ namespace Fraktalia.VoxelGen.Visualisation
 
             public bool DontClear;
 
-            // Stardust edit: the width of the layers' voxels to blend between, or 0 to take the voxel each vertex is in. In a coarse cell the triangles
-            // are about a voxel wide and blend the layers themselves; in a fine cell the voxels would show as hard-edged squares.
+            // Stardust edit: the width of the layers' voxels to blend between, or 0 to take the voxel each vertex is in. On asteroids the triangles
+            // are about a voxel wide and blend the layers themselves; in a patch of fine voxels the wide ones would show as hard-edged squares.
             public float Blend;
 
             float Layer(ref NativeVoxelTree tree, Vector3 v)

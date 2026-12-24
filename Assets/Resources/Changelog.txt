@@ -2,6 +2,12 @@
 // A version starts with "# <version> | <yyyy-mm-dd>"; each "- " line under it is one change, in a few words.
 // Lines starting with // are notes for us and are not shown. Keep the top version the same as Player Settings' version.
 
+# 0.19.0 | 2026-12-24
+- Drills, grinders, Mass cannon shots and charges now dig half-metre voxels in every moon and planet, however big: round holes and shafts instead of wide dents
+- Digging in a planet is much smoother, and the ground no longer shifts when you start
+- Your ship can follow its drill into the hole
+- Fixed: a drill could stop for good while it still touched rock
+
 # 0.18.0 | 2026-12-23
 - Fusion converter: a new part that fuses lighter elements into heavier ones, 29 recipes from Beryllium to Uranium. Pick one on its panel (right-click it)
 - Fission converter: splits elements into lighter ones, 14 recipes

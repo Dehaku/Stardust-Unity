@@ -251,12 +251,266 @@ namespace Fraktalia.VoxelGen.Visualisation
 		NativeCreateUniformGrid_V3[] calculators;
 		[HideInInspector] public List<int> LODSize;
 		private JobHandle voxeltogpuhandle;
-		// Stardust edit: how much finer than the rest each cell is meshed: 0 is the hull's own width, n is 2^n times as many voxels a side. Null: no
-		// cell is. Set by LocalDetail, which also puts the finer voxels in the tree. It outlives CleanUp (the voxels do too).
-		[NonSerialized] public byte[] CellDetail;
-		public int DetailOf(int cellIndex) => CellDetail != null && (uint)cellIndex < (uint)CellDetail.Length ? CellDetail[cellIndex] : 0;
-		/// <summary>Stardust edit: voxels along one side of this cell at the LOD it is meshed at now.</summary>
-		public int CellWidth(int cellIndex) => LODSize[Mathf.Clamp(CurrentLOD, 0, LODSize.Count - 1)] << DetailOf(cellIndex);
+		// Stardust edit: patches. Where a tool digs, LocalDetail splits single voxels of this hull into much finer ones (Covered). Those are left out of the
+		// cells and meshed as patches: extra cells after the usual ones (index CellCount and up), each a block of PatchWidth fine voxels a side with a
+		// mesh and collider of its own, so a small dig meshes one small block. They are drawn at LOD 0 only; further away the cells have no holes.
+		public const int PatchWidth = 16;
+		public struct Patch
+		{
+			public Vector3Int Inner; // its corner, in the tree's inner coordinates
+			public int InnerSize;    // its width in them; 0: not in use
+		}
+		/// <summary>A bit for every voxel (x + y * CoveredWidth + z * CoveredWidth²) that is split and drawn by patches. Null: none. It outlives CleanUp (the voxels do too).</summary>
+		[NonSerialized] public ulong[] Covered;
+		[NonSerialized] public int CoveredWidth;
+		/// <summary>How many times the covered voxels are halved.</summary>
+		[NonSerialized] public int CoveredLevels;
+		[NonSerialized] public List<Patch> Patches = new List<Patch>();
+		/// <summary>Cells to mesh again at the next region change, whatever its place (voxels in them were just covered).</summary>
+		[NonSerialized] public HashSet<int> StaleCells = new HashSet<int>();
+		/// <summary>Whether a voxel of this chunk, or (out of its range) of a neighbour, is covered.</summary>
+		public static System.Func<VoxelGenerator, int, int, int, bool> CoveredAt;
+		/// <summary>Adds the patches a changed region (local space) needs that the hull doesn't have yet.</summary>
+		public static System.Action<ModularUniformVisualHull, Vector3, Vector3> FindPatches;
+
+		public int CellCount => Cell_Subdivision * Cell_Subdivision * Cell_Subdivision;
+		public bool IsPatch(int cellIndex) => cellIndex >= CellCount;
+		public int DetailOf(int cellIndex) => IsPatch(cellIndex) ? CoveredLevels : 0;
+		bool PatchShown(int cellIndex) => CurrentLOD <= 0 && Patches[cellIndex - CellCount].InnerSize > 0;
+		/// <summary>Voxels along one side of this cell at the LOD it is meshed at now.</summary>
+		public int CellWidth(int cellIndex) => IsPatch(cellIndex) ? (PatchShown(cellIndex) ? PatchWidth : 2) : LODSize[Mathf.Clamp(CurrentLOD, 0, LODSize.Count - 1)];
+		/// <summary>The cell's width in the tree's inner coordinates, and its corner.</summary>
+		public int CellInnerSize(int cellIndex) => IsPatch(cellIndex) ? Mathf.Max(PatchWidth, Patches[cellIndex - CellCount].InnerSize) : NativeVoxelTree.INNERWIDTH / Cell_Subdivision;
+		public Vector3Int CellInner(int cellIndex) => IsPatch(cellIndex) ? Patches[cellIndex - CellCount].Inner : new Vector3Int(
+			NativeVoxelTree.CalculateInnerOffset(cellIndex % Cell_Subdivision, Cell_Subdivision),
+			NativeVoxelTree.CalculateInnerOffset(cellIndex / Cell_Subdivision % Cell_Subdivision, Cell_Subdivision),
+			NativeVoxelTree.CalculateInnerOffset(cellIndex / Cell_Subdivision / Cell_Subdivision, Cell_Subdivision));
+		/// <summary>The cell's width and corner in the chunk's local space.</summary>
+		public float CellSizeOf(int cellIndex) => IsPatch(cellIndex) ? CellInnerSize(cellIndex) * (engine.RootSize / NativeVoxelTree.INNERWIDTH) : engine.RootSize / Cell_Subdivision;
+		public Vector3 CellStart(int cellIndex)
+		{
+			if (IsPatch(cellIndex)) return (Vector3)Patches[cellIndex - CellCount].Inner * (engine.RootSize / NativeVoxelTree.INNERWIDTH);
+			float size = engine.RootSize / Cell_Subdivision;
+			return new Vector3(cellIndex % Cell_Subdivision * size, cellIndex / Cell_Subdivision % Cell_Subdivision * size, cellIndex / Cell_Subdivision / Cell_Subdivision * size);
+		}
+		bool CoveredVoxel(int x, int y, int z)
+		{
+			if (Covered == null || (uint)x >= (uint)CoveredWidth || (uint)y >= (uint)CoveredWidth || (uint)z >= (uint)CoveredWidth) return false;
+			int i = (z * CoveredWidth + y) * CoveredWidth + x;
+			return (Covered[i >> 6] & (1UL << (i & 63))) != 0;
+		}
+
+		/// <summary>Adds a patch (or takes one not in use). It is meshed with the next region that reaches it.</summary>
+		public void AddPatch(Vector3Int inner, int innerSize)
+		{
+			var patch = new Patch { Inner = inner, InnerSize = innerSize };
+			int index = Patches.FindIndex(p => p.InnerSize == 0);
+			if (index >= 0) Patches[index] = patch;
+			else { index = Patches.Count; Patches.Add(patch); }
+			if (!isInitialized) return; // Initialize makes its mesh
+			int cell = CellCount + index;
+			if (cell < nativeMeshData.Count) { nativeMeshData[cell].positionOffset[0] = CellStart(cell); return; }
+			System.Array.Resize(ref WorkInformations, cell + 1);
+			WorkInformations[cell] = new WorkInformation();
+			VoxelMeshes.Add(CreateVoxelPiece("__VOXELPIECE", VoxelMaterial));
+			var data = new NativeMeshData();
+			data.Initialize();
+			data.positionOffset[0] = CellStart(cell);
+			nativeMeshData.Add(data);
+		}
+
+		/// <summary>Takes every patch out of use (their voxels are being split finer still); their meshes empty at the next rebuild.</summary>
+		public void ResetPatches()
+		{
+			for (int i = 0; i < Patches.Count; i++)
+			{
+				Patches[i] = default;
+				if (isInitialized) QueuePatch(CellCount + i, WorkType.GenerateGeometry);
+			}
+		}
+
+		void QueuePatch(int cell, WorkType work)
+		{
+			if (WorkInformations[cell].CurrentWorktype < work)
+			{
+				WorkInformations[cell].CurrentWorktype = WorkInformations[cell].LastWorktype = work;
+				if (!WorkerQueue.Contains(cell)) WorkerQueue.Enqueue(cell);
+			}
+			WorkInformations[cell].works = 0; // a second pass comes out the same
+		}
+
+		/// <summary>Queues the patches a region reaches. True when the cells needn't be meshed: every voxel of theirs it reaches is covered.</summary>
+		bool QueuePatches(VoxelRegion region, WorkType work)
+		{
+			if (Covered == null || CoveredWidth == 0) return false;
+			FindPatches?.Invoke(this, region.RegionMin, region.RegionMax);
+			float voxel = engine.RootSize / CoveredWidth, fine = voxel / (1 << CoveredLevels);
+			Vector3 min = region.RegionMin - Vector3.one * fine, max = region.RegionMax + Vector3.one * fine;
+			for (int i = 0; i < Patches.Count; i++)
+			{
+				if (Patches[i].InnerSize == 0) continue;
+				Vector3 lo = CellStart(CellCount + i), hi = lo + Vector3.one * CellSizeOf(CellCount + i);
+				if (hi.x < min.x || hi.y < min.y || hi.z < min.z || lo.x > max.x || lo.y > max.y || lo.z > max.z) continue;
+				QueuePatch(CellCount + i, work);
+			}
+			Vector3Int from = Vector3Int.Max(Vector3Int.zero, Vector3Int.FloorToInt(min / voxel)), to = Vector3Int.Min(Vector3Int.one * (CoveredWidth - 1), Vector3Int.FloorToInt(max / voxel));
+			for (int z = from.z; z <= to.z; z++)
+				for (int y = from.y; y <= to.y; y++)
+					for (int x = from.x; x <= to.x; x++)
+						if (!CoveredVoxel(x, y, z)) return false;
+			return true;
+		}
+
+		// What the mesher needs besides the samples goes behind them in the core's grid: a flag for every cube to leave out (SkipAt, -1: none), and for a
+		// patch which of the voxels round it are covered.
+		[NonSerialized] public int[] SkipAt;
+
+		public const float PatchSurface = 128f;
+
+		/// <summary>The density a fine voxel would have at an inner coordinate among voxels that aren't split (Across fine ones to a wide one's side): see WideVoxel.</summary>
+		public static float Unsplit(in NativeVoxelTree tree, int x, int y, int z, int wide, int across)
+		{
+			int mask = wide - 1, x0 = x & ~mask, y0 = y & ~mask, z0 = z & ~mask;
+			if (x == x0 && y == y0 && z == z0) return tree._PeekVoxelId_InnerCoordinate(x0, y0, z0, 16);
+			int faces = (x == x0 ? 1 : 0) | (y == y0 ? 2 : 0) | (z == z0 ? 4 : 0);
+			return new WideVoxel(tree, x0, y0, z0, wide, faces).Value(new Vector3(x - x0, y - y0, z - z0) / wide, across, faces);
+		}
+
+		/// <summary>
+		/// The surface marching cubes draws through one wide voxel (its triangles, in the voxel's own units, 0 to 1), and how far a point is from it. Fine
+		/// voxels are filled from that, so the ground stays exactly where it was drawn when a voxel is split, and meets the wide voxels beside it without
+		/// a step. (A blend of the eight corners is a curved surface that is metres off those triangles in a 15 m voxel.)
+		///
+		/// A point on one of the voxel's lower faces belongs to the voxels past them too, and the ground may be nearer there: where it crosses a face at a
+		/// slant, the voxel's own part alone put the points on that face too deep, a dip of up to a fine voxel along it. Faces says which (1 x, 2 y, 4 z).
+		/// </summary>
+		public unsafe struct WideVoxel
+		{
+			/// <summary>How deep under the surface rock is solid, in fine voxels (as on an asteroid).</summary>
+			public const float Band = 2f;
+
+			fixed float corner[8 * 45]; // for the voxel, and for the ones past each set of its lower faces, up to five triangles
+			fixed int count[8];
+			bool rock;
+
+			public WideVoxel(in NativeVoxelTree tree, int x, int y, int z, int wide, int faces)
+			{
+				rock = false;
+				float* density = stackalloc float[27]; // the lattice round it, from one voxel before to one after
+				for (int i = 0; i < 27; i++)
+				{
+					int dx = i % 3 - 1, dy = i / 3 % 3 - 1, dz = i / 9 - 1;
+					bool needed = (dx >= 0 || (faces & 1) != 0) && (dy >= 0 || (faces & 2) != 0) && (dz >= 0 || (faces & 4) != 0);
+					density[i] = needed ? tree._PeekVoxelId_InnerCoordinate(x + dx * wide, y + dy * wide, z + dz * wide, 16) : 0f;
+				}
+				float* value = stackalloc float[8];
+				for (int past = 0; past < 8; past++)
+				{
+					count[past] = 0;
+					if ((past & faces) != past) continue;
+					int at = (1 - (past & 1)) + (1 - ((past >> 1) & 1)) * 3 + (1 - (past >> 2)) * 9;
+					value[0] = density[at]; value[1] = density[at + 1]; value[2] = density[at + 4]; value[3] = density[at + 3]; // in the tables' order
+					value[4] = density[at + 9]; value[5] = density[at + 10]; value[6] = density[at + 13]; value[7] = density[at + 12];
+					if (past == 0) rock = value[0] > PatchSurface;
+					int index = 0;
+					for (int i = 0; i < 8; i++) if (value[i] <= PatchSurface) index |= 1 << i;
+					if (index == 0 || index == 255) continue;
+					var shift = new Vector3(-(past & 1), -((past >> 1) & 1), -(past >> 2));
+					for (int t = 0; t < 15; t += 3)
+					{
+						int row = 16 * index + t;
+						if (MarchingCubes_Data.ReadOnlyTriangleConnectionTable[row] == -1) break;
+						Vector3 a = OnEdge(value, MarchingCubes_Data.ReadOnlyTriangleConnectionTable[row]), b = OnEdge(value, MarchingCubes_Data.ReadOnlyTriangleConnectionTable[row + 1]);
+						Vector3 c = OnEdge(value, MarchingCubes_Data.ReadOnlyTriangleConnectionTable[row + 2]);
+						if (Vector3.Cross(b - a, c - a).sqrMagnitude < 1e-12f) continue;
+						int to = past * 15 + count[past] * 3;
+						Set(to, a + shift); Set(to + 1, b + shift); Set(to + 2, c + shift);
+						count[past]++;
+					}
+				}
+			}
+
+			static Vector3 OnEdge(float* value, int edge)
+			{
+				int from = MarchingCubes_Data.ReadOnlyEdgeConnection[edge * 2], to = MarchingCubes_Data.ReadOnlyEdgeConnection[edge * 2 + 1];
+				float along = (PatchSurface - value[from]) / (value[to] - value[from]);
+				return new Vector3(MarchingCubes_Data.ReadOnlyVertexOffset[from * 3] + along * MarchingCubes_Data.ReadOnlyEdgeDirection[edge * 3],
+					MarchingCubes_Data.ReadOnlyVertexOffset[from * 3 + 1] + along * MarchingCubes_Data.ReadOnlyEdgeDirection[edge * 3 + 1],
+					MarchingCubes_Data.ReadOnlyVertexOffset[from * 3 + 2] + along * MarchingCubes_Data.ReadOnlyEdgeDirection[edge * 3 + 2]);
+			}
+
+			void Set(int i, Vector3 v) { corner[i * 3] = v.x; corner[i * 3 + 1] = v.y; corner[i * 3 + 2] = v.z; }
+			Vector3 Get(int i) => new Vector3(corner[i * 3], corner[i * 3 + 1], corner[i * 3 + 2]);
+
+			/// <summary>How deep in rock a point is, in wide voxels: negative outside it. With no surface in the voxel (or past the faces given), plus or minus 10.</summary>
+			public float Depth(Vector3 p, int faces)
+			{
+				float own = Nearest(p, 0, out float sign), best = own;
+				if (count[0] == 0) sign = rock ? 1f : -1f;
+				for (int past = 1; past < 8; past++) if ((past & faces) == past) best = Mathf.Min(best, Nearest(p, past, out _));
+				return best * sign;
+			}
+
+			float Nearest(Vector3 p, int past, out float sign)
+			{
+				float best = 10f, bestFacing = 0f;
+				sign = 1f;
+				for (int t = 0; t < count[past]; t++)
+				{
+					int at = past * 15 + t * 3;
+					Vector3 a = Get(at), b = Get(at + 1), c = Get(at + 2), away = p - Nearest(p, a, b, c), normal = Vector3.Cross(b - a, c - a).normalized;
+					float distance = away.magnitude, side = Vector3.Dot(away, normal), facing = distance > 1e-6f ? Mathf.Abs(side) / distance : 1f;
+					// Nearest to an edge two triangles share, the one facing the point more tells which side it is on.
+					if (distance > best + 1e-5f || (distance > best - 1e-5f && facing <= bestFacing)) continue;
+					best = distance; bestFacing = facing;
+					sign = side > 0f ? -1f : 1f; // the triangles face the empty side
+				}
+				return best;
+			}
+
+			/// <summary>The density of the fine voxel whose lower corner is at a point.</summary>
+			public float Value(Vector3 p, int across, int faces) => Mathf.Clamp(Mathf.Round(PatchSurface + Depth(p, faces) * across * (PatchSurface / Band)), 0f, 255f);
+
+			static Vector3 Nearest(Vector3 p, Vector3 a, Vector3 b, Vector3 c)
+			{
+				Vector3 ab = b - a, ac = c - a, ap = p - a;
+				float d1 = Vector3.Dot(ab, ap), d2 = Vector3.Dot(ac, ap);
+				if (d1 <= 0f && d2 <= 0f) return a;
+				Vector3 bp = p - b;
+				float d3 = Vector3.Dot(ab, bp), d4 = Vector3.Dot(ac, bp);
+				if (d3 >= 0f && d4 <= d3) return b;
+				float vc = d1 * d4 - d3 * d2;
+				if (vc <= 0f && d1 >= 0f && d3 <= 0f) return a + ab * (d1 / (d1 - d3));
+				Vector3 cp = p - c;
+				float d5 = Vector3.Dot(ab, cp), d6 = Vector3.Dot(ac, cp);
+				if (d6 >= 0f && d5 <= d6) return c;
+				float vb = d5 * d2 - d1 * d6;
+				if (vb <= 0f && d2 >= 0f && d6 <= 0f) return a + ac * (d2 / (d2 - d6));
+				float va = d3 * d6 - d5 * d4;
+				if (va <= 0f && d4 - d3 >= 0f && d5 - d6 >= 0f) return b + (c - b) * ((d4 - d3) / (d4 - d3 + (d5 - d6)));
+				float whole = 1f / (va + vb + vc);
+				return a + ab * (vb * whole) + ac * (vc * whole);
+			}
+		}
+
+		/// <summary>A patch's samples: the tree's own where the voxel is covered, else what Unsplit gives.</summary>
+		[Unity.Burst.BurstCompile]
+		struct PatchGridJob : IJobParallelFor
+		{
+			[NativeDisableParallelForRestriction] public NativeVoxelTree Data;
+			[Unity.Collections.LowLevel.Unsafe.NativeDisableContainerSafetyRestriction] public NativeArray<float> Grid;
+			public Vector3Int Offset, FlagFrom;
+			public int Step, Width, Wide, WideShift, FlagsAt, FlagWidth, Across;
+
+			public void Execute(int index)
+			{
+				Vector3Int at = MathUtilities.Convert1DTo3D(index, Width, Width, Width);
+				int x = Offset.x + (at.x - 1) * Step, y = Offset.y + (at.y - 1) * Step, z = Offset.z + (at.z - 1) * Step;
+				int fx = (x >> WideShift) - FlagFrom.x, fy = (y >> WideShift) - FlagFrom.y, fz = (z >> WideShift) - FlagFrom.z;
+				bool covered = Grid[FlagsAt + (fz * FlagWidth + fy) * FlagWidth + fx] != 0f;
+				Grid[index] = covered ? Data._PeekVoxelId_InnerCoordinate(x, y, z, 16) : Unsplit(Data, x, y, z, Wide, Across);
+			}
+		}
 		[HideInInspector]
 		public int activeCores = 0;
 		[HideInInspector]
@@ -335,7 +589,8 @@ namespace Fraktalia.VoxelGen.Visualisation
 			#endregion
 
 			isInitialized = true;		
-			int piececount = Cell_Subdivision * Cell_Subdivision * Cell_Subdivision;
+			int piececount = CellCount + Patches.Count; // Stardust edit: the patches come after the cells
+			SkipAt = new int[currentNumCores];
 			WorkInformations = new WorkInformation[piececount];
             for (int i = 0; i < WorkInformations.Length; i++)
             {
@@ -374,17 +629,9 @@ namespace Fraktalia.VoxelGen.Visualisation
 			voxelSize = cellSize / width;
 			for (int index = 0; index < piececount; index++)
             {
-				int cellindex = index;
-				int i = cellindex % Cell_Subdivision;
-				int j = (cellindex - i) / Cell_Subdivision % Cell_Subdivision;
-				int k = ((cellindex - i) / Cell_Subdivision - j) / Cell_Subdivision;
-				float startX = i * cellSize;
-				float startY = j * cellSize;
-				float startZ = k * cellSize;
-
 				NativeMeshData data = new NativeMeshData();				
 				data.Initialize();
-				data.positionOffset[0] = new Vector3(startX, startY, startZ);
+				data.positionOffset[0] = CellStart(index); // Stardust edit
 				nativeMeshData.Add(data);
 			}
 
@@ -400,7 +647,8 @@ namespace Fraktalia.VoxelGen.Visualisation
 
 		public override void Rebuild()
 		{
-			for (int index = 0; index < Cell_Subdivision * Cell_Subdivision * Cell_Subdivision; index++)
+			if (Covered != null && !engine.VoxelTreeDirty && !engine.IsUpdatingVoxelTree) FindPatches?.Invoke(this, Vector3.zero, Vector3.one * engine.RootSize); // Stardust edit
+			for (int index = 0; index < WorkInformations.Length; index++) // Stardust edit: the patches too
 			{
 				WorkerQueue.Enqueue(index);
 				WorkInformations[index].CurrentWorktype = WorkType.GenerateGeometry;	
@@ -411,7 +659,7 @@ namespace Fraktalia.VoxelGen.Visualisation
         {
 			if (workType == WorkType.Nothing) return;
 
-			for (int index = 0; index < Cell_Subdivision * Cell_Subdivision * Cell_Subdivision; index++)
+			for (int index = 0; index < WorkInformations.Length; index++) // Stardust edit: the patches too
 			{
 				if (WorkInformations[index].CurrentWorktype == WorkType.Nothing)
 				{				
@@ -743,14 +991,17 @@ namespace Fraktalia.VoxelGen.Visualisation
 				if (DebugMode)
 					Debug.Log("Generate Geometry");
 
-				// Stardust edit: each cell has its own width (CellDetail); these were worked out once for the whole batch.
+				// Stardust edit: each cell has its own width (patches); these were worked out once for the whole batch.
+				bool patch = IsPatch(cellIndex);
 				int lodwidth = CellWidth(cellIndex);
 				BorderedWidth = lodwidth + 3;
 				int LODLength = BorderedWidth * BorderedWidth * BorderedWidth;
-				int innerVoxelSize = NativeVoxelTree.INNERWIDTH / (Cell_Subdivision * lodwidth); // Stardust edit: in whole numbers (was ConvertLocalToInner, see the offset below)
-				if (UniformGrid[cores].Length < LODLength)
+				int innerVoxelSize = CellInnerSize(cellIndex) / lodwidth; // Stardust edit: in whole numbers (was ConvertLocalToInner, see the offset below)
+				const int MostFlags = 12 * 12 * 12; // a patch reaches over at most 8 voxels a side, and one more all round
+				int room = LODLength + lodwidth * lodwidth * lodwidth + MostFlags;
+				if (UniformGrid[cores].Length < room)
 				{
-					UniformGrid[cores] = ContainerStaticLibrary.GetArray_float(LODLength, cores);
+					UniformGrid[cores] = ContainerStaticLibrary.GetArray_float(room, cores);
 					calculators[cores].UniformGridResult = UniformGrid[cores];
 				}
 
@@ -761,9 +1012,33 @@ namespace Fraktalia.VoxelGen.Visualisation
 				Vector3Int offset = new Vector3Int();
 				// Stardust edit: in whole numbers (was ConvertLocalToInner of start, which rounds down). At some root sizes 3/4 of the width came
 				// out as 49151.99, so the last cells were read one voxel off: a crack along their edge, 7 m wide on a planet.
-				offset.x = NativeVoxelTree.CalculateInnerOffset(cellIndex % Cell_Subdivision, Cell_Subdivision);
-				offset.y = NativeVoxelTree.CalculateInnerOffset(cellIndex / Cell_Subdivision % Cell_Subdivision, Cell_Subdivision);
-				offset.z = NativeVoxelTree.CalculateInnerOffset(cellIndex / Cell_Subdivision / Cell_Subdivision, Cell_Subdivision);
+				offset = CellInner(cellIndex);
+				// Stardust edit: cubes left out, and the patches' own sampling.
+				NativeArray<float> grid = UniformGrid[cores];
+				SkipAt[cores] = -1;
+				if (Covered != null && CurrentLOD <= 0) MarkSkipped(cores, patch, offset, innerVoxelSize, lodwidth, LODLength, grid);
+				if (patch)
+				{
+					if (!PatchShown(cellIndex)) { for (int n = 0; n < LODLength; n++) grid[n] = 0f; continue; }
+					int wide = NativeVoxelTree.INNERWIDTH / CoveredWidth, shift = MathUtilities.RightmostBitPosition(wide), flagsAt = LODLength + lodwidth * lodwidth * lodwidth;
+					Vector3Int first = new Vector3Int((offset.x - innerVoxelSize) >> shift, (offset.y - innerVoxelSize) >> shift, (offset.z - innerVoxelSize) >> shift);
+					int reach = (lodwidth + 1) * innerVoxelSize, flags = 1; // the most along any axis: it may lie against a voxel's edge along one and not another
+					for (int axis = 0; axis < 3; axis++) flags = Mathf.Max(flags, ((offset[axis] + reach) >> shift) - first[axis] + 1);
+					for (int z = 0; z < flags; z++)
+						for (int y = 0; y < flags; y++)
+							for (int x = 0; x < flags; x++)
+							{
+								int vx = first.x + x, vy = first.y + y, vz = first.z + z;
+								bool inside = (uint)vx < (uint)CoveredWidth && (uint)vy < (uint)CoveredWidth && (uint)vz < (uint)CoveredWidth;
+								grid[flagsAt + (z * flags + y) * flags + x] = (inside ? CoveredVoxel(vx, vy, vz) : CoveredAt != null && CoveredAt(engine, vx, vy, vz)) ? 1f : 0f;
+							}
+					voxeltogpuhandle = new PatchGridJob
+					{
+						Data = calculators[cores].data, Grid = grid, Offset = offset, FlagFrom = first, Step = innerVoxelSize, Width = BorderedWidth, Wide = wide, WideShift = shift,
+						FlagsAt = flagsAt, FlagWidth = flags, Across = 1 << CoveredLevels,
+					}.Schedule(LODLength, 512, voxeltogpuhandle);
+					continue;
+				}
 				calculators[cores].positionoffset = offset;
 				calculators[cores].Width = BorderedWidth;
 				calculators[cores].Shrink = (int)Shrink;
@@ -794,6 +1069,23 @@ namespace Fraktalia.VoxelGen.Visualisation
 
 			voxeltogpuhandle.Complete();
 			yield return null;
+		}
+
+		// Stardust edit: flags the cubes of a cell whose voxel is covered (patches draw them), or of a patch whose voxel is not.
+		void MarkSkipped(int core, bool patch, Vector3Int offset, int step, int cubes, int at, NativeArray<float> grid)
+		{
+			int wide = NativeVoxelTree.INNERWIDTH / CoveredWidth;
+			if (patch && step * cubes <= wide) return; // within one voxel, and that is covered
+			bool any = false;
+			for (int z = 0, n = at; z < cubes; z++)
+				for (int y = 0; y < cubes; y++)
+					for (int x = 0; x < cubes; x++, n++)
+					{
+						bool skip = CoveredVoxel((offset.x + x * step) / wide, (offset.y + y * step) / wide, (offset.z + z * step) / wide) != patch;
+						grid[n] = skip ? 1f : 0f;
+						any |= skip;
+					}
+			if (any) SkipAt[core] = at;
 		}
 
 		// Stardust edit: called for each cell just before its mesh data is written to its piece, and just after.
@@ -911,7 +1203,16 @@ namespace Fraktalia.VoxelGen.Visualisation
 		{
 			WorkType requiredWorktype = DefineWorkType(region.DimensionModified);
 
-			int lenght = VoxelMeshes.Count;
+			// Stardust edit: patches first, so they are drawn before the cells lose the voxels they cover.
+			if (requiredWorktype != WorkType.Nothing)
+			{
+				bool patchesOnly = QueuePatches(region, requiredWorktype);
+				foreach (int cell in StaleCells) QueuePatch(cell, WorkType.GenerateGeometry);
+				StaleCells.Clear();
+				if (patchesOnly) return;
+			}
+
+			int lenght = CellCount; // Stardust edit (was VoxelMeshes.Count, which has the patches too)
 			if (lenght == 1)
 			{
 				if ((int)WorkInformations[0].CurrentWorktype < (int)requiredWorktype)
@@ -969,7 +1270,7 @@ namespace Fraktalia.VoxelGen.Visualisation
 
 							int index = ci + Cell_Subdivision * (cj + Cell_Subdivision * ck);
 
-							if (index < WorkInformations.Length)
+							if (index < CellCount) // Stardust edit
 							{								
 								if ((int)WorkInformations[index].CurrentWorktype < (int)requiredWorktype)
 								{

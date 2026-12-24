@@ -583,7 +583,7 @@ public class AsteroidBody : MonoBehaviour
             {
                 Results = results, ZStart = next, Width = width, Depth = (byte)depth, VoxelSize = voxelSize, RootSize = g.RootSize, Slots = slots,
                 Offset = offset,
-                Density = g.Data[0], Across = LocalDetail.Any(g) ? 1 << LocalDetail.LevelsOf(g) : 1,
+                Density = g.Data[0], Levels = LocalDetail.Any(g) ? LocalDetail.LevelsOf(g) : 0,
                 S0 = Tree(0), S1 = Tree(1), S2 = Tree(2), S3 = Tree(3), S4 = Tree(4), S5 = Tree(5),
                 S6 = Tree(6), S7 = Tree(7), S8 = Tree(8), S9 = Tree(9), S10 = Tree(10), S11 = Tree(11),
             };
@@ -700,8 +700,10 @@ public class AsteroidBody : MonoBehaviour
         public byte Depth;
         public float VoxelSize, RootSize;
         public Vector3 Offset;
-        /// <summary>How many fine voxels lie along one side of a split one (LocalDetail); 1 when the chunk has none.</summary>
-        public int Across;
+        /// <summary>How many times a split voxel is halved at most (LocalDetail); 0 when the chunk has none.</summary>
+        public int Levels;
+
+        struct Part { public int X, Y, Z, Size; public byte Depth; }
 
         float Share(int slot, int x, int y, int z)
         {
@@ -764,18 +766,32 @@ public class AsteroidBody : MonoBehaviour
                 {
                     int iy = NativeVoxelTree.ConvertLocalToInner((y + 0.5f) * VoxelSize, RootSize);
                     float py = Offset.y + y * VoxelSize;
-                    if (Across > 1 && LocalDetail.NodeAt(Density, ix, iy, iz, Depth).HasChildren())
+                    if (Levels > 0 && LocalDetail.NodeAt(Density, ix, iy, iz, Depth).HasChildren())
                     {
-                        // A split voxel: each of its fine ones, as the share of a coarse voxel it is. The voxel counts once if any of it is rock.
-                        int whole = NativeVoxelTree.INNERWIDTH / Width, part = whole / Across;
-                        float size = VoxelSize / Across, share1 = 1f / (Across * Across * Across);
+                        // A split voxel: each leaf of the tree under it, as the share of a wide voxel it is. The voxel counts once if any of it is rock.
+                        // Sizes are in the finest voxels; a bigger leaf's place is the mean of theirs.
+                        int whole = NativeVoxelTree.INNERWIDTH / Width, across = 1 << Levels, part = whole / across;
+                        float size = VoxelSize / across;
                         bool rock = false;
-                        for (int c = 0; c < Across; c++)
-                        for (int b = 0; b < Across; b++)
-                        for (int a = 0; a < Across; a++)
-                            rock |= Add(x * whole + a * part + part / 2, y * whole + b * part + part / 2, zIndex * whole + c * part + part / 2,
-                                px + a * size, py + b * size, pz + c * size, share1, ref sums, ref share, ref visibleSum,
+                        var stack = new FixedList4096Bytes<Part>();
+                        stack.Add(new Part { Size = across, Depth = Depth });
+                        while (stack.Length > 0)
+                        {
+                            Part p = stack[stack.Length - 1];
+                            stack.RemoveAt(stack.Length - 1);
+                            int sx = x * whole + p.X * part, sy = y * whole + p.Y * part, sz = zIndex * whole + p.Z * part;
+                            if (p.Size > 1 && LocalDetail.NodeAt(Density, sx, sy, sz, p.Depth).HasChildren())
+                            {
+                                int h = p.Size / 2;
+                                for (int c = 0; c < 8; c++)
+                                    stack.Add(new Part { X = p.X + (c & 1) * h, Y = p.Y + ((c >> 1) & 1) * h, Z = p.Z + (c >> 2) * h, Size = h, Depth = (byte)(p.Depth + 1) });
+                                continue;
+                            }
+                            float middle = (p.Size - 1) * 0.5f, side = p.Size / (float)across;
+                            rock |= Add(sx + p.Size * part / 2, sy + p.Size * part / 2, sz + p.Size * part / 2, px + (p.X + middle) * size, py + (p.Y + middle) * size,
+                                pz + (p.Z + middle) * size, side * side * side, ref sums, ref share, ref visibleSum,
                                 ref mx, ref my, ref mz, ref mxx, ref myy, ref mzz, ref mxy, ref myz, ref mzx);
+                        }
                         if (rock) voxels += 1f;
                         continue;
                     }

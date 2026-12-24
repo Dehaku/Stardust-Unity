@@ -103,6 +103,7 @@ public static class AsteroidCutter
         float shift = generator.RootSize / (1 << depth) * 0.5f;
         int fresh = BodyFresh.Dimension(generator);
         cleared.Clear();
+        freshened.Clear();
         // A slice makes no voxel finer (LocalDetail), but where some already are, it cuts them one by one.
         int fine = LocalDetail.Any(generator) ? depth + LocalDetail.LevelsOf(generator) : depth;
         Split(generator, n, d + Vector3.Dot(Vector3.one * shift, n), 0, Vector3.zero, generator.RootSize, depth, fresh, fine, d);
@@ -115,6 +116,13 @@ public static class AsteroidCutter
             for (int i = 0; i < edits; i++) batch[i] = cleared[i];
             for (int layer = 0; layer < layers; layer++) generator._SetVoxels(batch, layer);
             batch.Dispose();
+            if (fresh >= 0 && freshened.Count > 0)
+            {
+                var wall = new NativeArray<NativeVoxelModificationData>(freshened.Count, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+                for (int i = 0; i < wall.Length; i++) wall[i] = freshened[i];
+                generator._SetVoxels(wall, fresh);
+                wall.Dispose();
+            }
             Vector3 half = Vector3.one * (generator.RootSize * 0.5f);
             generator.SetRegionsDirty(half, half, half, 0);
             MarkForRecount(generator);
@@ -124,6 +132,8 @@ public static class AsteroidCutter
 
     // The voxels (or whole cells of them) the cut being made clears.
     static readonly System.Collections.Generic.List<NativeVoxelModificationData> cleared = new System.Collections.Generic.List<NativeVoxelModificationData>();
+    // The voxels of the cut's face, marked fresh in one batch too (among fine voxels there are thousands).
+    static readonly System.Collections.Generic.List<NativeVoxelModificationData> freshened = new System.Collections.Generic.List<NativeVoxelModificationData>();
     static void Clear(Vector3 centre, int level) => cleared.Add(new NativeVoxelModificationData { X = centre.x, Y = centre.y, Z = centre.z, Depth = (byte)level, ID = 0 });
 
     // Finest is the depth of a coarse voxel, FineDepth that of a split one's (the same when the chunk has none), and Plane the plane without the half-voxel shift.
@@ -145,7 +155,7 @@ public static class AsteroidCutter
             if (distance <= 0f)
             {
                 // Voxel centre on the kept side, within a voxel of the plane: the cut face is fresh.
-                if (fresh >= 0) generator._SetVoxel(centre, (byte)level, BodyFresh.Fresh, fresh);
+                if (fresh >= 0) freshened.Add(new NativeVoxelModificationData { X = centre.x, Y = centre.y, Z = centre.z, Depth = (byte)level, ID = BodyFresh.Fresh });
                 return;
             }
             Clear(centre, level);

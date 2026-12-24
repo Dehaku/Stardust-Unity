@@ -40,6 +40,7 @@ public static class BodyRaycast
     static int depth, width;
     static float voxelSize;
     static float coarseSize;
+    static int levels;
     static int coarseWidth, fineAcross; // fine voxels along a split one's side (LocalDetail), 1 when the chunk has none
 
     /// <summary>The nearest hit along the ray within range, looking through Ignore (and triggers).</summary>
@@ -139,7 +140,8 @@ public static class BodyRaycast
         voxelSize = g.GetVoxelSize(depth);
         coarseSize = voxelSize;
         coarseWidth = width;
-        fineAcross = LocalDetail.Any(g) ? 1 << LocalDetail.LevelsOf(g) : 1;
+        levels = LocalDetail.Any(g) ? LocalDetail.LevelsOf(g) : 0;
+        fineAcross = 1 << levels;
         float coarseStep = 0.5f * voxelSize / Mathf.Max(1e-9f, d.magnitude), step = coarseStep;
 
         // Start half a step before the box, so rock right at the box's face is still entered from outside (the
@@ -176,8 +178,8 @@ public static class BodyRaycast
             if (last) return false;
             prev = cur;
             tPrev = tCur;
-            // Half a voxel at a time, whichever voxels the ray is among now (Density has just set Voxel Size to theirs).
-            step = coarseStep * voxelSize / coarseSize;
+            // Half a voxel at a time. Among split voxels, and for the step that comes to them, that is a fine one: a wide step would jump over a hole.
+            step = fineAcross > 1 && (LocalDetail.FineAt(g, o + d * tCur) || LocalDetail.FineAt(g, o + d * (tCur + coarseStep))) ? coarseStep / fineAcross : coarseStep;
         }
     }
 
@@ -211,6 +213,8 @@ public static class BodyRaycast
         if (g == null || !Readable(g)) return 0f;
         // At the voxel's lower corner, where the hull draws its value: a split voxel's first child is there, not at its centre.
         int size = Fraktalia.VoxelGen.NativeVoxelTree.INNERWIDTH / width;
+        if (width != coarseWidth) // among fine voxels; past the last of them, what a fine one would have
+            return LocalDetail.FineDensity(g, x * size, y * size, z * size, size * fineAcross, levels);
         return g.Data[0]._PeekVoxelId_InnerCoordinate(x * size, y * size, z * size, (byte)depth);
     }
 }

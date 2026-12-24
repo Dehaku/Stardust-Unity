@@ -9,18 +9,21 @@ using Unity.Jobs;
 using UnityEngine;
 
 /// <summary>
-/// Finer voxels where a tool touches a body, and only there. A moon's or planet's voxels are 2 to 25 m wide, so a drill's hole or a crater could not be
-/// narrower than that. Before a tool digs it calls Prepare: the hull cells (8 voxels a side, normally) its dig reaches get voxels up to four times
-/// finer, never finer than an asteroid's own half metre, so asteroids stay as they are.
+/// Finer voxels where a tool touches a body, and only there. A moon's or planet's voxels are 1 to 50 m wide, so a drill's hole or a crater could not be
+/// narrower than that. Before a tool digs it calls Prepare: the wide voxels its dig reaches are split into ones of 0.4 to 0.8 m, about an asteroid's own
+/// (BodyResolution.HalvingsFor), whatever the size of the body. Asteroids stay as they are.
 ///
-/// How it is stored: Voxelica's tree is an octree, so a voxel can simply have children. A fine cell's voxels, and those one voxel round it (the
-/// "shell": the mesher and the interpolation look one voxel past a cell), are split. The value at a fine voxel's lower corner, where the hull draws
-/// it, is the blend of the coarse values round it, so the surface does not move and nothing pops when a cell turns fine. A split voxel's first
-/// child has the coarse voxel's own value and position, so a coarse cell next to a fine one reads the same as it did. The hull meshes a cell at the
-/// width in ModularUniformVisualHull.CellDetail; ChunkSkirts hides the hairline between cells of different widths.
+/// How it is stored: Voxelica's tree is an octree, so a voxel can simply have children, down to as many levels as it takes. The value at a fine voxel's
+/// lower corner, where the hull draws it, is how deep it lies under the surface drawn through the wide voxel (ModularUniformVisualHull.WideVoxel), solid two
+/// voxels down, so the ground doesn't move when it is split. Whatever is all rock or all empty stays one big leaf, so only the surface costs memory. The first child has the
+/// wide voxel's own value and position, so the wide voxels next to a split one read the same as they did.
+///
+/// How it is drawn: the hull leaves split voxels out of its cells and draws them as patches (ModularUniformVisualHull.Patches), blocks of 16 fine voxels a
+/// side with their own mesh and collider. A dig meshes the one or two patches it touches. Patches are added as surface appears in them (FindPatches).
+/// ChunkSkirts hides the crack where fine meets wide.
 ///
 /// Rules for tools:
-/// - never edit a fine voxel at the coarse depth: that wipes its children, and an additive edit then starts from a stale value. Ask DepthAt;
+/// - never edit a fine voxel at the wide depth: that wipes its children, and an additive edit then starts from a stale value. Ask DepthAt;
 /// - Prepare queues the new voxels and returns false until they are in the tree. Dig only once it returns true: an edit queued before then is lost;
 /// - a slice (AsteroidCutter.CutAway) never makes voxels fine, but keeps what is.
 ///
@@ -28,24 +31,26 @@ using UnityEngine;
 /// </summary>
 public static class LocalDetail
 {
-    /// <summary>Switches new fine cells off (what is fine already stays fine).</summary>
+    /// <summary>Switches new fine voxels off (what is fine already stays fine).</summary>
     public static bool Enabled = true;
-    /// <summary>
-    /// The most fine cells of 8 voxels a side one body may have, and as much surface of bigger cells (12 or 6 of 16 voxels): a cell can cost as much as
-    /// a whole coarse chunk to mesh, and one of 16 voxels takes about 4 MB.
-    /// </summary>
-    public static int MaxCells = Application.platform == RuntimePlatform.WebGLPlayer ? 24 : 48;
-    static int CellsAllowed(int cellWidth) => Mathf.Max(4, MaxCells * 64 / (cellWidth * cellWidth));
+    /// <summary>The most patches one body may have before tools dig its wide voxels again. Each is a mesh of its own to draw.</summary>
+    public static int MaxPatches = Application.platform == RuntimePlatform.WebGLPlayer ? 250 : 600;
+    /// <summary>How far past a dig the voxels are split, in fine voxels: the hole's wall has to end among fine ones.</summary>
+    const float Margin = 2.5f;
 
-    /// <summary>What a chunk's fine cells are.</summary>
+    /// <summary>What of a chunk is split.</summary>
     sealed class Map
     {
         public ModularUniformVisualHull Hull;
-        public int Depth, Width, Cells, CellWidth, Levels;
-        /// <summary>A bit for every voxel (coarse, x + y * Width + z * Width²) that is split: the fine cells' and their shells'. Null: none.</summary>
+        public int Depth, Width, Levels;
+        /// <summary>A bit for every wide voxel (x + y * Width + z * Width²) that is split. Null: none. The hull has the same array.</summary>
         public ulong[] Mask;
         /// <summary>Fine voxels are queued but not in the tree yet.</summary>
         public bool Pending;
+        /// <summary>It stays split less far than it may be (see Upgrade).</summary>
+        public bool Kept;
+        /// <summary>The patches the hull has, by their place among the chunk's blocks of 16 fine voxels.</summary>
+        public readonly HashSet<int> Patches = new HashSet<int>();
 
         public bool Fine(int x, int y, int z)
         {
@@ -56,23 +61,36 @@ public static class LocalDetail
 
         public void Set(int x, int y, int z)
         {
-            Mask ??= new ulong[(Width * Width * Width + 63) >> 6];
+            if (Mask == null) { Mask = new ulong[(Width * Width * Width + 63) >> 6]; Share(); }
             int i = (z * Width + y) * Width + x;
             Mask[i >> 6] |= 1UL << (i & 63);
         }
+
+        public void Share() { Hull.Covered = Mask; Hull.CoveredWidth = Width; Hull.CoveredLevels = Levels; }
     }
 
     static readonly ConditionalWeakTable<VoxelGenerator, Map> maps = new ConditionalWeakTable<VoxelGenerator, Map>();
 
+#if UNITY_EDITOR
+    [UnityEditor.InitializeOnLoadMethod]
+#endif
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    static void Install()
+    {
+        ModularUniformVisualHull.CoveredAt = CoveredAt;
+        ModularUniformVisualHull.FindPatches = FindPatches;
+    }
+
     // ------------------------------------------------------------------ readouts
 
-    /// <summary>Milliseconds the last cells took to make on the main thread, how many they were, and the voxels queued for them.</summary>
+    /// <summary>Milliseconds the last voxels took to split on the main thread, how many wide ones they were, and the edits queued for them.</summary>
     public static float LastMs { get; private set; }
     public static int LastCells { get; private set; }
     public static int LastVoxels { get; private set; }
-    /// <summary>The Mass the body's count changed by when its last cells turned fine (see Refine).</summary>
+    /// <summary>The Mass the body's count changed by when its last voxels were split (see Refine).</summary>
     public static float LastMassChange { get; private set; }
     static readonly Unity.Profiling.ProfilerMarker RefineMarker = new Unity.Profiling.ProfilerMarker("Stardust.LocalDetail.Refine");
+    static readonly Unity.Profiling.ProfilerMarker PatchesMarker = new Unity.Profiling.ProfilerMarker("Stardust.LocalDetail.FindPatches");
 
     // ------------------------------------------------------------------ asking
 
@@ -93,14 +111,24 @@ public static class LocalDetail
         return map.Fine(Mathf.FloorToInt(local.x * s), Mathf.FloorToInt(local.y * s), Mathf.FloorToInt(local.z * s));
     }
 
-    /// <summary>Whether the chunk's coarse voxel (x, y, z) is split into fine ones.</summary>
+    /// <summary>Whether the chunk's wide voxel (x, y, z) is split into fine ones.</summary>
     public static bool FineVoxel(VoxelGenerator g, int x, int y, int z) => g != null && maps.TryGetValue(g, out Map map) && map.Fine(x, y, z);
 
-    /// <summary>How many times finer (as halvings) this hull cell of the chunk is meshed.</summary>
-    public static int DetailOfCell(VoxelGenerator g, int cell) => g != null && maps.TryGetValue(g, out Map map) && map.Hull != null ? map.Hull.DetailOf(cell) : 0;
+    /// <summary>FineVoxel, or a neighbouring chunk's when the voxel is past this one's edge.</summary>
+    static bool CoveredAt(VoxelGenerator g, int x, int y, int z)
+    {
+        if (g == null || !maps.TryGetValue(g, out Map map)) return false;
+        int w = map.Width, dx = x < 0 ? -1 : x >= w ? 1 : 0, dy = y < 0 ? -1 : y >= w ? 1 : 0, dz = z < 0 ? -1 : z >= w ? 1 : 0;
+        if (dx == 0 && dy == 0 && dz == 0) return map.Fine(x, y, z);
+        return g.Neighbours != null && FineVoxel(g.Neighbours[13 + dx + dy * 3 + dz * 9], x - dx * w, y - dy * w, z - dz * w);
+    }
 
     /// <summary>The depth to edit at, at this point of the chunk's own space.</summary>
     public static int DepthAt(VoxelGenerator g, Vector3 local) => AsteroidCutter.EditDepth(g) + (FineAt(g, local) ? LevelsOf(g) : 0);
+
+    /// <summary>The density at an inner coordinate as the fine voxels there have it, or would have it if they were split.</summary>
+    public static float FineDensity(VoxelGenerator g, int x, int y, int z, int wide, int levels) => FineVoxel(g, x / wide, y / wide, z / wide)
+        ? g.Data[0]._PeekVoxelId_InnerCoordinate(x, y, z, 16) : ModularUniformVisualHull.Unsplit(g.Data[0], x, y, z, wide, 1 << levels);
 
     /// <summary>The voxel spacing, in metres, a dig on this body gets (its fine one).</summary>
     public static float DigSpacing(AsteroidBody body)
@@ -109,55 +137,56 @@ public static class LocalDetail
         return Enabled ? spacing / (1 << LevelsFor(spacing)) : spacing;
     }
 
-    /// <summary>Fine cells on the body now.</summary>
+    /// <summary>Patches of fine voxels on the body now.</summary>
     public static int CountCells(AsteroidBody body)
     {
         int count = 0;
         if (body != null)
-            foreach (VoxelGenerator g in body.Chunks)
-                if (g != null && maps.TryGetValue(g, out Map map) && map.Hull != null && map.Hull.CellDetail != null)
-                    foreach (byte b in map.Hull.CellDetail) if (b > 0) count++;
+            foreach (VoxelGenerator g in body.Chunks) if (g != null && maps.TryGetValue(g, out Map map)) count += map.Patches.Count;
         return count;
     }
 
-    // ------------------------------------------------------------------ making cells fine
+    // ------------------------------------------------------------------ splitting voxels
 
     static readonly List<Vector3Int> wanted = new List<Vector3Int>();
     static readonly Dictionary<VoxelGenerator, List<Vector3Int>> work = new Dictionary<VoxelGenerator, List<Vector3Int>>();
 
     /// <summary>
-    /// Makes the hull cells a sphere (world space) reaches fine. True when a tool may dig there now: they are fine and in the tree, or this body can't
-    /// or needn't have finer ones (its voxels are small, or it has as many as it may). False: ask again next step, and don't dig yet.
+    /// Splits the wide voxels a sphere (world space) reaches. True when a tool may dig there now: they are split and in the tree, or this body can't
+    /// or needn't have finer ones (its voxels are small, or it has as many patches as it may). False: ask again next step, and don't dig yet.
     /// </summary>
     public static bool Prepare(AsteroidBody body, Vector3 world, float radius) => Prepare(body, world, radius, out _);
 
-    /// <summary>Prepare, and whether any cell the sphere reaches is fine.</summary>
+    /// <summary>Prepare, and whether any voxel the sphere reaches is split.</summary>
     public static bool Prepare(AsteroidBody body, Vector3 world, float radius, out bool fine)
     {
         fine = false;
         if (body == null || !BodyRefill.GridOf(body, out BodyGrid grid)) return true;
         float scale = Mathf.Abs(body.transform.lossyScale.x);
         int levels = LevelsFor(grid.Voxel * scale);
-        if (levels == 0 || body.Generator.SubdivisionPower != 2) return true;
+        if (levels == 0 || body.Generator.SubdivisionPower != 2 || MapOf(body.Generator, levels) == null) return true;
 
-        Map first = MapOf(body.Generator, levels);
-        if (first == null) return true;
-        int cellsAcross = first.Cells * grid.PerAxis;
-        float cell = first.CellWidth * grid.Voxel;
+        if (maps.TryGetValue(body.Generator, out Map known) && known.Kept) levels = known.Levels;
+
+        // Wide voxels are split a block at a time, so that a patch (16 fine voxels) is all split or all not.
+        int block = 1 << Mathf.Max(0, 4 - levels), across = grid.Total / block;
+        float size = block * grid.Voxel;
         Vector3 centre = body.transform.InverseTransformPoint(world) + Vector3.one * grid.Half; // from the grid's corner
-        // A little past the dig: the wall of a hole ends inside a fine cell, not at a coarse one's edge.
-        float r = radius / Mathf.Max(1e-6f, scale) + 0.5f * grid.Voxel;
-        Vector3Int lo = Vector3Int.Max(Vector3Int.zero, Vector3Int.FloorToInt((centre - Vector3.one * r) / cell));
-        Vector3Int hi = Vector3Int.Min(Vector3Int.one * (cellsAcross - 1), Vector3Int.FloorToInt((centre + Vector3.one * r) / cell));
+        float r = radius / Mathf.Max(1e-6f, scale) + Margin * grid.Voxel / (1 << levels);
+        Vector3Int lo = Vector3Int.Max(Vector3Int.zero, Vector3Int.FloorToInt((centre - Vector3.one * r) / size));
+        Vector3Int hi = Vector3Int.Min(Vector3Int.one * (across - 1), Vector3Int.FloorToInt((centre + Vector3.one * r) / size));
 
         wanted.Clear();
+        bool old = false;
         for (int z = lo.z; z <= hi.z; z++)
         for (int y = lo.y; y <= hi.y; y++)
         for (int x = lo.x; x <= hi.x; x++)
         {
-            Vector3 near = Vector3.Max(new Vector3(x, y, z) * cell, Vector3.Min(centre, new Vector3(x + 1, y + 1, z + 1) * cell));
+            Vector3 near = Vector3.Max(new Vector3(x, y, z) * size, Vector3.Min(centre, new Vector3(x + 1, y + 1, z + 1) * size));
             if ((near - centre).sqrMagnitude > r * r) continue;
-            VoxelGenerator g = body.ChunkAt(new Vector3Int(x / first.Cells, y / first.Cells, z / first.Cells));
+            var from = new Vector3Int(x, y, z) * block;
+            var hash = new Vector3Int(from.x / grid.Width, from.y / grid.Width, from.z / grid.Width);
+            VoxelGenerator g = body.ChunkAt(hash);
             if (g == null) continue;
             Map map = MapOf(g, levels);
             if (map == null) return true;
@@ -166,31 +195,34 @@ public static class LocalDetail
                 if (g.VoxelTreeDirty || g.IsUpdatingVoxelTree) return false;
                 map.Pending = false;
             }
-            if (map.Hull.DetailOf(CellIndex(map, x, y, z)) > 0) { fine = true; continue; }
+            from -= hash * grid.Width;
+            if (AllFine(map, from, block)) { fine = true; old |= map.Levels < levels; continue; }
             if (!BodyRaycast.Readable(g)) return false;
-            if (IsEmpty(g, map, x, y, z)) continue; // nothing to dig, now or later
+            if (IsEmpty(g, map, from, block)) continue; // nothing to dig, now or later
+            old |= map.Mask != null && map.Levels < levels;
             wanted.Add(new Vector3Int(x, y, z));
         }
-        if (!Enabled || wanted.Count == 0) return true;
+        if (!Enabled || (wanted.Count == 0 && !old)) return true;
 
         // The new voxels are worked out from the ones there now, so nothing may be waiting to change them.
         foreach (VoxelGenerator g in body.Chunks)
             if (g != null && (!BodyRaycast.Readable(g) || g.VoxelTreeDirty || g.Locked || AsteroidBody.WorldPending(g))) return false;
-
-        int allowed = CellsAllowed(first.CellWidth), room = allowed - CountCells(body);
-        if (room < wanted.Count) room = allowed - DropSpent(body);
-        if (room <= 0) return true;
-        if (wanted.Count > room)
-        {
-            Vector3Int at = Vector3Int.FloorToInt(centre / cell); // the nearest ones first
-            wanted.Sort((a, b) => (a - at).sqrMagnitude.CompareTo((b - at).sqrMagnitude));
-            wanted.RemoveRange(room, wanted.Count - room);
-        }
-        Refine(body, grid, levels, first.Cells, first.CellWidth);
+        if (old) { Upgrade(body, grid, levels); return false; }
+        if (CountCells(body) >= MaxPatches) return true;
+        Refine(body, grid, levels, block);
+        fine = true;
         return false;
     }
 
-    static int CellIndex(Map map, int x, int y, int z) => (z % map.Cells * map.Cells + y % map.Cells) * map.Cells + x % map.Cells;
+    static bool AllFine(Map map, Vector3Int from, int block)
+    {
+        if (map.Mask == null) return false;
+        for (int z = 0; z < block; z++)
+        for (int y = 0; y < block; y++)
+        for (int x = 0; x < block; x++)
+            if (!map.Fine(from.x + x, from.y + y, from.z + z)) return false;
+        return true;
+    }
 
     static Map MapOf(VoxelGenerator g, int levels)
     {
@@ -198,8 +230,8 @@ public static class LocalDetail
         var hull = g.GetComponentInChildren<ModularUniformVisualHull>();
         if (hull == null) return null;
         int depth = AsteroidCutter.EditDepth(g), width = g.GetBlockWidth(depth);
-        map = new Map { Hull = hull, Depth = depth, Width = width, Cells = hull.Cell_Subdivision, CellWidth = hull.width, Levels = levels };
-        if (map.Cells * map.CellWidth != width) return null;
+        if (hull.Cell_Subdivision * hull.width != width || width << levels < ModularUniformVisualHull.PatchWidth) return null;
+        map = new Map { Hull = hull, Depth = depth, Width = width, Levels = levels };
         maps.Add(g, map);
         return map;
     }
@@ -216,89 +248,263 @@ public static class LocalDetail
         return node;
     }
 
-    static int Log2(int v) { int n = 0; while (v > 1) { v >>= 1; n++; } return n; }
-
-    /// <summary>Whether a cell (body-wide cell coordinates) holds no rock at all, not even the faint kind under the surface level.</summary>
-    static bool IsEmpty(VoxelGenerator g, Map map, int x, int y, int z)
+    /// <summary>Whether a block of wide voxels holds no rock at all, nor do the voxels past it that its cubes reach to.</summary>
+    static bool IsEmpty(VoxelGenerator g, Map map, Vector3Int from, int block)
     {
-        int size = NativeVoxelTree.INNERWIDTH / map.Cells, half = size / 2;
-        NativeVoxelNode node = NodeAt(g.Data[0], x % map.Cells * size + half, y % map.Cells * size + half, z % map.Cells * size + half, Log2(map.Cells));
-        return !node.HasChildren() && node._voxelID == 0;
-    }
-
-    /// <summary>Lets fine cells with no rock left in them be coarse again. Returns how many fine cells the body still has.</summary>
-    static int DropSpent(AsteroidBody body)
-    {
-        int left = 0;
-        foreach (VoxelGenerator g in body.Chunks)
-        {
-            if (g == null || !maps.TryGetValue(g, out Map map) || map.Hull == null || map.Hull.CellDetail == null) continue;
-            byte[] detail = map.Hull.CellDetail;
-            for (int i = 0; i < detail.Length; i++)
-            {
-                if (detail[i] == 0) continue;
-                // Its voxels stay marked as split (they may be a neighbour's shell): only the mesh goes back.
-                if (IsEmpty(g, map, i % map.Cells, i / map.Cells % map.Cells, i / map.Cells / map.Cells)) detail[i] = 0;
-                else left++;
-            }
-        }
-        return left;
+        int size = NativeVoxelTree.INNERWIDTH / map.Width;
+        for (int z = 0; z <= block; z++)
+        for (int y = 0; y <= block; y++)
+        for (int x = 0; x <= block; x++)
+            if (g.Data[0]._PeekVoxelId_InnerCoordinate((from.x + x) * size, (from.y + y) * size, (from.z + z) * size, 16) > 0) return false;
+        return true;
     }
 
     /// <summary>
-    /// Splits the voxels of the cells in Wanted and one voxel round them, and marks the cells to be meshed finer. A voxel that is split already is left
-    /// as it is (it may have been dug), and one whose surroundings are all alike stays one leaf of the tree.
+    /// Splits the voxels of the blocks in Wanted; one that is split already is left as it is (it may have been dug).
     ///
-    /// The drawn surface stays where it is. A coarse voxel counts as evenly solid across its whole width and the fine ones follow the surface drawn through
-    /// it, so the body's count would change; the job steepens the density just under the surface until it doesn't, as far as it can. What change is left
-    /// goes into the body's ledger at once, so it is never taken for rock a tool dug out.
+    /// The drawn surface stays where it is, but a wide voxel counts as evenly solid across its whole width and the fine ones follow the surface drawn
+    /// through it, so the body's count changes a little. That goes into the body's ledger at once, so it is never taken for rock a tool dug out.
     /// </summary>
-    static void Refine(AsteroidBody body, in BodyGrid grid, int levels, int cells, int cellWidth)
+    static void Refine(AsteroidBody body, in BodyGrid grid, int levels, int block)
     {
         using var marker = RefineMarker.Auto();
         var clock = System.Diagnostics.Stopwatch.StartNew();
         work.Clear();
-        int total = grid.Total, queued = 0;
-        double change = 0;
-        foreach (Vector3Int c in wanted)
+        foreach (Vector3Int b in wanted)
         {
-            var hash = new Vector3Int(c.x / cells, c.y / cells, c.z / cells);
-            VoxelGenerator own = body.ChunkAt(hash);
-            Map ownMap = MapOf(own, levels);
-            ownMap.Hull.CellDetail ??= new byte[cells * cells * cells];
-            ownMap.Hull.CellDetail[CellIndex(ownMap, c.x, c.y, c.z)] = (byte)levels;
-
-            Vector3Int from = Vector3Int.Max(Vector3Int.zero, c * cellWidth - Vector3Int.one), to = Vector3Int.Min(Vector3Int.one * (total - 1), (c + Vector3Int.one) * cellWidth);
-            for (int z = from.z; z <= to.z; z++)
-            for (int y = from.y; y <= to.y; y++)
-            for (int x = from.x; x <= to.x; x++)
+            Vector3Int from = b * block;
+            var hash = new Vector3Int(from.x / grid.Width, from.y / grid.Width, from.z / grid.Width);
+            VoxelGenerator g = body.ChunkAt(hash);
+            Map map = MapOf(g, levels);
+            from -= hash * grid.Width;
+            if (!work.TryGetValue(g, out List<Vector3Int> list)) work[g] = list = new List<Vector3Int>();
+            for (int z = 0; z < block; z++)
+            for (int y = 0; y < block; y++)
+            for (int x = 0; x < block; x++)
             {
-                var h = new Vector3Int(x / grid.Width, y / grid.Width, z / grid.Width);
-                VoxelGenerator g = h == hash ? own : body.ChunkAt(h);
-                if (g == null) continue;
-                Map map = g == own ? ownMap : MapOf(g, levels);
-                if (map == null) continue;
-                var v = new Vector3Int(x - h.x * grid.Width, y - h.y * grid.Width, z - h.z * grid.Width);
+                Vector3Int v = from + new Vector3Int(x, y, z);
                 if (map.Fine(v.x, v.y, v.z)) continue;
                 map.Set(v.x, v.y, v.z);
-                if (!work.TryGetValue(g, out List<Vector3Int> list)) work[g] = list = new List<Vector3Int>();
                 list.Add(v);
             }
         }
+        double change = Split(work, grid.Depth, grid.Depth + levels);
 
+        // The cells the voxels were in, and those beside them (their skirts follow the hole), are meshed again.
+        foreach (Vector3Int b in wanted) Stale(body, grid, b * block, block);
+        Finish(body, grid, block, change, clock);
+    }
+
+    /// <summary>
+    /// Brings a body whose voxels are split less far than they may be now up to date: a save from the first version of this, which halved twice at most, and
+    /// split a stretch of 32 voxels round every dig. What nobody dug there becomes wide voxels again; only what was dug is split the rest of the way. A
+    /// body with more of that than it may have patches stays as it is, and tools go on digging it in the voxels it has.
+    /// </summary>
+    static void Upgrade(AsteroidBody body, in BodyGrid grid, int levels)
+    {
+        using var marker = RefineMarker.Auto();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        double change = 0;
+        int block = 1 << Mathf.Max(0, 4 - levels), dugBlocks = 0;
+        var jobs = new List<(VoxelGenerator chunk, Map map, HashSet<Vector3Int> dug, NativeList<NativeVoxelModificationData_Inner> plain, double change)>();
+        foreach (VoxelGenerator g in body.Chunks)
+        {
+            if (g == null || !maps.TryGetValue(g, out Map map) || map.Levels >= levels) continue;
+            var dug = new HashSet<Vector3Int>();
+            var plain = new NativeList<NativeVoxelModificationData_Inner>(1024, Allocator.TempJob);
+            double back = 0;
+            if (map.Mask != null)
+            {
+                var mask = new NativeArray<ulong>(map.Mask, Allocator.TempJob);
+                var found = new NativeList<Vector3Int>(256, Allocator.TempJob);
+                new FindDugJob { Tree = g.Data[0], Mask = mask, Dug = found, Width = map.Width, Across = 1 << map.Levels }.Run();
+                for (int k = 0; k < found.Length; k++) dug.Add(found[k] / block);
+                using var delta = new NativeReference<double>(Allocator.TempJob);
+                var keep = new NativeHashSet<Vector3Int>(dug.Count + 1, Allocator.TempJob);
+                foreach (Vector3Int d in dug) keep.Add(d);
+                new JoinVoxelsJob { Tree = g.Data[0], Mask = mask, Keep = keep, Result = plain, Change = delta, Width = map.Width, Across = 1 << map.Levels, Block = block, Depth = (byte)map.Depth }.Run();
+                back = delta.Value;
+                keep.Dispose(); mask.Dispose(); found.Dispose();
+            }
+            dugBlocks += dug.Count;
+            jobs.Add((g, map, dug, plain, back));
+        }
+
+        // A dug voxel takes about as many patches as a level sheet through it, and half again.
+        int sheet = 1 << Mathf.Max(0, 2 * (levels - 4));
+        if (dugBlocks * sheet * 3 / 2 > MaxPatches * 2)
+        {
+            int kept = levels;
+            foreach (var job in jobs) { kept = Mathf.Min(kept, job.map.Levels); job.plain.Dispose(); }
+            foreach (VoxelGenerator g in body.Chunks) if (g != null && maps.TryGetValue(g, out Map map)) { map.Kept = true; if (map.Mask == null) map.Levels = kept; }
+            return;
+        }
+
+        wanted.Clear();
+        foreach (var (g, map, dug, plain, back) in jobs)
+        {
+            change += back;
+            int per = 1 << map.Levels;
+            var fine = new List<Vector3Int>();
+            var wide = new List<Vector3Int>();
+            foreach (Vector3Int d in dug)
+                for (int k = 0; k < block * block * block; k++)
+                {
+                    Vector3Int v = d * block + new Vector3Int(k % block, k / block % block, k / block / block);
+                    if (map.Fine(v.x, v.y, v.z)) for (int c = 0; c < per * per * per; c++) fine.Add(v * per + new Vector3Int(c % per, c / per % per, c / per / per));
+                    else wide.Add(v);
+                }
+            if (map.Mask != null)
+                for (int i = 0; i < map.Width * map.Width * map.Width; i++)
+                    if ((map.Mask[i >> 6] & (1UL << (i & 63))) != 0) wanted.Add(new Vector3Int(i % map.Width, i / map.Width % map.Width, i / map.Width / map.Width) + g.ChunkHash * grid.Width);
+            work.Clear(); work[g] = fine;
+            change += Split(work, grid.Depth + map.Levels, grid.Depth + levels);
+            work.Clear(); work[g] = wide;
+            change += Split(work, grid.Depth, grid.Depth + levels);
+            if (plain.Length > 0) { g._SetVoxels_Inner(plain.AsArray(), 0); map.Pending = true; }
+            plain.Dispose();
+
+            map.Levels = levels;
+            map.Patches.Clear();
+            map.Hull.ResetPatches();
+            if (map.Mask == null) continue;
+            System.Array.Clear(map.Mask, 0, map.Mask.Length);
+            foreach (Vector3Int d in dug)
+                for (int k = 0; k < block * block * block; k++) { Vector3Int v = d * block + new Vector3Int(k % block, k / block % block, k / block / block); map.Set(v.x, v.y, v.z); wanted.Add(v + g.ChunkHash * grid.Width); }
+            map.Share();
+        }
+        foreach (Vector3Int v in wanted) Stale(body, grid, v, 1);
+        Finish(body, grid, 1, change, clock);
+    }
+
+    /// <summary>
+    /// The split voxels of a first-version save that were dug since. It filled them with the blend of the wide corners, stretched round the surface level by
+    /// one number a split; where no one number gives all a voxel's values, something took rock out.
+    /// </summary>
+    [BurstCompile]
+    struct FindDugJob : IJob
+    {
+        [NativeDisableContainerSafetyRestriction] public NativeVoxelTree Tree;
+        [ReadOnly] public NativeArray<ulong> Mask;
+        public NativeList<Vector3Int> Dug;
+        public int Width, Across;
+
+        public void Execute()
+        {
+            int step = NativeVoxelTree.INNERWIDTH / Width, part = step / Across;
+            const float surface = AsteroidBody.SurfaceLevel;
+            for (int i = 0; i < Width * Width * Width; i++)
+            {
+                if ((Mask[i >> 6] & (1UL << (i & 63))) == 0) continue;
+                var voxel = new Vector3Int(i % Width, i / Width % Width, i / Width / Width);
+                Vector3Int v = voxel * step;
+                float c000 = At(v.x, v.y, v.z), c100 = At(v.x + step, v.y, v.z), c010 = At(v.x, v.y + step, v.z), c110 = At(v.x + step, v.y + step, v.z);
+                float c001 = At(v.x, v.y, v.z + step), c101 = At(v.x + step, v.y, v.z + step), c011 = At(v.x, v.y + step, v.z + step), c111 = At(v.x + step, v.y + step, v.z + step);
+                float least = 0.65f, most = 4.1f;
+                for (int n = 1; n < Across * Across * Across; n++)
+                {
+                    int x = n % Across, y = n / Across % Across, z = n / Across / Across;
+                    float fx = x / (float)Across, fy = y / (float)Across, fz = z / (float)Across;
+                    float off = Mathf.Lerp(Mathf.Lerp(Mathf.Lerp(c000, c100, fx), Mathf.Lerp(c010, c110, fx), fy), Mathf.Lerp(Mathf.Lerp(c001, c101, fx), Mathf.Lerp(c011, c111, fx), fy), fz) - surface;
+                    float value = At(v.x + x * part, v.y + y * part, v.z + z * part), is1 = value - surface;
+                    if (Mathf.Abs(off) < 1f) { if (Mathf.Abs(is1) > 5f) most = 0f; continue; }
+                    float a = (is1 - 1f) / off, b = (is1 + 1f) / off;
+                    least = Mathf.Max(least, Mathf.Min(a, b));
+                    if (value > 0f && value < 255f) most = Mathf.Min(most, Mathf.Max(a, b)); // at either end the stretch may have been more
+                    else if (value > 0f != off > 0f) most = 0f;
+                }
+                if (least > most) Dug.Add(voxel);
+            }
+        }
+
+        float At(int x, int y, int z) => Tree._PeekVoxelId_InnerCoordinate(x, y, z, 16);
+    }
+
+    /// <summary>Makes every split voxel wide again but those in the blocks to keep. Its first fine voxel has the wide one's own value.</summary>
+    [BurstCompile]
+    struct JoinVoxelsJob : IJob
+    {
+        [NativeDisableContainerSafetyRestriction] public NativeVoxelTree Tree;
+        [ReadOnly] public NativeArray<ulong> Mask;
+        [ReadOnly] public NativeHashSet<Vector3Int> Keep;
+        public NativeList<NativeVoxelModificationData_Inner> Result;
+        public NativeReference<double> Change;
+        public int Width, Across, Block;
+        public byte Depth;
+
+        public void Execute()
+        {
+            int step = NativeVoxelTree.INNERWIDTH / Width, part = step / Across, all = Across * Across * Across;
+            double change = 0;
+            for (int i = 0; i < Width * Width * Width; i++)
+            {
+                if ((Mask[i >> 6] & (1UL << (i & 63))) == 0) continue;
+                var voxel = new Vector3Int(i % Width, i / Width % Width, i / Width / Width);
+                if (Keep.Contains(voxel / Block)) continue;
+                Vector3Int v = voxel * step;
+                float sum = 0f;
+                for (int n = 0; n < all; n++) sum += Mathf.Max(0f, Tree._PeekVoxelId_InnerCoordinate(v.x + n % Across * part, v.y + n / Across % Across * part, v.z + n / Across / Across * part, 16) - AsteroidBody.SurfaceLevel);
+                int own = Tree._PeekVoxelId_InnerCoordinate(v.x, v.y, v.z, 16);
+                change += Mathf.Max(0f, own - AsteroidBody.SurfaceLevel) - sum / all;
+                Result.Add(new NativeVoxelModificationData_Inner { X = v.x + step / 2, Y = v.y + step / 2, Z = v.z + step / 2, Depth = Depth, ID = own });
+            }
+            Change.Value = change;
+        }
+    }
+
+    /// <summary>Marks the hull cells of a block of wide voxels (body-wide), and of those round it, to be meshed again.</summary>
+    static void Stale(AsteroidBody body, in BodyGrid grid, Vector3Int from, int block)
+    {
+        int total = grid.Total;
+        Vector3Int lo = Vector3Int.Max(Vector3Int.zero, from - Vector3Int.one), hi = Vector3Int.Min(Vector3Int.one * (total - 1), from + Vector3Int.one * block);
+        int cell = Mathf.Max(1, body.Generator.GetComponentInChildren<ModularUniformVisualHull>().width);
+        for (int z = lo.z / cell; z <= hi.z / cell; z++)
+        for (int y = lo.y / cell; y <= hi.y / cell; y++)
+        for (int x = lo.x / cell; x <= hi.x / cell; x++)
+        {
+            int cells = grid.Width / cell;
+            VoxelGenerator g = body.ChunkAt(new Vector3Int(x / cells, y / cells, z / cells));
+            Map map = g != null ? MapOf(g, LevelsOf(g)) : null;
+            map?.Hull.StaleCells.Add((z % cells * cells + y % cells) * cells + x % cells);
+        }
+    }
+
+    /// <summary>Has what is in Wanted (blocks of this many wide voxels) drawn again, and puts the change of the count in the ledger.</summary>
+    static void Finish(AsteroidBody body, in BodyGrid grid, int block, double change, System.Diagnostics.Stopwatch clock)
+    {
+        // One region for each chunk round all that changed.
+        Vector3 min = Vector3.positiveInfinity, max = Vector3.negativeInfinity;
+        foreach (Vector3Int b in wanted) { Vector3 at = (Vector3)(b * block) * grid.Voxel; min = Vector3.Min(min, at); max = Vector3.Max(max, at + Vector3.one * (block * grid.Voxel)); }
+        if (wanted.Count > 0) Dirty(body, grid, min - Vector3.one * (0.5f * grid.Voxel), max + Vector3.one * (0.5f * grid.Voxel));
+
+        float metres = grid.Voxel * Mathf.Abs(body.transform.lossyScale.x);
+        LastMassChange = (float)(change / AsteroidBody.VisibleRange * AsteroidOres.MassPerCubicMetre * metres * metres * metres);
+        body.AdjustForDetail(LastMassChange);
+        LastCells = wanted.Count;
+        LastMs = (float)clock.Elapsed.TotalMilliseconds;
+        HitchLog.Tag("local detail");
+    }
+
+    /// <summary>Splits the listed voxels (of depth From) down to depth To, blending between voxels of depth From. Returns the change of the count, in whole wide voxels' units.</summary>
+    static double Split(Dictionary<VoxelGenerator, List<Vector3Int>> lists, int from, int to)
+    {
         // Every chunk is read before any is queued: they read each other's edges.
         var jobs = new List<(VoxelGenerator chunk, NativeArray<Vector3Int> voxels, NativeList<NativeVoxelModificationData_Inner> result, NativeReference<double> change)>();
         JobHandle all = default;
-        foreach (var pair in work)
+        double total = 0;
+        LastVoxels = 0;
+        foreach (var pair in lists)
         {
+            if (pair.Value.Count == 0) continue;
             var voxels = new NativeArray<Vector3Int>(pair.Value.Count, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
             for (int i = 0; i < voxels.Length; i++) voxels[i] = pair.Value[i];
-            var result = new NativeList<NativeVoxelModificationData_Inner>(1024, Allocator.TempJob);
+            var result = new NativeList<NativeVoxelModificationData_Inner>(4096, Allocator.TempJob);
             var delta = new NativeReference<double>(Allocator.TempJob);
+            maps.TryGetValue(pair.Key, out Map map);
             all = JobHandle.CombineDependencies(all, new SplitVoxelsJob
             {
-                Tree = pair.Key.Data[0], Voxels = voxels, Result = result, Change = delta, Across = 1 << levels, FineDepth = (byte)(grid.Depth + levels),
-                Step = NativeVoxelTree.INNERWIDTH / grid.Width,
+                Tree = pair.Key.Data[0], Voxels = voxels, Result = result, Change = delta, Across = 1 << (to - from), Depth = (byte)from, Step = NativeVoxelTree.INNERWIDTH >> from,
+                Whole = 1.0 / (1L << (3 * (from - map.Depth))),
             }.Schedule());
             jobs.Add((pair.Key, voxels, result, delta));
         }
@@ -312,29 +518,15 @@ public static class LocalDetail
                 maps.TryGetValue(chunk, out Map map);
                 map.Pending = true;
             }
-            queued += result.Length;
-            change += delta.Value;
+            LastVoxels += result.Length;
+            total += delta.Value;
             voxels.Dispose(); result.Dispose(); delta.Dispose();
         }
-
-        // The cells and the ones beside them (their skirts depend on it) are meshed again, once each.
-        foreach (Vector3Int c in wanted)
-        {
-            Vector3 min = (Vector3)(c * cellWidth) * grid.Voxel, size = Vector3.one * (cellWidth * grid.Voxel);
-            Dirty(body, grid, min - Vector3.one * (0.5f * grid.Voxel), min + size + Vector3.one * (0.5f * grid.Voxel));
-        }
-
-        float metres = grid.Voxel * Mathf.Abs(body.transform.lossyScale.x);
-        LastMassChange = (float)(change / AsteroidBody.VisibleRange * AsteroidOres.MassPerCubicMetre * metres * metres * metres);
-        body.AdjustForDetail(LastMassChange);
-        LastCells = wanted.Count;
-        LastVoxels = queued;
-        LastMs = (float)clock.Elapsed.TotalMilliseconds;
-        HitchLog.Tag("local detail");
+        return total;
     }
 
-    /// <summary>Marks the cells a box (from the body grid's corner, unscaled) reaches for one rebuild, in every chunk it touches.</summary>
-    public static void Dirty(AsteroidBody body, in BodyGrid grid, Vector3 min, Vector3 max)
+    /// <summary>Marks the patches and cells a box (from the body grid's corner, unscaled) reaches for one rebuild, in every chunk it touches.</summary>
+    static void Dirty(AsteroidBody body, in BodyGrid grid, Vector3 min, Vector3 max)
     {
         foreach (VoxelGenerator g in body.Chunks)
         {
@@ -342,8 +534,7 @@ public static class LocalDetail
             Vector3 corner = (Vector3)g.ChunkHash * grid.Root;
             Vector3 lo = Vector3.Max(min - corner, Vector3.zero), hi = Vector3.Min(max - corner, Vector3.one * (grid.Root * 0.9999f));
             if (lo.x >= hi.x || lo.y >= hi.y || lo.z >= hi.z) continue;
-            // Voxelica's second pass over every changed cell comes out the same (VOXELICA.md), and a fine cell is expensive to mesh twice.
-            g.SupressPostProcess = true;
+            g.SupressPostProcess = true; // Voxelica's second pass over every changed cell comes out the same (VOXELICA.md)
             g.SetRegionsDirty((lo + hi) * 0.5f, (hi - lo) * 0.5f, (hi - lo) * 0.5f, 0, true);
         }
     }
@@ -354,104 +545,170 @@ public static class LocalDetail
         [NativeDisableContainerSafetyRestriction] public NativeVoxelTree Tree;
         [ReadOnly] public NativeArray<Vector3Int> Voxels;
         public NativeList<NativeVoxelModificationData_Inner> Result;
-        /// <summary>By how much the visible density of the voxels changed, in whole coarse voxels' density units.</summary>
+        /// <summary>By how much the visible density of the voxels changed, in whole wide voxels' density units (one listed voxel is Whole of one).</summary>
         public NativeReference<double> Change;
         public int Across, Step;
-        public byte FineDepth;
-        const float Surface = AsteroidBody.SurfaceLevel;
-        const float LeastGain = 0.7f, MostGain = 4f;
+        public byte Depth;
+        public double Whole;
+
+        struct Block { public int X, Y, Z, Size; public byte Depth; }
 
         public void Execute()
         {
-            int fine = Step / Across, half = fine / 2, per = Across * Across * Across;
-            var where = new NativeList<Vector3Int>(Voxels.Length, Allocator.Temp);
-            var blend = new NativeList<float>(Voxels.Length * per, Allocator.Temp);
-            double wanted = 0;
+            int fine = Step / Across;
+            double sum = 0, before = 0, share = 1.0 / ((double)Across * Across * Across);
+            var stack = new NativeList<Block>(64, Allocator.Temp);
             for (int i = 0; i < Voxels.Length; i++)
             {
                 Vector3Int v = Voxels[i] * Step;
                 float c000 = At(v.x, v.y, v.z), c100 = At(v.x + Step, v.y, v.z), c010 = At(v.x, v.y + Step, v.z), c110 = At(v.x + Step, v.y + Step, v.z);
                 float c001 = At(v.x, v.y, v.z + Step), c101 = At(v.x + Step, v.y, v.z + Step), c011 = At(v.x, v.y + Step, v.z + Step), c111 = At(v.x + Step, v.y + Step, v.z + Step);
                 if (c000 == c100 && c000 == c010 && c000 == c110 && c000 == c001 && c000 == c101 && c000 == c011 && c000 == c111) continue;
-                where.Add(v);
-                wanted += Mathf.Max(0f, c000 - Surface);
-                for (int z = 0; z < Across; z++)
-                for (int y = 0; y < Across; y++)
-                for (int x = 0; x < Across; x++)
+                before += Mathf.Max(0f, c000 - AsteroidBody.SurfaceLevel);
+                var wide = new ModularUniformVisualHull.WideVoxel(Tree, v.x, v.y, v.z, Step, 7);
+                stack.Add(new Block { Size = Across, Depth = Depth });
+                while (stack.Length > 0)
                 {
-                    float fx = x / (float)Across, fy = y / (float)Across, fz = z / (float)Across;
-                    blend.Add(Mathf.Lerp(Mathf.Lerp(Mathf.Lerp(c000, c100, fx), Mathf.Lerp(c010, c110, fx), fy),
-                                         Mathf.Lerp(Mathf.Lerp(c001, c101, fx), Mathf.Lerp(c011, c111, fx), fy), fz));
+                    Block b = stack[stack.Length - 1];
+                    stack.RemoveAt(stack.Length - 1);
+                    // All alike when the surface is further from the block's middle than its corners are, and a voxel or two more.
+                    float half0 = (b.Size - 1) * 0.5f;
+                    Vector3 middle = new Vector3(b.X + half0, b.Y + half0, b.Z + half0) / Across;
+                    int faces = (b.X == 0 ? 1 : 0) | (b.Y == 0 ? 2 : 0) | (b.Z == 0 ? 4 : 0);
+                    float value = wide.Value(middle, Across, b.Size == 1 ? faces : 0);
+                    bool alike = b.Size == 1 || Mathf.Abs(wide.Depth(middle, faces)) * Across - half0 * 1.7321f >= ModularUniformVisualHull.WideVoxel.Band;
+                    // The very first fine voxel is what the wide voxels beside it read, so it keeps the voxel's own value.
+                    bool first = b.X == 0 && b.Y == 0 && b.Z == 0;
+                    if (b.Size > 1 && (!alike || (first && value != c000)))
+                    {
+                        int h = b.Size / 2;
+                        for (int c = 0; c < 8; c++)
+                            stack.Add(new Block { X = b.X + (c & 1) * h, Y = b.Y + ((c >> 1) & 1) * h, Z = b.Z + (c >> 2) * h, Size = h, Depth = (byte)(b.Depth + 1) });
+                        continue;
+                    }
+                    float id = first ? c000 : value;
+                    int half = b.Size * fine / 2;
+                    Result.Add(new NativeVoxelModificationData_Inner { X = v.x + b.X * fine + half, Y = v.y + b.Y * fine + half, Z = v.z + b.Z * fine + half, Depth = b.Depth, ID = (int)id });
+                    sum += Mathf.Max(0f, id - AsteroidBody.SurfaceLevel) * ((double)b.Size * b.Size * b.Size) * share;
                 }
             }
-
-            // The gain that keeps the Mass: more of it makes the rock under the surface denser. Where the density crosses the surface level doesn't move.
-            float lo = LeastGain, hi = MostGain, gain;
-            if (Sum(blend, lo, per) >= wanted) gain = lo;
-            else if (Sum(blend, hi, per) <= wanted) gain = hi;
-            else
-            {
-                for (int k = 0; k < 10; k++) { float mid = 0.5f * (lo + hi); if (Sum(blend, mid, per) < wanted) lo = mid; else hi = mid; }
-                gain = 0.5f * (lo + hi);
-            }
-
-            for (int i = 0, n = 0; i < where.Length; i++)
-                for (int z = 0; z < Across; z++)
-                for (int y = 0; y < Across; y++)
-                for (int x = 0; x < Across; x++, n++)
-                    Result.Add(new NativeVoxelModificationData_Inner
-                    {
-                        X = where[i].x + x * fine + half, Y = where[i].y + y * fine + half, Z = where[i].z + z * fine + half, Depth = FineDepth, ID = Value(blend[n], gain, n % per),
-                    });
-            Change.Value = Sum(blend, gain, per) - wanted;
-        }
-
-        /// <summary>A fine voxel's density. The first of each coarse voxel is what coarse cells read, so it keeps the voxel's own value.</summary>
-        static int Value(float blend, float gain, int child) => child == 0 ? Mathf.RoundToInt(blend) : Mathf.Clamp(Mathf.RoundToInt(Surface + (blend - Surface) * gain), 0, 255);
-
-        /// <summary>The visible density with this gain, in whole coarse voxels' units.</summary>
-        static double Sum(NativeList<float> blend, float gain, int per)
-        {
-            long sum = 0;
-            for (int n = 0; n < blend.Length; n++) sum += Mathf.Max(0, Value(blend[n], gain, n % per) - AsteroidBody.SurfaceLevel);
-            return sum / (double)per;
+            Change.Value = (sum - before) * Whole;
         }
 
         float At(int x, int y, int z) => Tree._PeekVoxelId_InnerCoordinate(x, y, z, 16);
     }
 
+    // ------------------------------------------------------------------ patches
+
+    /// <summary>Gives the hull a patch for every block of 16 fine voxels in a region (the chunk's own space) that has surface in it and none yet.</summary>
+    static void FindPatches(ModularUniformVisualHull hull, Vector3 min, Vector3 max)
+    {
+        VoxelGenerator g = hull.engine;
+        if (g == null || !maps.TryGetValue(g, out Map map) || map.Mask == null || g.Data == null) return;
+        using var marker = PatchesMarker.Auto();
+        float voxel = g.RootSize / map.Width, fine = voxel / (1 << map.Levels), size = fine * ModularUniformVisualHull.PatchWidth;
+        int across = (map.Width << map.Levels) / ModularUniformVisualHull.PatchWidth, per = Mathf.Max(1, (1 << map.Levels) / ModularUniformVisualHull.PatchWidth);
+        // A patch also draws the cubes between its last voxels and the next patch's first.
+        Vector3Int lo = Vector3Int.Max(Vector3Int.zero, Vector3Int.FloorToInt((min - Vector3.one * fine) / size)), hi = Vector3Int.Min(Vector3Int.one * (across - 1), Vector3Int.FloorToInt((max + Vector3.one * fine) / size));
+        Vector3Int from = Vector3Int.FloorToInt((Vector3)lo * size / voxel + Vector3.one * 0.01f), to = Vector3Int.Min(Vector3Int.one * (map.Width - 1), Vector3Int.FloorToInt((Vector3)(hi + Vector3Int.one) * size / voxel - Vector3.one * 0.01f));
+        var ask = new NativeList<Vector3Int>(64, Allocator.TempJob);
+        var asked = new HashSet<int>();
+        for (int z = from.z; z <= to.z; z++)
+        for (int y = from.y; y <= to.y; y++)
+        for (int x = from.x; x <= to.x; x++)
+        {
+            if (!map.Fine(x, y, z)) continue;
+            Vector3Int b = new Vector3Int(x << map.Levels, y << map.Levels, z << map.Levels) / ModularUniformVisualHull.PatchWidth;
+            for (int k = 0; k < per * per * per; k++)
+            {
+                Vector3Int p = b + new Vector3Int(k % per, k / per % per, k / per / per);
+                if (p.x < lo.x || p.y < lo.y || p.z < lo.z || p.x > hi.x || p.y > hi.y || p.z > hi.z) continue;
+                int key = (p.z * across + p.y) * across + p.x;
+                if (map.Patches.Contains(key) || !asked.Add(key)) continue;
+                ask.Add(p);
+            }
+        }
+        if (ask.Length > 0)
+        {
+            int inner = NativeVoxelTree.INNERWIDTH / across;
+            var mask = new NativeArray<ulong>(map.Mask, Allocator.TempJob);
+            var show = new NativeArray<byte>(ask.Length, Allocator.TempJob);
+            new ShowsSurfaceJob
+            {
+                Tree = g.Data[0], Mask = mask, Blocks = ask.AsArray(), Shows = show, Inner = inner, Step = inner / ModularUniformVisualHull.PatchWidth, Width = map.Width,
+                Wide = NativeVoxelTree.INNERWIDTH / map.Width, Across = 1 << map.Levels,
+            }.Schedule(ask.Length, 4).Complete();
+            for (int i = 0; i < ask.Length; i++)
+            {
+                if (show[i] == 0) continue;
+                map.Patches.Add((ask[i].z * across + ask[i].y) * across + ask[i].x);
+                hull.AddPatch(ask[i] * inner, inner);
+            }
+            mask.Dispose(); show.Dispose();
+        }
+        ask.Dispose();
+    }
+
+    /// <summary>Whether any cube of a block has rock at some corners and none at others.</summary>
+    [BurstCompile]
+    struct ShowsSurfaceJob : IJobParallelFor
+    {
+        [NativeDisableParallelForRestriction, NativeDisableContainerSafetyRestriction] public NativeVoxelTree Tree;
+        [ReadOnly] public NativeArray<ulong> Mask;
+        [ReadOnly] public NativeArray<Vector3Int> Blocks;
+        public NativeArray<byte> Shows;
+        public int Inner, Step, Width, Wide, Across;
+
+        public void Execute(int index)
+        {
+            Vector3Int from = Blocks[index] * Inner;
+            bool rock = false, none = false;
+            for (int z = 0; z <= Inner; z += Step)
+            for (int y = 0; y <= Inner; y += Step)
+            for (int x = 0; x <= Inner; x += Step)
+            {
+                int px = from.x + x, py = from.y + y, pz = from.z + z, vx = px / Wide, vy = py / Wide, vz = pz / Wide;
+                bool outside = vx >= Width || vy >= Width || vz >= Width;
+                int i = (vz * Width + vy) * Width + vx;
+                bool split = !outside && (Mask[i >> 6] & (1UL << (i & 63))) != 0;
+                // Past the chunk's edge either may be how the neighbour has it.
+                if (split || outside) Note(Tree._PeekVoxelId_InnerCoordinate(px, py, pz, 16), ref rock, ref none);
+                if (!split) Note(ModularUniformVisualHull.Unsplit(Tree, px, py, pz, Wide, Across), ref rock, ref none);
+                if (rock && none) { Shows[index] = 1; return; }
+            }
+        }
+
+        static void Note(float density, ref bool rock, ref bool none) { if (density > ModularUniformVisualHull.PatchSurface) rock = true; else none = true; }
+    }
+
     // ------------------------------------------------------------------ copies and saves
 
-    /// <summary>Gives a copy of a chunk (a split's other half) the same fine cells. Call before its voxels are filled in.</summary>
+    /// <summary>Gives a copy of a chunk (a split's other half) the same fine voxels. Call before its voxels are filled in.</summary>
     public static void Copy(VoxelGenerator from, VoxelGenerator to)
     {
         if (from == null || to == null || !maps.TryGetValue(from, out Map map) || map.Mask == null) return;
-        maps.Remove(to);
-        Map copy = MapOf(to, map.Levels);
-        if (copy == null) return;
-        copy.Mask = (ulong[])map.Mask.Clone();
-        copy.Hull.CellDetail = map.Hull.CellDetail != null ? (byte[])map.Hull.CellDetail.Clone() : null;
+        SetState(to, map.Levels, (ulong[])map.Mask.Clone());
     }
 
-    /// <summary>What a save keeps of a chunk's fine cells: how many halvings, each cell's detail, and the bit of every split voxel. False: it has none.</summary>
-    public static bool TryGetState(VoxelGenerator g, out int levels, out byte[] cells, out ulong[] mask)
+    /// <summary>What a save keeps of a chunk's fine voxels besides their values: how many halvings, and the bit of every split voxel. False: it has none.</summary>
+    public static bool TryGetState(VoxelGenerator g, out int levels, out ulong[] mask)
     {
-        levels = 0; cells = null; mask = null;
+        levels = 0; mask = null;
         if (g == null || !maps.TryGetValue(g, out Map map) || map.Mask == null || map.Hull == null) return false;
         levels = map.Levels;
-        cells = map.Hull.CellDetail ?? new byte[map.Cells * map.Cells * map.Cells];
         mask = map.Mask;
         return true;
     }
 
-    /// <summary>Puts a save's fine cells back. False when they don't fit this chunk (nothing is changed then).</summary>
-    public static bool SetState(VoxelGenerator g, int levels, byte[] cells, ulong[] mask)
+    /// <summary>Puts a save's fine voxels back (their values are the caller's to queue). False when they don't fit this chunk; nothing is changed then.</summary>
+    public static bool SetState(VoxelGenerator g, int levels, ulong[] mask)
     {
         maps.Remove(g);
         Map map = MapOf(g, levels);
-        if (map == null || cells.Length != map.Cells * map.Cells * map.Cells || mask.Length != (map.Width * map.Width * map.Width + 63) >> 6) { maps.Remove(g); return false; }
+        if (map == null || mask.Length != (map.Width * map.Width * map.Width + 63) >> 6) { maps.Remove(g); return false; }
         map.Mask = mask;
-        map.Hull.CellDetail = cells;
+        map.Hull.ResetPatches();
+        map.Share();
         return true;
     }
 }

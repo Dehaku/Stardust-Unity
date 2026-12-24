@@ -599,19 +599,22 @@ public class BigBodyTests
     }
 
     [Test]
-    public void DiggingHalvesOnlyWideVoxelsAndNeverPastAnAsteroids()
+    public void DiggingHalvesWideVoxelsToAboutAnAsteroids()
     {
         Assert.AreEqual(0, BodyResolution.HalvingsFor(0.5), "asteroid");
-        Assert.AreEqual(0, BodyResolution.HalvingsFor(0.95));
+        Assert.AreEqual(0, BodyResolution.HalvingsFor(0.75));
         Assert.AreEqual(1, BodyResolution.HalvingsFor(1.0));
         Assert.AreEqual(1, BodyResolution.HalvingsFor(1.25), "small moon");
         Assert.AreEqual(2, BodyResolution.HalvingsFor(2.0));
-        Assert.AreEqual(2, BodyResolution.HalvingsFor(7.1), "planet");
-        Assert.AreEqual(2, BodyResolution.HalvingsFor(25.0), "never more than twice");
+        Assert.AreEqual(4, BodyResolution.HalvingsFor(7.1), "small planet");
+        Assert.AreEqual(5, BodyResolution.HalvingsFor(15.0), "planet");
+        Assert.AreEqual(6, BodyResolution.HalvingsFor(50.0), "the largest planet");
         for (double mass = 10.0; mass < 1e11; mass *= 1.7)
         {
             double spacing = BodyResolution.SpacingFor(mass);
-            Assert.GreaterOrEqual(spacing / (1 << BodyResolution.HalvingsFor(spacing)), BodyResolution.AsteroidSpacing * 0.98, "Mass " + mass);
+            double dug = spacing / (1 << BodyResolution.HalvingsFor(spacing));
+            Assert.GreaterOrEqual(dug, BodyResolution.FinestDug * 0.98, "Mass " + mass);
+            Assert.LessOrEqual(dug, BodyResolution.FinestDug * 2.0, "Mass " + mass);
         }
     }
 }

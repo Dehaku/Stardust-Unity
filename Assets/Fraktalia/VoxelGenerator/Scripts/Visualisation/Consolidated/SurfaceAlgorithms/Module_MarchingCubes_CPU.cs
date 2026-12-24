@@ -70,10 +70,11 @@ namespace Fraktalia.VoxelGen.Visualisation
 				int cellindex = HullGenerator.activeCells[coreindex];
 				if (HullGenerator.WorkInformations[cellindex].CurrentWorktype != ModularUniformVisualHull.WorkType.GenerateGeometry) continue;
 
-                // Stardust edit: each cell has its own width (ModularUniformVisualHull.CellDetail); these were worked out once for the whole batch.
+                // Stardust edit: each cell has its own width (ModularUniformVisualHull.Patches); these were worked out once for the whole batch.
                 int lodwidth = HullGenerator.CellWidth(cellindex);
                 BorderedWidth = lodwidth + 3;
-                int innerVoxelSize = NativeVoxelTree.INNERWIDTH / (Cell_Subdivision * lodwidth); // Stardust edit: in whole numbers (see ModularUniformVisualHull.CalculateUniformGrid)
+                int innerVoxelSize = HullGenerator.CellInnerSize(cellindex) / lodwidth; // Stardust edit: in whole numbers (see ModularUniformVisualHull.CalculateUniformGrid)
+                float ownSize = HullGenerator.CellSizeOf(cellindex); // Stardust edit: a patch is smaller than a cell
 
                 // Stardust edit: finish the previous job on this core first, this hull's and any other hull's (see
                 // sharedCoreHandles). With a frame budget above 0 a rebuild can be paused mid-way, and CleanUp then starts
@@ -82,22 +83,14 @@ namespace Fraktalia.VoxelGen.Visualisation
                 jobhandles[coreindex].Complete();
                 if (coreindex < sharedCoreHandles.Length) sharedCoreHandles[coreindex].Complete();
 
-                int i = cellindex % Cell_Subdivision;
-                int j = (cellindex - i) / Cell_Subdivision % Cell_Subdivision;
-                int k = ((cellindex - i) / Cell_Subdivision - j) / Cell_Subdivision;
-                float startX = i * cellSize;
-                float startY = j * cellSize;
-                float startZ = k * cellSize;
-
-                Vector3Int offset = new Vector3Int();
-                offset.x = NativeVoxelTree.CalculateInnerOffset(i, Cell_Subdivision);
-                offset.y = NativeVoxelTree.CalculateInnerOffset(j, Cell_Subdivision);
-                offset.z = NativeVoxelTree.CalculateInnerOffset(k, Cell_Subdivision);
+                Vector3 start = HullGenerator.CellStart(cellindex); // Stardust edit
+                Vector3Int offset = HullGenerator.CellInner(cellindex); // Stardust edit
               
                 calculators_v2[coreindex].voxelSizeBitPosition = MathUtilities.RightmostBitPosition(innerVoxelSize);
-                calculators_v2[coreindex].voxelSize = cellSize / (lodwidth);
-                calculators_v2[coreindex].cellSize = cellSize;
-                calculators_v2[coreindex].positionoffset = new Vector3(startX, startY, startZ);
+                calculators_v2[coreindex].voxelSize = ownSize / (lodwidth);
+                calculators_v2[coreindex].cellSize = ownSize;
+                calculators_v2[coreindex].SkipAt = HullGenerator.SkipAt[coreindex]; // Stardust edit
+                calculators_v2[coreindex].positionoffset = start;
                 calculators_v2[coreindex].positionoffset_Inner = new Fint3(offset.x, offset.y, offset.z);               
                 calculators_v2[coreindex].Surface = SurfacePoint;
                 calculators_v2[coreindex].UniformGrid = HullGenerator.UniformGrid[coreindex];
@@ -169,6 +162,7 @@ namespace Fraktalia.VoxelGen.Visualisation
         public int Width;
         public int BorderWidth;
         public int voxelSizeBitPosition;
+        public int SkipAt; // Stardust edit: where in the grid the flags of the cubes to leave out are, -1: none
 
         public FNativeList<Vector3> verticeArray;
         public FNativeList<int> triangleArray;
@@ -312,6 +306,7 @@ namespace Fraktalia.VoxelGen.Visualisation
                 {
                     for (int z = 0; z < Width; z++)
                     {
+                        if (SkipAt >= 0 && UniformGrid[SkipAt + (z * Width + y) * Width + x] != 0f) continue; // Stardust edit
                         FillCorners(x + 1, y + 1, z + 1, ref Cube); // Stardust edit (was FillCube, now only for cubes with a surface)
                         cubeIndex = CalculateCubeIndex(Cube, (byte)Surface);
 
