@@ -4,7 +4,7 @@ using UnityEngine;
 /// <summary>
 /// The Transfer section of the part panels (milestone 18 step 5): with two compatible panels open (a storage bay and another storage bay, or a battery and
 /// another battery) on the same ship or on ships docked together by any chain of links (crossfeed is ignored), each panel names the other part and offers
-/// Send and Pull. Bays can move all matter or one matter that either bay holds; batteries move charge. A transfer runs over time (TransferRunner, 25 Mass/s
+/// Send and Pull. Bays can move all matter, one matter, all finished parts or one type of part that either bay holds; batteries move charge. A transfer runs over time (TransferRunner, 25 Mass/s
 /// and 500 kW), shows what it has moved on both panels while they are open, keeps running when they close, and ends when it is done, on Stop, or when the
 /// link breaks. With more than one compatible panel open, a Choice picks the other part. The section is a Dynamic group: its rows are rebuilt when the set of
 /// compatible panels, the choice or the matter list changes.
@@ -14,7 +14,17 @@ public static class PartTransfers
     sealed class Ui
     {
         public int Other;      // index into the candidates
-        public int Matter;     // 0 = all matter, else the (n-1)th of the offered matters
+        public int What;       // index into Offers
+        public string Picked;  // its name
+    }
+
+    /// <summary>One thing a bay can send: all matter, one matter, all parts or one type of part.</summary>
+    struct Offer
+    {
+        public string Name;
+        public bool Parts;
+        public Matter? Matter;
+        public PartType? Part;
     }
 
     /// <summary>Panels can transfer between parts of this kind.</summary>
@@ -55,7 +65,7 @@ public static class PartTransfers
             if (panel.Part.Kind == PartKind.StorageBay && scratch.Count > 0)
             {
                 PartPanel other = scratch[Mathf.Clamp(ui.Other, 0, scratch.Count - 1)];
-                h = h * 31 + MatterKinds(panel, other, null) * 13 + ui.Matter;
+                h = h * 31 + KindsHash(panel, other) * 13 + ui.What;
             }
             TransferRunner runner = TransferRunner.Active;
             if (runner != null && scratch.Count > 0)
@@ -68,20 +78,34 @@ public static class PartTransfers
         }
     }
 
-    /// <summary>A bit set of the matter either bay holds (which kinds the Choice offers); the list when into is not null.</summary>
-    static int MatterKinds(PartPanel a, PartPanel b, List<Matter> into)
+    static bool Held(PartState a, PartState b, Matter m) => a.Amount(m) >= 0.005f || b.Amount(m) >= 0.005f;
+    static bool HeldPart(PartState s, int slot) => s.Stock != null && s.Stock[slot] > 0;
+
+    /// <summary>Tells one set of matters and parts either bay holds from another (which the Choice offers).</summary>
+    static int KindsHash(PartPanel a, PartPanel b)
     {
         PartState sa = a.Ship.Record.Parts.Get(a.Part), sb = b.Ship.Record.Parts.Get(b.Part);
-        int bits = 0;
-        into?.Clear();
-        for (int i = 0; i < ShipStorage.MatterCount; i++)
+        unchecked
         {
-            Matter m = (Matter)i;
-            if (sa.Amount(m) < 0.005f && sb.Amount(m) < 0.005f) continue;
-            bits = bits * 3 + 1 + (i % 7);
-            into?.Add(m);
+            int h = 17;
+            for (int i = 0; i < ShipStorage.MatterCount; i++) if (Held(sa, sb, (Matter)i)) h = h * 31 + i;
+            for (int i = 0; i < PartType.SlotCount; i++) if (HeldPart(sa, i) || HeldPart(sb, i)) h = h * 31 + 1000 + i;
+            return h;
         }
-        return bits;
+    }
+
+    /// <summary>What the Choice offers: all matter and each kind either bay holds, then, when either holds parts, all parts and each type.</summary>
+    static List<Offer> Offers(PartPanel a, PartPanel b)
+    {
+        PartState sa = a.Ship.Record.Parts.Get(a.Part), sb = b.Ship.Record.Parts.Get(b.Part);
+        var list = new List<Offer> { new Offer { Name = "All matter" } };
+        for (int i = 0; i < ShipStorage.MatterCount; i++)
+            if (Held(sa, sb, (Matter)i)) list.Add(new Offer { Name = MatterInfo.DisplayName((Matter)i), Matter = (Matter)i });
+        int parts = list.Count;
+        for (int i = 0; i < PartType.SlotCount; i++)
+            if ((HeldPart(sa, i) || HeldPart(sb, i)) && PartType.TryFromSlot(i, out PartType p)) list.Add(new Offer { Name = p.Name, Parts = true, Part = p });
+        if (list.Count > parts) list.Insert(parts, new Offer { Name = "All parts", Parts = true });
+        return list;
     }
 
     static string NameOf(PartPanel p) => p.Part.Label + ", " + (p.Ship.Record != null ? p.Ship.Record.Name : p.Ship.name);
@@ -104,17 +128,18 @@ public static class PartTransfers
         else into.Readout("With", () => names[0]);
         PartPanel other = candidates[ui.Other];
 
-        var kinds = new List<Matter>();
+        List<Offer> offers = bay ? Offers(panel, other) : new List<Offer> { default };
         if (bay)
         {
-            MatterKinds(panel, other, kinds);
-            var options = new List<string> { "All matter" };
-            foreach (Matter m in kinds) options.Add(MatterInfo.DisplayName(m));
-            if (ui.Matter >= options.Count) ui.Matter = 0;
-            into.Choice("Matter", () => options, () => ui.Matter, i => ui.Matter = i);
+            var options = new List<string>();
+            foreach (Offer o in offers) options.Add(o.Name);
+            // Matter coming and going moves the list: stay on what was picked.
+            int kept = options.IndexOf(ui.Picked);
+            if (kept >= 0) ui.What = kept; else { ui.What = 0; ui.Picked = options[0]; }
+            into.Choice("What", () => options, () => ui.What, i => { ui.What = i; ui.Picked = options[i]; });
         }
 
-        Matter? Chosen() => bay && ui.Matter > 0 && ui.Matter - 1 < kinds.Count ? kinds[ui.Matter - 1] : (Matter?)null;
+        Offer Chosen() => offers[ui.What < offers.Count ? ui.What : 0];
         string otherName = names[ui.Other];
         into.Button(() => Refusal(panel, other, panel, other, Chosen()) ?? "Send to " + otherName, () => Start(panel, other, panel, other, Chosen()), () => Refusal(panel, other, panel, other, Chosen()) == null);
         into.Button(() => Refusal(other, panel, panel, other, Chosen()) ?? "Pull from " + otherName, () => Start(other, panel, panel, other, Chosen()), () => Refusal(other, panel, panel, other, Chosen()) == null);
@@ -130,18 +155,24 @@ public static class PartTransfers
         TransferEntry e = Running(panel, other);
         if (e == null) return "Idle";
         bool sending = e.FromShip == panel.Ship.Id && e.FromKey == PartKey.Of(panel.Part);
+        if (e.Transfer.What == Transfer.Kind.Parts) return (sending ? "Sending " : "Receiving ") + e.What + ": " + e.Transfer.PartsMoved + " moved";
         string unit = e.Transfer.What == Transfer.Kind.Charge ? " kJ" : " Mass";
         return (sending ? "Sending " : "Receiving ") + e.What + ": " + e.Transfer.Moved.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + unit;
     }
 
     /// <summary>Why a transfer from one panel's part to the other's can't start now, or null.</summary>
-    static string Refusal(PartPanel from, PartPanel to, PartPanel a, PartPanel b, Matter? matter)
+    static string Refusal(PartPanel from, PartPanel to, PartPanel a, PartPanel b, Offer what)
     {
         if (!TransferRunner.CanTransfer(from.Ship, to.Ship)) return "Not docked together";
         PartState f = from.Ship.Record.Parts.Get(from.Part), t = to.Ship.Record.Parts.Get(to.Part);
         if (from.Part.Kind == PartKind.StorageBay)
         {
-            float have = matter.HasValue ? f.Amount(matter.Value) : f.Used;
+            if (what.Parts)
+            {
+                if (Transfer.NextPart(f, t, to.Part.Storage, what.Part, out _)) return null;
+                return Transfer.NextPart(f, t, float.MaxValue, what.Part, out _) ? "Destination is full" : "Nothing to send";
+            }
+            float have = what.Matter.HasValue ? f.Amount(what.Matter.Value) : AllMatter(f);
             if (have < 0.005f) return "Nothing to send";
             if (to.Part.Storage - t.Used < 0.005f) return "Destination is full";
             return null;
@@ -153,11 +184,19 @@ public static class PartTransfers
         return null;
     }
 
-    static void Start(PartPanel from, PartPanel to, PartPanel a, PartPanel b, Matter? matter)
+    static float AllMatter(PartState s)
+    {
+        float sum = 0f;
+        for (int i = 0; i < ShipStorage.MatterCount; i++) sum += s.Amount((Matter)i);
+        return sum;
+    }
+
+    static void Start(PartPanel from, PartPanel to, PartPanel a, PartPanel b, Offer what)
     {
         TransferRunner runner = TransferRunner.Active;
-        if (runner == null || Refusal(from, to, a, b, matter) != null) return;
-        if (from.Part.Kind == PartKind.StorageBay) runner.StartMatter(from.Ship, from.Part, to.Ship, to.Part, matter);
-        else runner.StartCharge(from.Ship, from.Part, to.Ship, to.Part);
+        if (runner == null || Refusal(from, to, a, b, what) != null) return;
+        if (from.Part.Kind != PartKind.StorageBay) runner.StartCharge(from.Ship, from.Part, to.Ship, to.Part);
+        else if (what.Parts) runner.StartParts(from.Ship, from.Part, to.Ship, to.Part, what.Part);
+        else runner.StartMatter(from.Ship, from.Part, to.Ship, to.Part, what.Matter);
     }
 }

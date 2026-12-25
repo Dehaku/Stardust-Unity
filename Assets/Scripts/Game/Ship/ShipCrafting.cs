@@ -7,6 +7,8 @@ using UnityEngine.InputSystem;
 /// electricity (PowerUser.Machines) and making heat while it works. The auto-production switches and stock targets are in the player's
 /// state (VesselRecord.Crafting), with the orders; a machine set to Manual keeps its own recipe (PartState.Machine). It also owns the
 /// Crafting key (J), which opens and closes the crafting window (CraftingWindow).
+/// Ships docked with crossfeed on craft as one (CraftingPlan): any of them can order, and all their machines work on it. Settings, Machines and the
+/// methods that take a machine's part cover all of those ships, whichever ship is asked.
 /// Put it on the ship root, next to Ship.
 /// </summary>
 [RequireComponent(typeof(ShipAssembly))]
@@ -32,7 +34,7 @@ public class ShipCrafting : MonoBehaviour, IPartPanelSource
         assembly = GetComponent<ShipAssembly>();
         player = GetComponent<Ship>();
         if (player != null) bay.Off = player.IsOff; // an Off machine does nothing
-        bay.SetupOf = SetupOf;
+        bay.SetupOf = OwnSetupOf;
         bay.PartStateOf = p => player != null && player.Record != null && p != null ? player.Record.Parts.Get(p) : null;
         bay.CanBuild = CanBuild;
         bay.PartMade = p => QuestDesk.State?.Jobs.NotePartMade(p); // craft orders count what the player's Factories make
@@ -58,7 +60,9 @@ public class ShipCrafting : MonoBehaviour, IPartPanelSource
     // ------------------------------------------------------------------ Manual and Auto machines (PartState.Machine)
 
     /// <summary>A machine's own setup, or null: it is Auto and has never been set.</summary>
-    public MachineSetup SetupOf(ShipPart part) =>
+    public MachineSetup SetupOf(ShipPart part) => OwnerOf(part).OwnSetupOf(part);
+
+    MachineSetup OwnSetupOf(ShipPart part) =>
         player != null && player.Record != null && part != null && player.Record.Parts.TryGet(PartKey.Of(part), out PartState s) ? s.Machine : null;
 
     /// <summary>The machine is set to Manual.</summary>
@@ -67,6 +71,8 @@ public class ShipCrafting : MonoBehaviour, IPartPanelSource
     /// <summary>Changes a machine's setup (made when it has none), then has the ship saved soon.</summary>
     public void ChangeSetup(ShipPart part, System.Action<MachineSetup> change)
     {
+        ShipCrafting owner = OwnerOf(part);
+        if (owner != this) { owner.ChangeSetup(part, change); return; }
         if (player == null || player.Record == null || part == null || !Recipes.TryMachine(part.Kind, out _)) return;
         PartState s = player.Record.Parts.Get(part);
         if (s.Machine == null) s.Machine = new MachineSetup();
@@ -90,8 +96,123 @@ public class ShipCrafting : MonoBehaviour, IPartPanelSource
     /// <summary>The ship's parts held in cargo (its storage network).</summary>
     public IPartStore Parts => player != null ? player.Hold : null;
 
-    /// <summary>The ship's orders and Auto stock rules (null before the ship has a record).</summary>
-    public CraftingSettings Settings => player != null && player.Record != null ? player.Record.Crafting : null;
+    /// <summary>The orders and Auto stock rules of this ship and the ships it shares storage with (null before the ship has a record).</summary>
+    public ICraftingPlan Settings => Plan;
+
+    readonly System.Collections.Generic.List<ShipCrafting> crew = new System.Collections.Generic.List<ShipCrafting>();
+    CraftingPlan alone; // when it has no network
+
+    /// <summary>This ship's crafting together with that of the ships it shares storage with.</summary>
+    CraftingPlan Plan
+    {
+        get
+        {
+            if (player == null || player.Record == null) return null;
+            ShipNet net = player.Net;
+            CraftingPlan plan = net != null ? net.Crafting : alone;
+            Crew(net);
+            if (plan == null || !Matches(plan))
+            {
+                var members = new System.Collections.Generic.List<CraftingMember>();
+                foreach (ShipCrafting c in crew) members.Add(new CraftingMember(c.player.Id, c.player.Record.Crafting, c.bay, c.player.Storage, c.assembly.Power, c.assembly.Heat));
+                plan = new CraftingPlan(members);
+                if (net != null) net.Crafting = plan; else alone = plan;
+            }
+            return plan;
+        }
+    }
+
+    /// <summary>Fills crew with the crafting of every ship on the network (at least this one).</summary>
+    void Crew(ShipNet net)
+    {
+        crew.Clear();
+        if (net != null)
+            for (int i = 0; i < net.Ships.Count; i++)
+                if (net.Ships[i] != null && net.Ships[i].Record != null && net.Ships[i].TryGetComponent(out ShipCrafting c) && c.isActiveAndEnabled && c.assembly != null) crew.Add(c);
+        if (!crew.Contains(this)) crew.Add(this);
+    }
+
+    bool Matches(CraftingPlan plan)
+    {
+        System.Collections.Generic.IReadOnlyList<CraftingMember> members = plan.Members;
+        if (members.Count != crew.Count) return false;
+        for (int i = 0; i < members.Count; i++)
+        {
+            CraftingMember m = members[i];
+            bool found = false;
+            for (int j = 0; j < crew.Count && !found; j++)
+            {
+                ShipCrafting c = crew[j];
+                found = m.Bay == c.bay && m.Settings == c.player.Record.Crafting && m.Storage == c.player.Storage && m.Power == c.assembly.Power && m.Heat == c.assembly.Heat;
+            }
+            if (!found) return false;
+        }
+        return true;
+    }
+
+    readonly System.Collections.Generic.List<CraftingMachine> machines = new System.Collections.Generic.List<CraftingMachine>();
+    /// <summary>Every crafting machine that works on these orders: this ship's, and those of the ships it shares storage with.</summary>
+    public System.Collections.Generic.IReadOnlyList<CraftingMachine> Machines
+    {
+        get
+        {
+            CraftingPlan plan = Plan;
+            if (plan == null || plan.Members.Count < 2) return bay.Machines;
+            int n = 0;
+            bool same = true;
+            foreach (CraftingMember m in plan.Members)
+                foreach (CraftingMachine machine in m.Bay.Machines) { same = same && n < machines.Count && machines[n] == machine; n++; }
+            if (same && n == machines.Count) return machines;
+            machines.Clear();
+            foreach (CraftingMember m in plan.Members) machines.AddRange(m.Bay.Machines);
+            return machines;
+        }
+    }
+
+    /// <summary>Whether this ship or one it shares storage with has a machine of a kind.</summary>
+    public bool HasMachine(CraftMachine kind)
+    {
+        foreach (CraftingMachine m in Machines) if (m.Kind == kind) return true;
+        return false;
+    }
+
+    /// <summary>The crafting of the ship a machine is on, among those this ship shares storage with (this one when none has it).</summary>
+    ShipCrafting OwnerOf(ShipPart part)
+    {
+        if (part == null || OwnMachineOf(part) != null || player == null || player.Record == null) return this;
+        ShipNet net = player.Net;
+        if (net == null || !net.Shared) return this;
+        Crew(net);
+        foreach (ShipCrafting c in crew) if (c.OwnMachineOf(part) != null) return c;
+        return this;
+    }
+
+    /// <summary>The name of the ship a machine is on when that is not this ship, else null.</summary>
+    public string OtherShipOf(ShipPart part)
+    {
+        ShipCrafting owner = OwnerOf(part);
+        return owner == this || owner.player.Record == null ? null : owner.player.Record.Name;
+    }
+
+    /// <summary>The machine is switched off.</summary>
+    public bool IsOff(ShipPart part)
+    {
+        ShipCrafting owner = OwnerOf(part);
+        return owner.player != null && owner.player.IsOff(part);
+    }
+
+    /// <summary>The crafting window opens on the flown ship: from a machine of a ship that shares storage with it, too.</summary>
+    ShipCrafting Flown
+    {
+        get
+        {
+            Ship flown = Pilot.Ship;
+            if (flown == null || player == null) return null;
+            if (flown == player) return this;
+            return player.Net != null && flown.Net == player.Net ? flown.GetComponent<ShipCrafting>() : null;
+        }
+    }
+    void OpenWindow() { ShipCrafting c = Flown; if (c != null) c.PanelOpen = true; }
 
     /// <summary>The ship's cargo (its storage network).</summary>
     public IMatterStore Storage => player != null ? player.Storage : null;
@@ -226,7 +347,7 @@ public class ShipCrafting : MonoBehaviour, IPartPanelSource
             return (m.Job.Breaks ? "Breaking down " : "Making ") + MatterInfo.DisplayName(m.Job.Subject);
         });
         panel.Readout("Rate", () => (MachineOf(part) is CraftingMachine m ? m.Rate : 0f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " Mass/s");
-        panel.Button("Open crafting (" + KeyBindings.KeyText("Hud", "Crafting", "J") + ")", () => PanelOpen = true, null, () => player != null && player.IsPiloted);
+        panel.Button("Open crafting (" + KeyBindings.KeyText("Hud", "Crafting", "J") + ")", OpenWindow, null, () => Flown != null);
     }
 
     static readonly string[] FactoryKindNames = System.Array.ConvertAll(FactoryKinds, k => PartDef.Of(k).Name);
@@ -279,7 +400,7 @@ public class ShipCrafting : MonoBehaviour, IPartPanelSource
             return "Making " + m.PartJob.Name + " · " + Mathf.RoundToInt(m.PartProgress * 100f) + "%";
         });
         panel.Readout("Rate", () => (MachineOf(part) is CraftingMachine m ? m.Rate : 0f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " Mass/s");
-        panel.Button("Open crafting (" + KeyBindings.KeyText("Hud", "Crafting", "J") + ")", () => PanelOpen = true, null, () => player != null && player.IsPiloted);
+        panel.Button("Open crafting (" + KeyBindings.KeyText("Hud", "Crafting", "J") + ")", OpenWindow, null, () => Flown != null);
     }
 
     int RecipeIndex(ShipPart part, CraftMachine kind)
@@ -301,7 +422,7 @@ public class ShipCrafting : MonoBehaviour, IPartPanelSource
     public string AutoText(ShipPart part)
     {
         CraftingMachine m = MachineOf(part);
-        CraftingSettings settings = Settings;
+        ICraftingPlan settings = Settings;
         if (m != null && settings != null && m.ForOrder >= 0 && m.ForOrder < settings.Orders.Count)
         {
             CraftOrder o = settings.Orders[m.ForOrder];
@@ -311,9 +432,11 @@ public class ShipCrafting : MonoBehaviour, IPartPanelSource
     }
 
     /// <summary>The machine on a part (null when the part is not a built crafting machine).</summary>
-    public CraftingMachine MachineOf(ShipPart part)
+    public CraftingMachine MachineOf(ShipPart part) => OwnerOf(part).OwnMachineOf(part);
+
+    CraftingMachine OwnMachineOf(ShipPart part)
     {
-        foreach (CraftingMachine m in bay.Machines) if (m.Part == part) return m;
+        for (int i = 0; i < bay.Machines.Count; i++) if (bay.Machines[i].Part == part) return bay.Machines[i];
         return null;
     }
 
@@ -321,7 +444,7 @@ public class ShipCrafting : MonoBehaviour, IPartPanelSource
     public string MachineText(ShipPart part)
     {
         if (!part.Built) return "Not built yet";
-        if (player != null && player.IsOff(part)) return "Off";
+        if (IsOff(part)) return "Off";
         CraftingMachine m = MachineOf(part);
         if (m == null) return "-";
         switch (m.Status)
@@ -342,7 +465,8 @@ public class ShipCrafting : MonoBehaviour, IPartPanelSource
     {
         using var profileFixedUpdate = ProfileFixedUpdate.Auto();
         if (player == null || player.Record == null) return;
-        bay.Step(Time.fixedDeltaTime, player.Record.Crafting, player.Storage, assembly.Power, assembly.Heat);
+        CraftingPlan plan = Plan;
+        if (plan.Members[0].Bay == bay) plan.Step(Time.fixedDeltaTime); // one ship steps the machines of all the ships it shares storage with
         for (int i = 0; i < bay.Machines.Count; i++) // a machine glows while it works
             assembly.ViewOf(bay.Machines[i].Part)?.SetFlame(bay.Machines[i].Status == MachineStatus.Working ? 1f : 0f);
     }

@@ -16,6 +16,8 @@ public sealed class ShipNet
     public readonly BayNetwork Bays = new BayNetwork();
     /// <summary>The lowest ship id in it (the network is kept under this key when it is rebuilt, so its request history carries over).</summary>
     public int Key;
+    /// <summary>Its ships' crafting as one (ShipCrafting makes it, and makes a new one when the ships in it change).</summary>
+    internal CraftingPlan Crafting;
     /// <summary>More than one ship share it (docked with crossfeed on).</summary>
     public bool Shared => Ships.Count > 1;
     public Ship Root => Ships.Count > 0 ? Ships[0] : null;

@@ -115,6 +115,11 @@ positions follow FLOATING-ORIGIN.md.
   - Only within a crossfeed network: a link with either arm's crossfeed off lets nothing through.
   - Nobody drops below their reserve. A ship with full bays swaps something it holds above its own reserve.
   - It waits while a manual transfer runs. Ships that are only data (frozen) don't take part.
+- **Docked ships craft as one** (the user, 2026-12-24; `CraftingPlan`): any ship on a crossfeed network can order, and every machine on the network works on it.
+  - Nothing is stored on the network. A new order goes to the ship with the machine for it, so it carries on when the ship it was ordered from undocks.
+  - A stock rule counts only on a ship with the machine for it: every ship starts with a Propellant rule on, and docking a Tug must not turn on what the player turned off.
+  - One ship (most machines, then lowest id) steps them all with one shared `CraftingWork`, so two ships never make the same thing twice.
+  - Read orders, rules and machines through `ShipCrafting.Settings`, `Machines` and `HasMachine`, never `VesselRecord.Crafting` or `Bay`, which are one ship's.
 
 - **A held rock's Mass is counted live** (2026-12-24): `ShipAssembly.RefreshCargo` recounts four times a second, so a ship gets lighter as its rock is ground up.
 

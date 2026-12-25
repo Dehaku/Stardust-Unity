@@ -18,7 +18,7 @@ public partial class CraftingWindow
         RectTransform auto = Ui.Scroll(Ui.Node("List", right).Stretch(12f, 0f, 6f, 12f), 10f);
         AddRegion(Tab.Machines, auto, () => unchecked(MachinesSig() * 31 + OrdersSig()), r => BuildAuto(r));
 
-        TopChip(Tab.Machines, () => crafting.Bay.Machines.Count + (crafting.Bay.Machines.Count == 1 ? " machine" : " machines"));
+        TopChip(Tab.Machines, () => crafting.Machines.Count + (crafting.Machines.Count == 1 ? " machine" : " machines"));
         TopChip(Tab.Machines, () => { int n = CountStatus(true); return n > 0 ? n + " working" : ""; }, () => Ui.Good);
         TopChip(Tab.Machines, () => { int n = CountStatus(false); return n > 0 ? n + " idle" : ""; });
     }
@@ -26,7 +26,7 @@ public partial class CraftingWindow
     int CountStatus(bool working)
     {
         int n = 0;
-        foreach (CraftingMachine m in crafting.Bay.Machines) if ((m.Status == MachineStatus.Working) == working) n++;
+        foreach (CraftingMachine m in crafting.Machines) if ((m.Status == MachineStatus.Working) == working) n++;
         return n;
     }
 
@@ -35,10 +35,10 @@ public partial class CraftingWindow
         unchecked
         {
             int h = 7;
-            foreach (CraftingMachine m in crafting.Bay.Machines)
+            foreach (CraftingMachine m in crafting.Machines)
             {
                 MachineSetup s = crafting.SetupOf(m.Part);
-                h = h * 31 + m.Part.Id;
+                h = h * 31 + m.GetHashCode();
                 h = h * 31 + (s != null && s.Manual ? 1 + s.Recipe : 0);
             }
             return h;
@@ -51,7 +51,7 @@ public partial class CraftingWindow
     {
         Dictionary<CraftingMachine, string> names = MachineNames();
         int n = 0;
-        foreach (CraftingMachine m in crafting.Bay.Machines)
+        foreach (CraftingMachine m in crafting.Machines)
             if (crafting.IsManual(m.Part)) { ManualCard(region, m, names[m]); n++; }
         Ui.Note(region.Root, n == 0
             ? "No Manual machines. Switch one to Manual to give it its own recipe and limits, like keeping 10 to 100 Propellant."
@@ -63,10 +63,10 @@ public partial class CraftingWindow
         Dictionary<CraftingMachine, string> names = MachineNames();
         foreach (CraftOrder o in crafting.Settings.Orders) { if (o.IsPart) AutoPartOrderCard(region, o); else AutoOrderCard(region, o); }
         int n = 0;
-        foreach (CraftingMachine m in crafting.Bay.Machines)
+        foreach (CraftingMachine m in crafting.Machines)
             if (!crafting.IsManual(m.Part)) { AutoCard(region, m, names[m]); n++; }
-        Ui.Note(region.Root, crafting.Bay.Machines.Count == 0
-            ? "This ship has no crafting machines. Build a Fabricator, Assembler, Refinery, Electrolysis or Factory."
+        Ui.Note(region.Root, crafting.Machines.Count == 0
+            ? "No crafting machines on this ship or one docked to it. Build a Fabricator, Assembler, Refinery, Electrolysis or Factory."
             : n == 0 ? "Every machine is Manual: orders wait until one is Auto."
             : "Auto machines work the orders top first, then the stock rules (Make tab). New machines start on Auto, and so does every machine in an older save.", 60f);
     }
@@ -107,7 +107,7 @@ public partial class CraftingWindow
             Caption(card, "KEEP").rectTransform.TopBand(kx, 14f, ky, 20f);
             Ui.Label(card, "whenever there is some", 18f, Ui.Text, UiWeight.SemiBold).rectTransform.TopBand(kx, 14f, ky + 20f, 26f);
             status.rectTransform.TopBand(kx, 14f, ky + 50f, 26f);
-            region.Refresh.Add(() => { MachineLine(m, out string t, out Color c); status.text = t; status.color = c; });
+            region.Refresh.Add(() => { MachineLine(m, out string t, out Color c); status.text = t + OnShip(m); status.color = c; });
             return;
         }
         Caption(card, "KEEP").rectTransform.TopLeft(kx, ky, 50f, 20f);
@@ -125,7 +125,7 @@ public partial class CraftingWindow
         {
             MachineSetup s = crafting.SetupOf(part);
             MachineLine(m, out string t, out Color c);
-            status.text = t; status.color = c;
+            status.text = t + OnShip(m); status.color = c;
             if (s == null || !s.HasRecipe) { have.text = ""; return; }
             float stock = Have(s.Subject);
             Ui.SetNumber(min, s.Min);
@@ -155,7 +155,7 @@ public partial class CraftingWindow
             job.rectTransform.offsetMin = new Vector2(has ? 282f : 262f, job.rectTransform.offsetMin.y);
             string t; Color c;
             if (factory) FactoryLine(m, out t, out c); else MachineLine(m, out t, out c);
-            status.text = t; status.color = c;
+            status.text = t + OnShip(m); status.color = c;
         });
     }
 
@@ -169,7 +169,7 @@ public partial class CraftingWindow
             return Ui.Colored("—", Ui.HexDim);
         }
         string job = (m.Job.Breaks ? "Breaking down " : "") + MatterInfo.DisplayName(m.Job.Subject);
-        CraftingSettings settings = crafting.Settings;
+        ICraftingPlan settings = crafting.Settings;
         if (m.ForOrder >= 0 && m.ForOrder < settings.Orders.Count)
         {
             CraftOrder o = settings.Orders[m.ForOrder];
@@ -178,11 +178,17 @@ public partial class CraftingWindow
         return job + "  " + Ui.Colored(m.Job.Breaks ? "" : "stock rule", Ui.HexDim);
     }
 
+    /// <summary>Which ship a machine is on, when that is not the flown one ("" when it is).</summary>
+    string OnShip(CraftingMachine m)
+    {
+        string ship = crafting.OtherShipOf(m.Part);
+        return ship == null ? "" : Ui.Colored("  ·  on " + ship, Ui.HexDim);
+    }
+
     /// <summary>A machine's state in a line: making and how fast, or why it is idle.</summary>
     void MachineLine(CraftingMachine m, out string text, out Color color)
     {
         ShipPart part = m.Part;
-        Ship ship = crafting.GetComponent<Ship>();
         color = Ui.Dim;
         if (!part.Built) { text = "Not built yet"; return; }
         if (crafting.MachineOf(part) == null) { text = "-"; return; }
@@ -214,7 +220,7 @@ public partial class CraftingWindow
                 color = Ui.Amber;
                 return;
         }
-        if (ship != null && ship.IsOff(part)) { text = "Switched off"; return; }
+        if (crafting.IsOff(part)) { text = "Switched off"; return; }
         if (manual && s.HasRecipe)
         {
             Recipe r = Recipes.ForMachine(m.Kind).Count > 0 ? FindRecipe(m.Kind, s.Subject) : null;

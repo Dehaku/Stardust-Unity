@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// The scene's owner of the manual transfers (milestone 18 step 5): matter from one storage bay to another, charge from one battery to another, started
+/// The scene's owner of the manual transfers (milestone 18 step 5): matter or finished parts from one storage bay to another, charge from one battery to another, started
 /// from two open part panels (PartTransfers). It steps its TransferBook every physics step at Transfer.MatterRate / ChargeRate and keeps going when the
 /// panels close. A transfer ends when it is done (source empty or destination full), on Stop, or when it is no longer valid: a part destroyed or taken
 /// off, a ship frozen, or the two ships no longer the same ship or docked together (any chain of links; crossfeed is ignored, ShipNetworks.CanTransfer).
@@ -56,6 +56,14 @@ public sealed class TransferRunner : MonoBehaviour
         PartState f = from.Record.Parts.Get(fromPart), t = to.Record.Parts.Get(toPart);
         Transfer transfer = matter.HasValue ? Transfer.OfMatter(f, t, toPart.Storage, matter.Value) : Transfer.OfAllMatter(f, t, toPart.Storage);
         return Book.Start(Entry(from, fromPart, to, toPart, f, t, transfer, matter.HasValue ? MatterInfo.DisplayName(matter.Value) : "all matter"));
+    }
+
+    /// <summary>Starts moving finished parts from one bay to another (one type, or null for all of them).</summary>
+    public TransferEntry StartParts(Ship from, ShipPart fromPart, Ship to, ShipPart toPart, PartType? part)
+    {
+        if (!Usable(from, fromPart, to, toPart)) return null;
+        PartState f = from.Record.Parts.Get(fromPart), t = to.Record.Parts.Get(toPart);
+        return Book.Start(Entry(from, fromPart, to, toPart, f, t, Transfer.OfParts(f, t, toPart.Storage, part), part.HasValue ? part.Value.Name : "all parts"));
     }
 
     /// <summary>Starts moving charge from one battery to another.</summary>

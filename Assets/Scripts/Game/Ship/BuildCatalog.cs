@@ -568,8 +568,8 @@ public class BuildCatalog : MonoBehaviour
     {
         if (!PartRecipes.CanMake(part.Kind)) return "CAN'T BE MADE";
         float rate = 0f;
-        if (crafting != null && crafting.Bay != null)
-            foreach (CraftingMachine m in crafting.Bay.Machines) if (m.Kind == CraftMachine.Factory) rate = Mathf.Max(rate, m.Rate);
+        if (crafting != null)
+            foreach (CraftingMachine m in crafting.Machines) if (m.Kind == CraftMachine.Factory) rate = Mathf.Max(rate, m.Rate);
         string at = "MAKE AT A FACTORY";
         return rate > 0f ? at + "  ·  " + Ui.Num(part.Mass / rate) + " s" : at;
     }
@@ -589,16 +589,11 @@ public class BuildCatalog : MonoBehaviour
               .Append(Ui.Colored(Ui.Num(have) + "/" + Ui.Num(need), have >= need - 0.001f ? Ui.HexGood : Ui.HexAmber));
         }
         if (!ShipCrafting.CanBuild(part)) sb.Append('\n').Append(Ui.Colored("Needs the T" + part.Tier + " blueprint, from a Quest station (Jobs tab, " + KeyBindings.KeyText("Hud", "Crafting", "J") + ").", Ui.HexAmber));
-        else if (crafting == null || !HasFactory(crafting)) sb.Append('\n').Append(Ui.Colored("No Factory on this ship.", Ui.HexAmber));
+        else if (crafting == null || !HasFactory(crafting)) sb.Append('\n').Append(Ui.Colored("No Factory on this ship or one docked to it.", Ui.HexAmber));
         return sb.ToString();
     }
 
-    static bool HasFactory(ShipCrafting crafting)
-    {
-        if (crafting.Bay == null) return false;
-        foreach (CraftingMachine m in crafting.Bay.Machines) if (m.Kind == CraftMachine.Factory) return true;
-        return false;
-    }
+    static bool HasFactory(ShipCrafting crafting) => crafting.HasMachine(CraftMachine.Factory);
 
     void MakeOne(PartType part)
     {

@@ -148,7 +148,7 @@ the main menu's background scenes in VIGNETTES.md, and the First Hour goal list 
     the engine site, then the asteroid, moon, planet, giant, comet or star behind (2026-12-24, `MapScreen.BodyUnder`; MAP.md);
   - several can be open; each follows its part, drags by its title, and closes with X or Esc;
   - rows are Section, Readout, Toggle, Button, Choice and Dynamic, added by the ship's `IPartPanelSource` components;
-  - with two bays or two batteries open, the Transfer section moves matter or charge between them (`PartTransfers`).
+  - with two bays or two batteries open, the Transfer section moves matter, finished parts or charge between them (`PartTransfers`), crossfeed on or off.
 - **Build mode's catalog** (B, `Game/Ship/BuildCatalog.cs`; 2026-12-13):
   - a window on the left with search, a Have only filter, group chips, and part cards showing how many you have at the chosen tier;
   - the picked part's stats, recipe, and Place / Make / Buy; the buy button says when the station has none in stock;

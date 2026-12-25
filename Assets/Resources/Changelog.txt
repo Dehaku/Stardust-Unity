@@ -22,6 +22,8 @@
 - Undock this link is the first line on a docking arm's panel
 - Finished jobs and goals stay on screen for 30 seconds, or until you click them. Clearing jobs show their bodies from the start
 - Clearer words on craft orders, the Mining Station's intake and the Celestial Engine
+- Docked ships craft together: order from any of them, and the machines on all of them do the work. Turning a dock's crossfeed off keeps them apart
+- Finished parts can be moved between two storage bays, on one ship or docked ones: open both bays' panels and pick them under Transfer
 - Fixed: warping with ships docked cost far too much power, because the docked ships were counted twice
 - Ships without a grinder carry a towed rock firmly at their nose, even through a turn, so fetching ships no longer stall with it
 

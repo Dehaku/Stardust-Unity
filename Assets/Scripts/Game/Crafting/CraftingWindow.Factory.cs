@@ -80,7 +80,7 @@ public partial class CraftingWindow
         {
             MachineSetup s = crafting.SetupOf(part);
             FactoryLine(m, out string t, out Color c);
-            status.text = t; status.color = c;
+            status.text = t + OnShip(m); status.color = c;
             if (s == null || !s.TryPart(out PartType p)) { have.text = ""; return; }
             int stock = HaveParts(p);
             Ui.SetNumber(min, s.Min);
@@ -95,7 +95,7 @@ public partial class CraftingWindow
     {
         if (!m.HasPartJob) return Ui.Colored("—", Ui.HexDim);
         string job = m.PartJob.Name + "  " + Mathf.RoundToInt(m.PartProgress * 100f) + "%";
-        CraftingSettings settings = crafting.Settings;
+        ICraftingPlan settings = crafting.Settings;
         if (m.ForOrder >= 0 && m.ForOrder < settings.Orders.Count) return job + "  " + Ui.Colored("order", Ui.HexDim);
         return job + "  " + Ui.Colored("stock rule", Ui.HexDim);
     }
@@ -104,7 +104,6 @@ public partial class CraftingWindow
     void FactoryLine(CraftingMachine m, out string text, out Color color)
     {
         ShipPart part = m.Part;
-        Ship ship = crafting.GetComponent<Ship>();
         color = Ui.Dim;
         if (!part.Built) { text = "Not built yet"; return; }
         MachineSetup s = crafting.SetupOf(part);
@@ -126,7 +125,7 @@ public partial class CraftingWindow
                 color = Ui.Amber;
                 return;
         }
-        if (ship != null && ship.IsOff(part)) { text = "Switched off"; return; }
+        if (crafting.IsOff(part)) { text = "Switched off"; return; }
         if (manual && s.TryPart(out PartType p))
         {
             int stock = HaveParts(p);
@@ -164,7 +163,7 @@ public partial class CraftingWindow
         var on = new List<string>();
         string blocked = null;
         bool noBlueprint = false, lacking = false, anyFactory = false, anyAuto = false;
-        foreach (CraftingMachine m in crafting.Bay.Machines)
+        foreach (CraftingMachine m in crafting.Machines)
         {
             if (m.Kind != CraftMachine.Factory) continue;
             anyFactory = true;
@@ -179,7 +178,7 @@ public partial class CraftingWindow
         }
         string done = Num(order.Done) + " of " + Num(order.Amount);
         if (on.Count > 0) { state = done + "  ·  making"; why = string.Join(", ", on); color = Ui.Accent; return; }
-        if (!anyFactory) { state = done + "  ·  stuck"; why = Ui.Colored("waits: no Factory on this ship", Ui.HexBad); color = Ui.Bad; return; }
+        if (!anyFactory) { state = done + "  ·  stuck"; why = Ui.Colored("waits: no Factory on this ship or one docked to it", Ui.HexBad); color = Ui.Bad; return; }
         if (noBlueprint || !HasBlueprint(order.Part)) { state = done + "  ·  stuck"; why = Ui.Colored("waits: needs the " + order.Part.Name + " blueprint (a Quest station sells them)", Ui.HexBad); color = Ui.Bad; return; }
         if (blocked != null) { state = done + "  ·  stuck"; why = Ui.Colored("waits: " + blocked, Ui.HexAmber); color = Ui.Amber; return; }
         string missing = MissingForPart(order.Part);
@@ -201,9 +200,9 @@ public partial class CraftingWindow
     /// <summary>The Manual Factories' part rows and the part stock rules, on the Make tab's Keep list.</summary>
     void PartKeepRows(Region region, Dictionary<CraftingMachine, string> names)
     {
-        CraftingSettings settings = crafting.Settings;
+        ICraftingPlan settings = crafting.Settings;
         var manual = new Dictionary<int, List<CraftingMachine>>();
-        foreach (CraftingMachine m in crafting.Bay.Machines)
+        foreach (CraftingMachine m in crafting.Machines)
         {
             if (m.Kind != CraftMachine.Factory) continue;
             MachineSetup s = crafting.SetupOf(m.Part);
@@ -220,7 +219,7 @@ public partial class CraftingWindow
     {
         int n = 0;
         foreach (PartType p in crafting.Settings.PartRuleParts) if (crafting.Settings.IsOn(p)) n++;
-        foreach (CraftingMachine m in crafting.Bay.Machines)
+        foreach (CraftingMachine m in crafting.Machines)
             if (m.Kind == CraftMachine.Factory && crafting.SetupOf(m.Part) is MachineSetup s && s.Manual && s.HasRecipe) n++;
         return n;
     }
@@ -266,7 +265,7 @@ public partial class CraftingWindow
 
     void AutoPartRule(Region region, PartType p)
     {
-        CraftingSettings settings = crafting.Settings;
+        ICraftingPlan settings = crafting.Settings;
         PartRuleRow(region, p, false, "Auto Factories", out RectTransform row, out Ui.Bar bar, out TMP_Text have);
         PartRule rule = settings.RuleOf(p);
         TMP_InputField min = Ui.Number(row, v => { int n = Mathf.RoundToInt(v); settings.SetMax(p, Mathf.Max(rule.Max, n)); settings.SetMin(p, n); }, CraftingSettings.MaxParts, 17f);

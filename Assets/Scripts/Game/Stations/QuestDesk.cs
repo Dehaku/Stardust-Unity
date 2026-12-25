@@ -252,7 +252,7 @@ public static class QuestDesk
         ShipCrafting crafting = ship != null ? ship.GetComponent<ShipCrafting>() : null;
         int left = job.Goal - job.Made;
         if (crafting == null || crafting.Settings == null || left <= 0) return false;
-        if (ship.Assembly == null || ship.Assembly.Design == null || ship.Assembly.Design.Find(PartKind.Factory) == null) { Player.Active.Say("This ship has no Factory"); return false; }
+        if (!crafting.HasMachine(CraftMachine.Factory)) { Player.Active.Say("No Factory on this ship or one docked to it"); return false; }
         if (crafting.Settings.AddOrder(job.Part, left) == null) { Player.Active.Say("Too many orders already"); return false; }
         Player.Active.Say("Ordered " + left + " × " + job.Part.Name + " from the Factory");
         return true;

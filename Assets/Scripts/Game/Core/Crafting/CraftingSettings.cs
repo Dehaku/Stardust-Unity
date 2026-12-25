@@ -93,7 +93,7 @@ public sealed class CraftingSaveData
 /// These are the Auto machines' stock rules; a Manual machine keeps its own (MachineSetup). It also holds the ship's orders.
 /// Saved with the ship. Plain C#.
 /// </summary>
-public sealed class CraftingSettings
+public sealed class CraftingSettings : ICraftingPlan
 {
     /// <summary>The most a stock target can be set to.</summary>
     public const float MaxTarget = 5000f;
@@ -121,6 +121,9 @@ public sealed class CraftingSettings
     readonly List<KeyValuePair<int, PartRule>> partRuleList = new List<KeyValuePair<int, PartRule>>();
     bool partRuleListDirty = true;
 
+    /// <summary>Goes up each time the list of orders changes (one added, dropped, moved or loaded).</summary>
+    public int OrdersRevision { get; private set; }
+
     /// <summary>A switch or a target changed (not raised as stock moves the recipes on and off).</summary>
     public event Action Changed;
 
@@ -133,6 +136,7 @@ public sealed class CraftingSettings
         Array.Clear(on, 0, on.Length);
         Array.Clear(machineOn, 0, machineOn.Length);
         orders.Clear();
+        OrdersRevision++;
         foreach (Recipe r in Recipes.Making) { min[(int)r.Subject] = DefaultMin; max[(int)r.Subject] = DefaultMax; }
         on[(int)Matter.Propellant] = true;
         min[(int)Matter.Propellant] = 50f;
@@ -154,6 +158,7 @@ public sealed class CraftingSettings
         if (Recipes.For(subject) == null || !(amount > OrderEpsilon) || orders.Count >= MaxOrders) return null;
         var order = new CraftOrder(subject, Math.Min(amount, MaxTarget));
         orders.Add(order);
+        OrdersRevision++;
         Changed?.Invoke();
         return order;
     }
@@ -164,13 +169,16 @@ public sealed class CraftingSettings
         if (!PartRecipes.CanMake(part.Kind) || count <= 0 || orders.Count >= MaxOrders) return null;
         var order = new CraftOrder(part, Math.Min(count, MaxParts));
         orders.Add(order);
+        OrdersRevision++;
         Changed?.Invoke();
         return order;
     }
 
     public void CancelOrder(CraftOrder order)
     {
-        if (orders.Remove(order)) Changed?.Invoke();
+        if (!orders.Remove(order)) return;
+        OrdersRevision++;
+        Changed?.Invoke();
     }
 
     /// <summary>Moves an order up (negative) or down the list.</summary>
@@ -181,11 +189,20 @@ public sealed class CraftingSettings
         if (i < 0 || i == j) return;
         orders.RemoveAt(i);
         orders.Insert(j, order);
+        OrdersRevision++;
         Changed?.Invoke();
     }
 
-    /// <summary>Counts Mass made of a matter toward the oldest orders for it; a finished order is dropped.</summary>
-    public void Credit(Matter subject, float made)
+    /// <summary>Puts an order from another ship in this list, before the place given (CraftingPlan.MoveOrder).</summary>
+    internal void InsertOrder(int at, CraftOrder order)
+    {
+        orders.Insert(Math.Max(0, Math.Min(orders.Count, at)), order);
+        OrdersRevision++;
+        Changed?.Invoke();
+    }
+
+    /// <summary>Counts Mass made of a matter toward the oldest orders for it; a finished order is dropped. Returns what no order here wanted.</summary>
+    public float Credit(Matter subject, float made)
     {
         for (int i = 0; i < orders.Count && made > 0f; i++)
         {
@@ -194,12 +211,13 @@ public sealed class CraftingSettings
             float use = Math.Min(made, o.Left);
             o.Done += use;
             made -= use;
-            if (o.Left <= OrderEpsilon) { orders.RemoveAt(i); i--; Changed?.Invoke(); }
+            if (o.Left <= OrderEpsilon) { orders.RemoveAt(i); i--; OrdersRevision++; Changed?.Invoke(); }
         }
+        return made;
     }
 
-    /// <summary>Counts parts made toward the oldest orders for that part; a finished order is dropped.</summary>
-    public void CreditPart(PartType part, int made)
+    /// <summary>Counts parts made toward the oldest orders for that part; a finished order is dropped. Returns those no order here wanted.</summary>
+    public int CreditPart(PartType part, int made)
     {
         for (int i = 0; i < orders.Count && made > 0; i++)
         {
@@ -208,8 +226,9 @@ public sealed class CraftingSettings
             int use = Math.Min(made, (int)Math.Ceiling(o.Left - OrderEpsilon));
             o.Done += use;
             made -= use;
-            if (o.Left <= OrderEpsilon) { orders.RemoveAt(i); i--; Changed?.Invoke(); }
+            if (o.Left <= OrderEpsilon) { orders.RemoveAt(i); i--; OrdersRevision++; Changed?.Invoke(); }
         }
+        return made;
     }
 
     // ------------------------------------------------------------------ part stock rules
@@ -225,6 +244,9 @@ public sealed class CraftingSettings
 
     public bool IsOn(PartType part) => RuleOf(part) is PartRule r && r.On;
     public bool IsMaking(PartType part) => RuleOf(part) is PartRule r && r.On && r.Making;
+
+    /// <summary>How many more of a part its stock rule wants made now, with this many held.</summary>
+    public int Room(PartType part, int held) => RuleOf(part) is PartRule r && r.On && r.Making ? Math.Max(0, r.Max - held) : 0;
 
     /// <summary>Turns a part's stock rule on (made with 1 to 2 when it has none) or off (kept, so turning it back on restores its limits).</summary>
     public void SetOn(PartType part, bool value)
@@ -283,6 +305,8 @@ public sealed class CraftingSettings
     public float Max(Matter matter) => max[(int)matter];
     /// <summary>The recipe is running now: its stock fell to the min and has not yet reached the max.</summary>
     public bool IsMaking(Matter matter) => making[(int)matter];
+    /// <summary>How much more of a matter its stock rule wants made now, with this much in stock.</summary>
+    public float Room(Matter matter, float stock) => making[(int)matter] ? Math.Max(0f, max[(int)matter] - stock) : 0f;
 
     /// <summary>Whether a Refinery or Electrolysis is switched on. A Fabricator or Assembler has no switch of its own (true).</summary>
     public bool MachineOn(CraftMachine machine) => machine == CraftMachine.Fabricator || machine == CraftMachine.Assembler || machine == CraftMachine.Factory || machineOn[(int)machine];
@@ -417,6 +441,7 @@ public sealed class CraftingSettings
                 float amount = Math.Min(o.amount, MaxTarget), done = Math.Max(0f, Math.Min(o.done, amount));
                 if (amount - done > OrderEpsilon) orders.Add(new CraftOrder(m, amount, done));
             }
+            OrdersRevision++;
         }
         if (data.partRules != null)
             foreach (PartRuleData r in data.partRules)

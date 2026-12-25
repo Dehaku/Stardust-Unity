@@ -71,7 +71,7 @@ public partial class CraftingWindow
         AddRegion(Tab.Parts, detail,
                   () => unchecked(partPick * 31 + partTier * 7 + (Player.Active != null && Player.Active.CanBuyMatter ? 1 : 0) * 2 + BlueprintSig() * 131 + BlueprintDockSig() * 8209), r => BuildPartDetail(r));
 
-        TopChip(Tab.Parts, () => { int n = 0; foreach (CraftingMachine m in crafting.Bay.Machines) if (m.Kind == CraftMachine.Factory) n++; return n == 0 ? "no Factory" : n + (n == 1 ? " Factory" : " Factories"); });
+        TopChip(Tab.Parts, () => { int n = 0; foreach (CraftingMachine m in crafting.Machines) if (m.Kind == CraftMachine.Factory) n++; return n == 0 ? "no Factory" : n + (n == 1 ? " Factory" : " Factories"); });
         TopChip(Tab.Parts, () => { int n = PartsReady(); return n + (n == 1 ? " part ready" : " parts ready"); }, () => Ui.Good);
     }
 
@@ -357,7 +357,7 @@ public partial class CraftingWindow
     {
         Player player = Player.Active;
         var part = new PartType(kind, partTier);
-        CraftingSettings settings = crafting.Settings;
+        ICraftingPlan settings = crafting.Settings;
         Caption(box, "BLUEPRINT").rectTransform.TopBand(0f, 0f, y, 22f);
         if (!PartRecipes.CanMake(kind))
         {
@@ -470,9 +470,9 @@ public partial class CraftingWindow
     string FactoryNote(PartType part)
     {
         int factories = 0, auto = 0;
-        foreach (CraftingMachine m in crafting.Bay.Machines)
+        foreach (CraftingMachine m in crafting.Machines)
             if (m.Kind == CraftMachine.Factory) { factories++; if (!crafting.IsManual(m.Part)) auto++; }
-        if (factories == 0) return Ui.Colored("No Factory on this ship: build one (Industry) to make parts.", Ui.HexAmber);
+        if (factories == 0) return Ui.Colored("No Factory on this ship or one docked to it: build one (Industry) to make parts.", Ui.HexAmber);
         if (!HasBlueprint(part)) return Ui.Colored("Factories need the " + part.Name + " blueprint to make it.", Ui.HexAmber);
         string lack = MissingForPart(part);
         string made = auto == 0 ? "Every Factory is Manual: orders wait for an Auto one." : auto + " Auto " + (auto == 1 ? "Factory makes" : "Factories make") + " orders top first, then stock rules";

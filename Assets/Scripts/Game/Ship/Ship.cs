@@ -430,8 +430,29 @@ public class Ship : MonoBehaviour, IFlightCommander, IPartPanelSource
         panel.Readout("Network", NetworkLabel);
         panel.Readout("Stored", () => part.Built ? PanelText.Fill(Record.Parts.Get(part).Used, part.Storage) : "Not built yet");
         var lines = new List<KeyValuePair<Matter, float>>();
-        panel.Dynamic(() => { PanelText.SortedMatter(Record.Parts.Get(part), lines); return PanelText.Signature(lines); }, p =>
+        panel.Dynamic(() =>
         {
+            PartState held = Record.Parts.Get(part);
+            PanelText.SortedMatter(held, lines);
+            int sig = PanelText.Signature(lines);
+            for (int i = 0; held.Stock != null && i < held.Stock.Length; i++) if (held.Stock[i] > 0) sig = unchecked(sig * 31 + i);
+            return sig;
+        }, p =>
+        {
+            int[] stock = Record.Parts.Get(part).Stock;
+            bool parts = false;
+            for (int i = 0; stock != null && i < stock.Length; i++)
+            {
+                if (stock[i] <= 0 || !PartType.TryFromSlot(i, out PartType type)) continue;
+                parts = true;
+                int slot = i;
+                p.Readout(type.Name, () =>
+                {
+                    int n = Record.Parts.Get(part).Stock is int[] now ? now[slot] : 0;
+                    return n + " (" + (n * type.Mass).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " Mass)";
+                });
+            }
+            if (lines.Count == 0 && parts) return;
             if (lines.Count == 0) { p.Readout("Contents", () => "Empty"); return; }
             for (int i = 0; i < lines.Count; i++)
             {

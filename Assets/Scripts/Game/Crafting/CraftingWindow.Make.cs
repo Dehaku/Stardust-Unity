@@ -61,7 +61,7 @@ public partial class CraftingWindow
     {
         int n = 0;
         foreach (Recipe r in Recipes.Making) if (crafting.Settings.IsOn(r.Subject)) n++;
-        foreach (CraftingMachine m in crafting.Bay.Machines) if (ManualMakes(m, out _)) n++;
+        foreach (CraftingMachine m in crafting.Machines) if (ManualMakes(m, out _)) n++;
         return n + PartRuleCount();
     }
 
@@ -70,7 +70,7 @@ public partial class CraftingWindow
     {
         int n = 0;
         foreach (Recipe r in Recipes.Making) if (crafting.Settings.IsOn(r.Subject) && Have(r.Subject) < crafting.Settings.Min(r.Subject)) n++;
-        foreach (CraftingMachine m in crafting.Bay.Machines) if (ManualMakes(m, out MachineSetup s) && Have(s.Subject) < s.Min) n++;
+        foreach (CraftingMachine m in crafting.Machines) if (ManualMakes(m, out MachineSetup s) && Have(s.Subject) < s.Min) n++;
         foreach (PartType p in crafting.Settings.PartRuleParts) if (crafting.Settings.RuleOf(p) is PartRule r && r.On && HaveParts(p) < r.Min) n++;
         return n;
     }
@@ -96,14 +96,14 @@ public partial class CraftingWindow
 
     void BuildOrders(Region region)
     {
-        CraftingSettings settings = crafting.Settings;
+        ICraftingPlan settings = crafting.Settings;
         for (int i = 0; i < settings.Orders.Count; i++) OrderCard(region, settings.Orders[i]);
         if (settings.Orders.Count == 0) Ui.Note(region.Root, "No orders. Pick something on the right and Order it: the Auto machines make it, and what it takes, once.", 60f);
     }
 
     void OrderCard(Region region, CraftOrder order)
     {
-        CraftingSettings settings = crafting.Settings;
+        ICraftingPlan settings = crafting.Settings;
         RectTransform card = Ui.Row(region.Root, 86f, Ui.Card, Ui.CardEdge);
         Image stripe = Ui.Flat(Ui.Node("Stripe", card), Ui.Accent);
         stripe.rectTransform.anchorMin = new Vector2(0f, 0f); stripe.rectTransform.anchorMax = new Vector2(0f, 1f);
@@ -138,14 +138,14 @@ public partial class CraftingWindow
     /// <summary>How an order stands: the progress, who is on it (or why nothing is), and its colour (cyan worked on, red stuck, grey queued).</summary>
     void OrderState(CraftOrder order, out string state, out string why, out Color color)
     {
-        CraftingSettings settings = crafting.Settings;
+        ICraftingPlan settings = crafting.Settings;
         int index = -1;
         for (int i = 0; i < settings.Orders.Count; i++) if (settings.Orders[i] == order) index = i;
         if (order.IsPart) { PartOrderState(order, index, out state, out why, out color); return; }
         Dictionary<CraftingMachine, string> names = MachineNames();
         var on = new List<string>();
         string lacking = null, blocked = null;
-        foreach (CraftingMachine m in crafting.Bay.Machines)
+        foreach (CraftingMachine m in crafting.Machines)
         {
             if (m.ForOrder != index || m.Job == null) continue;
             if (m.Status == MachineStatus.Working) on.Add(names[m] + (m.Job.Subject != order.Subject ? " (" + MatterInfo.DisplayName(m.Job.Subject) + ")" : ""));
@@ -162,7 +162,7 @@ public partial class CraftingWindow
         }
         if (r != null && !HasMachine(r.Machine))
         {
-            state = done + "  ·  stuck"; why = Ui.Colored("waits: no " + r.Machine + " on this ship", Ui.HexBad); color = Ui.Bad; return;
+            state = done + "  ·  stuck"; why = Ui.Colored("waits: no " + r.Machine + " on this ship or one docked to it", Ui.HexBad); color = Ui.Bad; return;
         }
         if (blocked != null)
         {
@@ -245,18 +245,18 @@ public partial class CraftingWindow
         {
             int h = 17;
             foreach (Recipe r in Recipes.Making) h = h * 3 + (crafting.Settings.IsOn(r.Subject) ? 1 : 0);
-            foreach (CraftingMachine m in crafting.Bay.Machines) h = h * 31 + (crafting.SetupOf(m.Part) is MachineSetup s && s.Manual ? 1 + s.Recipe : 0);
+            foreach (CraftingMachine m in crafting.Machines) h = h * 31 + (crafting.SetupOf(m.Part) is MachineSetup s && s.Manual ? 1 + s.Recipe : 0);
             return h * 31 + PartRulesSig();
         }
     }
 
     void BuildKeep(Region region)
     {
-        CraftingSettings settings = crafting.Settings;
+        ICraftingPlan settings = crafting.Settings;
         Dictionary<CraftingMachine, string> names = MachineNames();
         // Manual machines first, one row per matter they keep (machines sharing a matter share the row).
         var manual = new Dictionary<Matter, List<CraftingMachine>>();
-        foreach (CraftingMachine m in crafting.Bay.Machines)
+        foreach (CraftingMachine m in crafting.Machines)
             if (ManualMakes(m, out MachineSetup s))
             {
                 if (!manual.TryGetValue(s.Subject, out List<CraftingMachine> list)) manual[s.Subject] = list = new List<CraftingMachine>();
@@ -325,7 +325,7 @@ public partial class CraftingWindow
 
     void AutoRule(Region region, Recipe r)
     {
-        CraftingSettings settings = crafting.Settings;
+        ICraftingPlan settings = crafting.Settings;
         Matter m = r.Subject;
         RuleRow(region, m, false, "Auto " + r.Machine + "s", out RectTransform row, out Ui.Bar bar, out TMP_Text have);
         TMP_InputField min = Ui.Number(row, v => { settings.SetMax(m, Mathf.Max(settings.Max(m), v)); settings.SetMin(m, v); }, CraftingSettings.MaxTarget, 17f);
@@ -349,7 +349,7 @@ public partial class CraftingWindow
 
     void SwitchRow(Region region, CraftMachine kind, string label)
     {
-        CraftingSettings settings = crafting.Settings;
+        ICraftingPlan settings = crafting.Settings;
         RectTransform row = Ui.Row(region.Root, 38f, new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f));
         Toggle t = Ui.Switch(row, settings.MachineOn(kind), on => settings.SetMachineOn(kind, on));
         ((RectTransform)t.transform).TopLeft(8f, 9f, 44f, 22f);
@@ -441,7 +441,7 @@ public partial class CraftingWindow
             Ui.Para(box, "Pick a recipe to order it or keep it in stock.", 19f, Ui.Dim).rectTransform.Stretch(0f, 8f, 0f, 0f);
             return;
         }
-        CraftingSettings settings = crafting.Settings;
+        ICraftingPlan settings = crafting.Settings;
         Recipe r = Recipes.For((Matter)pick);
         Swatch(box, r.Subject, 0f, 14f, 16f);
         Ui.Label(box, MatterInfo.DisplayName(r.Subject), 27f, Ui.Text, UiWeight.Bold).rectTransform.TopLeft(24f, 0f, 260f, 42f);

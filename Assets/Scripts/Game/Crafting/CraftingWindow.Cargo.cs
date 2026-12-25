@@ -346,7 +346,7 @@ public partial class CraftingWindow
     /// <summary>What a part is kept for: its stock rule and its orders.</summary>
     string PartAsideText(PartType part)
     {
-        CraftingSettings settings = crafting.Settings;
+        ICraftingPlan settings = crafting.Settings;
         var parts = new List<string>();
         PartRule rule = settings.RuleOf(part);
         if (rule != null && settings.IsOn(part)) parts.Add(Ui.Colored("keep " + rule.Min + "–" + rule.Max, Ui.HexAccent));
@@ -489,12 +489,12 @@ public partial class CraftingWindow
     /// <summary>What a matter is kept for: its reserve, its stock rules and the orders it is an ingredient of.</summary>
     string AsideText(Matter m)
     {
-        CraftingSettings settings = crafting.Settings;
+        ICraftingPlan settings = crafting.Settings;
         var parts = new List<string>();
         float reserve = Player.Active != null ? Player.Active.Reserved(m) : 0f;
         if (reserve > 0f) parts.Add(Ui.Colored("reserve " + Num(reserve), Ui.HexAccent));
         if (Recipes.For(m) != null && settings.IsOn(m)) parts.Add(Ui.Colored("keep " + Num(settings.Min(m)) + "–" + Num(settings.Max(m)), Ui.HexAccent));
-        foreach (CraftingMachine machine in crafting.Bay.Machines)
+        foreach (CraftingMachine machine in crafting.Machines)
             if (ManualMakes(machine, out MachineSetup s) && s.Subject == m) { parts.Add(Ui.Colored("Manual " + Num(s.Min) + "–" + Num(s.Max), Ui.HexAccent)); break; }
         foreach (CraftOrder o in settings.Orders)
         {

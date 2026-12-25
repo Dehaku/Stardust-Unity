@@ -328,7 +328,7 @@ public partial class CraftingWindow : MonoBehaviour
     /// <summary>Adds a region to a tab's page: Build fills Root whenever Sig changes.</summary>
     Region AddRegion(Tab t, RectTransform root, Func<int> sig, Action<Region> build)
     {
-        var r = new Region { Root = root, Sig = () => crafting == null || crafting.Settings == null ? 0 : unchecked((sig() * 31 + crafting.GetHashCode()) * 2 + (Narrow ? 1 : 0)), Build = build };
+        var r = new Region { Root = root, Sig = () => crafting == null || crafting.Settings == null ? 0 : unchecked(((sig() * 31 + crafting.GetHashCode()) * 31 + crafting.Settings.GetHashCode()) * 2 + (Narrow ? 1 : 0)), Build = build };
         regions[(int)t].Add(r);
         return r;
     }
@@ -439,7 +439,7 @@ public partial class CraftingWindow : MonoBehaviour
     {
         var names = new Dictionary<CraftingMachine, string>();
         var counts = new Dictionary<CraftMachine, int>();
-        foreach (CraftingMachine m in crafting.Bay.Machines)
+        foreach (CraftingMachine m in crafting.Machines)
         {
             counts[m.Kind] = (counts.TryGetValue(m.Kind, out int n) ? n : 0) + 1;
             names[m] = m.Kind + " " + counts[m.Kind];
@@ -449,8 +449,7 @@ public partial class CraftingWindow : MonoBehaviour
 
     bool HasMachine(CraftMachine kind)
     {
-        foreach (CraftingMachine m in crafting.Bay.Machines) if (m.Kind == kind) return true;
-        return false;
+        return crafting.HasMachine(kind);
     }
 
     float Have(Matter m) => crafting.Storage != null ? crafting.Storage.Amount(m) : 0f;
