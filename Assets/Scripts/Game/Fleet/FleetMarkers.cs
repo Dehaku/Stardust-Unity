@@ -7,7 +7,7 @@ using UnityEngine.UI;
 /// <summary>
 /// A HUD marker for each owned vessel: a small diamond with its name and distance, like the station markers (on screen where the vessel is;
 /// at the screen's edge pointing its way when it is off screen or behind). The direction and distance come from galactic doubles, so far
-/// vessels (frozen, kilometres away) are placed as exactly as near ones. The Fleet menu's Marker box, the right-click menu and the map's
+/// vessels (frozen, kilometres away) are placed as exactly as near ones. Ships docked together show one marker between them (MarkedBy). The Fleet menu's Marker box, the right-click menu and the map's
 /// waypoint panel all switch the same thing (VesselRecord.ShowMarker).
 /// </summary>
 public class FleetMarkers : MonoBehaviour
@@ -26,7 +26,7 @@ public class FleetMarkers : MonoBehaviour
     static void ResetStatics() { BlinkId = 0; BlinkAt = null; }
 
     readonly List<Marker> markers = new List<Marker>();
-    readonly List<int> dockedWithMe = new List<int>();
+    readonly List<int> dockedWithMe = new List<int>(), group = new List<int>();
     readonly WaypointSource waypoints = new WaypointSource();
     RectTransform canvasRect;
     Canvas canvas;
@@ -66,7 +66,7 @@ public class FleetMarkers : MonoBehaviour
             Marker m = markers[i];
             if (i >= vessels.Count) { m.Root.gameObject.SetActive(false); continue; }
             VesselRecord r = vessels[i];
-            if (dockedWithMe.Contains(r.Id)) { m.Root.gameObject.SetActive(false); continue; }
+            if (dockedWithMe.Contains(r.Id) || MarkedBy(r.Id, fleet) != r.Id) { m.Root.gameObject.SetActive(false); continue; }
             Ship live = fleet.LiveShip(r.Id);
             GalacticPosition at = live != null ? WorldOrigin.ToGalactic(live.Body.worldCenterOfMass) : r.Position;
             Waypoint waypoint = waypoints.Add(new WaypointKey(WaypointKind.Ship, r.Id), r.Name, color, at);
@@ -108,6 +108,25 @@ public class FleetMarkers : MonoBehaviour
                 m.Label.text = $"{r.Name}\n{(distance < 1000.0 ? distance.ToString("0") + " m" : (distance / 1000.0).ToString("0.0") + " km")}";
             }
         }
+    }
+
+    /// <summary>
+    /// The ship whose marker stands for this one: itself, or, for ships docked together (one marker for them all), the one the First Hour points at, else the
+    /// grinder the others are there for, else the lowest id.
+    /// </summary>
+    int MarkedBy(int id, FleetManager fleet)
+    {
+        DockGroups docks = DockGroups.Active;
+        if (docks == null || !docks.IsDocked(id)) return id;
+        docks.GroupOf(id, group);
+        if (BlinkId != 0 && group.Contains(BlinkId)) return BlinkId;
+        int grinder = int.MaxValue;
+        foreach (int g in group)
+        {
+            VesselRecord r = g < grinder ? fleet.Roster.Find(g) : null;
+            if (r != null && r.Design != null && r.Design.Find(PartKind.Grinder) != null) grinder = g;
+        }
+        return DockGraph.ChooseRoot(group, grinder);
     }
 
     Marker Make()

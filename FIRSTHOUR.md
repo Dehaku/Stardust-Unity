@@ -44,6 +44,9 @@ selling, Fetch, anchoring, jobs, blueprints).
 - **Blueprints come after crafting.** First the machines are bought and built, then the council gives both blueprints and the raw elements for a Sensor Array
   and a Drill, to be crafted and built. The checks are only "was it built", not where.
 - **No job chains and no craft orders at quest stations** until the player has made parts (QUESTSTATIONS.md).
+- **The controls, once** (2026-12-25): right after the undocking, a short checklist of the flight keys, the camera button and the steering button. Only here; keep it light.
+- **One marker for ships docked together** (2026-12-25), so nothing covers the blinking one (FLEET.md).
+- **A full grinder is said** (2026-12-25): during the grinding goals the hint, the glow and a notice send the player to sell its ore.
 - **The last goal always guides to ordering the Steel and Glass,** even when they are in the hold.
 
 ## Decided by Claude (2026-12-22), open to change
@@ -73,28 +76,29 @@ These were my calls, made while the user was away. Change any of them freely.
 - A game started any other way (Play pressed in the editor, a ship reset) keeps the old six ships and has no First Hour.
 
 ## The goals
-Standard and Fleet (16 goals, 4,150 credits in all):
+Standard and Fleet (17 goals, 4,200 credits in all):
 
 | # | Chapter | Goal | Reward |
 |---|---|---|---|
 | 1 | Bring it home | Undock Clamp 1 from Grinder 1 (either Clamp ship, from any ship) | 50 |
-| 2 | | Grab a small rock with Clamp 1 (any rock) | 100 |
-| 3 | | Bring the rock to Grinder 1 (within 45 m; no docking) | 150 |
-| 4 | | Feed the rock into Grinder 1 (200 Mass ground) | 200 |
-| 5 | | Sell the ore from Grinder 1 (fly it, HOLD tab, pick an ore, Send) | 200 |
-| 6 | Let the machines work | Order a Clamp ship to Fetch rocks | 150 |
-| 7 | | Anchor Grinder 1 (no need to undock the Tug while Grinder 1 is the one flown) | 100 |
-| 8 | | Grind 2,000 Mass | 400 |
-| 9 | | Take a job at a quest station | 200 |
-| 10 | Make your own | Buy a Factory, a Fabricator and an Assembler | 200 |
-| 11 | | Build the three machines | 200 |
-| 12 | | Craft a Sensor Array and a Drill (the council's gift) | 400 |
-| 13 | | Build the Sensor Array and the Drill | 200 |
-| 14 | | Buy a blueprint at a quest station | 300 |
-| 15 | Our star is dying | Visit the home planet (within 2 km of its surface) | 500 |
-| 16 | | Build the Survey camp (300 Steel and 100 Glass, handed over at the engine site) | 1000 |
+| 2 | | Try the controls (the ten keys and buttons, ticked off in the hint) | 50 |
+| 3 | | Grab a small rock with Clamp 1 (any rock) | 100 |
+| 4 | | Bring the rock to Grinder 1 (within 45 m; no docking) | 150 |
+| 5 | | Feed the rock into Grinder 1 (200 Mass ground) | 200 |
+| 6 | | Sell the ore from Grinder 1 (fly it, HOLD tab, pick an ore, Send) | 200 |
+| 7 | Let the machines work | Order a Clamp ship to Fetch rocks | 150 |
+| 8 | | Anchor Grinder 1 (no need to undock the Tug while Grinder 1 is the one flown) | 100 |
+| 9 | | Grind 2,000 Mass | 400 |
+| 10 | | Take a job at a quest station | 200 |
+| 11 | Make your own | Buy a Factory, a Fabricator and an Assembler | 200 |
+| 12 | | Build the three machines | 200 |
+| 13 | | Craft a Sensor Array and a Drill (the council's gift) | 400 |
+| 14 | | Build the Sensor Array and the Drill | 200 |
+| 15 | | Buy a blueprint at a quest station | 300 |
+| 16 | Our star is dying | Visit the home planet (within 2 km of its surface) | 500 |
+| 17 | | Build the Survey camp (300 Steel and 100 Glass, handed over at the engine site) | 1000 |
 
-(Almost) Nothing has 11 goals: drill 100 Mass (50), sell your ore at the trade station (150), drill 1,000 Mass (300), then the same goals from 9 on.
+(Almost) Nothing has 11 goals: drill 100 Mass (50), sell your ore at the trade station (150), drill 1,000 Mass (300), then the same goals from 10 on.
 
 ## How it works
 - **Rules** (Stardust.Core, no UnityEngine): `Core/Quests/FirstHour.cs`, tested in `Tests/EditMode/FirstHourTests.cs` and
@@ -102,7 +106,7 @@ Standard and Fleet (16 goals, 4,150 credits in all):
   - `FirstHourPlan.For(start)` gives the goals.
   - `FirstHour.Advance(facts, completed)` moves on and adds the rewards paid. Several "state" goals (undocked, latched) can complete in one
     call. Amounts such as Mass ground count only from when their goal began.
-  - `FirstHourData.version` is 3: `StepOf` puts an older save at the same goal, or at goal 10 when it was at the blueprint or Factory goal. Raise the version when a goal is put in or taken out.
+  - `FirstHourData.version` is 4: `StepOf` puts an older save at the same goal (without the controls goal when it was past the undocking), or at the machines goal when it was at the blueprint or Factory goal. Raise the version when a goal is put in or taken out.
   - `FirstHourGuide` (Core, tested in `FirstHourGuideTests.cs`): for a goal and how things stand (`GuideState`), the hint, the mark and the keys of the
     controls to light up, from the last thing to press back to the first. Change what the player is told here.
   - `CouncilGift` (Core): the gift's elements, worked out from the recipes plus a quarter.
@@ -117,8 +121,9 @@ Standard and Fleet (16 goals, 4,150 credits in all):
   - It shows the story card once (`IntroShown`).
   - **What it reads:**
     - docking: a ship with mooring clamps whose dock group has no grinder (`fleet.HasGrinder`);
-    - grabbing: any ship's `Clamps.HeldBodies`, the flown ship's `Tether.Latched`, or a body in its `Beam` (any meets goal 2);
+    - grabbing: any ship's `Clamps.HeldBodies`, the flown ship's `Tether.Latched`, or a body in its `Beam` (any meets the grabbing goal);
     - a rock at the grinder: a ship holding one within 45 m of a ship with a grinder;
+    - the controls: the ship's own key map every frame (`WatchControls`), so rebound keys count; the mouse buttons must be held 0.35 s;
     - Fetch: `OrderKind.FetchForGrinder`;
     - anchoring: `Anchor.Anchored`;
     - blueprints: the sum of `Blueprints.Top`;
@@ -153,8 +158,8 @@ Standard and Fleet (16 goals, 4,150 credits in all):
   reaching Grinder 1; Pathfinder warping 312 km.
 
 ## Known gaps
-- **Games started before 2026-12-22's change have no Towing tether or chemical thrusters on Clamp 1,** so it can't carry out the Fetch order there (goal 6 still completes).
-- **Not yet tested by playing:** goals 1-3 flown by hand, and the (Almost) Nothing start's list from beginning to end.
+- **Games started before 2026-12-22's change have no Towing tether or chemical thrusters on Clamp 1,** so it can't carry out the Fetch order there (the Fetch goal still completes).
+- **Not yet tested by playing:** the grabbing and bringing goals flown by hand, and the (Almost) Nothing start's list from beginning to end.
 
 ## Proposed, not built
 From the 2026-12-21 overview. Ask the user before building any of them.

@@ -9,7 +9,7 @@ using UnityEngine.InputSystem;
 /// Tractor key to latch onto the point you're aiming at; press it again to let go. The point is kept in the body's own space,
 /// so it rides along as the body tumbles. The tether is a rope: nothing while it's slack, and once it's longer than its
 /// rest length a spring-damper pulls the two ends together, with the same force on the ship and on the body at their
-/// attach points (so the body's Mass is felt, and the ship swings and lags in turns). The force is capped, and the damping
+/// attach points (so the body's Mass is felt, and the ship swings and lags in turns). The force is capped, also to what the ship can take (TetherRules), and the damping
 /// follows the pair's reduced mass so it stays well behaved for a light rock and a heavy one alike.
 ///
 /// Reel in or out with the Reel action (hold R to reel in, G to reel out). Fully reeled in, the tether stops being a spring and
@@ -50,7 +50,7 @@ public class TowingTether : MonoBehaviour, IPartPanelSource
     [SerializeField, Min(0f)] float reelSpeed = 8f;
     [Tooltip("The tether snaps when the ends are this far apart, in metres.")]
     [SerializeField, Min(10f)] float breakDistance = 100f;
-    [Tooltip("Rest length, in metres, under which the tether's ship end moves from the nose back to the ship's centre (fully reeled in = the centre).")]
+    [Tooltip("Reeled in to less than half this rest length, in metres, the tether holds the body in place at the ship instead of pulling on a cable.")]
     [SerializeField, Min(0.5f)] float holdBlendLength = 8f;
     [Tooltip("While held against the grinder, the body's acceleration is capped at this, in m/s².")]
     [SerializeField, Min(0f)] float holdAcceleration = 1.5f;
@@ -95,6 +95,10 @@ public class TowingTether : MonoBehaviour, IPartPanelSource
     AsteroidBody latchedBody;
     Rigidbody latchedRb;
     RigidbodyInterpolation latchedInterpolation;
+    float latchedDepenetration;
+    /// <summary>While latched, a rock that overlaps the ship is eased out of it at this speed (m/s), not shot out.</summary>
+    const float EaseOutSpeed = 1.5f;
+    bool goingRound;
     Vector3 localPoint, localNormal = Vector3.up;
     float restLength, tension, lastForce, reelInput, nextProbe, unpoweredFor, panelReelDirection, panelReelUntil;
     bool reelMoving;
@@ -124,7 +128,7 @@ public class TowingTether : MonoBehaviour, IPartPanelSource
     public float MaxPull => maxForce * Strength;
     /// <summary>What the beam draws while latched, in kW (100 kW a block of its part).</summary>
     public float PowerKW => tractorPart != null ? tractorPart.PowerUse : PartDef.Of(PartKind.TowingTether).PowerUse;
-    /// <summary>0 when the tether anchors at the nose, 1 when fully reeled in and anchored at the ship's centre (pressing the body to the grinder).</summary>
+    /// <summary>0 on a long cable, 1 fully reeled in; from 0.5 on the body is held in place at the ship.</summary>
     public float Held => Latched ? HoldBlend() : 0f;
     /// <summary>True while the reel is actually winding (a reel key is down and the tether can still move that way).</summary>
     public bool Reeling => Latched && reelMoving;
@@ -300,7 +304,7 @@ public class TowingTether : MonoBehaviour, IPartPanelSource
         Bind(body, rb, worldPoint, worldNormal.normalized);
         restLength = Mathf.Clamp(Vector3.Distance(worldPoint, EmitterPosition), 0f, range);
         tension = lastForce = unpoweredFor = 0f;
-        heldGap = float.PositiveInfinity; heldGapTimer = 0f;
+        heldGap = float.PositiveInfinity; heldGapTimer = 0f; goingRound = false;
         nextProbe = Time.time + ProbeInterval;
         shipBody.WakeUp();
         Attached?.Invoke(body);
@@ -317,6 +321,8 @@ public class TowingTether : MonoBehaviour, IPartPanelSource
         // The body is drawn where it is, not where it was a step ago (nothing else smooths bodies).
         latchedInterpolation = rb.interpolation;
         rb.interpolation = RigidbodyInterpolation.Interpolate;
+        latchedDepenetration = rb.maxDepenetrationVelocity;
+        rb.maxDepenetrationVelocity = EaseOutSpeed;
         rb.WakeUp();
         ColliderBaker.Track(shipBody);
     }
@@ -339,7 +345,9 @@ public class TowingTether : MonoBehaviour, IPartPanelSource
 
     void RestoreInterpolation()
     {
-        if (latchedRb != null) latchedRb.interpolation = latchedInterpolation;
+        if (latchedRb == null) return;
+        latchedRb.interpolation = latchedInterpolation;
+        latchedRb.maxDepenetrationVelocity = latchedDepenetration;
     }
 
     /// <summary>Sets the tether's rest length, in metres (0 = fully reeled in, Range = fully out).</summary>
@@ -418,6 +426,26 @@ public class TowingTether : MonoBehaviour, IPartPanelSource
 
     // ------------------------------------------------------------------ physics
 
+    /// <summary>The strongest pull for the ship and the rock as they are now, in newtons (TetherRules).</summary>
+    float ForceCap => TetherRules.ForceCap(maxForce * Strength, shipBody.mass, latchedRb.mass, Boosting);
+    bool Boosting => ship != null && ship.Flight != null && ship.Flight.Boosting;
+
+    /// <summary>A pull at a point, with the turn it gives kept to maxTorque: a taut cable swings the ship, it doesn't spin it.</summary>
+    static void PullAt(Rigidbody rb, Vector3 point, Vector3 force, float maxTorque)
+    {
+        rb.AddForce(force, ForceMode.Force);
+        rb.AddTorque(Vector3.ClampMagnitude(Vector3.Cross(point - rb.worldCenterOfMass, force), maxTorque), ForceMode.Force);
+    }
+
+    static float LeastInertia(Rigidbody rb) => Mathf.Min(rb.inertiaTensor.x, Mathf.Min(rb.inertiaTensor.y, rb.inertiaTensor.z));
+
+    /// <summary>A held rock is turned along with the ship (a heavy one less), so it neither tumbles into it nor winds round it.</summary>
+    void TurnHeld()
+    {
+        float share = shipBody.mass / Mathf.Max(0.01f, shipBody.mass + latchedRb.mass);
+        latchedRb.AddTorque(Vector3.ClampMagnitude((shipBody.angularVelocity * share - latchedRb.angularVelocity) * 2f, 2f), ForceMode.Acceleration);
+    }
+
     float HoldBlend() => 1f - Mathf.Clamp01(restLength / Mathf.Max(0.5f, holdBlendLength));
 
     static readonly Unity.Profiling.ProfilerMarker ProfileFixedUpdate = new Unity.Profiling.ProfilerMarker("Stardust.TowingTether.FixedUpdate");
@@ -441,7 +469,7 @@ public class TowingTether : MonoBehaviour, IPartPanelSource
         Vector3 bodyPoint = latchedRb.position + latchedRb.rotation * localPoint;
         Vector3 nose = shipBody.position + shipBody.rotation * EmitterLocal;
         float hold = HoldBlend();
-        Vector3 shipPoint = Vector3.Lerp(nose, shipBody.worldCenterOfMass, hold);
+        Vector3 shipPoint = nose;
         if (!IsFinite(bodyPoint) || !IsFinite(shipPoint)) { Release("tether lost"); return; }
 
         Vector3 delta = bodyPoint - shipPoint;
@@ -492,17 +520,19 @@ public class TowingTether : MonoBehaviour, IPartPanelSource
             float k = Mathf.Min(stiffness * strength, reduced * MaxOmega * MaxOmega);
             float c = 2f * dampingRatio * Mathf.Sqrt(k * reduced);
             float closing = Vector3.Dot(latchedRb.GetPointVelocity(bodyPoint) - shipBody.GetPointVelocity(shipPoint), dir); // > 0: the ends are moving apart
-            float cap = Mathf.Lerp(maxForce * strength, Mathf.Min(maxForce * strength, Mathf.Max(50f, holdAcceleration * bodyMass)), hold);
+            float cap = ForceCap;
 
-            force = Mathf.Clamp(k * stretch + c * closing, 0f, cap);
+            float together = -Vector3.Dot(latchedRb.linearVelocity - shipBody.linearVelocity, dir);
+            force = Mathf.Clamp(k * stretch + c * closing, 0f, cap) * TetherRules.Ease(together, reelMoving ? reelSpeed : 0f);
             if (!float.IsFinite(force)) force = 0f;
             if (force > 0f)
             {
-                latchedRb.AddForceAtPosition(-dir * force, bodyPoint, ForceMode.Force);
-                shipBody.AddForceAtPosition(dir * force, shipPoint, ForceMode.Force);
+                float gyros = assembly != null && assembly.Stats != null ? assembly.Stats.GyroTorque * TetherRules.TorqueShare : 0f;
+                PullAt(latchedRb, bodyPoint, -dir * force, 3f * LeastInertia(latchedRb));
+                PullAt(shipBody, shipPoint, dir * force, Mathf.Max(gyros, 0.3f * LeastInertia(shipBody)));
             }
         }
-        else if (hold >= 0.5f) force = SteerHeld();
+        else if (hold >= 0.5f) { force = SteerHeld(); TurnHeld(); }
         lastForce = force;
         tension = Mathf.Lerp(tension, Mathf.Clamp01(force / (maxForce * Strength)), 1f - Mathf.Exp(-12f * dt));
     }
@@ -526,6 +556,11 @@ public class TowingTether : MonoBehaviour, IPartPanelSource
         Vector3 toZone = zonePosition - centre;
         float distance = toZone.magnitude;
         if (zone == null) return CarryAhead(zonePosition, rotation * (Quaternion.Inverse(transform.rotation) * AimForward), centre);
+        // Beside or behind the grinder: round the ship to its face, not straight through the hull.
+        float ahead = Vector3.Dot(centre - zonePosition, forward), aside = (centre - zonePosition - forward * ahead).magnitude;
+        bool round = goingRound ? ahead < 1f : ahead < -1f && aside > (grinder != null ? grinder.Width : 5f) * 0.5f;
+        if (round != goingRound) { goingRound = round; heldGap = float.PositiveInfinity; heldGapTimer = 0f; }
+        if (round) return CarryAhead(zonePosition, forward, centre);
         float feedSpeed = approachSpeedPerTier * (grinder != null ? grinder.Tier : 1);
 
         // The gap between the zone's front face and the rock, along the line to the body's centre (voxel ray, a few
@@ -543,7 +578,8 @@ public class TowingTether : MonoBehaviour, IPartPanelSource
                 : Mathf.Max(0f, reach - (float)BodyResolution.RadiusOfMass(latchedBody.VisibleMass)); // a rock drilled through its middle: the ray finds nothing
         }
 
-        Vector3 target = shipBody.GetPointVelocity(centre);
+        // The ship's turn is taken near the face, not out where the rock may be (TetherRules.Carry says why).
+        Vector3 target = shipBody.GetPointVelocity(zonePosition + Vector3.ClampMagnitude(centre - zonePosition, (float)BodyResolution.RadiusOfMass(latchedBody.VisibleMass) + holdFeedGap));
         float wide = Mathf.Max(0f, heldGap - holdFeedGap);
         // Closing speed the capped acceleration can still brake from before the feed gap (v² = 2·a·d, with margin),
         // so the body arrives at the feed speed instead of ramming rock into the face.
@@ -559,16 +595,15 @@ public class TowingTether : MonoBehaviour, IPartPanelSource
             target += (-forward * (feedSpeed * lined) - Vector3.ClampMagnitude(lateral * 0.5f, 3f)) * near;
         }
 
+        target = shipBody.linearVelocity + Vector3.ClampMagnitude(target - shipBody.linearVelocity, Mathf.Max(holdCloseSpeed * 0.5f, TetherRules.RelativeSpeed(shipBody.mass, latchedRb.mass)));
         Vector3 accel = Vector3.ClampMagnitude((target - latchedRb.linearVelocity) * 0.8f, holdAcceleration);
         if (!IsFinite(accel)) return 0f;
-        Vector3 force = accel * latchedRb.mass;
+        Vector3 force = Vector3.ClampMagnitude(accel * latchedRb.mass, ForceCap);
         latchedRb.AddForce(force, ForceMode.Force);
         shipBody.AddForce(-force, ForceMode.Force); // equal and opposite
         return force.magnitude;
     }
 
-    /// <summary>How hard a rock is held in front of a ship with no grinder, in m/s²: enough to come round with the ship as it turns.</summary>
-    const float CarryAcceleration = 8f;
     const float CarryGap = 0.75f;
 
     /// <summary>
@@ -599,14 +634,10 @@ public class TowingTether : MonoBehaviour, IPartPanelSource
             want = beam + outward * clear + forward * (wide > clear * 0.7f ? skin + CarryGap : along);
         }
 
-        Vector3 to = want - centre;
-        float left = to.magnitude;
-        float limit = Mathf.Min(CarryAcceleration, maxForce * Strength / Mathf.Max(0.01f, latchedRb.mass));
-        Vector3 target = shipBody.GetPointVelocity(centre);
-        if (left > 1e-3f) target += to / left * Mathf.Min(holdCloseSpeed, Mathf.Min(left * 1.5f, Mathf.Sqrt(limit * left)));
-        Vector3 accel = Vector3.ClampMagnitude((target - latchedRb.linearVelocity) * 4f, limit);
-        if (!IsFinite(accel)) return 0f;
-        Vector3 force = accel * latchedRb.mass;
+        Vector3 com = shipBody.worldCenterOfMass;
+        Vector3 force = TetherRules.Carry((want - com).ToVec3(), (centre - com).ToVec3(), shipBody.angularVelocity.ToVec3(), (latchedRb.linearVelocity - shipBody.linearVelocity).ToVec3(),
+            holdCloseSpeed, shipBody.mass, latchedRb.mass, maxForce * Strength, Boosting).ToVector3();
+        if (!IsFinite(force)) return 0f;
         latchedRb.AddForce(force, ForceMode.Force);
         shipBody.AddForce(-force, ForceMode.Force); // equal and opposite
         return force.magnitude;
@@ -616,6 +647,18 @@ public class TowingTether : MonoBehaviour, IPartPanelSource
 
     // ------------------------------------------------------------------ beam
 
+    /// <summary>
+    /// Where the beam ends, as drawn: the point it latched, going over to the rock's middle as it is reeled in. Held, the rock is moved by its middle and turns
+    /// freely, and a grinder eats it away, so the latched point ends up behind it or in empty space.
+    /// </summary>
+    Vector3 BeamEnd()
+    {
+        Transform t = latchedBody.transform; // the drawn pose: the physics one is a little ahead of it
+        Vector3 point = t.TransformPoint(localPoint);
+        if (latchedRb == null) return point;
+        return Vector3.Lerp(point, t.position + t.rotation * latchedRb.centerOfMass, HoldBlend() * 2f); // from half way on, the pull is on the middle (FixedUpdate)
+    }
+
     static readonly Unity.Profiling.ProfilerMarker ProfileLateUpdate = new Unity.Profiling.ProfilerMarker("Stardust.TowingTether.LateUpdate");
     void LateUpdate()
     {
@@ -624,7 +667,7 @@ public class TowingTether : MonoBehaviour, IPartPanelSource
         if (latchedBody == null) { if (line.enabled) line.enabled = false; return; }
 
         Vector3 a = EmitterPosition;
-        Vector3 b = latchedBody.transform.TransformPoint(localPoint);
+        Vector3 b = BeamEnd();
         if (!IsFinite(a) || !IsFinite(b)) { line.enabled = false; return; }
         line.enabled = true;
 

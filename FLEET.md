@@ -74,10 +74,11 @@ positions follow FLOATING-ORIGIN.md.
 - **Dock with:** line a free arm up with the target's free arm, approach slowly, and lock.
 - **Fetch asteroids for a grinder:**
   - `FetchBrain` and `FetchRunner` run it;
+  - the grinder can be the ship the player flies (`FetchChoices`; 2026-12-25);
   - any ship with a Towing tether can run it ("tug" below and in the code means that ship, not Tug 1); in the starting fleet it is a Clamp ship's job;
   - the tug finds a loose asteroid within 2 km of the grinder that it can tow, latches the tether, reels it to the nose, and tows it to a
     staging point 45 m out, then slowly up to a post a metre off the face;
-  - reeled right in, a rock is carried in front of the beam (`TowingTether.CarryAhead`, 2026-12-25) and brought round the ship when a turn swings it aside. The grinder's own feed
+  - reeled right in, a rock is carried in front of the beam (`TowingTether.CarryAhead`, 2026-12-25; its forces, and why they are capped to what the ship can take, are in `TetherRules`) and brought round the ship when a turn swings it aside. The grinder's own feed
     (`SteerHeld`) is only for a ship with a grinder: on a Clamp it pushed such a rock slowly away, and the trip stalled at "Reeling in";
   - **it feeds the rock in until it is used up** (`FetchFeed` in Core, 2026-12-24): rays from the grinder's side measure how far the rock sticks out
     ahead of the nose, over a grid that shrinks with it. The mouth is kept over what sticks out most, so a rock wider than the mouth is milled
@@ -89,6 +90,9 @@ positions follow FLOATING-ORIGIN.md.
   - harvesting ships and tugs keep off each other's rocks (`FetchRunner.Claims`, `HeldByAnother`);
   - several tugs on one grinder (2026-12-24): `FetchRules.GoesFirst` is the queue and `Yields` settles two after one rock; exactly one of any two waits, and tests pin
     it. A tug waits on the side of the grinder it was on when the order began;
+  - **the player goes first** (the user, 2026-12-25): while the flown ship is in front of the grinder (`FetchRules.InLane`: 60 m out, 20 m to each side; what that ship holds counts as the ship), and 3 s after,
+    tugs don't set out, one with a rock moves out to the side with it (`FetchMove.MakeWay`) and waits there, and rocks in that space are left alone. One already
+    feeding finishes, unless the player brings a rock too and that is nearer the grinder, and one on its last leg that is nearer the grinder than the player goes on. Ships docked with the grinder don't count;
   - goals beside a moving ship carry its velocity (`AutopilotGoal.Velocity`).
 - **Waiting for charge** (the user, 2026-12-24): any order that waits for charge turns the ship to `ShipPower.SunFacing`, the best facing for all its panels together
   (`SolarFacing` in Core), and asks `RechargeWatch` whether charge is coming at all and why not. Fetch then docks to a free arm of the grinder's group if that has
@@ -151,7 +155,8 @@ positions follow FLOATING-ORIGIN.md.
 - **Widgets:** `FleetUi` and `SearchDropdown` (a nested canvas, so a scrolling mask never clips it); newer windows use `Ui` (MENUS.md).
 - **The catalog** (`Core/Fleet/ShipCatalog`, `ShipCatalogStore`): `ship_catalog.json` in the saves root. It is the player's, not one game's,
   so a new game keeps it. It holds the design, part settings, crafting setup and order. Export and import go through text.
-- **Markers:** `FleetMarkers` draws a diamond, name and distance per ship, with edge arrows, from galactic doubles.
+- **Markers:** `FleetMarkers` draws a diamond, name and distance per ship, with edge arrows, from galactic doubles. Ships docked together show one between them
+  (the user, 2026-12-25): the ship the First Hour points at, else the grinder, else the lowest id; none for the group the player flies.
 - **Scuttle:** `ShipScuttler` destroys every part through the damage path, over about a second; pieces that break off blow up too.
 
 ## Starting ships (`Core/Fleet/StarterFleet.cs`)

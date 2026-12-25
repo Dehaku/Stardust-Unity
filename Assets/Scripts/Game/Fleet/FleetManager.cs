@@ -286,13 +286,13 @@ public class FleetManager : MonoBehaviour
         return false;
     }
 
-    /// <summary>The ships a Fetch order can serve for this one: every other vessel that has a grinder or is docked with one.</summary>
+    /// <summary>The ships a Fetch order can serve for this one: every other ship that has a grinder or is docked with one, the one the player flies first.</summary>
     public void FetchChoices(int selfId, List<int> into)
     {
         into.Clear();
         int self = Roster.Resolve(selfId);
-        foreach (VesselRecord v in Roster.Vessels)
-            if (Roster.Resolve(v.Id) != self && HasGrinder(v.Id)) into.Add(v.Id);
+        foreach (VesselRecord v in Roster.AllShips())
+            if (v.Id != self && HasGrinder(v.Id)) into.Add(v.Id);
     }
 
     /// <summary>Fetch asteroids for a grinder ship: false, with the reason, when the target is this ship, is gone or has no grinder (nor one docked to it).</summary>

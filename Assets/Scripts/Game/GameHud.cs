@@ -63,6 +63,8 @@ public partial class GameHud : MonoBehaviour
     {
         if (controlsHint != null) controlsHint.gameObject.SetActive(false);
         RetirePanels();
+        Restyle();
+        MakeStatsWindow();
     }
 
     /// <summary>
@@ -321,7 +323,7 @@ public partial class GameHud : MonoBehaviour
         if (raw != grinderWarnRaw)
         {
             grinderWarnRaw = raw;
-            grinderWarnShown = raw == null ? null : "<size=55%>" + raw + "</size>";
+            grinderWarnShown = raw == null ? null : "<size=70%>" + raw + "</size>";
         }
         grinderWarnCurrent = grinderWarnShown;
         return grinderWarnCurrent;
@@ -383,7 +385,7 @@ public partial class GameHud : MonoBehaviour
                 break;
             case DockStatus.TooFast:
                 main = "SLOW DOWN TO DOCK";
-                sub = $"{ship.Speed:0.0} / {player.Station.MaxDockSpeed:0} m/s     [X] brake";
+                sub = $"{ship.Speed:0.0} / {player.Station.MaxDockSpeed:0} m/s     [{KeyBindings.KeyText("Ship", "Brake", "X")}] brake";
                 color = alert;
                 break;
             default:
@@ -402,14 +404,19 @@ public partial class GameHud : MonoBehaviour
             prompt.raycastTarget = player.Dock == DockStatus.Ready || atWreck;
             prompt.gameObject.SetActive(main != null);
             // Only when it changes: TMP's SetText makes a fresh copy of the text every call (garbage every frame).
-            if (main != null) { if (main != promptShown) { promptShown = main; prompt.SetText(main); } prompt.color = color; }
+            if (main != null) { if (main != promptShown) { promptShown = main; prompt.SetText(WithKeys(main, "E6F0F5")); promptMoved = true; } if (prompt.color != color) { prompt.color = color; promptMoved = true; } }
+            if (promptTitleOn != (main != null)) { promptTitleOn = main != null; promptMoved = true; }
         }
         if (promptSub != null)
         {
             promptSub.gameObject.SetActive(sub != null);
-            if (sub != null && sub != promptSubShown) { promptSubShown = sub; promptSub.SetText(sub); }
+            if (sub != null && sub != promptSubShown) { promptSubShown = sub; promptSub.SetText(WithKeys(sub, Ui.HexAccent)); promptMoved = true; }
+            if (promptDetailOn != (sub != null)) { promptDetailOn = sub != null; promptMoved = true; }
         }
+        if (promptMoved) { promptMoved = false; LayPrompt(main != null, sub != null, color); }
     }
+
+    static string BringItIn() => $"Tow it in with the tether [{KeyBindings.KeyText("Ship", "Tractor", "F")}] or the clamps [{KeyBindings.KeyText("Ship", "Clamp", "L")}]";
 
     /// <summary>The prompt at a Mining or Quest station, from what delivering the best body inside the dock radius (the intake sphere, at a Mining station) would do.</summary>
     void BodyPrompt(Station station, out string main, out string sub, out Color color)
@@ -441,11 +448,11 @@ public partial class GameHud : MonoBehaviour
                 if (cargo)
                 {
                     main = "BRING THE BODY INTO THE INTAKE SPHERE";
-                    sub = $"{quote.BodyName} is still outside the intake sphere     tether [F] or clamp [L] it in";
+                    sub = $"{quote.BodyName} is still outside it.   {BringItIn()}";
                     break;
                 }
                 main = "BRING THE BODY INSIDE THE DOCK RADIUS";
-                sub = $"{quote.BodyName} is still outside {station.StationName.ToLowerInvariant()}'s range     tether [F] or clamp [L] it in";
+                sub = $"{quote.BodyName} is still too far from the {station.StationName.ToLowerInvariant()}.   {BringItIn()}";
                 break;
             default:
                 if (cargo)
@@ -660,8 +667,8 @@ public partial class GameHud : MonoBehaviour
         if (latchKey != null && tetherKeysVersion == KeyBindings.Version) return;
         tetherKeysVersion = KeyBindings.Version;
         string tractor = KeyBindings.KeyText("Ship", "Tractor", "F");
-        latchedKeys = "\n[" + ReelKey("positive", "R") + "] reel in   [" + ReelKey("negative", "G") + "] reel out   [" + tractor + "] release</size>";
-        latchKey = "   [" + tractor + "] latch";
+        latchedKeys = WithKeys("\n[" + ReelKey("positive", "R") + "] reel in    [" + ReelKey("negative", "G") + "] reel out    [" + tractor + "] let go", Ui.HexAccent);
+        latchKey = WithKeys("    [" + tractor + "] latch on", Ui.HexAccent);
     }
 
     /// <summary>The key of one direction of the Reel axis (positive winds the tether in).</summary>
@@ -708,11 +715,12 @@ public partial class GameHud : MonoBehaviour
         }
         if (targetText == null) return;
         // Not while a receipt is up (it sits in the middle of the screen, where the reticle usually is).
-        if (body == null || receiptVisible) { targetText.gameObject.SetActive(false); return; }
+        if (body == null || receiptVisible) { targetText.gameObject.SetActive(false); LayTarget(); return; }
         targetText.gameObject.SetActive(true);
         // The readout hangs down from the reticle's height: near the bottom of the screen it's lifted so it stays on screen.
         float lift = Mathf.Max(0f, (TargetBoxHeight * scaleFactor - screen.y) / scaleFactor);
-        targetText.rectTransform.anchoredPosition = new Vector2(50f, 24f + lift);
+        targetText.rectTransform.anchoredPosition = new Vector2(62f, 24f + lift);
+        LayTarget();
 
         // The text changes slowly: a few times a second is plenty.
         if (Time.unscaledTime - shownTextStamp < 0.1f) return;
@@ -723,27 +731,28 @@ public partial class GameHud : MonoBehaviour
         bool known = sensorWhy == null;
         bool ready = known && BodyLedger.Read(body, targetContents);
         sb.Clear();
-        sb.Append("<b>").Append(body.name).Append("</b>");
-        if (latched) sb.Append("  <size=70%><color=#").Append(Hex(good)).Append(">LATCHED</color></size>");
+        const string dim = "<color=#" + Ui.HexDim + ">";
+        sb.Append("<size=122%><b>").Append(body.name).Append("</b></size>");
+        if (latched) sb.Append("   <size=88%><color=#").Append(Hex(good)).Append(">LATCHED</color></size>");
         sb.Append('\n');
-        if (!known) sb.Append("<color=#7B8794>").Append(sensorWhy).Append("</color>");
-        else if (!body.HasComposition) sb.Append("<color=#7B8794>scanning...</color>");
+        if (!known) sb.Append(dim).Append(sensorWhy).Append("</color>");
+        else if (!body.HasComposition) sb.Append(dim).Append("Scanning...</color>");
         else sb.Append(targetContents.TotalMass.ToString("N0", Culture)).Append(" Mass   <color=#").Append(Hex(good)).Append(">~")
-               .Append(System.Math.Round((double)targetContents.Value).ToString("N0", Culture)).Append(" cr</color>").Append(ready ? "" : " <size=70%>(recounting)</size>");
+               .Append(System.Math.Round((double)targetContents.Value).ToString("N0", Culture)).Append(" cr</color>").Append(ready ? "" : "   " + dim + "counting again</color>");
         if (latched)
         {
-            sb.Append("\n<size=70%>tether ").Append(beam.TetherLength.ToString("0", Culture)).Append(" m, ends ").Append(beam.Distance.ToString("0", Culture))
-              .Append(" m, tension ").Append(Mathf.RoundToInt(beam.Tension * 100f)).Append("%");
-            sb.Append(beam.Held > 0.5f ? "  (held to the grinder)" : "").Append(latchedKeys);
+            sb.Append('\n').Append(dim).Append("Cable</color> ").Append(beam.TetherLength.ToString("0", Culture)).Append(" m<pos=34%>").Append(dim).Append("Distance</color> ").Append(beam.Distance.ToString("0", Culture))
+              .Append(" m<pos=74%>").Append(dim).Append("Pull</color> ").Append(Mathf.RoundToInt(beam.Tension * 100f)).Append('%');
+            sb.Append(beam.Held >= 0.5f ? "\n(held to the tow)" : "").Append(latchedKeys);
         }
         else
         {
             float shown = bySensor ? sensor.TargetDistance : tetherOn ? Vector3.Distance(beam.EmitterPosition, beam.TargetPoint) : 0f;
-            sb.Append("\n<size=70%>").Append(shown.ToString("0", Culture)).Append(" m");
+            sb.Append('\n').Append(dim).Append("Distance</color> ").Append(shown.ToString("0", Culture)).Append(" m");
             // What the sensor's aim is on (a reticle for the other tools): the element of the rock under it.
             if (known && sensorOn && sensor.Target == body && sensor.TargetMatterKnown)
-                sb.Append("   aim on <color=#").Append(Hex(AsteroidOres.UiColor(sensor.TargetMatter))).Append("><b>").Append(MatterInfo.DisplayName(sensor.TargetMatter)).Append("</b></color>");
-            sb.Append(tetherOn ? latchKey : "").Append("</size>");
+                sb.Append("   ").Append(dim).Append("Aim on</color> <color=#").Append(Hex(AsteroidOres.UiColor(sensor.TargetMatter))).Append("><b>").Append(MatterInfo.DisplayName(sensor.TargetMatter)).Append("</b></color>");
+            sb.Append(tetherOn ? latchKey : "");
         }
 
         // What it's made of: one compact table, the biggest kinds first.
@@ -752,16 +761,16 @@ public partial class GameHud : MonoBehaviour
             targetContents.Lines(bodyLines);
             bodyLines.Sort((a, b) => b.Value.CompareTo(a.Value));
             float total = targetContents.TotalMass;
-            sb.Append("\n<size=70%><color=#7B8794>MATTER<pos=46%>MASS<pos=74%>SHARE</color>");
+            sb.Append("\n<size=92%>").Append(dim).Append("Matter<pos=50%>Mass<pos=78%>Share</color>");
             int rows = Mathf.Min(5, bodyLines.Count);
             for (int i = 0; i < rows; i++)
             {
                 KeyValuePair<Matter, float> line = bodyLines[i];
-                sb.Append("\n<color=#").Append(Hex(AsteroidOres.UiColor(line.Key))).Append('>').Append(MatterInfo.DisplayName(line.Key)).Append("</color><pos=46%>")
-                  .Append(line.Value.ToString(line.Value < 10f ? "0.00" : "0.0", Culture)).Append("<pos=74%>").Append((line.Value / total * 100f).ToString("0.0", Culture)).Append('%');
+                sb.Append("\n<color=#").Append(Hex(AsteroidOres.UiColor(line.Key))).Append('>').Append(MatterInfo.DisplayName(line.Key)).Append("</color><pos=50%>")
+                  .Append(line.Value.ToString(line.Value < 10f ? "0.00" : "0.0", Culture)).Append("<pos=78%>").Append((line.Value / total * 100f).ToString("0.0", Culture)).Append('%');
             }
-            if (bodyLines.Count > rows) sb.Append("\n<color=#7B8794>+ ").Append(bodyLines.Count - rows).Append(" more</color>");
-            sb.Append("\n<b>Total</b><pos=46%><b>").Append(total.ToString("0.0", Culture)).Append("</b></size>");
+            if (bodyLines.Count > rows) sb.Append("\n").Append(dim).Append("+ ").Append(bodyLines.Count - rows).Append(" more</color>");
+            sb.Append("\n<b>Total</b><pos=50%><b>").Append(total.ToString("0.0", Culture)).Append("</b></size>");
         }
 
         // Does it meet the quest?
@@ -769,9 +778,10 @@ public partial class GameHud : MonoBehaviour
         if (known && quest != null && quest.Request != null && body.HasComposition)
         {
             string why = quest.Request.WhyNot(targetContents);
-            if (why == null) sb.Append("\n<size=75%><color=#").Append(Hex(questColor)).Append(">meets the quest: ").Append(Economy.QuestPayout(targetContents).ToString("N0", Culture)).Append(" cr</color></size>");
+            if (why == null) sb.Append("\n<color=#").Append(Hex(questColor)).Append(">Meets the quest: ").Append(Economy.QuestPayout(targetContents).ToString("N0", Culture)).Append(" cr</color>");
         }
         Put(targetText, sb);
+        LayTarget();
     }
 
     /// <summary>Why the ship can't read this body (SensorRules texts), or null when it can.</summary>
@@ -779,6 +789,7 @@ public partial class GameHud : MonoBehaviour
         sensor == null ? SensorRules.Unknown : sensor.Why(body, distance);
 
     string promptShown, promptSubShown;
+    bool promptMoved, promptTitleOn, promptDetailOn;
 
     /// <summary>No receipt panel any more (sales and deliveries are toasts), so nothing hides the tractor's readout.</summary>
     void UpdateSale() => receiptVisible = false;
@@ -815,7 +826,7 @@ public partial class GameHud : MonoBehaviour
             string message = build.Message;
             Color color = message != null ? accent : !build.GhostShown ? new Color(0.7f, 0.78f, 0.85f) : !build.GhostValid ? alert : build.GhostWarning ? new Color(1f, 0.82f, 0.35f) : good;
             string text = message ?? build.Reason;
-            if (build.Hover != null && message == null) text += "      <size=70%>pointing at: " + build.Hover.Label.ToLowerInvariant() + "   [X] remove</size>";
+            if (build.Hover != null && message == null) text += "      <size=80%><color=#E6F0F5>Pointing at: " + build.Hover.Label.ToLowerInvariant() + "   <color=#" + Ui.HexAccent + ">[X]</color> remove</color></size>";
             if (buildReason.text != text) buildReason.text = text;
             buildReason.color = color;
         }
@@ -824,80 +835,5 @@ public partial class GameHud : MonoBehaviour
         if (Time.unscaledTime - buildStamp < 0.1f) return;
         buildStamp = Time.unscaledTime;
         BuildStats();
-    }
-
-    void BuildStats()
-    {
-        if (statsText == null || ship.Assembly == null || ship.Assembly.Stats == null) return;
-        ShipStats stats = ship.Assembly.Stats;
-        UpdatePreview();
-        sb.Clear();
-        sb.Append("<size=70%><color=#7B8794>SHIP</color></size>\n");
-        sb.Append("Mass <b>").Append(stats.Mass.ToString("N0", Culture)).Append("</b>");
-        float cargo = ship.Assembly != null ? ship.Assembly.CargoMass : 0f;
-        if (cargo > 0.5f) sb.Append(" <color=#8FA3B8>(").Append(cargo.ToString("N0", Culture)).Append(" cargo)</color>");
-        if (Previewing) sb.Append(" <color=#FFB340>+").Append((previewAfter.Mass - previewBefore.Mass).ToString("N0", Culture)).Append("</color>");
-        sb.Append("<pos=48%>Parts <b>").Append(stats.PartCount).Append("</b>");
-        if (ship.Assembly.ScaffoldCount > 0) sb.Append(" <size=70%><color=#").Append(Hex(accent)).Append(">+").Append(ship.Assembly.ScaffoldCount).Append(" building</color></size>");
-        sb.Append("\nCargo <b>").Append(stats.StorageCapacity.ToString("N0", Culture)).Append("</b><pos=48%>COM <size=80%>")
-          .Append(stats.Com.X.ToString("0.0", Culture)).Append(' ').Append(stats.Com.Y.ToString("0.0", Culture)).Append(' ').Append(stats.Com.Z.ToString("0.0", Culture)).Append("</size>");
-
-        sb.Append("\n\n<size=70%><color=#7B8794>MAX ACCELERATION  m/s²</color></size>");
-        int[] order = { 4, 5, 2, 3, 1, 0 }; // forward back, up down, left right
-        for (int i = 0; i < order.Length; i++)
-        {
-            int dir = order[i];
-            float a = stats.MaxAcceleration(dir);
-            sb.Append(i % 2 == 0 ? "\n" : "<pos=48%>").Append(ShipDirs.Name(dir)).Append(" <color=#").Append(Hex(a > 0f ? good : alert)).Append("><b>").Append(a.ToString("0.0", Culture)).Append("</b></color>");
-            if (Previewing) sb.Append(Changed(a, PreviewAcceleration(stats, dir), "0.0"));
-        }
-        if (stats.PhotonCount > 0)
-        {
-            sb.Append("\n<size=75%><color=#7B8794>With no propellant (photon thrusters):</color>");
-            for (int i = 0; i < order.Length; i++)
-            {
-                float a = stats.MaxPhotonAcceleration(order[i]);
-                if (a > 0f) sb.Append("  ").Append(ShipDirs.Name(order[i])).Append(' ').Append(a.ToString("0.00", Culture));
-            }
-            sb.Append("</size>");
-        }
-
-        sb.Append("\n\n<size=70%><color=#7B8794>TURNING  deg/s²   gyros ").Append(stats.GyroCount).Append("  (").Append(stats.GyroTorque.ToString("N0", Culture)).Append(" N·m)</color></size>\n");
-        string[] axes = { "pitch", "yaw", "roll" };
-        for (int axis = 0; axis < 3; axis++)
-        {
-            float a = stats.MaxAngularAcceleration(axis) * Mathf.Rad2Deg;
-            sb.Append(axis == 0 ? "" : "<pos=" + (axis * 33) + "%>").Append(axes[axis]).Append(" <color=#").Append(Hex(a > 0f ? good : alert)).Append("><b>").Append(a.ToString("0", Culture)).Append("</b></color>");
-            if (Previewing) sb.Append(Changed(a, PreviewTurning(stats, axis) * Mathf.Rad2Deg, "0"));
-        }
-
-        // Power: what the generators make, and the most the parts could draw at once.
-        float made = stats.SolarOutput + stats.ThermalOutput;
-        sb.Append("\n\n<size=70%><color=#7B8794>POWER  kW</color></size>\nmade <b>").Append(made.ToString("N0", Culture)).Append("</b>");
-        if (Previewing)
-        {
-            float dMade = previewAfter.SolarOutput + previewAfter.ThermalOutput - previewBefore.SolarOutput - previewBefore.ThermalOutput;
-            if (Mathf.Abs(dMade) >= 0.5f) sb.Append(" <color=#FFB340>").Append(dMade > 0f ? "+" : "").Append(dMade.ToString("N0", Culture)).Append("</color>");
-        }
-        sb.Append("<pos=48%>peak use <b>").Append(stats.PeakPowerUse.ToString("N0", Culture)).Append("</b>");
-        if (Previewing)
-        {
-            float dUse = previewAfter.PeakPowerUse - previewBefore.PeakPowerUse;
-            if (Mathf.Abs(dUse) >= 0.5f) sb.Append(" <color=#FFB340>").Append(dUse > 0f ? "+" : "").Append(dUse.ToString("N0", Culture)).Append("</color>");
-        }
-        if (Previewing) sb.Append("\n<size=65%><color=#7B8794>Orange: what the part on the cursor would change</color></size>");
-
-        // Things that won't work.
-        string warn = "<color=#" + Hex(alert) + ">";
-        sb.Append("\n<size=75%>");
-        if (!stats.HasGrinder) sb.Append('\n').Append(warn).Append("No grinder: nothing to mine with</color>");
-        if (stats.StorageCapacity <= 0f) sb.Append('\n').Append(warn).Append("No storage bay: the grinder can't harvest</color>");
-        if (!stats.HasTether) sb.Append('\n').Append(warn).Append("No towing tether: nothing to tow with</color>");
-        if (stats.GyroCount == 0) sb.Append('\n').Append(warn).Append("No gyroscope: the ship can't turn</color>");
-        if (stats.BlockedThrusters > 0) sb.Append('\n').Append(warn).Append(stats.BlockedThrusters).Append(" thruster(s) blocked: clear the cell behind the nozzle</color>");
-        for (int dir = 0; dir < ShipDirs.Count; dir++)
-            if (stats.ThrustCapacity[dir] <= 0f) sb.Append('\n').Append(warn).Append("No thruster pushes ").Append(ShipDirs.Name(dir)).Append("</color>");
-        sb.Append("</size>");
-        Put(statsText, sb);
     }
 }

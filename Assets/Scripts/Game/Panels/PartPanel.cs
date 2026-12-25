@@ -193,7 +193,8 @@ public sealed class PartPanel
         pilotLabel.alignment = TextAlignmentOptions.Midline;
         pilotButton.onClick.AddListener(() =>
         {
-            if (!Pilot.Request(Ship, out string why) && Ship != null && Pilot.Ship != null) Pilot.Ship.Assembly.Announce(why);
+            if (Pilot.Request(Ship, out string why)) owner.Close(this); // the view goes to that ship: the panel is done with
+            else if (Ship != null && Pilot.Ship != null) Pilot.Ship.Assembly.Announce(why);
         });
         if (Ship != null) GuideTag.Set(pilotButton, FirstHourGuide.PilotKey(Ship.Id));
         RefreshPilotTab();

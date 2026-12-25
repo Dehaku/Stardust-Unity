@@ -10,7 +10,7 @@ the main menu's background scenes in VIGNETTES.md, and the First Hour goal list 
 - **Every window can be dragged** (the user, 2026-12-23: a baseline part of the menus): `Ui.MakeWindow` makes the back, the title bar and registers it; with a
   minimum size its edges resize too. Panels with their own look use `WindowFrame.Movable`. Double-clicking the title bar puts it back.
   `WindowFrame.Over(pointer)` is the one "the pointer is on a window" check. A test fails if a window is made without it.
-  The size and place go through `HudArranger` and save in `hud_layout.json`.
+  The size and place go through `HudArranger` and save in `hud_layout.json`. The main menu's pages share one window ("Main menu page"; 2026-12-25).
 - **The HUD can be arranged** (2026-12-06):
   - hold Tab (longer than a tap) to drag panels with LMB;
   - scroll over a panel to scale it (0.5x to 2x), right-click it to reset;
@@ -119,6 +119,9 @@ the main menu's background scenes in VIGNETTES.md, and the First Hour goal list 
 - **A click on a matter in the hold drawer** opens the Cargo tab with it picked (`CraftingWindow.OpenCargo`).
 - **Asking for a name in the game:** `ConfirmDialog.Prompt`. It blocks the ship's keys, and Esc cancels it. Anything else that reads Esc checks
   `ConfirmDialog.UsesEscape`.
+- **The HUD's own texts** (the user, 2026-12-25: the old plain font looked outdated): `GameHud.Look.cs` gives every text on the HUD canvas the UI font at start, so a text the scene
+  builder adds needs nothing, and puts cards behind the prompt and the target readout. Build mode's stats are a window (`GameHud.BuildStats.cs`): a labelled row for each
+  figure in plain words, no centre of mass numbers (the ball in the world shows it).
 - **The tools bar** (2026-12-23; MMO-style buttons on the strip's edge): `Hud/ToolsBar.cs` draws, `GameHud.Tools.cs` decides, `ToolsBarRules` and
   `ToolIconShapes` are pure. A new tool needs a `ToolSlot`, its shape, and its cases in `GameHud.Tools.cs`. The buttons aren't uGUI Buttons on purpose:
   a clicked one would stay selected, and Space would press it again.

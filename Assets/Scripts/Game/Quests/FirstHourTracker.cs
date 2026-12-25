@@ -8,6 +8,8 @@ using UnityEngine;
 /// </summary>
 public sealed class FirstHourTracker
 {
+    const string Done = "|done";
+
     readonly StringBuilder sb = new StringBuilder(160);
     FirstHour lineFor;
     int step = -1;
@@ -48,15 +50,22 @@ public sealed class FirstHourTracker
         return true;
     }
 
-    /// <summary>The key bound to an input action (Ship or Hud map) as the Keys page shows it, or the action's own name when it isn't known.</summary>
+    /// <summary>The key bound to an input action (Ship or Hud map) as the Keys page shows it, or the action's own name when it isn't known. "Move:up" asks for one direction of it.</summary>
     public static string KeyOf(string action)
     {
+        int colon = action.IndexOf(':');
+        string part = colon >= 0 ? action.Substring(colon + 1) : null;
+        if (part != null) action = action.Substring(0, colon);
         foreach (KeyRow row in KeyBindings.Rows)
-            if (row.ActionName == action) { string d = row.Display; if (!string.IsNullOrEmpty(d)) return d; }
+            if (row.ActionName == action && (part == null || row.Action.bindings[row.BindingIndex].name == part))
+            {
+                if (row.Path == "<Mouse>/rightButton") return "Right mouse";
+                if (row.Path == "<Mouse>/middleButton") return "Middle mouse";
+                string d = row.Display; if (!string.IsNullOrEmpty(d)) return d; }
         return action;
     }
 
-    /// <summary>The hint with each {Action} replaced by its bound key.</summary>
+    /// <summary>The hint with each {Action} replaced by its bound key; {Action|done} is a key of a checklist that was used.</summary>
     public static string ExpandKeys(string hint)
     {
         if (string.IsNullOrEmpty(hint) || hint.IndexOf('{') < 0) return hint;
@@ -67,7 +76,10 @@ public sealed class FirstHourTracker
             int open = hint.IndexOf('{', at);
             int close = open >= 0 ? hint.IndexOf('}', open) : -1;
             if (open < 0 || close < 0) { o.Append(hint, at, hint.Length - at); break; }
-            o.Append(hint, at, open - at).Append("<b>[").Append(KeyOf(hint.Substring(open + 1, close - open - 1))).Append("]</b>");
+            string key = hint.Substring(open + 1, close - open - 1);
+            bool done = key.EndsWith(Done, System.StringComparison.Ordinal);
+            if (done) key = key.Substring(0, key.Length - Done.Length);
+            o.Append(hint, at, open - at).Append(done ? "<color=#4E9A6B>[" : "<b>[").Append(KeyOf(key)).Append(done ? "]</color>" : "]</b>");
             at = close + 1;
         }
         return o.ToString();

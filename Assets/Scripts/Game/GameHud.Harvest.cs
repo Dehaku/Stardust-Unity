@@ -69,6 +69,8 @@ public partial class GameHud
         tmp.fontSize = 19f; tmp.color = Color.white; tmp.alignment = TextAlignmentOptions.Center; tmp.richText = true;
         tmp.textWrappingMode = TextWrappingModes.NoWrap; tmp.overflowMode = TextOverflowModes.Overflow; tmp.raycastTarget = false;
         harvestText = tmp;
+        UseUiFont(tmp);
+        Reback(harvestPanel);
         harvestPanel.gameObject.SetActive(false);
         HudArranger.AddPanel(harvestPanel, canvas);
         return true;

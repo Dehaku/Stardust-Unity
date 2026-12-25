@@ -20,7 +20,7 @@ public sealed class MainMenu : MonoBehaviour
     enum Page { None, Continue, New, About }
 
     const float ColumnX = 70f, ColumnY = 300f, ButtonW = 320f, ButtonH = 66f, ButtonGap = 14f;
-    const float PageX = 450f, PageY = 300f, PageW = 920f, PageH = 720f;
+    const float PageX = 450f, PageY = 300f, PageW = 920f, PageH = 720f, PageBar = 60f;
     static readonly Color Yellow = new Color(1f, 0.9f, 0.25f);
 
     RectTransform root, pageHost;
@@ -91,14 +91,18 @@ public sealed class MainMenu : MonoBehaviour
         MenuTitle.Create(root, 40f);
         BuildColumn();
 
+        // One window for all the pages: dragged by its title, it stays where it was put when another page is shown.
         pageHost = Ui.Node("Page host", root).TopLeft(PageX, PageY, PageW, PageH);
+        Ui.MakeWindow(pageHost, "Main menu page", PageBar);
+        var back = pageHost.GetComponent<Image>();
+        if (back != null) back.color = new Color(back.color.r, back.color.g, back.color.b, 0.82f); // the scenes show a little through
         pages[Page.Continue] = NewPage("Continue");
         pages[Page.New] = NewPage("New Game");
         pages[Page.About] = NewPage("About");
         BuildContinue(pages[Page.Continue]);
         BuildNew(pages[Page.New]);
         BuildAbout(pages[Page.About]);
-        foreach (RectTransform p in pages.Values) p.gameObject.SetActive(false);
+        HidePages();
 
         TMP_Text version = Ui.Label(root, "v" + Application.version, 18f, new Color(0.7f, 0.8f, 0.88f, 0.6f), UiWeight.Medium, TextAlignmentOptions.BottomLeft);
         version.rectTransform.anchorMin = version.rectTransform.anchorMax = version.rectTransform.pivot = new Vector2(0f, 0f);
@@ -135,13 +139,10 @@ public sealed class MainMenu : MonoBehaviour
     RectTransform NewPage(string title)
     {
         RectTransform page = Ui.Node("Page " + title, pageHost);
-        Ui.WindowBack(page);
-        var back = page.GetComponent<Image>();
-        if (back != null) back.color = new Color(back.color.r, back.color.g, back.color.b, 0.82f); // the scenes show a little through
         TMP_Text t = Ui.Label(page, title.ToUpperInvariant(), 22f, Ui.Accent, UiWeight.Bold);
         t.characterSpacing = 8f;
         t.rectTransform.TopBand(30f, 30f, 14f, 40f);
-        Ui.Flat(Ui.Node("Line", page).TopBand(16f, 16f, 60f, 2f), new Color(Ui.Accent.r, Ui.Accent.g, Ui.Accent.b, 0.7f));
+        Ui.Flat(Ui.Node("Line", page).TopBand(16f, 16f, PageBar, 2f), new Color(Ui.Accent.r, Ui.Accent.g, Ui.Accent.b, 0.7f));
         return page;
     }
 
@@ -155,6 +156,7 @@ public sealed class MainMenu : MonoBehaviour
     void HidePages()
     {
         pageOpen = false;
+        pageHost.gameObject.SetActive(false);
         foreach (var kv in pages) kv.Value.gameObject.SetActive(false);
         foreach (var kv in pageButtons) Ui.Style(kv.Value, UiButton.Normal);
     }
@@ -165,6 +167,7 @@ public sealed class MainMenu : MonoBehaviour
     {
         pageOpen = true;
         page = p;
+        pageHost.gameObject.SetActive(true);
         foreach (var kv in pages) kv.Value.gameObject.SetActive(kv.Key == p);
         foreach (var kv in pageButtons) Ui.Style(kv.Value, kv.Key == p ? UiButton.Primary : UiButton.Normal);
         if (p == Page.Continue) RefreshProfiles(false);

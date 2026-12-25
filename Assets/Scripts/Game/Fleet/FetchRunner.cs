@@ -75,6 +75,11 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
     /// <summary>After that, a body by the zone that isn't being ground doesn't count as the grinder being busy until this time.</summary>
     float ignoreIdleZoneUntil;
     bool finalLeg, retreating, holdFull;
+    /// <summary>The player's ship is in front of the grinder, or was until this time; and whether it goes before this tug.</summary>
+    bool playerThere, playerFirst, playerFeeds;
+    float playerUntil;
+    /// <summary>How long after the player has left the space before the grinder it is still kept free, in seconds.</summary>
+    const float PlayerGoneSeconds = 3f;
     bool retreated; // it has backed out since its last tow: the way to the wait spot may cross the space before the face again
 
     // Recharging, and docking to recharge.
@@ -440,6 +445,39 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
             staging = post + u * stagingMetres;
         }
 
+        // The player in front of the grinder goes first, but not one behind a tug that is nearly there. What the player holds counts as the player: a big rock
+        // is brought in from beside it. A rock in that space is left to the player too.
+        playerFirst = false;
+        bool inLane = false;
+        if (geometry)
+        {
+            Ship player = Pilot.Ship;
+            float mine = Vector3.Dot(tugPos - face, u), theirs = float.MaxValue;
+            bool there = false;
+            if (player != null && player != v && player.Body != null && !group.Contains(player.Id))
+            {
+                Vector3 off = player.Body.worldCenterOfMass - face;
+                theirs = Vector3.Dot(off, u);
+                there = FetchRules.InLane(theirs, (off - u * theirs).magnitude, player.Radius, playerThere);
+                if (!there) theirs = float.MaxValue;
+                float nearest = HeldInFront(player, face, u, playerFeeds);
+                playerFeeds = nearest < float.MaxValue;
+                there |= playerFeeds;
+                theirs = Mathf.Min(theirs, nearest);
+            }
+            else playerFeeds = false;
+            playerThere = there;
+            if (there && !(finalLeg && mine < theirs)) playerUntil = Time.time + PlayerGoneSeconds;
+            playerFirst = Time.time < playerUntil;
+            float big = v.Radius + (latched ? rockR * 2f : 0f);
+            inLane = FetchRules.InLane(mine, (tugPos - face - u * mine).magnitude, big, brain.Stage == FetchStage.Towing && playerFirst);
+            if (playerFirst && rockValid && !latched && !clamped && (brain.Stage == FetchStage.Approaching || brain.Stage == FetchStage.Latching))
+            {
+                float out1 = Vector3.Dot(rockCentre - face, u);
+                if (rockRb != null && FetchRules.InLane(out1, (rockCentre - face - u * out1).magnitude, rockR, false)) { rockValid = false; leftToOther = true; }
+            }
+        }
+
         // Whether the charge it waits for is coming.
         SunCharge sun = SunCharge.Gaining;
         bool parked = brain.Stage == FetchStage.Parked;
@@ -471,6 +509,9 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
             TargetHasGrinder = hasGrinder,
             GrinderBusy = grinderWorking || others,
             OthersBusy = OtherDelivering(this, workRoot, true),
+            PlayerFirst = playerFirst,
+            PlayerFeeds = playerFeeds,
+            InLane = inLane,
             GrinderStopped = stopped,
             GrinderWorking = gShip != null && gShip.Grinder.Working,
             Clamped = clamped,
@@ -562,9 +603,7 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
         if (!g.Powered) return "has no power";
         IMatterStore hold = ship.Storage;
         if (hold == null) return null;
-        // The last few Mass would take minutes (the grinder slows as the room runs out), so nearly full is full, and it takes some room to go on.
-        if (hold.IsFull || hold.Free < Mathf.Max(1f, hold.Capacity * 0.005f)) holdFull = true;
-        else if (hold.Free > Mathf.Max(20f, hold.Capacity * 0.03f)) holdFull = false;
+        holdFull = FetchRules.HoldFull(holdFull, hold.Free, hold.Capacity);
         return holdFull ? "has a full hold" : null;
     }
 
@@ -614,9 +653,19 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
                 if (!retreating && !retreated && s > -5f && s < retreatS - 6f && lateral < 18f + lastRockRadius) retreating = true;
                 else if (retreating && (s >= retreatS - 3f || lateral > 30f + lastRockRadius)) { retreating = false; retreated = true; }
                 if (waitSide == 0) waitSide = gShip.transform.InverseTransformPoint(tugPos).x < 0f ? -1 : 1;
-                Vector3 point = retreating ? zonePos + u * retreatS : gShip.transform.TransformPoint(FetchRules.WaitOffset(v.Record.Id, Mathf.Max(10f, gShip.Radius), waitSide).ToVector3());
+                Vector3 point = retreating ? (playerFirst ? zonePos + u * s + Aside(off - u * s, gShip) * (40f + lastRockRadius) : zonePos + u * retreatS) : gShip.transform.TransformPoint(FetchRules.WaitOffset(v.Record.Id, Mathf.Max(10f, gShip.Radius), waitSide).ToVector3());
                 atWaitSpot = !retreating && (point - tugPos).sqrMagnitude < NearWaitSpot * NearWaitSpot;
                 return Fly(point, retreating ? 5f : 0f, 1f, null, null, gRoot.GetPointVelocity(tugPos), atWaitSpot ? SunFace(v) : null);
+            }
+            case FetchMove.MakeWay:
+            {
+                holding = false; retreating = false; finalLeg = false;
+                Vector3 off = tugPos - zonePos;
+                float s = Vector3.Dot(off, u);
+                float clear = FetchRules.LaneHalfWidth + v.Radius + rockR * 2f + 20f;
+                float scale = body.mass / Mathf.Max(1f, body.mass + (latched && rockRb != null ? rockRb.mass : 0f));
+                // Straight out sideways, facing as it is, so the asteroid at its nose doesn't swing across the player.
+                return Fly(zonePos + u * Mathf.Max(s, stagingMetres * 0.5f) + Aside(off - u * s, gShip) * clear, legSpeed, scale, latched ? rockRb : null, gRoot, gRoot.GetPointVelocity(tugPos), body.rotation);
             }
             case FetchMove.Park:
             {
@@ -680,6 +729,41 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
             default:
                 return HoldHere(body);
         }
+    }
+
+    static readonly List<BodyWeld> playerWelds = new List<BodyWeld>();
+
+    /// <summary>How far out from the grinder's face the nearest body is that a ship holds in front of it (by its tether, Tractor beam or clamps); MaxValue when there is none.</summary>
+    static float HeldInFront(Ship ship, Vector3 face, Vector3 u, bool was)
+    {
+        float nearest = float.MaxValue;
+        void Look(AsteroidBody held)
+        {
+            Rigidbody rb = held != null ? held.GetComponentInParent<Rigidbody>() : null;
+            if (rb == null) return;
+            Vector3 off = rb.worldCenterOfMass - face;
+            float ahead = Vector3.Dot(off, u), radius = (float)BodyResolution.RadiusOfMass(held.VisibleMass);
+            if (ahead < nearest && FetchRules.InLane(ahead, (off - u * ahead).magnitude, radius, was)) nearest = ahead;
+        }
+        if (ship.Tether != null) Look(ship.Tether.LatchedBody);
+        if (ship.Beam != null) Look(ship.Beam.HeldBody);
+        if (ship.Clamps != null && ship.Clamps.HeldBodies > 0)
+        {
+            playerWelds.Clear();
+            ship.Clamps.CollectWelds(playerWelds);
+            foreach (BodyWeld w in playerWelds) if (w != null) Look(w.Body);
+            playerWelds.Clear();
+        }
+        return nearest;
+    }
+
+    /// <summary>The way out to the side from in front of the grinder: the side this ship is on already, away from the player when it is in the middle.</summary>
+    static Vector3 Aside(Vector3 side, Ship gShip)
+    {
+        Vector3 right = gShip.Grinder.HarvestZone.right;
+        if (side.sqrMagnitude > 9f) return side.normalized;
+        Ship player = Pilot.Ship;
+        return player != null && Vector3.Dot(player.transform.position - gShip.Grinder.HarvestZone.position, right) > 0f ? -right : right;
     }
 
     AutopilotGoal Fly(Vector3 point, float speedCap, float accelScale, Rigidbody ignore, Rigidbody ignore2, Vector3 with, Quaternion? facing = null)

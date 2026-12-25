@@ -39,7 +39,7 @@ public partial class GameHud
     string HyperLines()
     {
         hyperSb.Clear();
-        string dim = Hex(new Color(0.48f, 0.53f, 0.58f));
+        const string dim = Ui.HexDim;
         switch (hyper.State)
         {
             case HyperState.Spooling:
@@ -47,15 +47,15 @@ public partial class GameHud
                 break;
             case HyperState.Engaged:
                 hyperSb.Append("<color=#").Append(Hex(accent)).Append(">HYPERDRIVE  ENGAGED  ").Append((hyper.Speed / 1000f).ToString("0.00", Culture)).Append(" km/s</color>");
-                hyperSb.Append("\n<size=55%><color=#").Append(dim).Append(">top ").Append((hyper.TopSpeed / 1000f).ToString("0.0", Culture)).Append(" km/s   ")
-                       .Append(hyper.PowerKW.ToString("N0", Culture)).Append(" kW   H drops out</color></size>");
+                hyperSb.Append("\n<size=70%><color=#").Append(dim).Append(">top ").Append((hyper.TopSpeed / 1000f).ToString("0.0", Culture)).Append(" km/s   ")
+                       .Append(hyper.PowerKW.ToString("N0", Culture)).Append(" kW   <color=#" + Ui.HexAccent + ">[H]</color> drop out</color></size>");
                 break;
             case HyperState.Dropping:
                 hyperSb.Append("<color=#").Append(Hex(new Color(1f, 0.82f, 0.35f))).Append(">HYPERDRIVE  DROPPING  ").Append((hyper.Speed / 1000f).ToString("0.00", Culture)).Append(" km/s</color>");
                 break;
         }
         if (hyper.State == HyperState.Off && !hyper.MessageShown && hyper.Lock.Locked && hyper.Lock.Inside && !(prompt != null && prompt.isActiveAndEnabled && prompt.text.Length > 0)) // a station's prompt sits in the same place
-            hyperSb.Append("<size=55%><color=#").Append(dim).Append(">HYPERDRIVE  H  mass lock: ").Append(LockText(hyper.Lock)).Append("</color></size>");
+            hyperSb.Append("<size=70%><color=#").Append(dim).Append(">Hyperdrive <color=#" + Ui.HexAccent + ">[H]</color>  mass lock: ").Append(LockText(hyper.Lock)).Append("</color></size>");
         if (hyper.MessageShown)
         {
             if (hyperSb.Length > 0) hyperSb.Append('\n');

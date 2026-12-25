@@ -21,9 +21,13 @@ public enum GuideMark
 public struct GuideState
 {
     public bool FlyingClamp, FlyingGrinder, HoldingRock;
+    /// <summary>Grinder 1's hold has no room left, so it has stopped.</summary>
+    public bool GrinderFull;
     /// <summary>Grinder 1 can be anchored now (or its panel will say why not).</summary>
     public bool CanAnchor;
     public bool AtTradeStation, AtQuestStation, AtEngineSite, Building;
+    /// <summary>The flight controls used so far (the controls goal).</summary>
+    public FlightControl Tried;
     public int GrinderId;
     /// <summary>The Clamp ship to use: the flown one, else the first that isn't at work.</summary>
     public int ClampId;
@@ -87,6 +91,10 @@ public static class FirstHourGuide
                 step.Glow = new[] { s.ArmKeyA, s.ArmKeyB };
                 break;
 
+            case FirstHourGoal.Controls:
+                step.Hint = ControlsHint(s.Tried);
+                break;
+
             case FirstHourGoal.Tow:
                 if (!s.FlyingClamp) return TakeControls(step, "Clamp 1", s.ClampId, GuideMark.ClampShip);
                 step.Mark = GuideMark.Rock;
@@ -101,6 +109,19 @@ public static class FirstHourGuide
 
             case FirstHourGoal.Grind:
                 step.BlinkGrinder = s.GrinderId != 0;
+                if (s.GrinderFull)
+                {
+                    const string full = "Grinder 1's hold is full, so it has stopped. ";
+                    if (!s.FlyingGrinder)
+                    {
+                        step = TakeControls(step, "Grinder 1", s.GrinderId, GuideMark.GrinderShip, "Then sell some ore to make room.");
+                        step.Hint = full + step.Hint;
+                        break;
+                    }
+                    step.Hint = full + "Make room: open the HOLD tab ({Hold}), click an ore's squares, and Send it to the trade station.";
+                    step.Glow = new[] { HoldSendKey, HoldSquaresKey, HoldTabKey };
+                    break;
+                }
                 step.Mark = GuideMark.GrinderMouth;
                 break;
 
@@ -178,6 +199,23 @@ public static class FirstHourGuide
                 break;
         }
         return step;
+    }
+
+    static readonly string[] controlsHints = new string[(int)FlightControl.All + 1];
+
+    /// <summary>
+    /// The controls checklist: the keys in two short lines, the used ones marked done. A key is {Action:part} for one direction of an action, and "|done" once
+    /// it was used (the tracker shows the bound key and dims a done one).
+    /// </summary>
+    public static string ControlsHint(FlightControl tried)
+    {
+        ref string hint = ref controlsHints[(int)(tried & FlightControl.All)];
+        if (hint != null) return hint;
+        string Key(string name, FlightControl c) => "{" + name + ((tried & c) != 0 ? "|done}" : "}");
+        return hint = "Move " + Key("Move:up", FlightControl.Forward) + " " + Key("Move:left", FlightControl.Left) + " " + Key("Move:down", FlightControl.Back) + " " + Key("Move:right", FlightControl.Right)
+            + "   Up, down " + Key("Vertical:positive", FlightControl.Up) + " " + Key("Vertical:negative", FlightControl.Down)
+            + "   Roll " + Key("Roll:positive", FlightControl.RollLeft) + " " + Key("Roll:negative", FlightControl.RollRight)
+            + "\nHold " + Key("LookAround", FlightControl.Look) + " to point the camera   Hold " + Key("LookHold", FlightControl.Steer) + " to point the ship";
     }
 
     static GuideStep TakeControls(GuideStep step, string name, int ship, GuideMark mark, string why = null)

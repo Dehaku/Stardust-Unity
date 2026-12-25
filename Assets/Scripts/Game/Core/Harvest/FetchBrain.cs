@@ -25,6 +25,8 @@ public enum FetchMove
 {
     /// <summary>Stay where it is.</summary>
     Hold,
+    /// <summary>Out to the side of the space in front of the grinder, asteroid and all: the player is there.</summary>
+    MakeWay,
     /// <summary>The holding spot off the grinder ship's flank (backing clear of the face first when it is near it).</summary>
     ToWaitSpot,
     /// <summary>Fly up to the asteroid and stop a little short of it.</summary>
@@ -90,6 +92,12 @@ public struct FetchInput
     public bool GrinderBusy;
     /// <summary>Another tug is bringing the grinder a body right now (this tug's own rock in the zone doesn't count).</summary>
     public bool OthersBusy;
+    /// <summary>The player's ship is in front of the grinder (FetchRules.InLane) and this tug isn't ahead of it on its last leg: the player goes first.</summary>
+    public bool PlayerFirst;
+    /// <summary>The player is bringing the grinder a body of their own: even a tug that is feeding makes way.</summary>
+    public bool PlayerFeeds;
+    /// <summary>The tug, with what it tows, is in that space too.</summary>
+    public bool InLane;
     /// <summary>Why the grinder can't take rock now ("is switched off", "has no power", "has a full hold"), or null when it can.</summary>
     public string GrinderStopped;
     /// <summary>The grinder is taking rock right now.</summary>
@@ -159,6 +167,12 @@ public static class FetchRules
 {
     /// <summary>How far from the grinder the order looks for an asteroid, in metres.</summary>
     public const float SearchMetres = AsteroidPicker.SearchMetres;
+    /// <summary>
+    /// Whether a grinder's hold counts as full, given whether it did before. The last few Mass would take minutes (the grinder slows as the room runs out), so
+    /// nearly full is full, and it takes some room to go on.
+    /// </summary>
+    public static bool HoldFull(bool was, float free, float capacity) =>
+        free < Math.Max(1f, capacity * 0.005f) || (was && free <= Math.Max(20f, capacity * 0.03f));
     /// <summary>The acceleration the tether gives a held body, m/s2 (TowingTether's Hold Acceleration).</summary>
     public const float HoldAcceleration = 1.5f;
     /// <summary>The share of the tug's thrust the held body's reaction may use, so the tug keeps enough to steer and brake.</summary>
@@ -222,6 +236,19 @@ public static class FetchRules
         if (o == 0) return false;
         if (o != s) return o > s;
         return other.Since != self.Since ? other.Since < self.Since : other.Id < self.Id;
+    }
+
+    /// <summary>The space in front of a grinder that a ship there keeps to itself: this far out from the face, and this far to the sides of its middle, in metres.</summary>
+    public const float LaneLength = 60f, LaneHalfWidth = 20f;
+
+    /// <summary>
+    /// Whether a ship is in front of the grinder, bringing it something by hand or about to. ahead: metres out from the face; aside: from the line out of its
+    /// middle; radius: the ship's own size. was: it was there before (it has to go a little further to be out of it).
+    /// </summary>
+    public static bool InLane(float ahead, float aside, float radius, bool was)
+    {
+        float more = was ? 8f : 0f;
+        return ahead > -radius - more && ahead < LaneLength + more && aside < LaneHalfWidth + radius + more;
     }
 
     static int Place(in FetchTurn t) =>
@@ -348,6 +375,7 @@ public sealed class FetchBrain
                     }
                     if (recharging) return Say(FetchMove.ToWaitSpot, $"Recharging before the next trip ({(int)(i.ChargeFraction * 100f)}%)");
                 }
+                if (i.PlayerFirst) { Go(FetchStage.Waiting); return Say(FetchMove.ToWaitSpot, PlayerThere(who)); }
                 if (i.GrinderBusy) { Go(FetchStage.Waiting); return Say(FetchMove.ToWaitSpot, $"Waiting: {who} is busy"); }
                 if (!string.IsNullOrEmpty(i.GrinderStopped)) return Say(FetchMove.ToWaitSpot, $"Waiting: {who} {i.GrinderStopped}");
                 if (i.CandidateFound) { Go(FetchStage.Approaching); tries = 0; return new FetchCommand { Move = FetchMove.ToRock, Status = $"Going for the {rock}", TakeCandidate = true }; }
@@ -355,6 +383,7 @@ public sealed class FetchBrain
             }
             case FetchStage.Waiting:
             {
+                if (i.PlayerFirst) return Say(FetchMove.ToWaitSpot, PlayerThere(who));
                 if (!i.GrinderBusy) { Go(FetchStage.Seeking); return new FetchCommand { Move = FetchMove.ToWaitSpot, WantCandidate = true, Status = "Looking for an asteroid" }; }
                 return Say(FetchMove.ToWaitSpot, $"Waiting: {who} is busy");
             }
@@ -385,17 +414,18 @@ public sealed class FetchBrain
                     return new FetchCommand { Move = FetchMove.ToWaitSpot, Act = i.Latched ? FetchAct.ReleaseTether : FetchAct.None, AbandonRock = true, WantCandidate = true, Status = "Lost the asteroid: looking again" };
                 }
                 if (!i.Latched) { Go(FetchStage.Approaching); return Say(FetchMove.ToRock, "Lost the tow: going back for the asteroid"); }
+                if (i.PlayerFirst && i.InLane) { queued = post = 0f; return Say(FetchMove.MakeWay, $"Making way: you are in front of {who}"); }
                 if (!i.AtNose)
                 {
                     if (stageTime > ReelGiveUpSeconds) { Go(FetchStage.Seeking); return new FetchCommand { Move = FetchMove.ToWaitSpot, Act = FetchAct.ReleaseTether, AbandonRock = true, WantCandidate = true, Status = "Couldn't reel the asteroid in: looking again" }; }
                     return Say(FetchMove.ReelIn, "Reeling in the asteroid");
                 }
-                if (i.OthersBusy && !i.AtPost)
+                if (i.PlayerFirst || i.OthersBusy && !i.AtPost)
                 {
                     queued += i.Dt;
-                    if (queued <= ParkSeconds) return Say(FetchMove.Hold, $"Waiting: {who} is busy (holding the asteroid)");
+                    if (queued <= ParkSeconds) return Say(FetchMove.Hold, i.PlayerFirst ? PlayerThere(who) : $"Waiting: {who} is busy (holding the asteroid)");
                     Go(FetchStage.Parked);
-                    return new FetchCommand { Move = FetchMove.Park, Act = FetchAct.ReleaseTether, Status = $"Waiting beside the asteroid: {who} is busy" };
+                    return new FetchCommand { Move = FetchMove.Park, Act = FetchAct.ReleaseTether, Status = i.PlayerFirst ? PlayerThere(who) : $"Waiting beside the asteroid: {who} is busy" };
                 }
                 queued = 0f;
                 if (i.AtPost) post += i.Dt; else post = 0f;
@@ -406,6 +436,7 @@ public sealed class FetchBrain
             {
                 if (i.Clamped) return Delivered(who);
                 if (!i.RockValid || i.RockTooHeavy) { Go(FetchStage.Seeking); return new FetchCommand { Move = FetchMove.ToWaitSpot, AbandonRock = true, WantCandidate = true, Status = "Lost the asteroid: looking again" }; }
+                if (i.PlayerFirst) return Say(FetchMove.Park, PlayerThere(who));
                 if (i.OthersBusy) return Say(FetchMove.Park, $"Waiting beside the asteroid: {who} is busy");
                 if (i.ChargeKnown && i.ChargeFraction < ParkedCharge && i.Sun == SunCharge.Gaining) return Say(FetchMove.Park, $"Recharging beside the asteroid ({(int)(i.ChargeFraction * 100f)}%)");
                 Go(FetchStage.Approaching);
@@ -416,6 +447,7 @@ public sealed class FetchBrain
                 if (i.Clamped) return Delivered(who);
                 if (!i.RockValid) return Delivered(who); // used up
                 if (!i.Latched) { Go(FetchStage.Approaching); return Say(FetchMove.ToRock, "Lost the tow: going back for the asteroid"); }
+                if (i.PlayerFirst && i.PlayerFeeds) { Go(FetchStage.Towing); return Say(FetchMove.MakeWay, $"Making way: you are in front of {who}"); }
                 if (!i.AtFace) { Go(FetchStage.Towing); return Say(FetchMove.Tow, $"Towing the {rock} to {who}, {i.RockToDeliver:0} m"); }
                 if (!string.IsNullOrEmpty(i.GrinderStopped))
                 {
@@ -433,6 +465,8 @@ public sealed class FetchBrain
             }
         }
     }
+
+    static string PlayerThere(string who) => $"Waiting: you are in front of {who}";
 
     FetchCommand Delivered(string who)
     {

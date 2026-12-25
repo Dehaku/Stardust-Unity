@@ -214,7 +214,7 @@ public class HudLayoutTests
         Assert.AreEqual(0f, HudGeometry.ResizeShift(0f, 60f, 0.5f, 1f));
     }
 
-    /// <summary>Every window is made with Ui.MakeWindow, so it can be moved: only full-screen pages and notices that take no clicks draw a window's back by themselves.</summary>
+    /// <summary>Every window is made with Ui.MakeWindow, so it can be moved: only notices that take no clicks draw a window's back by themselves.</summary>
     [Test]
     public void EveryWindowIsMadeSoItCanBeMoved()
     {
@@ -223,7 +223,7 @@ public class HudLayoutTests
         foreach (string file in System.IO.Directory.GetFiles(root, "*.cs", System.IO.SearchOption.AllDirectories))
         {
             string name = System.IO.Path.GetFileName(file);
-            if (name == "Ui.cs" || name == "MainMenu.cs" || name == "CenterWarning.cs") continue;
+            if (name == "Ui.cs" || name == "CenterWarning.cs") continue;
             StringAssert.DoesNotContain("Ui.WindowBack(", System.IO.File.ReadAllText(file), name + ": make the window with Ui.MakeWindow");
         }
     }

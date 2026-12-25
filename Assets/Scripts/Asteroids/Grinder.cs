@@ -228,6 +228,11 @@ public class Grinder : MonoBehaviour, IPartPanelSource
     {
         ownBody = GetComponent<Rigidbody>();
         ApplyTierSize();
+        // The signs over the drum are saved in the scene with TextMeshPro's default font: they get the UI's.
+        TMP_FontAsset font = UiSkin.Font(UiWeight.Bold);
+        if (font == null) return;
+        if (readout != null) readout.font = font;
+        if (compositionReadout != null) compositionReadout.font = font;
     }
 
     void OnValidate()

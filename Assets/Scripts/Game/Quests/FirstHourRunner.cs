@@ -57,7 +57,7 @@ public sealed partial class FirstHourRunner : MonoBehaviour
         marker = gameObject.AddComponent<FirstHourMarker>();
     }
 
-    void OnDestroy() { if (instance == this) instance = null; }
+    void OnDestroy() { StopWatching(); if (instance == this) instance = null; }
 
     void Update()
     {
@@ -72,6 +72,7 @@ public sealed partial class FirstHourRunner : MonoBehaviour
             introAt = -1f;
             attachedState = null;
             StopGuiding();
+            StopWatching();
             return;
         }
         float now = Time.unscaledTime;
@@ -104,6 +105,7 @@ public sealed partial class FirstHourRunner : MonoBehaviour
         }
 
         GuideFrame(fh, now);
+        WatchControls(fh);
         if (now < nextTick) return;
         nextTick = now + Every;
         Tick(player, state, fh, fleet, flown, now);
@@ -156,6 +158,7 @@ public sealed partial class FirstHourRunner : MonoBehaviour
             FlownClamping = AnyHolding(),
             RockAtGrinder = RockAtGrinder(),
             GrinderHolding = GrinderHolding(fleet),
+            Flown = flownControls,
             AnyFetchOrder = AnyFetchOrder(fleet.Roster),
             AnyAnchored = AnyAnchored(),
             MassGroundDelta = ground - lastGround,
@@ -170,9 +173,48 @@ public sealed partial class FirstHourRunner : MonoBehaviour
             SurveyGiven = SurveyGiven(engine),
         };
         lastHarvested = harvested; lastGround = ground; lastSales = sales; lastJobs = jobs; lastSensors = sensors; lastDrills = drills;
+        flownControls = FlightControl.None;
         CountParts(fleet, ref f);
         Facts = f;
         return f;
+    }
+
+    // ------------------------------------------------------------------ the controls goal
+
+    /// <summary>A mouse button must be held this long to count: a quick right-click opens a panel instead.</summary>
+    const float HeldFor = 0.35f;
+    ShipControls keys;
+    float lookFor, steerFor;
+    FlightControl flownControls;
+
+    /// <summary>Every frame while the controls are the goal: notes which were used, through the ship's own key map, so rebound keys count and keys a window has taken don't.</summary>
+    void WatchControls(FirstHour fh)
+    {
+        if (fh.Done || fh.Current.Kind != FirstHourGoal.Controls) { StopWatching(); return; }
+        if (keys == null && (keys = ShipControls.Shared(GameSettings.Controls)) == null) return;
+        Vector2 move = keys["Move"].ReadValue<Vector2>();
+        float vertical = keys["Vertical"].ReadValue<float>(), roll = keys["Roll"].ReadValue<float>();
+        if (move.y > 0.5f) flownControls |= FlightControl.Forward;
+        if (move.y < -0.5f) flownControls |= FlightControl.Back;
+        if (move.x < -0.5f) flownControls |= FlightControl.Left;
+        if (move.x > 0.5f) flownControls |= FlightControl.Right;
+        if (vertical > 0.5f) flownControls |= FlightControl.Up;
+        if (vertical < -0.5f) flownControls |= FlightControl.Down;
+        if (roll > 0.5f) flownControls |= FlightControl.RollLeft;
+        if (roll < -0.5f) flownControls |= FlightControl.RollRight;
+        bool free = !PartPanels.LookBlocked;
+        lookFor = free && keys["LookAround"].IsPressed() ? lookFor + Time.unscaledDeltaTime : 0f;
+        steerFor = free && keys["LookHold"].IsPressed() ? steerFor + Time.unscaledDeltaTime : 0f;
+        if (lookFor >= HeldFor) flownControls |= FlightControl.Look;
+        if (steerFor >= HeldFor) flownControls |= FlightControl.Steer;
+    }
+
+    void StopWatching()
+    {
+        keys?.Dispose();
+        keys = null;
+        lookFor = steerFor = 0f;
+        flownControls = FlightControl.None;
     }
 
     /// <summary>The Mass handed over for the Survey camp so far (all of it once it stands).</summary>

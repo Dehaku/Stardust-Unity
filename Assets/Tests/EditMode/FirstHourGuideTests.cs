@@ -15,7 +15,7 @@ public class FirstHourGuideTests
 
     [Test] public void EveryGoalOfEveryStartHasAHintWithKnownKeys()
     {
-        var actions = new HashSet<string> { "Clamp", "Fleet", "Hold", "Crafting", "BuildMode", "Map", "Interact", "Fire" };
+        var actions = new HashSet<string> { "Clamp", "Fleet", "Hold", "Crafting", "BuildMode", "Map", "Interact", "Fire", "Move", "Vertical", "Roll", "LookAround", "LookHold" };
         foreach (StartKind start in new[] { StartKind.Standard, StartKind.Nothing, StartKind.Fleet })
             foreach (Goal g in FirstHourPlan.For(start))
                 foreach (GuideState s in new[] { default, Standard(), new GuideState { GrinderId = 2, FlyingClamp = true, FlyingGrinder = true, Building = true, AtTradeStation = true, Want = PartKind.Drill, Order = Matter.Glass, RoomNeeded = 3.2f } })
@@ -27,7 +27,7 @@ public class FirstHourGuideTests
                     while ((at = step.Hint.IndexOf('{', at)) >= 0)
                     {
                         int end = step.Hint.IndexOf('}', at);
-                        Assert.IsTrue(actions.Contains(step.Hint.Substring(at + 1, end - at - 1)), step.Hint);
+                        Assert.IsTrue(actions.Contains(step.Hint.Substring(at + 1, end - at - 1).Split(':', '|')[0]), step.Hint);
                         at = end;
                     }
                 }
@@ -70,6 +70,39 @@ public class FirstHourGuideTests
         GuideStep feed = FirstHourGuide.For(Of(FirstHourGoal.Grind), s);
         Assert.AreEqual(GuideMark.GrinderMouth, feed.Mark);
         StringAssert.DoesNotContain("dock", feed.Hint.ToLowerInvariant());
+    }
+
+    [Test] public void AFullGrinderIsSaidAndSentToTheHold()
+    {
+        foreach (Goal g in FirstHourPlan.For(StartKind.Standard))
+        {
+            if (g.Kind != FirstHourGoal.Grind) continue;
+            var s = Standard(); s.GrinderFull = true;
+            GuideStep away = FirstHourGuide.For(g, s);
+            StringAssert.Contains("is full", away.Hint);
+            CollectionAssert.Contains(away.Glow, FirstHourGuide.PilotKey(2)); // its ore is sold from its own hold
+            Assert.IsTrue(away.BlinkGrinder);
+            s.FlyingGrinder = true;
+            GuideStep there = FirstHourGuide.For(g, s);
+            StringAssert.Contains("{Hold}", there.Hint);
+            CollectionAssert.Contains(there.Glow, FirstHourGuide.HoldTabKey);
+            s.GrinderFull = false;
+            Assert.AreEqual(g.Hint, FirstHourGuide.For(g, s).Hint);
+        }
+        Assert.IsTrue(FetchRules.HoldFull(false, 0.5f, 1000f));
+        Assert.IsTrue(FetchRules.HoldFull(true, 10f, 1000f), "a little room is not enough to go on");
+        Assert.IsFalse(FetchRules.HoldFull(false, 10f, 1000f));
+        Assert.IsFalse(FetchRules.HoldFull(true, 40f, 1000f));
+    }
+
+    [Test] public void TheControlsChecklistMarksWhatWasUsed()
+    {
+        string none = FirstHourGuide.ControlsHint(FlightControl.None), some = FirstHourGuide.ControlsHint(FlightControl.Forward | FlightControl.Steer);
+        StringAssert.DoesNotContain("done", none);
+        StringAssert.Contains("{Move:up|done}", some);
+        StringAssert.Contains("{LookHold|done}", some);
+        StringAssert.Contains("{Move:down}", some);
+        Assert.AreEqual(10, FirstHourGuide.ControlsHint(FlightControl.All).Split(new[] { "|done}" }, System.StringSplitOptions.None).Length - 1);
     }
 
     [Test] public void BuyingPlacingAndOrderingFollowTheNextPart()

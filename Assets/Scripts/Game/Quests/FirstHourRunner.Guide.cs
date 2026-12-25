@@ -44,6 +44,7 @@ public sealed partial class FirstHourRunner
     int guideStep = -1;
     float seenAt = -1f;
     bool giftUp;
+    bool grinderFull;
 
     /// <summary>A game was entered: the objective starts glowing.</summary>
     void StartGuiding() { ForgetGuide(); StopGuiding(); giftUp = false; }
@@ -53,6 +54,7 @@ public sealed partial class FirstHourRunner
         if (guideFor != null) ForgetGuide();
         guideStep = -1;
         seenAt = -1f;
+        grinderFull = false;
         rock = null;
         glowing = null;
         ordered.Clear();
@@ -124,6 +126,7 @@ public sealed partial class FirstHourRunner
         bool docked = player.Dock == DockStatus.Ready;
         var s = new GuideState
         {
+            Tried = fh.Tried,
             GrinderId = grinder != null ? grinder.Id : 0,
             ClampId = clamp != null ? clamp.Id : 0,
             ClampName = clamp?.Name,
@@ -135,12 +138,25 @@ public sealed partial class FirstHourRunner
             AtQuestStation = docked && player.Station is QuestStation,
             Building = flown.Build != null && flown.Build.Active,
         };
+        s.GrinderFull = g.Kind == FirstHourGoal.Grind && WatchHold(grinderShip);
         if (g.Kind == FirstHourGoal.Undock) FindClampArm(fleet, roster, clamp, ref s);
         s.Want = WantedPart(g.Kind, fh, fleet);
         s.WantInHand = s.Building && s.Want == flown.Build.Selected;
         if (g.Kind == FirstHourGoal.MakePart && !fh.GiftGiven) s.RoomNeeded = Mathf.Max(0f, CouncilGift.Mass() - GiftHold(flown).Free);
         if (g.Kind == FirstHourGoal.SurveyCamp) s.Order = NextSurveyOrder(state, roster);
         return s;
+    }
+
+    /// <summary>Whether the grinder's hold is full. When it fills up a notice says so and the objective glows again: the player may be away flying a Clamp ship.</summary>
+    bool WatchHold(Ship ship)
+    {
+        IMatterStore hold = ship != null ? ship.Storage : null;
+        bool was = grinderFull;
+        grinderFull = hold != null && hold.Capacity > 0f && FetchRules.HoldFull(was, hold.Free, hold.Capacity);
+        if (!grinderFull || was) return grinderFull;
+        seenAt = -1f;
+        if (HudStrip.Instance != null) HudStrip.Instance.Toast("GRINDER 1 IS FULL", "It has stopped grinding. Sell some of its ore to make room.", Ui.Amber, ToastSeconds, true);
+        return true;
     }
 
     /// <summary>The part of the goal to see to next: the first that isn't owned, placed or ordered yet.</summary>

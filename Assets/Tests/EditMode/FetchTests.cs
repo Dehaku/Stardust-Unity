@@ -520,4 +520,74 @@ public class FetchTests
         input.Propellant = 300f;
         Assert.IsTrue(brain.Step(input).TakeCandidate);
     }
+
+    // ------------------------------------------------------------------ the player goes first
+
+    [Test]
+    public void ItSetsOutForNothingWhileThePlayerIsInFrontOfTheGrinder()
+    {
+        var brain = new FetchBrain();
+        var i = Ready(); i.CandidateFound = true; i.PlayerFirst = true;
+        FetchCommand c = Run(brain, i, 50);
+        Assert.AreEqual(FetchMove.ToWaitSpot, c.Move);
+        StringAssert.Contains("you are in front of Grinder 1", c.Status);
+        Assert.IsFalse(c.TakeCandidate);
+        i.PlayerFirst = false;
+        Run(brain, i, 2);
+        Assert.AreEqual(FetchStage.Approaching, brain.Stage);
+    }
+
+    [Test]
+    public void ItMakesWayWithItsAsteroidThenWaitsBesideItUntilThePlayerIsGone()
+    {
+        var brain = new FetchBrain();
+        var i = Ready(); i.CandidateFound = true; i.RockValid = true; i.CanLatch = true;
+        Run(brain, i, 2);
+        i.Latched = i.AtNose = true;
+        Run(brain, i, 2);
+        Assert.AreEqual(FetchStage.Towing, brain.Stage);
+        i.PlayerFirst = i.InLane = true;
+        FetchCommand c = Run(brain, i, 1000);
+        Assert.AreEqual(FetchMove.MakeWay, c.Move, "it never lets go of the asteroid in the player's way");
+        Assert.AreEqual(FetchAct.None, c.Act);
+        i.InLane = false;
+        c = Run(brain, i);
+        Assert.AreEqual(FetchMove.Hold, c.Move);
+        Run(brain, i, (int)(FetchBrain.ParkSeconds / Dt) + 2);
+        Assert.AreEqual(FetchStage.Parked, brain.Stage);
+        i.Latched = false;
+        Assert.AreEqual(FetchMove.Park, Run(brain, i, 100).Move);
+        i.PlayerFirst = false;
+        Assert.AreEqual(FetchMove.ToRock, Run(brain, i).Move);
+    }
+
+    [Test]
+    public void AnAsteroidAlreadyInTheGrinderIsFinished()
+    {
+        var brain = new FetchBrain();
+        var i = Ready(); i.CandidateFound = true; i.RockValid = true; i.CanLatch = true;
+        Run(brain, i, 2);
+        i.Latched = i.AtNose = true;
+        Run(brain, i, 2);
+        i.AtPost = i.AtFace = true;
+        Run(brain, i, 2);
+        Assert.AreEqual(FetchStage.Feeding, brain.Stage);
+        i.PlayerFirst = i.InLane = true; i.GrinderWorking = true;
+        Assert.AreEqual(FetchMove.Feed, Run(brain, i, 100).Move);
+        i.PlayerFeeds = true; // unless the player brings one too
+        Assert.AreEqual(FetchMove.MakeWay, Run(brain, i, 3).Move);
+        Assert.AreEqual(FetchStage.Towing, brain.Stage);
+    }
+
+    [Test]
+    public void TheSpaceInFrontOfTheGrinderIsTheOneAShipWithARockNeeds()
+    {
+        Assert.IsTrue(FetchRules.InLane(20f, 5f, 6f, false));
+        Assert.IsTrue(FetchRules.InLane(50f, 0f, 6f, false));
+        Assert.IsFalse(FetchRules.InLane(-20f, 0f, 6f, false), "behind it");
+        Assert.IsFalse(FetchRules.InLane(20f, 40f, 6f, false), "off to its side");
+        Assert.IsFalse(FetchRules.InLane(80f, 0f, 6f, false), "far out");
+        Assert.IsFalse(FetchRules.InLane(63f, 0f, 6f, false));
+        Assert.IsTrue(FetchRules.InLane(63f, 0f, 6f, true), "it has to go a little further to be out");
+    }
 }

@@ -6,6 +6,8 @@
 - First Hour: goals now show you where to click. The goal glows, what it needs glows too, and pointing at the goal draws a line to the part it means
 - First Hour: goals count however you do them. Undock any way you like, bring any rock, and no docking is needed to feed the grinder
 - First Hour: the Council gives you the elements and blueprints for a Sensor and a Drill, then walks you through ordering and building both
+- First Hour: a short controls checklist right after the undocking: the flight keys, the camera button and the steering button
+- First Hour: when Grinder 1 is full the goal says so, and shows where to sell the ore
 - First Hour: job chains and craft orders wait until you have made a part, and the last goal asks for Steel and Glass
 - New games start with a second Clamp ship on the other side of the grinder, to fly while the first one fetches. Either one counts for the goals
 - Right-click an asteroid, moon, planet, gas giant, comet or star in flight for the map's menu: Align, Warp, Centre the map here, Scan matter
@@ -19,6 +21,16 @@
 - Creative mode's key is now End and works anywhere (rebind it again if you had changed it)
 - Clicking a matter in the hold drawer picks it on the Cargo tab
 - Ordering a part says so and lights up the Make tab
+- A Clamp ship can fetch rocks for the grinder you are flying
+- Fetching ships wait while you, or a rock you hold, are in front of the grinder, and move aside if they were on their way in
+- Towing tether: no more sudden jerks, violent spins or being thrown while a rock is held or the cable is tight
+- Station prompts, the tether readout, markers, warnings and grinder signs have the look of the rest of the UI
+- Build mode: ship stats in a clear window you can drag
+- Ships docked together show one marker instead of a cluster
+- Pressing Pilot on a ship's part panel closes that panel
+- The main menu's Continue, New Game and About pages can be dragged by their title
+- The Towing tether's line runs to the middle of the rock it holds, instead of sticking out into space
+- The Towing tether's readout says "held to the tow", not "held to the grinder"
 - Undock this link is the first line on a docking arm's panel
 - Finished jobs and goals stay on screen for 30 seconds, or until you click them. Clearing jobs show their bodies from the start
 - Clearer words on craft orders, the Mining Station's intake and the Celestial Engine

@@ -70,6 +70,23 @@ public enum FirstHourGoal
     BuildMachines,
     /// <summary>A Sensor Array and a Drill were built since the goal to craft them began, on any ship.</summary>
     BuildGift,
+    /// <summary>Every flight control on the checklist (FlightControl) was used once.</summary>
+    Controls,
+}
+
+/// <summary>The flight controls the checklist asks for, as bits.</summary>
+[Flags]
+public enum FlightControl
+{
+    None = 0,
+    Forward = 1, Left = 2, Back = 4, Right = 8,
+    Up = 16, Down = 32,
+    RollLeft = 64, RollRight = 128,
+    /// <summary>The camera's button held: looking round the ship.</summary>
+    Look = 256,
+    /// <summary>The steering button held: turning the ship.</summary>
+    Steer = 512,
+    All = 1023,
 }
 
 /// <summary>One step of the First Hour. Hints may name keys as {Action} (an input action of the Ship or Hud map); the game puts the bound key there.</summary>
@@ -88,7 +105,7 @@ public sealed class Goal
     /// <summary>The goal counts something up to Target (a progress bar), rather than waiting for a state.</summary>
     public bool Counts => Kind == FirstHourGoal.Grind || Kind == FirstHourGoal.Harvest || Kind == FirstHourGoal.Sell || Kind == FirstHourGoal.AcceptJob || CountsNow;
     /// <summary>What it counts is how things are now (FirstHour.Now), not a running total.</summary>
-    public bool CountsNow => Kind == FirstHourGoal.SurveyCamp || Kind == FirstHourGoal.BuyMachines || Kind == FirstHourGoal.BuildMachines || Kind == FirstHourGoal.MakePart || Kind == FirstHourGoal.BuildGift;
+    public bool CountsNow => Kind == FirstHourGoal.SurveyCamp || Kind == FirstHourGoal.BuyMachines || Kind == FirstHourGoal.BuildMachines || Kind == FirstHourGoal.MakePart || Kind == FirstHourGoal.BuildGift || Kind == FirstHourGoal.Controls;
 }
 
 /// <summary>
@@ -98,6 +115,8 @@ public sealed class Goal
 public struct FirstHourFacts
 {
     public bool FlownTowing, GrinderHolding, AnyFetchOrder, AnyAnchored;
+    /// <summary>The flight controls used since the last update.</summary>
+    public FlightControl Flown;
     /// <summary>A ship with mooring clamps is free of every grinder (not docked to its group).</summary>
     public bool ClampLoose;
     /// <summary>A ship holds a body in its clamps close beside a grinder.</summary>
@@ -162,6 +181,7 @@ public static class FirstHourPlan
     static readonly Goal[] standard = With(
         new Goal(ChapterHome, FirstHourGoal.Undock, 0, 50, "Undock Clamp 1 from Grinder 1",
             "Right-click the marked docking arm and press Undock this link."),
+        new Goal(ChapterHome, FirstHourGoal.Controls, 10, 50, "Try the controls", FirstHourGuide.ControlsHint(FlightControl.None)),
         new Goal(ChapterHome, FirstHourGoal.Tow, 0, 100, "Grab a small rock with Clamp 1",
             "Any small rock will do; a close one is marked. Press {Clamp}, then slide against it, clamps first, until they take hold. They are on the ship's side, by the nose."),
         new Goal(ChapterHome, FirstHourGoal.ClampAtGrinder, 0, 150, "Bring the rock to Grinder 1",
@@ -202,8 +222,9 @@ public static class FirstHourPlan
 public sealed class FirstHourData
 {
     /// <summary>2 (2026-12-24): the Factory goal came in after the blueprint goal, so later steps moved up by one (FirstHour.StepOf).
-    /// 3 (2026-12-25): the goals after the first job were made anew (machines, the council's gift, then the blueprint).</summary>
-    public const int Current = 3;
+    /// 3 (2026-12-25): the goals after the first job were made anew (machines, the council's gift, then the blueprint).
+    /// 4 (2026-12-25): the controls came in after the undocking.</summary>
+    public const int Current = 4;
     public int version = Current;
     public bool active;
     public int start;
@@ -216,6 +237,8 @@ public sealed class FirstHourData
     public int blueprintBase = -1;
     /// <summary>What the craft goal has seen made: 1 the Sensor Array, 2 the Drill.</summary>
     public int made;
+    /// <summary>The flight controls used so far (FlightControl), for the controls goal.</summary>
+    public int tried;
     /// <summary>Sensor Arrays and Drills that stood built when the craft goal began (-1: not yet read).</summary>
     public int sensorBase = -1, drillBase = -1;
     /// <summary>The council's gift for the craft goal was handed over.</summary>
@@ -244,6 +267,8 @@ public sealed class FirstHour
     /// <summary>How far the current goal has counted.</summary>
     public double Counted { get; private set; }
     int blueprintBase = -1, made, sensorBase = -1, drillBase = -1;
+    /// <summary>The flight controls the controls goal has seen used.</summary>
+    public FlightControl Tried { get; private set; }
     /// <summary>The council's gift (CouncilGift) has been handed over.</summary>
     public bool GiftGiven { get; set; }
     /// <summary>The craft goal has seen a Sensor Array, or a Drill, made.</summary>
@@ -271,6 +296,7 @@ public sealed class FirstHour
         f.Counted = d.progress > 0 && !double.IsNaN(d.progress) ? d.progress : 0;
         f.blueprintBase = d.blueprintBase;
         f.made = d.made & 3;
+        f.Tried = (FlightControl)d.tried & FlightControl.All;
         f.sensorBase = d.sensorBase;
         f.drillBase = d.drillBase;
         f.GiftGiven = d.gift;
@@ -280,18 +306,22 @@ public sealed class FirstHour
     }
 
     /// <summary>
-    /// The saved step in today's list. Up to the first job every version has the same goals. Version 2 went on with blueprint, Factory part, home planet and
+    /// The saved step in today's list. The controls goal came in with version 4: a game past the undocking goes on where it was, without it. Up to the first
+    /// job every version has the same goals otherwise. Version 2 went on with blueprint, Factory part, home planet and
     /// Survey camp, and version 1 the same without the Factory part. A game that was at one of the first two starts the crafting goals from their beginning
     /// (what it already has completes at once), and the last two are where they were.
     /// </summary>
     static int StepOf(FirstHourData d, IReadOnlyList<Goal> goals)
     {
-        if (d.version >= 3) return d.step;
-        int job = IndexOf(goals, FirstHourGoal.AcceptJob);
-        if (d.step <= job) return d.step;
+        if (d.version >= 4) return d.step;
+        int controls = IndexOf(goals, FirstHourGoal.Controls), later = controls < goals.Count ? 1 : 0; // the (Almost) Nothing start has no such goal
+        int moved = d.step >= controls ? d.step + later : d.step;
+        if (d.version == 3) return moved;
+        int job = IndexOf(goals, FirstHourGoal.AcceptJob) - later; // where it was then
+        if (d.step <= job) return moved;
         int past = d.step - job;                       // 1 blueprint, 2 Factory part, 3 home, 4 Survey camp, 5 done
         if (d.version < 2 && past >= 2) past++;
-        return past <= 2 ? job + 1 : past == 3 ? IndexOf(goals, FirstHourGoal.VisitHome) : past == 4 ? IndexOf(goals, FirstHourGoal.SurveyCamp) : goals.Count;
+        return past <= 2 ? job + later + 1 : past == 3 ? IndexOf(goals, FirstHourGoal.VisitHome) : past == 4 ? IndexOf(goals, FirstHourGoal.SurveyCamp) : goals.Count;
     }
 
     static int IndexOf(IReadOnlyList<Goal> goals, FirstHourGoal kind)
@@ -310,7 +340,7 @@ public sealed class FirstHour
     public FirstHourData ToData() => new FirstHourData
     {
         active = true, start = (int)Start, step = Step, hidden = Hidden, introShown = IntroShown, progress = Counted, blueprintBase = blueprintBase,
-        made = made, sensorBase = sensorBase, drillBase = drillBase, gift = GiftGiven, paid = Paid, rock = Rock,
+        made = made, tried = (int)Tried, sensorBase = sensorBase, drillBase = drillBase, gift = GiftGiven, paid = Paid, rock = Rock,
     };
 
     /// <summary>How far the current goal is, 0 to 1 (a waiting goal: 0 until it is done).</summary>
@@ -339,9 +369,17 @@ public sealed class FirstHour
         FirstHourGoal.BuyMachines => Math.Max(f.MachinesOwned, f.MachinesBuilt),
         FirstHourGoal.BuildMachines => f.MachinesBuilt,
         FirstHourGoal.MakePart => (made & 1) + (made >> 1),
+        FirstHourGoal.Controls => CountOf(Tried),
         FirstHourGoal.BuildGift => (SensorBuilt(f) ? 1 : 0) + (DrillBuilt(f) ? 1 : 0),
         _ => 0,
     };
+
+    static int CountOf(FlightControl used)
+    {
+        int n = 0;
+        for (int bits = (int)used; bits != 0; bits &= bits - 1) n++;
+        return n;
+    }
 
     /// <summary>How many Sensor Arrays and Drills stood built when the craft goal began (-1: not read yet).</summary>
     public int SensorBase => sensorBase;
@@ -368,6 +406,7 @@ public sealed class FirstHour
                 if (sensorBase < 0) sensorBase = Math.Max(0, f.SensorsBuilt); // kept from the craft goal to the building one: either can be built before the other is made
                 if (drillBase < 0) drillBase = Math.Max(0, f.DrillsBuilt);
             }
+            if (g.Kind == FirstHourGoal.Controls && first) Tried |= f.Flown & FlightControl.All;
             if (g.Kind == FirstHourGoal.MakePart) made |= (f.SensorMade ? 1 : 0) | (f.DrillMade ? 2 : 0);
             // The counters of this update count toward the goal that was current when they happened: only the first goal checked gets them.
             if (first) Counted += Delta(g.Kind, f);
@@ -410,6 +449,7 @@ public sealed class FirstHour
         FirstHourGoal.BuildMachines => Now(g.Kind, f) >= g.Target,
         FirstHourGoal.MakePart => Now(g.Kind, f) >= g.Target,
         FirstHourGoal.BuildGift => Now(g.Kind, f) >= g.Target,
+        FirstHourGoal.Controls => Now(g.Kind, f) >= g.Target,
         _ => Counted >= Math.Max(1, g.Target),
     };
 

@@ -35,25 +35,24 @@ public partial class GameHud
         int waiting = queue.Waiting;
         sb.Clear();
         bool creative = player.Creative;
-        sb.Append("<size=70%><color=#7B8794>BUILDERS</color></size>  ");
-        if (creative) sb.Append("<color=#").Append(Hex(accent)).Append("><b>CREATIVE</b></color>  <size=70%>[").Append(KeyBindings.KeyText("Hud", "Creative", "End")).Append("] to leave</size>\n");
-        else sb.Append("drones <b>").Append(queue.DronesBusy).Append('/').Append(queue.DroneCount).Append("</b> out   queued <b>").Append(waiting).Append("</b>\n");
+        sb.Append("<color=#").Append(Ui.HexAccent).Append("><cspace=0.06em><b>BUILDERS</b></cspace></color>   ");
+        if (creative) sb.Append("<color=#").Append(Hex(accent)).Append("><b>CREATIVE</b></color>   <size=88%>[").Append(KeyBindings.KeyText("Hud", "Creative", "End")).Append("] to leave</size>\n");
+        else sb.Append("<b>").Append(queue.DronesBusy).Append(" of ").Append(queue.DroneCount).Append("</b> drones out   <b>").Append(waiting).Append("</b> waiting\n");
         if (creative && jobs == 0)
-            sb.Append("<color=#7B8794>Parts are free and build at once</color>");
+            sb.Append("<color=#" + Ui.HexDim + ">Parts are free and build at once</color>");
         else if (!queue.HasBay)
             sb.Append("<color=#").Append(Hex(alert)).Append(">No Builder bay here or docked").Append(jobs > 0 ? ": jobs wait" : "").Append("</color>");
         else if (!ship.Assembly.BuildersPowered)
             sb.Append("<color=#").Append(Hex(alert)).Append(">No power: drones hold still</color>");
         else if (jobs > 0)
         {
-            sb.Append("<color=#").Append(Hex(accent)).Append(">Building</color> <size=80%>").Append(jobs).Append(jobs == 1 ? " job" : " jobs");
+            sb.Append("<color=#").Append(Hex(accent)).Append(">Building</color> ").Append(jobs).Append(jobs == 1 ? " job" : " jobs");
             int lowest = int.MaxValue, highest = 0;
             foreach (BuildJob j in queue.Jobs) if (j.HasDrone) { lowest = Mathf.Min(lowest, j.DroneTier); highest = Mathf.Max(highest, j.DroneTier); }
             if (highest > 0) sb.Append(", drones T").Append(lowest == highest ? lowest.ToString() : lowest + "-" + highest);
-            sb.Append("</size>");
-        }
+            }
         else
-            sb.Append("<color=#7B8794>Idle</color>");
+            sb.Append("<color=#" + Ui.HexDim + ">Idle</color>");
         Put(buildersText, sb);
     }
 
