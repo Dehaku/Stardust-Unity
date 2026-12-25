@@ -483,10 +483,29 @@ public class AsteroidBody : MonoBehaviour
     void ApplyMassProperties(Vector3 com, Vector3 inertia, Quaternion rotation)
     {
         centreOfMass = com;
+        countedInertia = inertia;
+        countedRotation = rotation;
         if (body == null || body.isKinematic) return;
         body.centerOfMass = com;
         body.inertiaTensor = inertia;
         body.inertiaTensorRotation = rotation;
+    }
+
+    Vector3 countedInertia;
+    Quaternion countedRotation = Quaternion.identity;
+
+    /// <summary>The centre of mass from the last count, in this object's space (only once HasComposition).</summary>
+    public Vector3 CentreOfMass => centreOfMass;
+
+    /// <summary>
+    /// Gives the Rigidbody the Mass, centre and inertia of the rock as it is now. While a ship holds the body it is kinematic and those aren't kept up
+    /// (the ship counts the rock instead: BodyWeld), so whoever lets it go calls this, or it would fly off as heavy as when it was gripped.
+    /// </summary>
+    public void SyncRigidbody()
+    {
+        if (!counted || body == null || body.isKinematic) return;
+        ApplyMass();
+        if (countedInertia.x > 0f && countedInertia.y > 0f && countedInertia.z > 0f) ApplyMassProperties(centreOfMass, countedInertia, countedRotation);
     }
 
     /// <summary>Mass of the rock above the surface level, at the depth the hull meshes at.</summary>

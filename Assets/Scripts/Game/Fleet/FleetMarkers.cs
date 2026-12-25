@@ -15,7 +15,15 @@ public class FleetMarkers : MonoBehaviour
     [SerializeField, Range(10f, 200f)] float margin = 60f;
     [SerializeField] Color color = new Color(0.55f, 1f, 0.7f);
 
-    sealed class Marker { public RectTransform Root; public TMP_Text Label; public int Id; public int ShownKey = int.MinValue; public string ShownName; }
+    sealed class Marker { public RectTransform Root; public Image Diamond; public TMP_Text Label; public int Id; public bool Blinking; public int ShownKey = int.MinValue; public string ShownName; }
+
+    /// <summary>The First Hour points at this ship: its marker blinks between its colour and white (0: none).</summary>
+    public static int BlinkId { get; set; }
+    /// <summary>Where the blinking marker was drawn this frame, in screen pixels; null when it isn't drawn.</summary>
+    public static Vector2? BlinkAt { get; private set; }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics() { BlinkId = 0; BlinkAt = null; }
 
     readonly List<Marker> markers = new List<Marker>();
     readonly List<int> dockedWithMe = new List<int>();
@@ -40,6 +48,7 @@ public class FleetMarkers : MonoBehaviour
     void LateUpdate()
     {
         waypoints.Begin();
+        BlinkAt = null;
         FleetManager fleet = FleetManager.Active;
         Ship player = Pilot.Ship;
         if (fleet == null || player == null) return;
@@ -80,6 +89,16 @@ public class FleetMarkers : MonoBehaviour
             m.Root.gameObject.SetActive(true);
             m.Root.anchoredPosition = new Vector2(screen.x, screen.y) / scale;
             waypoint.Drawn(m.Root, m.Label, 12f);
+            bool blink = BlinkId != 0 && r.Id == BlinkId;
+            if (blink || m.Blinking)
+            {
+                Color now = blink ? Color.Lerp(color, Color.white, 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 6f)) : color;
+                m.Diamond.color = now;
+                m.Label.color = now;
+                m.Diamond.rectTransform.localScale = Vector3.one * (blink ? 1.35f : 1f);
+                m.Blinking = blink;
+            }
+            if (blink) BlinkAt = new Vector2(screen.x, screen.y);
             // The text only when what it says changes: building it every frame was garbage every frame.
             int key = distance < 1000.0 ? (int)Math.Round(distance) : 100000 + (int)Math.Round(distance / 100.0);
             if (key != m.ShownKey || !ReferenceEquals(r.Name, m.ShownName))
@@ -96,12 +115,12 @@ public class FleetMarkers : MonoBehaviour
         RectTransform root = FleetUi.Rect("Marker", canvasRect, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero, new Vector2(0.5f, 0.5f));
         RectTransform diamond = FleetUi.Rect("Diamond", root, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(16f, 16f), new Vector2(0.5f, 0.5f));
         diamond.localRotation = Quaternion.Euler(0f, 0f, 45f);
-        FleetUi.Box(diamond, color, false);
+        Image diamondImage = FleetUi.Box(diamond, color, false);
         TMP_Text label = FleetUi.Label("Label", root, "", 20, color, new Vector2(-100f, -16f), new Vector2(200f, 56f), TextAlignmentOptions.Top, FontStyles.Bold);
         label.rectTransform.anchorMin = label.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
         label.rectTransform.anchoredPosition = new Vector2(0f, -14f);
         label.rectTransform.pivot = new Vector2(0.5f, 1f);
         label.textWrappingMode = TextWrappingModes.Normal;
-        return new Marker { Root = root, Label = label };
+        return new Marker { Root = root, Diamond = diamondImage, Label = label };
     }
 }

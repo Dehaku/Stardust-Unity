@@ -1037,7 +1037,7 @@ public class Grinder : MonoBehaviour, IPartPanelSource
             string line = AnchorRules.FreeLines[k];
             panel.Readout(k == 0 ? "If free" : "", () => (anchor.Anchored ? "<color=#8A8F99>" : "<color=#7FE0A0>") + line + "</color>");
         }
-        panel.Button(() => anchor.Anchored ? "Release the anchor" : anchor.Refusal() ?? "Anchor this ship here", () => anchor.Set(!anchor.Anchored, out _), () => anchor.Anchored || anchor.Refusal() == null);
+        panel.Button(() => anchor.Anchored ? "Release the anchor" : anchor.Refusal() ?? "Anchor this ship here", () => anchor.Set(!anchor.Anchored, out _), () => anchor.Anchored || anchor.Refusal() == null, null, FirstHourGuide.AnchorKey);
     }
 
     /// <summary>The ship this grinder is on.</summary>

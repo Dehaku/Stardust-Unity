@@ -183,17 +183,19 @@ public sealed partial class QuestPanel
         Button accept = Act(card, "Accept", UiButton.Primary, () => QuestDesk.Accept(station, offer));
         ((RectTransform)accept.transform).TopRight(10f, 8f, 100f, 30f);
         accept.interactable = !state.Jobs.IsFull;
+        GuideTag.Set(accept, offer.Kind == JobKind.Clearing ? FirstHourGuide.EasyJobKey : FirstHourGuide.JobKey);
     }
 
     void OfferCard(PlayerState state, JobOffer offer)
     {
-        string rule = offer.Kind == JobKind.Craft ? "Only parts your Factories make from now on" : offer.Kind == JobKind.Clearing ? "Pays when the last is gone" : null;
-        RectTransform card = Card(rule != null ? 114f : 96f, Ui.CardEdge);
+        bool craft = offer.Kind == JobKind.Craft; // its rule takes two lines
+        string rule = craft ? QuestDesk.CraftRule : offer.Kind == JobKind.Clearing ? "Pays when the last is gone" : null;
+        RectTransform card = Card(craft ? 134f : rule != null ? 114f : 96f, Ui.CardEdge);
         Caption(card, QuestDesk.KindName(offer.Kind), Ui.Faint).rectTransform.TopBand(12f, 120f, 12f, 18f);
         AcceptButton(state, card, offer);
         Ui.Label(card, QuestDesk.Title(offer, true), 19f, Ui.Text, UiWeight.Bold).rectTransform.TopBand(12f, 12f, 40f, 26f);
         PayLine(card, 66f, QuestDesk.RewardText(offer), offer.PaysBlueprint ? offer.Blueprint : (PartType?)null);
-        if (rule != null) Ui.Label(card, rule, 15f, Ui.Dim).rectTransform.TopBand(12f, 12f, 87f, 20f);
+        if (rule != null) (craft ? Ui.Para(card, rule, 15f, Ui.Dim) : Ui.Label(card, rule, 15f, Ui.Dim)).rectTransform.TopBand(12f, 12f, 87f, craft ? 40f : 20f);
     }
 
     /// <summary>A chain: its steps with what each pays, then the blueprints to pick from at the end.</summary>

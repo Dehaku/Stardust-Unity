@@ -143,7 +143,13 @@ public static class AsteroidSplitter
             rb.linearVelocity = keptVelocity;
         }
         else half.SetStartMotion(Vector3.zero, Vector3.zero);
-        root.transform.SetParent(source.transform.parent, true);
+        if (BodyWeld.FreePiece(source, root, out Vector3 along, out Vector3 turning, out Transform home))
+        {
+            // Cut while a ship holds it: the ship keeps this body, and the new half floats free of it.
+            newPush = n * separationSpeed;
+            half.SetStartMotion(along + newPush, turning * Mathf.Rad2Deg);
+        }
+        root.transform.SetParent(home, true);
         root.SetActive(true);
 
         // 4. Whole chunks on the other side move across as they are. Their links to the chunks left behind go.

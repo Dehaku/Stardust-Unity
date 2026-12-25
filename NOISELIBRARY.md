@@ -28,7 +28,7 @@ AGENTS.md; this is the detail. Read it before adding, changing or choosing a sou
   - the converter shelves have a power slider, 100 kW to 1 GW (louder and higher with more), and can sweep it on their own.
 - **Picks** are written to `Assets/ThirdParty/NoiseLibrary/Picks.txt`: library, option number, label, source. Older picks for libraries
   since removed stay in the file. After the user picks, remove that shelf from the builder and wire the pick into the game.
-- **Shelves now** (`NoiseShelfKind`): GrinderBite, BeamSplit, Music, AmbientSounds, GasGiant, FusionConverter, FissionConverter. The GrinderBite and BeamSplit players are
+- **Shelves now** (`NoiseShelfKind`): GrinderBite, BeamSplit, Music, AmbientSounds, GasGiant, FusionConverter, FissionConverter, DroneLaunch. The GrinderBite and BeamSplit players are
   kept for when those sounds are chosen again.
 
 ## What was picked (Picks.txt)
@@ -46,6 +46,8 @@ AGENTS.md; this is the detail. Read it before adding, changing or choosing a sou
 - **Still to pick:** the Fusion converter's and Fission converter's running loops (2026-12-23), 11 candidates each, checked to loop without a gap. The builder
   evens out their loudness (`Even`, from each file's measured level): give a pick its Gain as its `SoundLevels` volume, and play it with the shelf's
   `ConverterLevel` and `ConverterPitch`.
+- **Still to pick:** the Transport bay's drone launch (the user asked for the shelf on 2026-12-24): 12 candidates, imported to `DroneLaunch/`. The game plays nothing
+  there today. The shelf plays them from the bay and lets the sound fly off with the drone; wire the pick into `TransportDrones.Launch` the same way.
 - **Other earlier choices:**
   - the cargo bay doors use Heavy_Steel_Door_Open_V1 and Heavy_SteelDoor_Close_V2, with the animation timed to the sound;
   - the Mining station's intake hums from the industrial pack;

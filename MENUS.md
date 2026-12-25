@@ -59,7 +59,7 @@ the main menu's background scenes in VIGNETTES.md, and the First Hour goal list 
     - at a trader, items not sold there are listed last, and an item nobody buys shows 0 cr in red;
     - the Transport block takes the place of Used By (2026-12-21), and Used By is listed under it for every matter (2026-12-22);
     - right-clicking a matter offers Archives;
-    - Creative (I) buys for free;
+    - Creative (End) buys for free;
     - a part has Scrap 1/10/100/All (2026-12-22), each asking first (`Player.TryScrapParts`);
     - Keep in Reserve (2026-12-22): an amount per matter for each ship, saved with the ship (`CargoReserves`; ask `VesselRecord.ReserveOf`). A
       ship that burns Propellant and has a bay keeps 100 of it until the player chooses. The page has a row for each ship that shares the
@@ -113,6 +113,10 @@ the main menu's background scenes in VIGNETTES.md, and the First Hour goal list 
   - the First Hour marker;
   - **every marker is a waypoint** (`Hud/Waypoints.cs`, 2026-12-22): a new kind of marker reports through a `WaypointSource` every frame (also
     while the map is open) and draws only when its waypoint is `Drawable` (the player's own hides the automatic one on the same thing). A right-click tap on one opens `WaypointMenu` (canvas order 35).
+- **Drawing the eye** (2026-12-24): `UiPulse.Glow` (once) and `UiPulse.Keep` (while something wants it) put a glowing square round a control. The First Hour finds
+  its controls by `GuideTag` (FIRSTHOUR.md).
+- **Notes that must be read** use `HudStrip.Toast(..., clickToDismiss: true)`: they stay their whole time and go when clicked.
+- **A click on a matter in the hold drawer** opens the Cargo tab with it picked (`CraftingWindow.OpenCargo`).
 - **Asking for a name in the game:** `ConfirmDialog.Prompt`. It blocks the ship's keys, and Esc cancels it. Anything else that reads Esc checks
   `ConfirmDialog.UsesEscape`.
 - **The tools bar** (2026-12-23; MMO-style buttons on the strip's edge): `Hud/ToolsBar.cs` draws, `GameHud.Tools.cs` decides, `ToolsBarRules` and
@@ -140,7 +144,8 @@ the main menu's background scenes in VIGNETTES.md, and the First Hour goal list 
 
 ## Part panels and build mode
 - **Part panels** (`Game/Panels/`):
-  - a quick right-click on any live ship's part opens its panel (holding the button still steers);
+  - a quick right-click on any live ship's part opens its panel (holding the button still steers). What the tap opens, in order: panels and markers, a ship's part,
+    the engine site, then the asteroid, moon, planet, giant, comet or star behind (2026-12-24, `MapScreen.BodyUnder`; MAP.md);
   - several can be open; each follows its part, drags by its title, and closes with X or Esc;
   - rows are Section, Readout, Toggle, Button, Choice and Dynamic, added by the ship's `IPartPanelSource` components;
   - with two bays or two batteries open, the Transfer section moves matter or charge between them (`PartTransfers`).
@@ -148,7 +153,7 @@ the main menu's background scenes in VIGNETTES.md, and the First Hour goal list 
   - a window on the left with search, a Have only filter, group chips, and part cards showing how many you have at the chosen tier;
   - the picked part's stats, recipe, and Place / Make / Buy; the buy button says when the station has none in stock;
   - the camera shifts so the ship sits in the free space;
-  - Creative (I) shows every part as free;
+  - Creative (End, works anywhere) shows every part as free;
   - the 1-0 keys no longer pick parts (they pick tools now; some code comments still say otherwise), and a category can hold more than 10;
   - a 3D arrow at the top shows the ship's forward and up, and a checkered ball and a purple arrow show the centre of mass and thrust.
 

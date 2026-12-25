@@ -5,16 +5,18 @@ using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 /// <summary>
-/// The map's Active waypoints panel (left side): a line for every HUD marker there is now (Waypoints), each with its colour, name, distance and an on / off
+/// The map's Active waypoints: a drawer at the left edge, like the hold's at the right (HoldDrawer). Its tab slides it out and in, and the map remembers which
+/// (in, until the player opens it). It holds a line for every HUD marker there is now (Waypoints), each with its colour, name, distance and an on / off
 /// switch. A single thing that is switched off leaves the list (the button at the bottom shows those again); a "nearest X" stays, dimmed, so it can be switched
 /// on again. Clicking a line selects the thing on the map and glides there; a right-click on it opens
 /// the map's menu for it (Rename, Remove, Align...). The marker scripts go on reporting while the map covers the HUD.
 /// </summary>
 public sealed partial class MapScreen
 {
-    const float WaypointLeft = 24f, WaypointTop = 100f, WaypointWidth = 330f, WaypointBottom = 136f; // clear of the top bar and the hint box
+    const float WaypointTop = 100f, WaypointWidth = 330f, WaypointBottom = 136f; // clear of the top bar and the hint box
     const float WaypointHead = 48f, WaypointRowHeight = 46f, WaypointRowGap = 4f, WaypointFoot = 52f;
     const float WaypointSeconds = 0.25f;
+    const float DrawerTabWidth = 34f, DrawerTabHeight = 168f, DrawerSlideSeconds = 0.2f;
 
     sealed class WaypointLine
     {
@@ -28,6 +30,9 @@ public sealed partial class MapScreen
         public WaypointKey ShownKey;
     }
 
+    /// <summary>The drawer is wanted out; it still slides in while the Find fields panel stands there.</summary>
+    bool drawerOut;
+    float drawerSlide;
     RectTransform waypointPanel, waypointView, waypointList;
     TMP_Text waypointEmpty;
     Button waypointShowHidden;
@@ -38,8 +43,11 @@ public sealed partial class MapScreen
 
     void BuildWaypointPanel()
     {
-        waypointPanel = Ui.Node("Active waypoints", uiRoot.transform).TopLeft(WaypointLeft, WaypointTop, WaypointWidth, 120f);
-        Ui.MakeWindow(waypointPanel, "Active waypoints", 42f);
+        drawerSlide = drawerOut ? 1f : 0f;
+        waypointPanel = Ui.Node("Active waypoints", uiRoot.transform).TopLeft(DrawerLeft, WaypointTop, WaypointWidth, DrawerTabHeight);
+        Ui.Frame(waypointPanel, new Color(0.03f, 0.055f, 0.08f, 0.94f), Ui.CardEdge, true, 0.8f);
+        WindowFrame.Movable(waypointPanel, "Active waypoints", 42f, default, true); // it slides up and down the edge
+        BuildDrawerTab();
         TMP_Text title = Ui.Label(waypointPanel, "ACTIVE WAYPOINTS", 19f, Ui.Accent, UiWeight.Bold);
         title.characterSpacing = 6f;
         title.rectTransform.TopBand(20f, 16f, 10f, 30f);
@@ -51,6 +59,50 @@ public sealed partial class MapScreen
         ((RectTransform)waypointShowHidden.transform).BottomBand(12f, 12f, 12f, 34f);
         waypointShowHidden.gameObject.SetActive(false);
     }
+
+    void BuildDrawerTab()
+    {
+        RectTransform tab = Ui.Node("Tab", waypointPanel);
+        tab.anchorMin = tab.anchorMax = new Vector2(1f, 1f); // at the top, so it stays put as the list grows
+        tab.pivot = new Vector2(0f, 1f);
+        tab.anchoredPosition = Vector2.zero;
+        tab.sizeDelta = new Vector2(DrawerTabWidth, DrawerTabHeight);
+        Image back = Ui.Frame(tab, new Color(0.03f, 0.055f, 0.08f, 0.94f), Ui.CardEdge, true, 0.8f);
+        var button = tab.gameObject.AddComponent<Button>();
+        button.targetGraphic = back;
+        button.navigation = new Navigation { mode = Navigation.Mode.None };
+        ColorBlock colors = button.colors;
+        colors.normalColor = Color.white; colors.highlightedColor = new Color(1.3f, 1.3f, 1.3f); colors.pressedColor = new Color(0.8f, 0.8f, 0.8f); colors.selectedColor = Color.white;
+        button.colors = colors;
+        button.onClick.AddListener(() => { UiSkin.Click(); ToggleDrawer(); });
+        waypointPanel.GetComponent<WindowFrame>().MoveBy(tab, false);
+
+        TMP_Text word = Ui.Label(tab, "WAYPOINTS", 15f, Ui.Accent, UiWeight.Bold, TextAlignmentOptions.Midline);
+        word.characterSpacing = 8f;
+        RectTransform w = word.rectTransform;
+        w.anchorMin = w.anchorMax = w.pivot = new Vector2(0.5f, 0.5f);
+        w.sizeDelta = new Vector2(DrawerTabHeight - 12f, 26f);
+        w.anchoredPosition = Vector2.zero;
+        w.localRotation = Quaternion.Euler(0f, 0f, 90f); // read from the bottom up, on the left edge
+    }
+
+    /// <summary>The tab was clicked: out, or back in. With the Find fields panel open it takes that one's place.</summary>
+    void ToggleDrawer()
+    {
+        drawerOut = fieldsOpen || !drawerOut;
+        if (fieldsOpen) ShowFields(false);
+        MapPrefs.SaveDrawer(drawerOut);
+        nextWaypoints = 0f;
+    }
+
+    float DrawerEased => drawerSlide * drawerSlide * (3f - 2f * drawerSlide);
+    float DrawerLeft => (DrawerEased - 1f) * WaypointWidth;
+
+    /// <summary>The top of what stands at the left: below the F3 readout while that is up (it is drawn over everything, 230 pixels tall).</summary>
+    float LeftTop => DebugReadout.Visible ? Mathf.Max(WaypointTop, 240f / uiScale) : WaypointTop;
+
+    /// <summary>How far in from the left edge the drawer or the Find fields panel reaches, in canvas units (the edge pins keep clear of it).</summary>
+    float LeftTaken => fieldsOpen ? FieldPanelLeft + FieldPanelWidth : DrawerEased * WaypointWidth + DrawerTabWidth;
 
     WaypointLine NewWaypointLine()
     {
@@ -75,10 +127,14 @@ public sealed partial class MapScreen
         return line;
     }
 
-    /// <summary>A few times a second: the lines there are now. Texts are made only when what they say changes.</summary>
+    /// <summary>Every frame the drawer's slide; a few times a second, while any of it is out, the lines there are now. Texts are made only when what they say changes.</summary>
     void RefreshWaypointPanel()
     {
-        if (waypointPanel == null || Time.unscaledTime < nextWaypoints) return;
+        if (waypointPanel == null) return;
+        float goal = drawerOut && !fieldsOpen ? 1f : 0f;
+        if (drawerSlide != goal) drawerSlide = Mathf.MoveTowards(drawerSlide, goal, Time.unscaledDeltaTime / DrawerSlideSeconds);
+        HudArranger.SetHome(waypointPanel, new Vector2(DrawerLeft, -LeftTop));
+        if ((drawerSlide <= 0f && goal <= 0f) || Time.unscaledTime < nextWaypoints) return;
         nextWaypoints = Time.unscaledTime + WaypointSeconds;
         GalacticPosition from = haveShip ? shipAt : cam.Centre;
         Waypoints.Gather(from, waypointRows);
@@ -102,12 +158,10 @@ public sealed partial class MapScreen
             Ui.LabelOf(waypointShowHidden).text = "Show hidden (" + hidden.ToString(Culture) + ")";
             waypointView.Stretch(12f, WaypointHead, 8f, hidden > 0 ? WaypointFoot : 12f);
         }
-        // Below the F3 readout while that is up (it is drawn over everything, 230 pixels tall).
-        float top = DebugReadout.Visible ? Mathf.Max(WaypointTop, 240f / uiScale) : WaypointTop;
-        HudArranger.SetHome(waypointPanel, new Vector2(WaypointLeft, -top));
+
         // As tall as its lines, up to the room between the top bar and the hint box; then the list scrolls.
         float rows = empty ? 30f : waypointRows.Count * (WaypointRowHeight + WaypointRowGap) - WaypointRowGap;
-        float height = Mathf.Min(WaypointHead + rows + (hidden > 0 ? WaypointFoot : 12f), Mathf.Max(160f, screenH / uiScale - top - WaypointBottom));
+        float height = Mathf.Clamp(WaypointHead + rows + (hidden > 0 ? WaypointFoot : 12f), DrawerTabHeight, Mathf.Max(DrawerTabHeight, screenH / uiScale - LeftTop - WaypointBottom));
         if (!Mathf.Approximately(waypointPanel.sizeDelta.y, height)) waypointPanel.sizeDelta = new Vector2(WaypointWidth, height);
     }
 
@@ -141,7 +195,7 @@ public sealed partial class MapScreen
     /// <summary>Selects a waypoint's thing and glides to it.</summary>
     void SelectWaypoint(Waypoint w)
     {
-        if (stations.Count == 0) GatherLive(); // the map has only just opened
+        GatherLive(); // the map may have only just opened
         selected = PickFor(w);
         lastClick = default;
         cam.GlideTo(w.ThingAt);
@@ -160,7 +214,6 @@ public sealed partial class MapScreen
         if (fieldsOpen)
         {
             foreach (FieldLine line in fieldLines) if (line.Field != null && hit.IsChildOf(line.Root)) return PickOfField(line.Field);
-            return default;
         }
         foreach (WaypointLine line in waypointLines)
         {
@@ -169,17 +222,5 @@ public sealed partial class MapScreen
             return w != null ? PickFor(w) : default;
         }
         return default;
-    }
-
-    /// <summary>Opens the map on a waypoint (its right-click menu's Show on map). False, with why, when the map can't open now.</summary>
-    public static bool ShowWaypoint(Waypoint w, out string why)
-    {
-        why = Active == null ? "The map isn't ready yet" : OpenRefusal();
-        if (why != null) return false;
-        Active.Open();
-        if (!Active.open) { why = "The map isn't ready yet"; return false; }
-        Active.checkSelection = false; // the selection is this one, wherever it is, not the one kept from the last time
-        Active.SelectWaypoint(w);
-        return true;
     }
 }

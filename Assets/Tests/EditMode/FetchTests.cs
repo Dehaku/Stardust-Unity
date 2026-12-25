@@ -81,15 +81,17 @@ public class FetchTests
     [Test]
     public void WaitingSpotsAreOffTheFlankAndDifferPerShip()
     {
-        var seen = new HashSet<Vec3>();
-        for (int id = 1; id <= 5; id++)
+        foreach (int side in new[] { -1, 1 })
         {
-            Vec3 o = FetchRules.WaitOffset(id, 12f);
-            Assert.GreaterOrEqual(System.Math.Abs(o.X), 12f + 40f - 1e-3f, "about 40 m off the flank");
-            seen.Add(o);
+            var seen = new List<Vec3>();
+            for (int id = 1; id <= 10; id++)
+            {
+                Vec3 o = FetchRules.WaitOffset(id, 12f, side);
+                Assert.GreaterOrEqual(o.X * side, 12f + 40f - 1e-3f, "about 40 m off the flank it was asked for");
+                foreach (Vec3 other in seen) Assert.Greater((o - other).Magnitude, 12f, "tugs don't share a spot");
+                seen.Add(o);
+            }
         }
-        Assert.AreEqual(5, seen.Count, "tugs don't share a spot");
-        Assert.AreEqual(FetchRules.WaitOffset(3, 12f), FetchRules.WaitOffset(3, 12f));
     }
 
     // ------------------------------------------------------------------ the order, step by step
@@ -405,6 +407,109 @@ public class FetchTests
         input.ChargeFraction = 0.95f;
         Assert.IsTrue(brain.Step(input).TakeCandidate, "charged: it goes for the rock");
     }
+
+    // ------------------------------------------------------------------ no charge to be had
+
+    static FetchInput Low(float charge, SunCharge sun) => new FetchInput
+    {
+        Dt = 0.1f, HasTractor = true, TargetExists = true, TargetLive = true, TargetHasGrinder = true, TargetName = "Grinder 1", SelfName = "Clamp 1",
+        ChargeKnown = true, ChargeFraction = charge, CandidateFound = true, CandidateName = "asteroid", Sun = sun,
+    };
+
+    [Test]
+    public void ATugThatCannotRechargeSaysWhyInsteadOfWaitingWithoutAWord()
+    {
+        foreach (SunCharge why in new[] { SunCharge.NoPanels, SunCharge.Shadow, SunCharge.TooDim, SunCharge.NotGaining })
+        {
+            var brain = new FetchBrain();
+            FetchCommand c = brain.Step(Low(0.3f, why));
+            Assert.AreEqual(FetchMove.ToWaitSpot, c.Move);
+            Assert.AreEqual($"Can't recharge: {RechargeWatch.Why(why)} (30%)", c.Status);
+            Assert.IsNotEmpty(RechargeWatch.Why(why));
+        }
+    }
+
+    [Test]
+    public void ItDocksToRechargeWhenItCanAndSetsOutWithEnoughForATrip()
+    {
+        var brain = new FetchBrain();
+        FetchInput i = Low(0.3f, SunCharge.Shadow);
+        i.CanDockToCharge = true;
+        Assert.AreEqual(FetchMove.DockToCharge, brain.Step(i).Move);
+        Assert.IsTrue(brain.Recharging);
+        // It wants 90% before a trip, but with no more to come 60% is enough.
+        i.ChargeFraction = 0.65f; i.Sun = SunCharge.Gaining;
+        StringAssert.Contains("Recharging", brain.Step(i).Status);
+        i.Sun = SunCharge.NotGaining;
+        Assert.IsTrue(brain.Step(i).TakeCandidate);
+    }
+
+    // ------------------------------------------------------------------ two tugs, one grinder
+
+    static FetchTurn At(int id, FetchStage stage, float since = 0f, bool final = false, bool clearing = false) =>
+        new FetchTurn { Id = id, Stage = stage, Since = since, FinalLeg = final, Clearing = clearing };
+
+    [Test]
+    public void OfTwoTugsAtTheGrinderExactlyOneGoesFirst()
+    {
+        var all = new List<FetchTurn>();
+        for (int id = 2; id <= 4; id += 2)
+            foreach (float since in new[] { 5f, 9f })
+            {
+                all.Add(At(id, FetchStage.Towing, since));
+                all.Add(At(id, FetchStage.Towing, since, final: true));
+                all.Add(At(id, FetchStage.Feeding, since));
+                all.Add(At(id, FetchStage.Seeking, since, clearing: true));
+            }
+        foreach (FetchTurn a in all)
+            foreach (FetchTurn b in all)
+                if (a.Id != b.Id) Assert.AreNotEqual(FetchRules.GoesFirst(a, b), FetchRules.GoesFirst(b, a), $"{a.Id} {a.Stage} {a.FinalLeg}, {b.Id} {b.Stage} {b.FinalLeg}: one waits, never both and never neither");
+        Assert.IsTrue(FetchRules.GoesFirst(At(4, FetchStage.Feeding), At(2, FetchStage.Towing, final: true)));
+        Assert.IsTrue(FetchRules.GoesFirst(At(4, FetchStage.Seeking, clearing: true), At(2, FetchStage.Towing, final: true)), "it backs out first");
+        Assert.IsTrue(FetchRules.GoesFirst(At(4, FetchStage.Towing, 5f), At(2, FetchStage.Towing, 9f)), "the one that began its tow first");
+        foreach (FetchStage away in new[] { FetchStage.Seeking, FetchStage.Waiting, FetchStage.Approaching, FetchStage.Latching, FetchStage.Parked })
+            Assert.IsFalse(FetchRules.GoesFirst(At(2, away), At(4, FetchStage.Towing)), away + " holds nobody up");
+    }
+
+    [Test]
+    public void OfTwoTugsAfterOneRockExactlyOneLeavesIt()
+    {
+        var stages = new[] { FetchStage.Approaching, FetchStage.Latching, FetchStage.Towing, FetchStage.Feeding, FetchStage.Parked };
+        foreach (FetchStage a in stages)
+            foreach (FetchStage b in stages)
+                Assert.AreNotEqual(FetchRules.Yields(a, 2, b, 4), FetchRules.Yields(b, 4, a, 2), $"{a} and {b}");
+        Assert.IsTrue(FetchRules.Yields(FetchStage.Approaching, 2, FetchStage.Towing, 4), "the one that has it keeps it");
+        Assert.IsFalse(FetchRules.Yields(FetchStage.Approaching, 2, FetchStage.Approaching, 4), "else the lower id");
+    }
+
+    [Test]
+    public void ATugHeldUpForLongLetsGoOfItsRockAndTakesItUpAgain()
+    {
+        var brain = new FetchBrain();
+        FetchInput i = Ready();
+        i.CandidateFound = true;
+        Run(brain, i);
+        i.CandidateFound = false; i.RockValid = true; i.CanLatch = true; i.Latched = true; i.AtNose = true; i.RockToDeliver = 80f; i.RockSpeed = 1f;
+        Run(brain, i, 3);
+        Assert.AreEqual(FetchStage.Towing, brain.Stage);
+        i.OthersBusy = true;
+        bool released = false;
+        for (int s = 0; s < (int)((FetchBrain.ParkSeconds + 1f) / Dt) && !released; s++) released = brain.Step(i).Act == FetchAct.ReleaseTether;
+        Assert.IsTrue(released);
+        Assert.AreEqual(FetchStage.Parked, brain.Stage);
+        i.Latched = false;
+        FetchCommand c = Run(brain, i, 50);
+        Assert.AreEqual(FetchMove.Park, c.Move);
+        Assert.IsFalse(c.AbandonRock);
+        i.OthersBusy = false; i.ChargeKnown = true; i.ChargeFraction = 0.2f;
+        StringAssert.Contains("Recharging", Run(brain, i).Status);
+        i.ChargeFraction = 0.5f;
+        Run(brain, i);
+        Assert.AreEqual(FetchStage.Approaching, brain.Stage);
+        Run(brain, i);
+        Assert.AreEqual(FetchStage.Latching, brain.Stage);
+    }
+
     [Test]
     public void ATugLowOnPropellantDoesNotSetOut()
     {

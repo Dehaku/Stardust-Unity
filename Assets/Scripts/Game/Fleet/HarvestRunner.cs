@@ -207,6 +207,7 @@ public class HarvestRunner : MonoBehaviour, IStreamTarget
             input.LaunchCostKJ = TransportRules.CostKJ(metres) * share;
             input.Launch = TransportRules.Decide(metres, input.StoredKJ, power != null ? power.Capacity : 0f, readyBays.Count > 0, share);
         }
+        waitsForCharge = WaitForCharge(ref input, v);
 
         HarvestCommand cmd = brain.Step(input);
         Status = cmd.Status;
@@ -319,7 +320,42 @@ public class HarvestRunner : MonoBehaviour, IStreamTarget
             holdPoint = WorldOrigin.ToGalactic(vessel.Body.worldCenterOfMass);
             holdGoal = AutopilotGoal.Hold(holdPoint);
         }
+        // Holding until it can pay for a drone: its solar generators turned to the star. A docked ship doesn't turn.
+        Quaternion facing = Quaternion.identity;
+        holdGoal.HasFacing = waitsForCharge && vessel.Power != null && !(DockGroups.Active != null && DockGroups.Active.IsDocked(vessel.Record.Id))
+                             && vessel.Power.SunFacing(vessel.Body.rotation, out facing, out _);
+        holdGoal.Facing = facing;
         return holdGoal;
+    }
+
+    // ------------------------------------------------------------------ waiting for the charge a drone's launch takes
+
+    readonly RechargeWatch recharge = new RechargeWatch();
+    bool waitsForCharge, noCharge;
+
+    /// <summary>
+    /// The vessel waits for charge to launch a drone. When that charge isn't coming (no working generator, a shadow, too dim, or it uses all it makes) it
+    /// flies its cargo there itself instead of waiting for ever, until a launch can be paid for again.
+    /// </summary>
+    bool WaitForCharge(ref HarvestInput input, Ship v)
+    {
+        ShipPower power = v.Power;
+        if (input.Launch != LaunchDecision.WaitForCharge || !input.HasTransportBay || power == null || !(power.Capacity > 0f))
+        {
+            recharge.Reset();
+            if (input.Launch == LaunchDecision.Launch) noCharge = false;
+            return false;
+        }
+        if (brain.Stage == HarvestStage.Unloading && !noCharge)
+        {
+            power.SunFacing(v.Body.rotation, out _, out float sunKW);
+            float otherKW = power.SunlessGeneration;
+            noCharge = recharge.Step(Time.fixedDeltaTime, power.Fraction, input.LaunchCostKJ / power.Capacity, power.Capacity, power.HasWorkingPanel || otherKW > 0f,
+                sunKW + otherKW, power.Shaded, true) != SunCharge.Gaining;
+        }
+        else recharge.Reset();
+        if (noCharge) input.Launch = LaunchDecision.FlyInstead;
+        return !noCharge && brain.Stage == HarvestStage.Unloading;
     }
 
     // ------------------------------------------------------------------ a fresh spot on the same rock

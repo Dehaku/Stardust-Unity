@@ -419,7 +419,13 @@ public static partial class BodyRefill
             streamed.Registered = false; // a new piece: the streamer gives it an id of its own and saves it
         }
 
-        root.transform.SetParent(parent.transform.parent, true);
+        // Off a body a ship holds, the chunk flies free of the ship: its push on top of the ship's speed there, not of the held body's own (it is kinematic).
+        if (BodyWeld.FreePiece(parent, root, out Vector3 along, out Vector3 turning, out Transform home))
+        {
+            Vector3 heldSpeed = parent.TryGetComponent(out Rigidbody frozen) ? frozen.GetPointVelocity(root.transform.position) : Vector3.zero;
+            body.SetStartMotion(velocity - heldSpeed + along, turning * Mathf.Rad2Deg);
+        }
+        root.transform.SetParent(home, true);
         root.SetActive(true);
 
         // The chunk is born inside the crater's edge, touching the parent: they ignore each other until clear.

@@ -126,12 +126,42 @@ public class ShipAssembly : MonoBehaviour, IPartPanelSource
     {
         if (key == null) return;
         carried[key] = new CarriedLoad(mass, Vec3Of(localCentre), radius);
+        if (key is BodyWeld weld && !heldBodies.Contains(weld)) heldBodies.Add(weld);
         Recompute();
+    }
+
+    /// <summary>A load the ship counts already weighs something else now (a docked ship's hold filled, a held rock was ground): only the Mass, centre and inertia are worked out again, not the parts.</summary>
+    public void UpdateCarried(object key, float mass, Vector3 localCentre, float radius)
+    {
+        if (key == null || !carried.ContainsKey(key)) { SetCarried(key, mass, localCentre, radius); return; }
+        carried[key] = new CarriedLoad(mass, Vec3Of(localCentre), radius);
+        Reweigh();
+    }
+
+    /// <summary>The held bodies among the carried loads: they get lighter as they are worked, so they are looked at a few times a second (RefreshCargo).</summary>
+    readonly List<BodyWeld> heldBodies = new List<BodyWeld>();
+
+    /// <summary>Takes the held bodies' loads as they are now; true when one had changed enough to matter (HeldLoadRules).</summary>
+    bool RefreshHeldBodies()
+    {
+        bool any = false;
+        for (int i = 0; i < heldBodies.Count; i++)
+        {
+            BodyWeld weld = heldBodies[i];
+            if (!weld.Alive || !carried.TryGetValue(weld, out CarriedLoad counted)) continue;
+            float mass = weld.Mass;
+            Vec3 centre = Vec3Of(weld.LocalCentre);
+            if (!HeldLoadRules.OutOfDate(counted, mass, centre)) continue;
+            carried[weld] = new CarriedLoad(mass, centre, weld.Radius);
+            any = true;
+        }
+        return any;
     }
 
     /// <summary>Stops counting a load set with SetCarried.</summary>
     public void ClearCarried(object key)
     {
+        if (key is BodyWeld weld) heldBodies.Remove(weld);
         if (key != null && carried.Remove(key)) Recompute();
     }
 
@@ -143,7 +173,7 @@ public class ShipAssembly : MonoBehaviour, IPartPanelSource
     public Func<ShipPart, float> CargoMassOf { get; set; }
     /// <summary>The Mass the storage bays held when the Rigidbody was last set (matter and parts, in Mass). Included in Stats.Mass.</summary>
     public float CargoMass => appliedCargo;
-    /// <summary>The ship's Mass changed because its cargo did (RefreshCargo); DockGroups counts a docked ship's in the one that carries it. Part changes raise Changed instead.</summary>
+    /// <summary>The ship's Mass changed because its cargo or a body it holds did (RefreshCargo); DockGroups counts a docked ship's in the one that carries it. Part changes raise Changed instead.</summary>
     public event Action MassChanged;
     readonly List<CarriedLoad> cargoLoads = new List<CarriedLoad>();
     float appliedCargo;
@@ -184,13 +214,21 @@ public class ShipAssembly : MonoBehaviour, IPartPanelSource
     }
 
     /// <summary>
-    /// Called a few times a second: when the cargo's Mass has moved more than half a percent (or 1 Mass) since the Rigidbody was last set, works
-    /// out the ship's Mass, centre of mass and inertia again with the bays' loads and sets the body, keeping its velocities. True when it did.
+    /// Called a few times a second: when the cargo's Mass has moved more than half a percent (or 1 Mass) since the Rigidbody was last set, or a held body's by
+    /// a percent, works out the ship's Mass, centre of mass and inertia again with the bays' loads and sets the body, keeping its velocities. True when it did.
     /// </summary>
     public bool RefreshCargo()
     {
         float now = CargoNow();
-        if (Mathf.Abs(now - appliedCargo) <= Mathf.Max(CargoAbsolute, CargoRelative * Mathf.Max(now, appliedCargo))) return false;
+        bool held = RefreshHeldBodies();
+        if (!held && Mathf.Abs(now - appliedCargo) <= Mathf.Max(CargoAbsolute, CargoRelative * Mathf.Max(now, appliedCargo))) return false;
+        Reweigh();
+        return true;
+    }
+
+    /// <summary>The Mass, centre of mass and inertia from the parts and every load as they are now, onto the Rigidbody, keeping its velocities.</summary>
+    void Reweigh()
+    {
         carriedList.Clear();
         carriedList.AddRange(carried.Values);
         BuildCargoLoads();
@@ -201,7 +239,6 @@ public class ShipAssembly : MonoBehaviour, IPartPanelSource
         ApplyToBody();
         if (moving) { body.linearVelocity = v; body.angularVelocity = w; } // heavier or lighter, not pushed
         MassChanged?.Invoke();
-        return true;
     }
 
     void Awake()

@@ -12,7 +12,7 @@ using UnityEngine.UI;
 /// panel out: the credits on top, a grid of squares (each a fixed Mass, HoldGrid) coloured by matter, a row per matter (biggest first), what it would fetch at
 /// a Trade station, the Send strip (HoldDrawer.Send: the Transport bay, launched from here), and the cargo doors' key. It reads the flown ship's storage network, as the Operations window's Cargo tab does, a few times a second,
 /// and rebuilds only when something changed. Click the tab, or press the Hold key (Hud map, P), to slide it; the choice is remembered. Clicking a matter row
-/// opens the Cargo tab. Made at start (no scene setup). Its canvas sits under the windows (order 14), so the map hides it like the rest of the HUD.
+/// opens the Cargo tab with that matter picked. Made at start (no scene setup). Its canvas sits under the windows (order 14), so the map hides it like the rest of the HUD.
 /// </summary>
 public partial class HoldDrawer : MonoBehaviour
 {
@@ -160,6 +160,7 @@ public partial class HoldDrawer : MonoBehaviour
         layoutGroup.constraintCount = Columns;
         layoutGroup.startCorner = GridLayoutGroup.Corner.UpperLeft;
         layoutGroup.childAlignment = TextAnchor.UpperLeft;
+        GuideTag.Set(grid, FirstHourGuide.HoldSquaresKey);
 
         rowsBox = Ui.Node("Matters", panel).TopBand(Pad, Pad, 100f, 10f);
         empty = Ui.Label(rowsBox, "Nothing in the hold", 16f, Ui.Faint, UiWeight.Medium);
@@ -202,6 +203,7 @@ public partial class HoldDrawer : MonoBehaviour
         colors.normalColor = Color.white; colors.highlightedColor = new Color(1.3f, 1.3f, 1.3f); colors.pressedColor = new Color(0.8f, 0.8f, 0.8f); colors.selectedColor = Color.white;
         button.colors = colors;
         button.onClick.AddListener(() => { UiSkin.Click(); SetOpen(!open); });
+        GuideTag.Set(button, FirstHourGuide.HoldTabKey);
 
         TMP_Text word = Ui.Label(tab, "HOLD", 15f, Ui.Accent, UiWeight.Bold, TextAlignmentOptions.Midline);
         word.characterSpacing = 8f;
@@ -556,7 +558,7 @@ public partial class HoldDrawer : MonoBehaviour
         colors.normalColor = Color.white; colors.highlightedColor = new Color(2.2f, 2.2f, 2.2f); colors.pressedColor = new Color(1.4f, 1.4f, 1.4f); colors.selectedColor = Color.white;
         button.colors = colors;
         var row = new Row { Root = root };
-        button.onClick.AddListener(() => { if (row.Matter >= 0) { UiSkin.Click(); CraftingWindow.OpenCargo(); } });
+        button.onClick.AddListener(() => { if (row.Matter >= 0) { UiSkin.Click(); CraftingWindow.OpenCargo((Matter)row.Matter); } });
         row.Dot = Ui.Swatch(root, Color.white, 12f);
         row.Dot.rectTransform.TopLeft(6f, 6f, 12f, 12f);
         row.Name = Ui.Label(root, "", 16f, Ui.Text, UiWeight.SemiBold);

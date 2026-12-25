@@ -247,6 +247,49 @@ public class QuestStationTests
     }
 
     [Test]
+    public void OffersHeldBackLeaveTheOthersAsTheyWere()
+    {
+        foreach (JobKind kind in new[] { JobKind.Delivery, JobKind.Clearing, JobKind.Craft, JobKind.Chain })
+            for (long seed = 1; seed < 40; seed++)
+            {
+                JobOffer usual = QuestOffers.Make(kind, seed, 1, new OfferContext { Level = 3 });
+                JobOffer noChains = QuestOffers.Make(kind, seed, 1, new OfferContext { Level = 3, NoChains = true });
+                JobOffer noCraft = QuestOffers.Make(kind, seed, 1, new OfferContext { Level = 3, NoCraft = true });
+                if (kind == JobKind.Chain) Assert.IsNull(noChains); else { Assert.AreEqual(usual.Title, noChains.Title); Assert.AreEqual(usual.Reward, noChains.Reward); }
+                if (kind == JobKind.Chain || kind == JobKind.Craft) Assert.IsNull(noCraft); else { Assert.AreEqual(usual.Title, noCraft.Title); Assert.AreEqual(usual.Blueprint, noCraft.Blueprint); }
+            }
+    }
+
+    [Test]
+    public void TheFirstHourHoldsBackCraftOrdersAndChainsUntilItHasTaughtThem()
+    {
+        foreach (StartKind start in new[] { StartKind.Standard, StartKind.Nothing })
+        {
+            PlayerState state = AtLevel(Home, 3);
+            JobOffer Offer(JobKind kind) => state.OfferOf(kind, Home, 7);
+            Assert.IsNotNull(Offer(JobKind.Craft), "a game with no First Hour has them all");
+            string craft = Offer(JobKind.Craft).Title, chain = Offer(JobKind.Chain).Title;
+            ActiveJob taken = Take(state, Offer(JobKind.Craft));
+            state.FirstHour = new FirstHour(start);
+            Assert.IsNull(Offer(JobKind.Craft));
+            Assert.IsNull(Offer(JobKind.Chain));
+            Assert.IsNotNull(Offer(JobKind.Delivery));
+            Assert.IsNotNull(Offer(JobKind.Clearing));
+            CollectionAssert.Contains(state.Jobs.Active, taken, "a job already taken stays");
+            while (state.FirstHour.Current.Kind != FirstHourGoal.MakePart) state.FirstHour.Skip();
+            Assert.IsTrue(state.FirstHour.Passed(FirstHourGoal.AcceptJob));
+            Assert.IsNull(Offer(JobKind.Craft), "the part isn't made yet");
+            Assert.IsNull(Offer(JobKind.Chain), "a chain has a craft order in it");
+            state.FirstHour.Hidden = true;
+            Assert.IsNotNull(Offer(JobKind.Chain), "put away, it holds nothing back");
+            state.FirstHour.Hidden = false;
+            state.FirstHour.Skip();
+            Assert.AreEqual(craft, Offer(JobKind.Craft).Title, "the same ones, at once");
+            Assert.AreEqual(chain, Offer(JobKind.Chain).Title);
+        }
+    }
+
+    [Test]
     public void AFewGoodJobsBuyATier2Blueprint()
     {
         double best = 0;

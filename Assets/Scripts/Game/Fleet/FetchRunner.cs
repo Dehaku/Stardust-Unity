@@ -8,7 +8,8 @@ using UnityEngine;
 /// 45 m out on the zone's axis, then slowly up to a post just off the face with the asteroid ahead of the nose. There it feeds the asteroid in as the
 /// grinder eats it (FetchFeed: the mouth is kept over whatever sticks out most, measured by rays on the rock itself) until it is used up, then backs
 /// clear to a holding spot off the flank. While the grinder can't take any (no power, off, a full hold) it keeps the asteroid just clear and waits.
-/// It needs no clamps; if a clamp takes the asteroid, it lets go.
+/// It needs no clamps; if a clamp takes the asteroid, it lets go. While it waits it turns its solar generators to the star; where no charge is to be had
+/// it docks with the grinder's ships and charges from them, or says why it can't go. Several tugs may work for one grinder (FetchRules.GoesFirst).
 ///
 /// Floating origin: the asteroid is a BodyId looked up afresh each step; every goal point is
 /// made from this step's transforms and handed over as a GalacticPosition; speeds come from Rigidbodies. Nothing is saved: a tug loaded
@@ -76,6 +77,28 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
     bool finalLeg, retreating, holdFull;
     bool retreated; // it has backed out since its last tow: the way to the wait spot may cross the space before the face again
 
+    // Recharging, and docking to recharge.
+    readonly RechargeWatch recharge = new RechargeWatch();
+    bool atWaitSpot, docking, charging, canDock;
+    float dockingFor, nextDockLook, noDockUntil, bornAt;
+    int dockWith = -1, shownCharge = -1;
+    /// <summary>Docking to recharge that takes longer than this is given up; after that, or a charge that didn't rise, it isn't tried again for a while.</summary>
+    const float DockingSeconds = 180f, NoDockSeconds = 300f;
+    /// <summary>What the grinder's ships must make beyond what they use, in kW, for docking with them to charge this one.</summary>
+    const float SpareKW = 5f;
+    /// <summary>Nearer the wait spot than this, the ship turns its generators to the star.</summary>
+    const float NearWaitSpot = 30f;
+
+    /// <summary>The grinder ship's flank it waits off (1 right, -1 left; 0 not chosen yet): the one it was on when the order began.</summary>
+    int waitSide;
+    float towSince;
+    FetchStage stageBefore;
+
+    FetchTurn Turn => new FetchTurn
+    {
+        Stage = brain.Stage, FinalLeg = finalLeg, Clearing = retreating && brain.Stage <= FetchStage.Waiting, Since = towSince, Id = vessel.Record.Id,
+    };
+
     public string Status { get; private set; }
     public FetchStage Stage => brain.Stage;
     /// <summary>The grinder group's root id this tug works for this step (-1 when none).</summary>
@@ -89,13 +112,110 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
         vessel.FetchGoal = Goal;
     }
 
-    void OnEnable() { AsteroidStreamer.AddTarget(this); All.Add(this); }
+    void OnEnable() { AsteroidStreamer.AddTarget(this); All.Add(this); bornAt = Time.time; }
 
     void OnDisable()
     {
         AsteroidStreamer.RemoveTarget(this);
         All.Remove(this);
         ReleaseOwn();
+        StopDocking();
+        charging = false;
+        if (vessel != null) vessel.DockedStatus = null;
+    }
+
+    // ------------------------------------------------------------------ docked to recharge
+
+    /// <summary>A docked ship's own flight is off, so its order isn't run (Goal): this watches its charge meanwhile, and undocks it when it has enough.</summary>
+    void FixedUpdate()
+    {
+        // Loaded while it was docked to recharge (nothing about the order is saved): it carries on.
+        bool justLoaded = Time.time - bornAt < 10f;
+        if (!charging && !docking && !justLoaded) return;
+        DockGroups docks = DockGroups.Active;
+        if (docks == null || vessel == null || vessel.Record == null || vessel.Fleet == null) return;
+        int id = vessel.Record.Id;
+        if (!Fetching)
+        {
+            StopDocking();
+            if (charging) { charging = false; vessel.DockedStatus = null; }
+            return;
+        }
+        if (!docks.IsDocked(id))
+        {
+            if (charging) { charging = false; vessel.DockedStatus = null; }
+            return;
+        }
+        if (!charging)
+        {
+            docks.GroupOf(id, group);
+            if (!group.Contains(vessel.Fleet.Roster.Resolve(vessel.Record.Order.FollowTargetId))) return;
+            StopDocking(); // its other arms aren't to look for more ships
+            charging = true;
+            shownCharge = -1;
+            recharge.Reset();
+        }
+
+        float charge = vessel.Power != null ? vessel.Power.OwnFraction : 1f;
+        bool gaining = recharge.Step(Time.fixedDeltaTime, charge, FetchBrain.RechargedCharge, 0f, true, 0f, 0f, true) == SunCharge.Gaining;
+        if (charge >= FetchBrain.RechargedCharge || !gaining)
+        {
+            if (!gaining) noDockUntil = Time.time + NoDockSeconds;
+            charging = false;
+            vessel.DockedStatus = null;
+            recharge.Reset();
+            docks.Undock(id);
+            return;
+        }
+        int percent = (int)(charge * 100f);
+        if (percent == shownCharge) return;
+        shownCharge = percent;
+        vessel.DockedStatus = $"Recharging from {vessel.Fleet.NameOf(vessel.Record.Order.FollowTargetId)} ({percent}%)";
+    }
+
+    void StopDocking()
+    {
+        if (!docking) return;
+        docking = false;
+        if (DockGroups.Active != null && vessel != null && vessel.Record != null) DockGroups.Active.SetEngaged(vessel.Record.Id, false, out _);
+    }
+
+    /// <summary>A ship of the grinder's group this one could dock with now and charge from (once a second: the arms are listed for it).</summary>
+    bool LookForDock(int self, Ship grinderShip)
+    {
+        if (Time.time < noDockUntil) return false;
+        if (Time.time < nextDockLook) return canDock;
+        nextDockLook = Time.time + 1f;
+        canDock = false;
+        ShipPower theirs = grinderShip != null ? grinderShip.Power : null;
+        if (DockGroups.Active == null || theirs == null) return false;
+        if (!docking && theirs.Generation - theirs.Consumption < SpareKW) return false;
+        for (int g = 0; g < group.Count && !canDock; g++)
+            if (DockGroups.Active.CanDock(self, group[g]) == null) { dockWith = group[g]; canDock = true; }
+        return canDock;
+    }
+
+    /// <summary>The flight to a free arm of the grinder's ships, as a Dock order flies it (Ship.ApplyOrder).</summary>
+    AutopilotGoal DockGoal(Ship v, float dt)
+    {
+        if (!docking)
+        {
+            docking = true;
+            dockingFor = 0f;
+            DockGroups.Active.SetEngaged(v.Record.Id, true, out _);
+        }
+        dockingFor += dt;
+        bool planned = DockGroups.Active.PlanStandOff(v, dockWith, out GalacticPosition point, out Quaternion facing, out bool hasFacing, out Rigidbody other, out bool close, out _);
+        if (!planned || dockingFor > DockingSeconds) { noDockUntil = Time.time + NoDockSeconds; StopDocking(); return HoldHere(v.Body); }
+        holding = false;
+        return hasFacing ? AutopilotGoal.Dock(point, facing, other, close) : AutopilotGoal.FlyTo(point);
+    }
+
+    /// <summary>The way to turn while it waits: its solar generators to the star. Null when it has nothing to gain, or something in tow or in its clamps that would swing with it.</summary>
+    Quaternion? SunFace(Ship v)
+    {
+        if (v.Power == null || v.Power.Fraction > 0.98f || weLatched || v.Clamps != null && v.Clamps.HeldBodies > 0) return null;
+        return v.Power.SunFacing(v.Body.rotation, out Quaternion facing, out _) ? facing : (Quaternion?)null;
     }
 
     /// <summary>The order is Fetch, the tug is live and flies itself.</summary>
@@ -108,18 +228,14 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
         return hasRock && Fetching;
     }
 
-    /// <summary>Another tug is bringing the same grinder group a body now. With only ahead, one that goes first: of two on their way, the one already
-    /// at the face, else the lower ship id (so two tugs never wait for each other).</summary>
+    /// <summary>Another tug is bringing the same grinder group a body now. With ahead, only one that goes before this one (FetchRules.GoesFirst).</summary>
     static bool OtherDelivering(FetchRunner self, int root, bool ahead)
     {
         for (int i = 0; i < All.Count; i++)
         {
             FetchRunner o = All[i];
             if (o == self || o == null || o.workRoot != root || !o.Fetching) continue;
-            FetchStage s = o.brain.Stage;
-            if (s == FetchStage.Feeding) return true;
-            if (s != FetchStage.Towing) continue;
-            if (!ahead || o.finalLeg || (!self.finalLeg && o.vessel.Record.Id < self.vessel.Record.Id)) return true;
+            if (ahead ? FetchRules.GoesFirst(o.Turn, self.Turn) : o.brain.Stage == FetchStage.Feeding || o.brain.Stage == FetchStage.Towing) return true;
         }
         return false;
     }
@@ -141,6 +257,18 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
         {
             FetchRunner o = All[i];
             if (o != self && o != null && o.hasRock && o.rockId.Equals(id) && o.Fetching) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Another tug is after the asteroid this one is going for, and keeps it (FetchRules.Yields).</summary>
+    bool LeavesToOther(in BodyId id)
+    {
+        for (int i = 0; i < All.Count; i++)
+        {
+            FetchRunner o = All[i];
+            if (o != this && o != null && o.hasRock && o.rockId.Equals(id) && o.Fetching
+                && FetchRules.Yields(brain.Stage, vessel.Record.Id, o.brain.Stage, o.vessel.Record.Id)) return true;
         }
         return false;
     }
@@ -180,6 +308,9 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
             ClearRock();
             banned.Clear();
             holding = false; retreating = false; retreated = false;
+            StopDocking();
+            recharge.Reset();
+            noDockUntil = 0f; waitSide = 0; atWaitSpot = false;
             v.FetchStatus = null;
         }
 
@@ -198,6 +329,13 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
         {
             if (DockGroups.Active != null && DockGroups.Active.IsDocked(targetId)) DockGroups.Active.GroupOf(targetId, group);
             else group.Add(targetId);
+        }
+        if (exists && group.Contains(record.Id))
+        {
+            // Docked with the grinder's ships, and the one that flies for all of them (the others' flight is off): it holds still until it undocks.
+            workRoot = -1;
+            v.FetchStatus = charging && v.DockedStatus != null ? v.DockedStatus : "Docked: undock it to fetch";
+            return HoldHere(body);
         }
         workRoot = exists && DockGroups.Active != null ? DockGroups.Active.GroupRoot(targetId) : targetId;
 
@@ -241,7 +379,7 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
         if (limit > 0f) lastLimit = limit;
 
         // The chosen asteroid.
-        bool rockValid = false, rockHeavy = false;
+        bool rockValid = false, rockHeavy = false, leftToOther = false;
         AsteroidBody rockAst = null;
         Rigidbody rockRb = null;
         float rockR = lastRockRadius, rockMass = -1f;
@@ -259,7 +397,7 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
             if (rockMass >= 0f && rockMass < AsteroidPicker.UsedUpMass) rockValid = false;           // used up
             if (rockMass >= 0f && limit > 0f && rockMass > limit * 1.3f) rockHeavy = true;           // measured now, and too much
             if (rockAst != null && (BodyWeld.IsHeld(rockAst) || HeldByAnother(rockAst, v))) rockValid = false; // (our own clamps' hold is the delivery: see below)
-            if (ClaimedByOther(this, rockId)) rockValid = false;
+            if (LeavesToOther(rockId)) { rockValid = false; leftToOther = true; }
         }
         else if (hasRock) hasRock = false; // it is gone
 
@@ -302,6 +440,18 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
             staging = post + u * stagingMetres;
         }
 
+        // Whether the charge it waits for is coming.
+        SunCharge sun = SunCharge.Gaining;
+        bool parked = brain.Stage == FetchStage.Parked;
+        if (v.Power != null && (brain.Recharging && brain.Stage == FetchStage.Seeking || parked))
+        {
+            v.Power.SunFacing(body.rotation, out _, out float sunKW);
+            float otherKW = v.Power.SunlessGeneration;
+            sun = recharge.Step(dt, v.Power.Fraction, parked ? FetchBrain.ParkedCharge : FetchBrain.RechargedCharge, v.Power.Capacity, v.Power.HasWorkingPanel || otherKW > 0f,
+                sunKW + otherKW, v.Power.Shaded, parked || atWaitSpot);
+        }
+        else recharge.Reset();
+
         // What the brain is told.
         var input = new FetchInput
         {
@@ -311,6 +461,8 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
             BurnsPropellant = v.FuelTank != null && v.Assembly != null && v.Assembly.Stats != null && v.Assembly.Stats.ChemicalCount > 0,
             Propellant = v.FuelTank != null ? v.FuelTank.Amount(Matter.Propellant) : 0f,
             ChargeFraction = v.Power != null ? v.Power.Fraction : 0f,
+            Sun = sun,
+            CanDockToCharge = sun != SunCharge.Gaining && !parked && geometry && LookForDock(record.Id, gShip),
             TractorHot = hasTractor && tether.Overheated && !tether.Latched,
             TargetExists = exists,
             TargetLive = targetShip != null,
@@ -352,6 +504,8 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
                 Search(WorldOrigin.ToGalactic(zonePos), limit, v);
                 nextSearch = Time.time + searchEvery;
             }
+            // The pick can be a second old: another ship may have gone for it since (two tugs that waited for the same grinder set out in the same step).
+            else if (pickFound && Taken(sources[pickedIndex], v)) Search(WorldOrigin.ToGalactic(zonePos), limit, v);
             input.CandidateFound = pickFound;
             input.CandidateName = pickName;
             input.NoneWhy = noneWhy;
@@ -360,6 +514,9 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
         FetchCommand cmd = brain.Step(input);
         Status = cmd.Status;
         v.FetchStatus = cmd.Status;
+        if (brain.Stage == FetchStage.Towing && stageBefore != FetchStage.Towing && stageBefore != FetchStage.Feeding) towSince = Time.time;
+        stageBefore = brain.Stage;
+        if (docking && cmd.Move != FetchMove.DockToCharge) StopDocking();
 
         switch (cmd.Act)
         {
@@ -377,11 +534,12 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
                 if (clamped) { ClearRock(); }
                 break;
         }
-        if (cmd.AbandonRock && hasRock) Ban();
+        if (cmd.AbandonRock && hasRock) { if (leftToOther) ClearRock(); else Ban(); } // the other tug's asteroid is no bad one
         if (cmd.TakeCandidate && pickFound) AcceptPick();
         if (hasRock && (brain.Stage == FetchStage.Seeking || brain.Stage == FetchStage.Waiting)) ClearRock(); // an asteroid is only the target from Approaching on
 
         if (!geometry) return HoldHere(body);
+        if (cmd.Move == FetchMove.DockToCharge) return DockGoal(v, dt);
         if (cmd.Move == FetchMove.Feed)
         {
             holding = false; retreated = false; finalLeg = true;
@@ -455,12 +613,22 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
                 float lateral = (off - u * s).magnitude;
                 if (!retreating && !retreated && s > -5f && s < retreatS - 6f && lateral < 18f + lastRockRadius) retreating = true;
                 else if (retreating && (s >= retreatS - 3f || lateral > 30f + lastRockRadius)) { retreating = false; retreated = true; }
-                Vector3 point = retreating ? zonePos + u * retreatS : gShip.transform.TransformPoint(FetchRules.WaitOffset(v.Record.Id, Mathf.Max(10f, gShip.Radius)).ToVector3());
-                return Fly(point, retreating ? 5f : 0f, 1f, null, null, gRoot.GetPointVelocity(tugPos));
+                if (waitSide == 0) waitSide = gShip.transform.InverseTransformPoint(tugPos).x < 0f ? -1 : 1;
+                Vector3 point = retreating ? zonePos + u * retreatS : gShip.transform.TransformPoint(FetchRules.WaitOffset(v.Record.Id, Mathf.Max(10f, gShip.Radius), waitSide).ToVector3());
+                atWaitSpot = !retreating && (point - tugPos).sqrMagnitude < NearWaitSpot * NearWaitSpot;
+                return Fly(point, retreating ? 5f : 0f, 1f, null, null, gRoot.GetPointVelocity(tugPos), atWaitSpot ? SunFace(v) : null);
+            }
+            case FetchMove.Park:
+            {
+                if (rockRb == null) return HoldHere(body);
+                holding = false; retreating = false;
+                Vector3 away = tugPos - rockRb.worldCenterOfMass;
+                Vector3 beside = rockRb.worldCenterOfMass + (away.sqrMagnitude > 1e-4f ? away.normalized : u) * (rockR + v.Radius + standOff);
+                return Fly(beside, 2f, 1f, null, null, rockRb.linearVelocity, SunFace(v));
             }
             case FetchMove.ToRock:
             {
-                holding = false;
+                holding = false; retreating = false;
                 if (rockRb != null)
                 {
                     if (approachGoal == null || approachBody != rockRb)
@@ -571,6 +739,10 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
         if (pickFound) pickName = candidates[pickedIndex].Kind == RockKind.Piece ? "piece" : "asteroid";
         else noneWhy = FetchRules.Why(candidates, limit);
     }
+
+    /// <summary>A rock from the last search that another ship has gone for, or taken hold of, since.</summary>
+    bool Taken(in StreamRock rock, Ship tug) =>
+        ClaimedByOther(this, rock.Id) || Harvested(rock.Id) || rock.Body != null && (BodyWeld.IsHeld(rock.Body) || HeldByAnother(rock.Body, tug));
 
     /// <summary>The brain took the pick: the target becomes that rock.</summary>
     void AcceptPick()

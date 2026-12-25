@@ -62,7 +62,7 @@ public partial class CraftingWindow
             gridBox.offsetMax = new Vector2(-6f, -(y + 80f));
             if (partPick < 0) partPick = DefaultPart();
         });
-        AddRegion(Tab.Parts, grid, () => unchecked(partPage * 131 + partPick * 7 + InventorySig() + partFilter.ToLowerInvariant().GetHashCode() * 17 + SoldHereSig() * 29 + (partsBlueprinted ? 1 + BlueprintSig() * 3 : 0)), r => BuildPartGrid(r));
+        AddRegion(Tab.Parts, grid, () => unchecked(partPage * 131 + partPick * 7 + InventorySig() + partFilter.ToLowerInvariant().GetHashCode() * 17 + SoldHereSig() * 29 + (FirstHourRunner.Wanted.Count > 0 ? 7919 * (1 + (int)FirstHourRunner.Wanted[0]) : 0) + (partsBlueprinted ? 1 + BlueprintSig() * 3 : 0)), r => BuildPartGrid(r));
 
         RectTransform rightBox = Ui.Node("Part", page).Anchors(new Vector2(0.64f, 0f), new Vector2(1f, 1f), new Vector2(8f, 0f), Vector2.zero);
         RectTransform right = Ui.Section(rightBox, "", "");
@@ -175,6 +175,9 @@ public partial class CraftingWindow
             foreach (PartKind kind in PalettePages.Get(p).Kinds)
                 if (MatchesPartFilter(kind)) shown.Add(kind);
         }
+        // What the First Hour's goal is about comes first.
+        IReadOnlyList<PartKind> wanted = FirstHourRunner.Wanted;
+        for (int i = wanted.Count - 1; i >= 0; i--) if (shown.Remove(wanted[i])) shown.Insert(0, wanted[i]);
         // At a Trade station, what it doesn't sell comes last (each group keeps its order).
         StationTrade ledger = ShopLedger();
         if (ledger != null)
@@ -231,6 +234,7 @@ public partial class CraftingWindow
         button.targetGraphic = back;
         button.navigation = new Navigation { mode = Navigation.Mode.None };
         button.onClick.AddListener(() => { UiSkin.Click(); if (AltHeld) { OpenArchive(ArchivePartBase + (int)kind); return; } if (partPick != (int)kind) partTier = 1; partPick = (int)kind; });
+        GuideTag.Set(button, FirstHourGuide.PartCardKey(kind));
         Image cube = Ui.Cube(card, PartColor(kind));
         cube.rectTransform.anchorMin = cube.rectTransform.anchorMax = new Vector2(0.5f, 1f);
         cube.rectTransform.pivot = new Vector2(0.5f, 1f);
@@ -309,6 +313,7 @@ public partial class CraftingWindow
                                shop ? UiButton.Primary : UiButton.Normal, () => player.TryBuyPart(kind, partTier), 18f);
         ((RectTransform)buy.transform).TopLeft(0f, y, 204f, 38f);
         buy.interactable = shop;
+        GuideTag.Set(buy, FirstHourGuide.PartBuyKey(kind));
         Button sell = Ui.Button(box, "Sell one", UiButton.Normal, () => player.TrySellPart(kind, partTier), 18f);
         ((RectTransform)sell.transform).TopLeft(210f, y, 90f, 38f);
         // Scrap: anywhere, all of the part's matter back into the cargo.
@@ -389,12 +394,15 @@ public partial class CraftingWindow
         amount.GetComponent<RectTransform>().TopLeft(40f, y, 56f, 36f);
         Button plus = Ui.Button(box, "+", UiButton.Normal, () => partAmount = Mathf.Min(CraftingSettings.MaxParts, partAmount + 1), 20f);
         ((RectTransform)plus.transform).TopLeft(100f, y, 36f, 36f);
-        Button order = Ui.Button(box, "Order", UiButton.Primary, () =>
+        Button order = null;
+        order = Ui.Button(box, "Order", UiButton.Primary, () =>
         {
-            if (settings.AddOrder(part, partAmount) == null && crafting.TryGetComponent(out ShipAssembly a))
+            if (settings.AddOrder(part, partAmount) != null) ShowOrderNote((RectTransform)order.transform);
+            else if (crafting.TryGetComponent(out ShipAssembly a))
                 a.Announce(settings.Orders.Count >= CraftingSettings.MaxOrders ? "Too many orders" : "Can't order that");
         }, 18f);
         ((RectTransform)order.transform).TopLeft(144f, y, 120f, 36f);
+        GuideTag.Set(order, FirstHourGuide.PartOrderKey(part.Kind));
         Button keep = Ui.Button(box, "", UiButton.Normal, () => settings.SetOn(part, !settings.IsOn(part)), 17f);
         ((RectTransform)keep.transform).TopLeft(272f, y, 230f, 36f);
         y += 42f;
@@ -411,6 +419,51 @@ public partial class CraftingWindow
             who.text = FactoryNote(part);
         });
         return y;
+    }
+
+    // ------------------------------------------------------------------ "it went to the Make tab"
+
+    const float OrderNoteSeconds = 2f, OrderGlowSeconds = 2.5f;
+    RectTransform orderNote;
+    CanvasGroup orderNoteGroup;
+    float orderNoteUntil;
+
+    /// <summary>A short popup over the Order button, and a glow on the Make tab, so the player goes to look at the order.</summary>
+    void ShowOrderNote(RectTransform button)
+    {
+        UiPulse.Glow((RectTransform)tabButtons[(int)Tab.Make].transform, Ui.Accent, OrderGlowSeconds);
+        if (orderNote == null)
+        {
+            // A child of the window, not of the part's details: those are made again when the order changes them.
+            orderNote = Ui.Node("Order note", panel);
+            orderNote.anchorMin = orderNote.anchorMax = new Vector2(0.5f, 0.5f);
+            orderNote.pivot = new Vector2(0.5f, 0f);
+            Ui.Frame(orderNote, new Color(0.02f, 0.035f, 0.055f, 1f), new Color(Ui.Accent.r, Ui.Accent.g, Ui.Accent.b, 0.8f), false, 0.5f);
+            TMP_Text label = Ui.Label(orderNote, "Order added to the Make Tab", 17f, Ui.Text, UiWeight.SemiBold, TextAlignmentOptions.Midline);
+            label.rectTransform.Stretch();
+            orderNote.sizeDelta = new Vector2(label.GetPreferredValues(label.text).x + 30f, 34f);
+            orderNoteGroup = orderNote.gameObject.AddComponent<CanvasGroup>();
+            orderNoteGroup.blocksRaycasts = false;
+        }
+        orderNote.gameObject.SetActive(true);
+        orderNote.SetAsLastSibling();
+        orderNote.position = button.TransformPoint(new Vector3(button.rect.center.x, button.rect.yMax, 0f));
+        orderNote.anchoredPosition += new Vector2(0f, 6f);
+        orderNoteGroup.alpha = 1f;
+        orderNoteUntil = Time.unscaledTime + OrderNoteSeconds;
+    }
+
+    void TickOrderNote()
+    {
+        if (orderNote == null || !orderNote.gameObject.activeSelf) return;
+        float left = orderNoteUntil - Time.unscaledTime;
+        if (left <= 0f) HideOrderNote();
+        else orderNoteGroup.alpha = Mathf.Clamp01(left / 0.4f);
+    }
+
+    void HideOrderNote()
+    {
+        if (orderNote != null && orderNote.gameObject.activeSelf) orderNote.gameObject.SetActive(false);
     }
 
     /// <summary>Who would make a part: the Factories, or why none can.</summary>

@@ -5,13 +5,15 @@ using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 /// <summary>
-/// The right-click menu of a waypoint: a quick right-click (a tap, as the part panels take it; holding the button still steers) on a HUD marker's icon or label,
-/// on the screen or at its edge, opens a small list at the pointer with the name of the thing at the top, then Align, Show on map, what the thing itself offers
-/// (Pilot for a fleet ship, the Celestial Engine's window), Rename, Hide, and Remove for the player's own. A line that can't be used now is dim and says why.
-/// Choosing, Esc, a click elsewhere, the map or another window closes it. The marker under the pointer when the button went down is the one meant, even if the
+/// The right-click menu of the flight view: a quick right-click (a tap, as the part panels take it; holding the button still steers) on a HUD marker's icon or
+/// label, on the screen or at its edge, or on a body itself (asteroid, moon, planet, gas giant, comet or star, near or far) opens a small list at the pointer
+/// with the name of the thing at the top. The lines are the map's own for it (MapScreen.FlightOptions: Align, Warp, Centre the map here, Scan matter...);
+/// a marker adds Pilot for a fleet ship, Rename, Hide, and Remove for the player's own. A line that can't be used now is dim and says why.
+/// Panels and markers come first, then a ship's part (PartPanels) and the Celestial Engine's site (EngineSiteMenu), then the body behind them.
+/// Choosing, Esc, a click elsewhere, the map or another window closes it. What was under the pointer when the button went down is what is meant, even if the
 /// ship turns during the tap. Made at start (no scene setup).
 /// </summary>
-[DefaultExecutionOrder(-60)] // before PartPanels (-50), so a click on a waypoint is known by the time it looks
+[DefaultExecutionOrder(-60)] // before PartPanels (-50) and EngineSiteMenu (-55), so a click on a waypoint is known by the time it looks
 public sealed class WaypointMenu : MonoBehaviour
 {
     const float MinWidth = 230f, MaxWidth = 480f, Head = 66f, ItemHeight = 34f, Gap = 2f, Foot = 8f;
@@ -23,8 +25,8 @@ public sealed class WaypointMenu : MonoBehaviour
     /// <summary>The menu is up, or used this frame's Escape to close, or its name prompt did: nothing else should act on it.</summary>
     public static bool UsesEscape => ConfirmDialog.UsesEscape || (instance != null && (instance.open || instance.escapeFrame == Time.frameCount));
 
-    /// <summary>A right-click here is for a waypoint (or for the open menu): the part behind it doesn't open its panel.</summary>
-    public static bool Claims(Vector2 pointer) => instance != null && (PointerOver(pointer) || (CanOpen(pointer) && Waypoints.At(pointer) != null));
+    /// <summary>A right-click here is for a waypoint (or for the menu, open or just opened by it): the part behind it doesn't open its panel.</summary>
+    public static bool Claims(Vector2 pointer) => instance != null && (instance.openFrame == Time.frameCount || PointerOver(pointer) || (CanOpen(pointer) && Waypoints.At(pointer) != null));
 
     /// <summary>The point is on the open menu, or the left click that closes it is still down: the game's tools and wheel leave the mouse alone.</summary>
     public static bool PointerOver(Vector2 pointer)
@@ -47,9 +49,15 @@ public sealed class WaypointMenu : MonoBehaviour
     }
 
     readonly Waypoint picked = new Waypoint(); // a copy: the reported ones are used again every frame
+    /// <summary>The body the menu is for; not Valid when it is for the waypoint.</summary>
+    MapPick body;
+    /// <summary>The button went down on no marker or part: a tap is for the body that way (a direction stays right when the origin shifts).</summary>
+    bool atBody;
+    Vector3 pressedWay;
+    readonly List<MapScreen.MenuOption> options = new List<MapScreen.MenuOption>();
     TapDetector tap;
     bool open, swallow;
-    int escapeFrame = -1, windowsAtOpen;
+    int escapeFrame = -1, openFrame = -1, windowsAtOpen;
     Canvas canvas;
     RectTransform panel;
     TMP_Text title, kind;
@@ -129,7 +137,7 @@ public sealed class WaypointMenu : MonoBehaviour
             Keyboard keys = Keyboard.current;
             bool pressed = mouse.leftButton.wasPressedThisFrame || mouse.rightButton.wasPressedThisFrame || mouse.middleButton.wasPressedThisFrame;
             if (keys != null && keys.escapeKey.wasPressedThisFrame) { escapeFrame = Time.frameCount; Close(); }
-            else if ((WindowsOpen() & ~windowsAtOpen) != 0 || Pilot.Ship == null) Close();
+            else if ((WindowsOpen() & ~windowsAtOpen) != 0 || Pilot.Ship == null || (body.Valid && !MapScreen.StillThere(body))) Close();
             else if (pressed && !Contains(pointer))
             {
                 swallow = mouse.leftButton.wasPressedThisFrame; // the click only closes the menu: it doesn't fire
@@ -140,12 +148,25 @@ public sealed class WaypointMenu : MonoBehaviour
         if (mouse.rightButton.wasPressedThisFrame)
         {
             tap.Cancel();
-            Waypoint under = CanOpen(pointer) ? Waypoints.At(pointer) : null;
-            if (under != null) { picked.CopyFrom(under); tap.Press(Time.unscaledTime, pointer.x, pointer.y); }
+            bool can = CanOpen(pointer);
+            Waypoint under = can ? Waypoints.At(pointer) : null;
+            Camera cam = Camera.main;
+            atBody = under == null && can && cam != null && !OnPart(pointer);
+            if (under != null) picked.CopyFrom(under);
+            else if (atBody) pressedWay = cam.ScreenPointToRay(pointer).direction;
+            if (under != null || atBody) tap.Press(Time.unscaledTime, pointer.x, pointer.y);
         }
         if (mouse.rightButton.isPressed) tap.Move(pointer.x, pointer.y);
-        if (mouse.rightButton.wasReleasedThisFrame && tap.Release(Time.unscaledTime, pointer.x, pointer.y) && CanOpen(pointer)) Open(pointer);
+        if (mouse.rightButton.wasReleasedThisFrame && tap.Release(Time.unscaledTime, pointer.x, pointer.y) && CanOpen(pointer))
+        {
+            // Looked for only now that it is a tap: the button goes down for every turn of the ship, and going through every body takes a moment.
+            body = default;
+            if (!atBody || MapScreen.BodyUnder(pressedWay, out body)) Open(pointer);
+        }
     }
+
+    /// <summary>A ship's part is under the pointer: its panel opens, not the menu of the body behind it.</summary>
+    static bool OnPart(Vector2 pointer) => PartPanels.Active != null && PartPanels.Active.Pick(pointer, out _, out _);
 
     /// <summary>The same rules as the part panels': not while arranging, building or on the map, and not over a panel or window.</summary>
     static bool CanOpen(Vector2 pointer)
@@ -181,9 +202,16 @@ public sealed class WaypointMenu : MonoBehaviour
 
     void Open(Vector2 pointer)
     {
-        title.text = picked.Name;
-        Ship ship = Pilot.Ship;
-        kind.text = WaypointRules.TypeName(picked.Key) + "  ·  " + Waypoints.Distance(picked.DistanceFrom(WorldOrigin.ToGalactic(ship.transform.position)));
+        if (body.Valid)
+        {
+            MapScreen.Describe(body, out string name, out string line);
+            title.text = name; kind.text = line;
+        }
+        else
+        {
+            title.text = picked.Name;
+            kind.text = WaypointRules.TypeName(picked.Key) + "  ·  " + Waypoints.Distance(picked.DistanceFrom(WorldOrigin.ToGalactic(Pilot.Ship.transform.position)));
+        }
         Fill();
 
         float wide = Mathf.Max(title.GetPreferredValues(title.text).x, kind.GetPreferredValues(kind.text).x) + 32f;
@@ -200,21 +228,27 @@ public sealed class WaypointMenu : MonoBehaviour
         panel.gameObject.SetActive(true);
         windowsAtOpen = WindowsOpen();
         open = true;
+        openFrame = Time.frameCount;
         UiSkin.Click();
     }
 
     void Fill()
     {
-        WaypointKind sort = picked.Key.Kind;
         used = 0;
-        Item("Align", Align); // it says why when it can't
-        Item("Show on map", ShowOnMap);
-        if (picked.IsEngine) Item("Open the engine's menu", OpenEngine);
+        MapScreen.FlightOptions(body.Valid ? body : MapScreen.PickOf(picked), body.Valid, options);
+        foreach (MapScreen.MenuOption o in options) Item(o.Label, o.Act, o.Why);
+        if (!body.Valid) FillWaypoint();
+        for (int i = used; i < items.Count; i++) items[i].gameObject.SetActive(false);
+    }
+
+    /// <summary>What a marker's menu has besides what can be done with the thing it is on.</summary>
+    void FillWaypoint()
+    {
+        WaypointKind sort = picked.Key.Kind;
         if (sort == WaypointKind.Ship) Item("Pilot", () => WaypointActions.PilotShip(picked.Key.Slot), WaypointActions.PilotRefusal(picked.Key.Slot));
         Item(sort == WaypointKind.Ship ? "Rename ship" : "Rename", () => WaypointActions.Rename(picked), WaypointActions.RenameRefusal(picked));
         Item(sort == WaypointKind.Job ? "Hide this job's waypoints" : sort == WaypointKind.Comet ? "Hide comet waypoints" : "Hide waypoint", Hide);
         if (sort == WaypointKind.Player) Item("Remove waypoint", () => WaypointActions.Remove(picked.Key.Slot));
-        for (int i = used; i < items.Count; i++) items[i].gameObject.SetActive(false);
     }
 
     void Close()
@@ -228,23 +262,8 @@ public sealed class WaypointMenu : MonoBehaviour
 
     static void Say(string message) { if (Player.Active != null) Player.Active.Say(message); }
 
-    void Align()
-    {
-        Ship ship = Pilot.Ship;
-        string why = WhyNotAlign(ship);
-        if (why != null) { Say(why); return; }
-        // A fleet ship may have flown on while the menu was up: where it is now.
-        GalacticPosition at = picked.At;
-        if (picked.Key.Kind == WaypointKind.Ship)
-        {
-            Waypoint now = Waypoints.Find(picked.Key, at);
-            if (now != null) at = now.At;
-        }
-        ShipAlign.For(ship).Begin(at);
-    }
-
     /// <summary>Why the ship can't turn to face something now, or null when it can.</summary>
-    static string WhyNotAlign(Ship ship)
+    public static string WhyNotAlign(Ship ship)
     {
         if (ship == null || ship.Flight == null) return "No ship to align";
         if (ship.Anchor != null && ship.Anchor.Anchored) return "Anchored: release the anchor in the grinder's panel to align";
@@ -253,16 +272,6 @@ public sealed class WaypointMenu : MonoBehaviour
         ShipStats stats = ship.Assembly != null ? ship.Assembly.Stats : null;
         if (stats == null || stats.GyroCount == 0) return "No gyroscope: the ship can't turn";
         return null;
-    }
-
-    static void OpenEngine()
-    {
-        if (!EnginePanel.OpenRemote()) Say("The Celestial Engine has no project yet");
-    }
-
-    void ShowOnMap()
-    {
-        if (!MapScreen.ShowWaypoint(picked, out string why)) Say(why);
     }
 
     void Hide()

@@ -44,7 +44,7 @@ public sealed class ActiveJob
     /// <summary>Clearing: the bodies to harvest (BodyId.Key) and how many of them are gone.</summary>
     public readonly List<string> Bodies = new List<string>();
     public int Gone;
-    /// <summary>Clearing: the player asked to see the bodies (green squares round them on screen, and their list). Saved with the job; off in a save from before it.</summary>
+    /// <summary>Clearing: the bodies are shown (green squares round them on screen, and their list): on for a job just taken, until the player hides them. Saved with the job; off in a save from before it.</summary>
     public bool Shown;
     /// <summary>When it was accepted (DateTime ticks, local time). 0 in a job saved before the history.</summary>
     public long AcceptedAt;
@@ -132,6 +132,9 @@ public sealed class JobLog
     public int AcceptedCount { get; private set; }
     /// <summary>Parts the player's own Factories have finished since the log was made (not saved, as AcceptedCount).</summary>
     public int PartsMade { get; private set; }
+    readonly Dictionary<PartKind, int> madeByKind = new Dictionary<PartKind, int>();
+    /// <summary>How many parts of a kind the player's Factories have finished since the game was loaded (not saved: the First Hour reads what it grows by).</summary>
+    public int MadeOf(PartKind kind) => madeByKind.TryGetValue(kind, out int n) ? n : 0;
 
     static string DoneKey(string stationKey, JobKind kind) => stationKey + "|" + (int)kind;
 
@@ -213,6 +216,7 @@ public sealed class JobLog
         {
             if (bodies == null || bodies.Count < offer.BodyCount) { why = "Not enough asteroids surveyed near " + stationName; return null; }
             for (int i = 0; i < offer.BodyCount; i++) job.Bodies.Add(bodies[i]);
+            job.Shown = true;
         }
         nextId++;
         AcceptedCount++;
@@ -249,6 +253,7 @@ public sealed class JobLog
     public ActiveJob NotePartMade(PartType part)
     {
         PartsMade++;
+        madeByKind[part.Kind] = MadeOf(part.Kind) + 1;
         foreach (ActiveJob j in active)
         {
             if (j.Task != JobKind.Craft || j.Part != part || j.Made >= j.Goal) continue;

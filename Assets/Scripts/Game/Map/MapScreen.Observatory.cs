@@ -11,6 +11,8 @@ using UnityEngine.UI;
 /// </summary>
 public sealed partial class MapScreen
 {
+    /// <summary>Beside the Active waypoints' tab, which stays at the edge.</summary>
+    const float FieldPanelLeft = 44f;
     const float FieldPanelWidth = 372f, FieldRowHeight = 58f, FieldChipHeight = 25f;
     const int FieldsWanted = 30, FieldCellsPerStep = 16;
     const double FieldBudgetMs = 2.5;
@@ -48,9 +50,9 @@ public sealed partial class MapScreen
     void BuildFieldPanel(RectTransform topBar)
     {
         fieldButton = Ui.Button(topBar, "Find fields", UiButton.Normal, () => ShowFields(!fieldsOpen), 19f);
-        ((RectTransform)fieldButton.transform).TopRight(232f, 10f, 150f, 40f);
+        ((RectTransform)fieldButton.transform).TopRight(250f, 10f, 140f, 40f);
 
-        fieldPanel = Ui.Node("Find fields", uiRoot.transform).TopLeft(WaypointLeft, WaypointTop, FieldPanelWidth, 800f);
+        fieldPanel = Ui.Node("Find fields", uiRoot.transform).TopLeft(FieldPanelLeft, WaypointTop, FieldPanelWidth, 800f);
         Ui.MakeWindow(fieldPanel, "Find fields", 42f);
         TMP_Text title = Ui.Label(fieldPanel, "FIND ASTEROID FIELDS", 19f, Ui.Accent, UiWeight.Bold);
         title.characterSpacing = 6f;
@@ -106,12 +108,12 @@ public sealed partial class MapScreen
         Ui.LabelOf(fieldWaypoint).text = state == 2 ? "Remove waypoint" : "Add waypoint";
     }
 
-    /// <summary>Opens or closes the Find fields panel; it stands where the Active waypoints are.</summary>
+    /// <summary>Opens or closes the Find fields panel. It stands where the Active waypoints slide out: they slide in while it is open, and back out after.</summary>
     void ShowFields(bool on)
     {
         fieldsOpen = on;
         fieldPanel.gameObject.SetActive(on);
-        waypointPanel.gameObject.SetActive(!on);
+
         Ui.Style(fieldButton, on ? UiButton.Primary : UiButton.Normal);
         if (on && fieldSearch == null && HasObservatory) StartFieldSearch(fieldPick);
         nextFieldRefresh = 0f;
@@ -185,9 +187,8 @@ public sealed partial class MapScreen
             if (line.Right.text != far) line.Right.text = far;
         }
         for (int i = found; i < fieldLines.Count; i++) if (fieldLines[i].Root.gameObject.activeSelf) fieldLines[i].Root.gameObject.SetActive(false);
-        float top = DebugReadout.Visible ? Mathf.Max(WaypointTop, 240f / uiScale) : WaypointTop;
-        float height = Mathf.Max(420f, screenH / uiScale - top - WaypointBottom);
-        HudArranger.SetHome(fieldPanel, new Vector2(WaypointLeft, -top));
+        float top = LeftTop, height = Mathf.Max(420f, screenH / uiScale - top - WaypointBottom);
+        HudArranger.SetHome(fieldPanel, new Vector2(FieldPanelLeft, -top));
         if (!Mathf.Approximately(fieldPanel.sizeDelta.y, height)) fieldPanel.sizeDelta = new Vector2(FieldPanelWidth, height);
     }
 
@@ -255,20 +256,24 @@ public sealed partial class MapScreen
 
     // ------------------------------------------------------------------ what a body is made of
 
-    /// <summary>Scans a planet or moon from here (the map's right-click menu): its card stays for as long as the game runs.</summary>
+    /// <summary>What a scan can tell of: planets and moons, and an asteroid pointed at in flight while it is known what it was made of.</summary>
+    static bool CanScan(MapPick pick) => pick.Kind == MapPickKind.Body || (pick.Kind == MapPickKind.Rock && pick.Rock.Makeup != null && pick.Rock.Mass > 0.0);
+    bool Scanned(MapPick pick) => CanScan(pick) && scannedBodies.Contains(pick.Kind == MapPickKind.Body ? pick.Body.Id : pick.Rock.Id);
+
+    /// <summary>Scans a planet, moon or asteroid from here (the right-click menu): its card stays for as long as the game runs.</summary>
     void ScanMatter(MapPick pick)
     {
-        if (pick.Kind != MapPickKind.Body || !HasObservatory) return;
+        if (!CanScan(pick) || !HasObservatory) return;
         if (scannedBodies.Count > 5000) scannedBodies.Clear();
-        scannedBodies.Add(pick.Body.Id);
+        scannedBodies.Add(pick.Kind == MapPickKind.Body ? pick.Body.Id : pick.Rock.Id);
         selected = pick;
         UiSkin.Click();
     }
 
-    /// <summary>The matter card: a selected field's three main matters, or everything in a scanned planet or moon.</summary>
+    /// <summary>The matter card: a selected field's three main matters, or everything in a scanned planet, moon or asteroid.</summary>
     void RefreshMatterCard()
     {
-        bool on = selected.Kind == MapPickKind.Field || (selected.Kind == MapPickKind.Body && scannedBodies.Contains(selected.Body.Id));
+        bool on = selected.Kind == MapPickKind.Field || Scanned(selected);
         if (matterCardOn != on) { matterCardOn = on; matterCard.gameObject.SetActive(on); matterShown = default; }
         if (!on) return;
         RefreshFieldWaypoint();
@@ -284,14 +289,16 @@ public sealed partial class MapScreen
         }
         else
         {
-            AsteroidMakeup makeup = selected.Body.Makeup();
+            bool rock = selected.Kind == MapPickKind.Rock;
+            AsteroidMakeup makeup = rock ? selected.Rock.Makeup : selected.Body.Makeup();
+            double mass = rock ? selected.Rock.Mass : selected.Body.Mass;
             Matter[] palette = makeup.Palette();
             float[] shares = makeup.Shares();
             System.Array.Sort(shares, palette);
             for (int i = palette.Length - 1; i >= 0; i--)
             {
                 AppendShare(sb, palette[i], shares[i], i < palette.Length - 1 ? "\n" : "");
-                sb.Append("   <color=#8FA3B2>").Append(CompactMass(shares[i] * selected.Body.Mass)).Append("</color>");
+                sb.Append("   <color=#8FA3B2>").Append(CompactMass(shares[i] * mass)).Append("</color>");
             }
         }
         matterText.text = sb.ToString();

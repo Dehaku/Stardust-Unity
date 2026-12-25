@@ -9,7 +9,7 @@ using UnityEngine;
 public sealed partial class EngineSite : Station
 {
     public const string SiteName = "Celestial Engine";
-    const float DockMetres = 300f; // the deck reaches 118 m out
+    const float DockMetres = 300f; // far past the deck (SiteLayout.DeckRadius)
     /// <summary>Its colour on the HUD and the map.</summary>
     public static readonly Color Marker = new Color(1f, 0.78f, 0.4f);
 
@@ -59,6 +59,6 @@ public sealed partial class EngineSite : Station
         double have = 0.0, all = 0.0;
         foreach (EngineSectionDef d in EngineRules.Sections) if (d.Stage == stage) { all += d.Mass; have += d.Mass * p.Progress(d.Section); }
         sub = stage > EngineRules.StageCount ? "Every stage up to the Power core is done"
-            : $"Stage {stage}, {EngineRules.StageName(stage)}: {have.ToString("N0", Ui.Culture)} / {all.ToString("N0", Ui.Culture)} Mass. Hand over matter, take contracts";
+            : $"Stage {stage}, {EngineRules.StageName(stage)}: {have.ToString("N0", Ui.Culture)} / {all.ToString("N0", Ui.Culture)} Mass. Deposit matter, take contracts";
     }
 }

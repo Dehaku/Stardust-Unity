@@ -7,7 +7,7 @@ using System;
 /// </summary>
 public sealed class MapCamera
 {
-    public const double MinDistance = 2000.0, MaxDistance = 2_000_000.0, DefaultDistance = 450_000.0;
+    public const double MinDistance = 2000.0, MaxDistance = 4_000_000.0, DefaultDistance = 450_000.0;
     /// <summary>Fly speed, as a share of Distance per second; fast flying is this many times quicker, and never slower than FastMinSpeed.</summary>
     public const double FlySpeedPerDistance = 0.9, FastFactor = 4.0, FastMinSpeed = 130_000.0;
     /// <summary>How quickly a glide closes in (per second, exponential): about 0.6 s to arrive.</summary>

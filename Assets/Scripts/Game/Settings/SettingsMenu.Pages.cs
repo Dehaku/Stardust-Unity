@@ -84,12 +84,13 @@ public sealed partial class SettingsMenu
 
     void BuildGeneral(RectTransform list, List<Action> r)
     {
+        Header(list, "SAVES");
+        SaveRows(list, r);
+        SliderSwitchRow(list, r, "Autosave every", "The last 5 are under Continue. F5 makes a quicksave.", GameSettings.AutosaveEvery, GameSettings.Autosave,
+                        Autosaver.MinMinutes, 30f, 1f, v => Mathf.RoundToInt(v) + " min");
         Header(list, "INTERFACE");
         SwitchRow(list, r, "HUD bar at the bottom", "Credits, hold, power, fuel, heat and speed in one bar: on puts it along the bottom of the screen, off along the top.", GameSettings.HudBottom);
         FirstHourRows(list, r);
-        Header(list, "SAVES");
-        SliderSwitchRow(list, r, "Autosave every", "The last 5 are under Continue. F5 makes a quicksave.", GameSettings.AutosaveEvery, GameSettings.Autosave,
-                        Autosaver.MinMinutes, 30f, 1f, v => Mathf.RoundToInt(v) + " min");
         Header(list, "SHIPS");
         SwitchRow(list, r, "Original part models", "Ship parts keep their oldest, simplest look. Changes at once.", GameSettings.OriginalParts);
         Header(list, "MUSIC");

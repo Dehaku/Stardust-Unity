@@ -156,7 +156,7 @@ public class Player : MonoBehaviour
         Save();
     }
 
-    /// <summary>Flips creative mode and says so (in build mode, I).</summary>
+    /// <summary>Flips creative mode and says so (the Creative key, End).</summary>
     public void ToggleCreative()
     {
         SetCreative(!Creative);

@@ -5,7 +5,7 @@ using System.IO;
 using UnityEngine;
 
 /// <summary>The libraries in the Noise Library scene, one per game sound being chosen.</summary>
-public enum NoiseShelfKind { GrinderBite, BeamSplit, Music, AmbientSounds, GasGiant, FusionConverter, FissionConverter }
+public enum NoiseShelfKind { GrinderBite, BeamSplit, Music, AmbientSounds, GasGiant, FusionConverter, FissionConverter, DroneLaunch }
 
 /// <summary>One candidate sound in a library: an imported clip, or a synthesized one by ProceduralSounds.Library name.</summary>
 [Serializable]
@@ -72,6 +72,8 @@ public class NoiseLibrary : MonoBehaviour
     AudioSource grindMain;
     // laser
     float crackDistance = 120f;
+    // drone launch
+    float bayDistance = 20f;
     // music and ambient beds
     float musicVolume = 0.6f, bedVolume = 0.5f, giantDepth = 0.5f;
     AudioSource ambience, ambienceOld;
@@ -165,6 +167,7 @@ public class NoiseLibrary : MonoBehaviour
         {
             case NoiseShelfKind.GrinderBite: run = StartCoroutine(Grind(o)); break;
             case NoiseShelfKind.BeamSplit: run = StartCoroutine(Laser(o)); break;
+            case NoiseShelfKind.DroneLaunch: run = StartCoroutine(DroneLaunch(o)); break;
             default: PlayAmbience(o); break;
         }
     }
@@ -236,6 +239,33 @@ public class NoiseLibrary : MonoBehaviour
             yield return new WaitForSeconds(3.5f);
         }
     }
+
+    // ---- drone launch: a Transport bay sends a drone off every few seconds; the sound starts at the bay and flies away with the drone ----
+
+    IEnumerator DroneLaunch(NoiseOption o)
+    {
+        while (true)
+        {
+            if (o == null || o.Main == null) { status = "Nothing to play (file missing)"; yield break; }
+            Vector3 bay = new Vector3(0f, -4f, bayDistance), away = new Vector3(0.8f, 0.35f, 0.5f).normalized;
+            status = "Launch";
+            AudioSource s = PlayAt(o.Main, bay, 0.7f, 1f, ShipSound.MinDistance, 400f);
+            AudioSource layer = PlayAt(o.LayerClip, bay, 0.5f, 1f, ShipSound.MinDistance, 400f);
+            float t = 0f, wait = Mathf.Max(3.5f, o.Main.length + 1f);
+            while (t < wait)
+            {
+                yield return null;
+                t += Time.deltaTime;
+                float gone = 0.5f * DroneAcceleration * t * t;
+                if (t > 1f) status = $"The drone is {Mathf.RoundToInt(gone)} m away";
+                if (s != null) s.transform.position = bay + away * gone;
+                if (layer != null) layer.transform.position = bay + away * gone;
+            }
+            if (!repeat) { status = "Done"; yield break; }
+        }
+    }
+
+    const float DroneAcceleration = 12f;
 
     // ---- music and ambient beds: the track looped (2D), crossfading when you cycle ----
 
@@ -468,6 +498,11 @@ public class NoiseLibrary : MonoBehaviour
                 GUILayout.Label($"Rock {Mathf.RoundToInt(crackDistance)} m away", body);
                 crackDistance = GUILayout.HorizontalSlider(crackDistance, 20f, 700f);
                 GUILayout.Label("Around it: the beam's hum, then the game's crack at the rock (" + (SoundBank.SliceCrack != null ? SoundBank.SliceCrack.name : "none") + ").", dim);
+                break;
+            case NoiseShelfKind.DroneLaunch:
+                GUILayout.Label($"Transport bay {Mathf.RoundToInt(bayDistance)} m away", body);
+                bayDistance = GUILayout.HorizontalSlider(bayDistance, 8f, 200f);
+                GUILayout.Label("The sound leaves with the drone, so it fades as it flies off. The game plays nothing today.", dim);
                 break;
             case NoiseShelfKind.FusionConverter:
             case NoiseShelfKind.FissionConverter:

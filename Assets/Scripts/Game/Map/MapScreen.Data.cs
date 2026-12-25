@@ -7,8 +7,7 @@ public sealed partial class MapScreen
 {
     /// <summary>Stars are looked up this far beyond the shown range, and again when the centre has moved a quarter of it, so the edge never pops.</summary>
     const double StarMarginMetres = 30000.0, StarRelookMetres = 25000.0;
-    /// <summary>Planets and moons are swept out to the scan range, but no further than this (thousands of dots sit in 330 km), and swept again when the centre has moved this far.</summary>
-    const float BodyRangeKm = 330f;
+    /// <summary>Planets and moons are swept again when the centre has moved this far (how far out: MapScanRules.BodiesKm).</summary>
     const double BodyRecentreMetres = 30000.0;
     /// <summary>While the map's centre moves faster than this (hyperdrive, warp, a fast pan), no new sweep starts: it would be stale before it
     /// finished, and each one makes a lot of garbage. The last finished one stays drawn; a new one starts once the centre slows.</summary>
@@ -189,6 +188,7 @@ public sealed partial class MapScreen
             case MapPickKind.Field: at = pick.Field.Centre; return true;
             case MapPickKind.Engine: return EngineMark(out at);
             case MapPickKind.Waypoint: return WaypointAt(pick, out at);
+            case MapPickKind.Rock: return AsteroidStreamer.Active != null && AsteroidStreamer.Active.TryGetBodyMarker(pick.Rock.Id, out at, out _);
             case MapPickKind.Vessel:
                 for (int i = 0; i < vessels.Count; i++) if (vessels[i].Id == pick.VesselId) { at = vessels[i].At; return true; }
                 return false;
@@ -216,7 +216,7 @@ public sealed partial class MapScreen
     {
         StationLayout layout = StationStreamer.Layout;
         if (layout == null) { genAll.Clear(); genShown.Clear(); genSweep = null; genLayout = null; genStale = true; return; }
-        double range = scanRangeKm * 1000.0 + StarMarginMetres;
+        double range = MapScanRules.StationsKm(scanRangeKm) * 1000.0 + StarMarginMetres;
         if (genStale || layout != genLayout || range != genRange || GalacticPosition.Distance(genAt, cam.Centre) > StarRelookMetres)
         {
             if (layout != genLayout) genAll.Clear(); // another galaxy's
@@ -236,7 +236,7 @@ public sealed partial class MapScreen
         List<GeneratedStation> known = genSweep != null && genAll.Count == 0 ? genNext : genAll;
         // A station that is loaded is drawn as the live one; the rest only while inside the scan range.
         genShown.Clear();
-        double shown = scanRangeKm * 1000.0;
+        double shown = MapScanRules.StationsKm(scanRangeKm) * 1000.0;
         for (int i = 0; i < known.Count; i++)
         {
             GeneratedStation g = known[i];
@@ -270,14 +270,14 @@ public sealed partial class MapScreen
         StarLayout layout = Envelopes.Stars;
         if (layout == null) return;
         double range = scanRangeKm * 1000.0 + StarMarginMetres;
-        if (starsStale || layout != starLayout || layout.Version != starsVersion || range != starsRange || GalacticPosition.Distance(starsAt, cam.Centre) > StarRelookMetres)
+        if (starsStale || layout != starLayout || layout.Version != starsVersion || range != starsRange || OtherSystem(starsAt) || GalacticPosition.Distance(starsAt, cam.Centre) > StarRelookMetres)
         {
             starLayout = layout;
             starsVersion = layout.Version;
             starsRange = range;
             starsAt = cam.Centre;
             starsStale = false;
-            MapQuery.StarsWithin(layout, cam.Centre, range, stars);
+            MapQuery.StarsWithin(layout, cam.Centre, range, stars, true);
             MapQuery.Links(stars, links, layout.HasSystems ? MapQuery.SystemLinkMaxLength : MapQuery.LinkMaxLength);
         }
     }
@@ -288,8 +288,8 @@ public sealed partial class MapScreen
     {
         GasGiantLayout layout = Envelopes.GasGiants;
         if (layout == null) { giants.Clear(); giantLayout = null; giantsStale = true; return; }
-        double range = scanRangeKm * 1000.0 + StarMarginMetres;
-        if (giantsStale || layout != giantLayout || range != giantsRange || GalacticPosition.Distance(giantsAt, cam.Centre) > StarRelookMetres)
+        double range = MapScanRules.GiantsKm(scanRangeKm, layout.HasSystems) * 1000.0 + StarMarginMetres;
+        if (giantsStale || layout != giantLayout || range != giantsRange || OtherSystem(giantsAt) || GalacticPosition.Distance(giantsAt, cam.Centre) > StarRelookMetres)
         {
             giantLayout = layout;
             giantsRange = range;
@@ -297,6 +297,8 @@ public sealed partial class MapScreen
             giantsStale = false;
             giants.Clear();
             layout.GiantsNear(cam.Centre, range, giants);
+            if (layout.HasSystems && starLayout != null) // the system the map is on, whole
+                foreach (GasGiant g in SolarSystems.At(starLayout.Seed, cam.Centre).Giants) if (!giants.Contains(g)) giants.Add(g);
         }
     }
 
@@ -337,7 +339,7 @@ public sealed partial class MapScreen
         bool gone = !PickAt(selected, out GalacticPosition at);
         if (!gone && selected.Kind != MapPickKind.Ship && selected.Kind != MapPickKind.Vessel && selected.Kind != MapPickKind.Station && selected.Kind != MapPickKind.Engine
             && selected.Kind != MapPickKind.Waypoint && !HasWaypoint(selected))
-            gone = GalacticPosition.Distance(at, cam.Centre) > scanRangeKm * 1000.0;
+            gone = !InRange(at);
         if (gone) selected = default;
     }
 
@@ -346,7 +348,7 @@ public sealed partial class MapScreen
         if (!selected.Valid) return;
         bool hidden = (selected.Kind == MapPickKind.Star && !showStars) || (selected.Kind == MapPickKind.Giant && !showGiants)
             || (selected.Kind == MapPickKind.Body && !BodyVisible(selected.BodyKind, selected.Body.Mass));
-        if (hidden && !HasWaypoint(selected)) { selected = default; lastClick = default; }
+        if (hidden && !HasWaypoint(selected) && !selected.Same(asked)) { selected = default; lastClick = default; }
     }
 
     void SweepBodies()
@@ -361,7 +363,7 @@ public sealed partial class MapScreen
             sweep = new BodySweep(bodyLayout);
         }
 
-        double wantRange = (HasSystems ? scanRangeKm : Mathf.Min(scanRangeKm, BodyRangeKm)) * 1000.0; // few bodies with solar systems
+        double wantRange = MapScanRules.BodiesKm(scanRangeKm, HasSystems) * 1000.0;
         GalacticPosition centre = cam.Centre;
         // How fast the centre moves, from galactic positions (not Unity ones), smoothed a little over frames.
         float now = Time.unscaledTime;
@@ -370,7 +372,7 @@ public sealed partial class MapScreen
         sweepSpeedFrom = centre;
         sweepSpeedAt = now;
         if (centreSpeed > FastCentreMetresPerSecond && shown != null) return;
-        if (building != null && (GalacticPosition.Distance(building.Centre, centre) > BodyRecentreMetres || building.RangeMetres != wantRange))
+        if (building != null && (GalacticPosition.Distance(building.Centre, centre) > BodyRecentreMetres || building.RangeMetres != wantRange || OtherSystem(building.Centre)))
         {
             building.Destroy();
             building = null;
@@ -379,7 +381,7 @@ public sealed partial class MapScreen
         if (shown != null && shown.Stamp != filterStamp) { shown.Rebuild(this); shown.Batch.Upload(); shown.Dirty = false; }
         if (building == null)
         {
-            bool stale = shown == null || shown.RangeMetres != wantRange || GalacticPosition.Distance(shown.Centre, centre) > BodyRecentreMetres;
+            bool stale = shown == null || shown.RangeMetres != wantRange || OtherSystem(shown.Centre) || GalacticPosition.Distance(shown.Centre, centre) > BodyRecentreMetres;
             if (!stale) return;
             building = new BodySet { Few = bodyLayout.HasSystems, Centre = centre, RangeMetres = wantRange, Stamp = filterStamp };
             // Sized like the last set, so tens of thousands of bodies don't grow the lists by doubling (each doubling is a big new array).

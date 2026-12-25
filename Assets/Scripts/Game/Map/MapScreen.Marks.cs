@@ -139,6 +139,7 @@ public sealed partial class MapScreen
             case MapPickKind.Derelict: thing = WaypointKind.Derelict; return true;
             case MapPickKind.Station:
             case MapPickKind.Engine: return true;
+            case MapPickKind.Rock: thing = WaypointKind.Job; radius = pick.Rock.Radius; return true; // the sort for a rock
             case MapPickKind.Waypoint: thing = pick.Way.Kind; radius = pick.WayRadius; return thing != WaypointKind.Player;
         }
         return false;
@@ -183,14 +184,13 @@ public sealed partial class MapScreen
     /// <summary>The map draws a mark for this pick by itself now.</summary>
     bool OnMap(MapPick pick)
     {
-        double range = scanRangeKm * 1000.0;
         switch (pick.Kind)
         {
             case MapPickKind.Station:
             case MapPickKind.Engine:
             case MapPickKind.Vessel: return true;
-            case MapPickKind.Star: return showStars && GalacticPosition.Distance(pick.Star.Centre, cam.Centre) <= range;
-            case MapPickKind.Giant: return showGiants && GalacticPosition.Distance(pick.Giant.Centre, cam.Centre) <= range;
+            case MapPickKind.Star: return showStars && InRange(pick.Star.Centre);
+            case MapPickKind.Giant: return showGiants && InRange(pick.Giant.Centre, MapScanRules.GiantsKm(scanRangeKm, HasSystems));
             case MapPickKind.Field: return FieldsShown && FoundField(pick.Field);
             case MapPickKind.Derelict:
                 for (int i = 0; i < derelictShown.Count; i++) if (derelictShown[i].Key == pick.Wreck.Key) return true;

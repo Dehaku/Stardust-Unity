@@ -4,11 +4,13 @@ using System.Text.RegularExpressions;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 /// <summary>
 /// The HUD strip: one thin bar across the top of the screen (or the bottom: Settings, Interface) holding credits, the hold with a colour bar,
-/// power, fuel, heat, speed and the rank, plus a plain job tracker list under it (above it at the bottom) and a short centred toast for events.
+/// power, fuel, heat, speed and the rank, plus a plain job tracker list under it (above it at the bottom; the First Hour's hint wraps) and a centred
+/// toast for events (short, or long and clicked away).
 /// This is only the view, built in code (Ui, UiSkin) on a screen-space overlay canvas of its own that is a root canvas under the windows (11: above the
 /// HUD's 10, below the part panels 12, the map 12-15 and the windows 15-30), so the region map, which hides the overlay canvases under 15, hides it too.
 /// GameHud (GameHud.Strip.cs) reads the ship and fills it in a few times a second. The strip is fixed: the HUD arranger doesn't move it.
@@ -42,9 +44,26 @@ public sealed class HudStrip : MonoBehaviour
     public RectTransform BarRect => bar;
     public RectTransform TrackerRect => tracker;
 
-    /// <summary>The pointer (screen pixels) is over the bar or the tracker or a toast: a click there is the HUD's, not the world's.</summary>
+    /// <summary>The pointer (screen pixels) is over the bar or a toast that can be clicked: a click there is the HUD's, not the world's.</summary>
     public static bool PointerOver(Vector2 screen) =>
-        Instance != null && Instance.isActiveAndEnabled && Instance.canvas.enabled && RectTransformUtility.RectangleContainsScreenPoint(Instance.bar, screen, null);
+        Instance != null && Instance.isActiveAndEnabled && Instance.canvas.enabled
+        && (RectTransformUtility.RectangleContainsScreenPoint(Instance.bar, screen, null)
+            || (Instance.toastClickable && Instance.toastRect.gameObject.activeSelf && RectTransformUtility.RectangleContainsScreenPoint(Instance.toastRect, screen, null)));
+
+    /// <summary>The area holding the First Hour's title and hint in the tracker; inactive while they aren't shown.</summary>
+    public RectTransform FirstHourRect => firstHourArea;
+
+    /// <summary>The pointer is over the First Hour's title and hint (and no window is). Worked out from where the pointer is: the area takes no clicks.</summary>
+    public bool FirstHourHovered
+    {
+        get
+        {
+            Mouse mouse = Mouse.current;
+            if (mouse == null || firstHourArea == null || !firstHourArea.gameObject.activeInHierarchy || !canvas.enabled) return false;
+            Vector2 at = mouse.position.ReadValue();
+            return RectTransformUtility.RectangleContainsScreenPoint(firstHourArea, at, null) && !WindowFrame.Over(at);
+        }
+    }
 
     /// <summary>A small rounded label: a tinted back with the text in the tint.</summary>
     public sealed class Chip
@@ -118,7 +137,7 @@ public sealed class HudStrip : MonoBehaviour
     readonly Image[] holdSegments = new Image[HoldSegments];
     CanvasGroup toastGroup;
     TMP_Text toastHead, toastDetail;
-    float toastUntil, toastFadeFrom;
+    float toastUntil;
     bool placedAtBottom, placed;
     CanvasScaler scaler;
 
@@ -128,7 +147,21 @@ public sealed class HudStrip : MonoBehaviour
         public TMP_Text Main, Back;
         public Image Diamond;
         public string Shown;
+        public bool Wraps;
+        public float Top = -1f, Height = -1f;
     }
+    const int HintLines = 4;
+    RectTransform firstHourArea;
+    bool firstHourShown, trackerDirty;
+    float laidWidth = -1f, trackerHeight;
+
+    /// <summary>A long toast waiting behind a newer one.</summary>
+    struct Parked { public string Head, Detail; public Color Color; public float Left; }
+    readonly List<Parked> parked = new List<Parked>(MaxParked + 1);
+    const int MaxParked = 3;
+    const float FadeSeconds = 0.6f, DismissSeconds = 0.2f, ParkedLeast = 4f;
+    bool toastClickable;
+    float toastFade = FadeSeconds;
     readonly TrackerLine[] lines = new TrackerLine[TrackerPool];
     int linesShown;
 
@@ -344,6 +377,13 @@ public sealed class HudStrip : MonoBehaviour
     {
         tracker = Ui.Node("Tracker", parent);
         tracker.sizeDelta = new Vector2(TrackerWidth, TrackerLineHeight);
+        // Under the lines: a dark back so the hint can be read over anything, and what the First Hour's guiding points at (FirstHourRect).
+        firstHourArea = Ui.Node("First Hour", tracker);
+        firstHourArea.anchorMin = firstHourArea.anchorMax = firstHourArea.pivot = new Vector2(0f, 1f);
+        Image firstHourBack = firstHourArea.gameObject.AddComponent<Image>();
+        firstHourBack.color = new Color(0.02f, 0.035f, 0.055f, 0.72f);
+        firstHourBack.raycastTarget = false;
+        firstHourArea.gameObject.SetActive(false);
         for (int i = 0; i < TrackerPool; i++)
         {
             var line = new TrackerLine { Root = Ui.Node("Line", tracker) };
@@ -357,8 +397,8 @@ public sealed class HudStrip : MonoBehaviour
             line.Main = Ui.Label(line.Root, "", 18f, Ui.Text, UiWeight.SemiBold, TextAlignmentOptions.MidlineLeft);
             line.Main.rectTransform.Stretch(TrackerPad + 22f, 0f, 0f, 0f);
             RectTransform d = Ui.Node("Diamond", line.Root);
-            d.anchorMin = d.anchorMax = new Vector2(0f, 0.5f); d.pivot = new Vector2(0.5f, 0.5f);
-            d.anchoredPosition = new Vector2(TrackerPad + 5f, 0f); d.sizeDelta = new Vector2(8f, 8f);
+            d.anchorMin = d.anchorMax = new Vector2(0f, 1f); d.pivot = new Vector2(0.5f, 0.5f); // by the first line of a wrapped one
+            d.anchoredPosition = new Vector2(TrackerPad + 5f, -TrackerLineHeight * 0.5f); d.sizeDelta = new Vector2(8f, 8f);
             d.localRotation = Quaternion.Euler(0f, 0f, 45f);
             line.Diamond = Ui.Flat(d, Quest);
             line.Root.gameObject.SetActive(false);
@@ -373,6 +413,8 @@ public sealed class HudStrip : MonoBehaviour
         Ui.Frame(toastRect, new Color(0.02f, 0.035f, 0.055f, 0.92f), new Color(1f, 1f, 1f, 0.12f), false, 0.5f);
         toastGroup = toastRect.gameObject.AddComponent<CanvasGroup>();
         toastGroup.blocksRaycasts = false; toastGroup.interactable = false;
+        toastRect.GetComponent<Image>().raycastTarget = true; // only a clickable toast's group lets it take the pointer
+        toastRect.gameObject.AddComponent<ToastPointer>().Strip = this;
         toastHead = Ui.Label(toastRect, "", 20f, Ui.Text, UiWeight.Bold, TextAlignmentOptions.Midline);
         toastHead.textWrappingMode = TextWrappingModes.NoWrap; toastHead.overflowMode = TextOverflowModes.Overflow;
         toastDetail = Ui.Label(toastRect, "", 15f, Ui.Dim, UiWeight.Medium, TextAlignmentOptions.Midline);
@@ -425,7 +467,7 @@ public sealed class HudStrip : MonoBehaviour
         float scale = canvas != null && canvas.scaleFactor > 0f ? canvas.scaleFactor : 1f;
         if (BuildCatalog.TryGetScreenRect(out Rect catalog))
         {
-            float trackerH = Mathf.Max(1f, linesShown * TrackerLineHeight) * scale, edge = y * scale;
+            float trackerH = Mathf.Max(1f, trackerHeight) * scale, edge = y * scale;
             bool inWayVertically = b ? catalog.yMin < edge + trackerH : catalog.yMax > Screen.height - edge - trackerH;
             if (inWayVertically && catalog.xMax + (EdgeGap + 4f) * scale < Screen.width * 0.6f) x = catalog.xMax / scale + EdgeGap + 4f;
         }
@@ -433,7 +475,53 @@ public sealed class HudStrip : MonoBehaviour
         if (tracker.anchoredPosition != at) tracker.anchoredPosition = at;
         float width = trackerEnd > 0f ? Mathf.Clamp(trackerEnd - x, 240f, TrackerWidth) : TrackerWidth;
         if (tracker.sizeDelta.x != width) tracker.sizeDelta = new Vector2(width, tracker.sizeDelta.y);
+        if (trackerDirty || width != laidWidth) LayoutTracker(width);
     }
+
+    /// <summary>Stacks the lines: each one row, but the First Hour's hint as many as it needs (up to HintLines), and the rest make room.</summary>
+    void LayoutTracker(float width)
+    {
+        if (!tracker.gameObject.activeInHierarchy) { trackerDirty = true; return; } // text can't be measured yet: at the next look
+        trackerDirty = false;
+        laidWidth = width;
+        float textWidth = width - TrackerPad - 22f, y = 0f, areaHeight = 0f, areaWidth = 0f;
+        for (int i = 0; i < linesShown; i++)
+        {
+            TrackerLine line = lines[i];
+            bool wrap = firstHourShown && i == 1;
+            if (line.Wraps != wrap)
+            {
+                line.Wraps = wrap;
+                line.Main.textWrappingMode = line.Back.textWrappingMode = wrap ? TextWrappingModes.Normal : TextWrappingModes.NoWrap;
+            }
+            float height = TrackerLineHeight;
+            if (wrap)
+            {
+                float one = line.Main.GetPreferredValues("Ag", textWidth, 0f).y;
+                float most = line.Main.GetPreferredValues(HintProbe, textWidth, 0f).y;
+                height += Mathf.Clamp(line.Main.GetPreferredValues(line.Shown, textWidth, 0f).y, one, most) - one;
+            }
+            if (line.Top != y || line.Height != height)
+            {
+                line.Top = y; line.Height = height;
+                line.Root.offsetMin = new Vector2(0f, -y - height); line.Root.offsetMax = new Vector2(0f, -y);
+            }
+            y += height;
+            if (firstHourShown && i < 2)
+            {
+                areaHeight = y;
+                areaWidth = Mathf.Max(areaWidth, Mathf.Min(textWidth, line.Main.GetPreferredValues(line.Shown).x));
+            }
+        }
+        trackerHeight = y;
+        float h = Mathf.Max(1f, y);
+        if (tracker.sizeDelta.y != h) tracker.sizeDelta = new Vector2(tracker.sizeDelta.x, h);
+        bool area = firstHourShown && linesShown >= 2;
+        if (area) firstHourArea.sizeDelta = new Vector2(Mathf.Min(width, areaWidth + TrackerPad + 34f), areaHeight);
+        if (firstHourArea.gameObject.activeSelf != area) firstHourArea.gameObject.SetActive(area);
+    }
+
+    static readonly string HintProbe = "Ag" + string.Concat(System.Linq.Enumerable.Repeat("\nAg", HintLines - 1));
 
     // ------------------------------------------------------------------ the parts GameHud drives
 
@@ -462,10 +550,14 @@ public sealed class HudStrip : MonoBehaviour
         }
     }
 
-    /// <summary>The tracker: these rich-text lines (at most the pool's size), each with a violet diamond. Only a changed line touches its text.</summary>
-    public void SetTracker(IReadOnlyList<string> text)
+    /// <summary>
+    /// The tracker: these rich-text lines (at most the pool's size), each with a violet diamond; with FirstHour the first two are its title and its hint,
+    /// which wraps. Only a changed line touches its text.
+    /// </summary>
+    public void SetTracker(IReadOnlyList<string> text, bool firstHour = false)
     {
         int count = Mathf.Min(text.Count, TrackerPool);
+        if (firstHour != firstHourShown) { firstHourShown = firstHour; trackerDirty = true; }
         for (int i = 0; i < TrackerPool; i++)
         {
             TrackerLine line = lines[i];
@@ -477,21 +569,35 @@ public sealed class HudStrip : MonoBehaviour
             line.Shown = t;
             line.Main.text = t;
             line.Back.text = ColorTags.Replace(t, "");
+            trackerDirty = true;
         }
         if (tracker.gameObject.activeSelf != (count > 0)) tracker.gameObject.SetActive(count > 0);
-        if (count != linesShown)
-        {
-            linesShown = count;
-            tracker.sizeDelta = new Vector2(tracker.sizeDelta.x, Mathf.Max(1f, count * TrackerLineHeight));
-        }
+        if (count != linesShown) { linesShown = count; trackerDirty = true; }
         PlaceTracker();
     }
 
-    /// <summary>Shows a toast just under the bar (above it at the bottom), replacing the one showing. Detail is a smaller second line (may be empty).</summary>
-    public void Toast(string head, string detail, Color color, float seconds)
+    /// <summary>
+    /// Shows a toast just under the bar (above it at the bottom), replacing the one showing. Detail is a smaller second line (may be empty). With
+    /// ClickToDismiss a click fades it away at once, and it may stay long: a newer toast shows over it, and it comes back when that one has gone.
+    /// </summary>
+    public void Toast(string head, string detail, Color color, float seconds, bool clickToDismiss = false)
     {
         // Every toast is kept for F1's Messages tab. A tinted one is a receipt or a goal; a white one is a notice, read by its words.
         MessageLog.Add(head, detail, color == Color.white ? MessageHistory.Classify(head) : MessageKind.Good);
+        float left = toastUntil - Time.unscaledTime;
+        if (toastClickable && toastFade == FadeSeconds && toastRect.gameObject.activeSelf && left > 1f)
+        {
+            parked.Add(new Parked { Head = toastHead.text, Detail = toastDetail.text, Color = toastHead.color, Left = left });
+            if (parked.Count > MaxParked) parked.RemoveAt(0);
+        }
+        ShowToast(head, detail, color, seconds, clickToDismiss);
+    }
+
+    void ShowToast(string head, string detail, Color color, float seconds, bool clickToDismiss)
+    {
+        toastClickable = clickToDismiss;
+        toastFade = FadeSeconds;
+        toastGroup.blocksRaycasts = clickToDismiss;
         toastHead.text = head;
         toastHead.color = color;
         bool two = !string.IsNullOrEmpty(detail);
@@ -512,6 +618,20 @@ public sealed class HudStrip : MonoBehaviour
         toastGroup.alpha = 1f;
     }
 
+    /// <summary>A click on a clickable toast: it fades away now.</summary>
+    void DismissToast()
+    {
+        if (!toastClickable || toastFade == DismissSeconds || HudArranger.Arranging) return;
+        toastFade = DismissSeconds;
+        toastUntil = Time.unscaledTime + DismissSeconds;
+    }
+
+    sealed class ToastPointer : MonoBehaviour, IPointerClickHandler
+    {
+        public HudStrip Strip;
+        public void OnPointerClick(PointerEventData e) { if (e.button == PointerEventData.InputButton.Left) Strip.DismissToast(); }
+    }
+
     // ------------------------------------------------------------------ per frame
 
     /// <summary>Whether the strip is drawn (off with no ship to read).</summary>
@@ -529,8 +649,14 @@ public sealed class HudStrip : MonoBehaviour
         if (toastRect.gameObject.activeSelf)
         {
             float left = toastUntil - Time.unscaledTime;
-            if (left <= 0f) { toastRect.gameObject.SetActive(false); toastGroup.alpha = 0f; }
-            else toastGroup.alpha = Mathf.Clamp01(left / 0.6f);
+            if (left > 0f) toastGroup.alpha = Mathf.Clamp01(left / toastFade);
+            else if (parked.Count > 0)
+            {
+                Parked p = parked[parked.Count - 1];
+                parked.RemoveAt(parked.Count - 1);
+                ShowToast(p.Head, p.Detail, p.Color, Mathf.Max(ParkedLeast, p.Left), true);
+            }
+            else { toastRect.gameObject.SetActive(false); toastGroup.alpha = 0f; }
         }
     }
 

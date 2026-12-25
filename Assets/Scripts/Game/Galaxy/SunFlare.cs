@@ -107,6 +107,7 @@ public sealed partial class SunView
         else flareClear = Mathf.Lerp(flareClear, clearNow, 1f - Mathf.Exp(-14f * Time.unscaledDeltaTime));
         if (flareClear <= 0.002f) return;
 
+        float burst = SunRunner.IsHome(star) ? Mathf.Min(1.2f, SunRunner.FlareSight + 0.3f * SunRunner.Eruption) : 0f; // a solar flare: the glare swells
         for (int i = 0; i < FlareElements.Length; i++)
         {
             FlareElement e = FlareElements[i];
@@ -114,9 +115,10 @@ public sealed partial class SunView
             if (texture == null) continue;
             Vector2 at2 = sun + (centre - sun) * e.Along;
             float screenSize = e.Glare ? Mathf.Max(e.Size, sunSky * e.Size * 5f) : e.Size;
+            if (e.Glare) screenSize *= 1f + 0.8f * burst;
             float world = screenSize * halfHeight * 2f;
             // Ghosts are brightest with the star near the middle of the screen.
-            float alpha = e.Alpha * onScreen * flareClear * (e.Glare ? 1f : Mathf.Clamp01(1.2f - offset.magnitude * 1.4f));
+            float alpha = e.Alpha * onScreen * flareClear * (e.Glare ? 1f + burst : Mathf.Clamp01(1.2f - offset.magnitude * 1.4f));
             if (alpha <= 0.001f) continue;
             Vector3 position = cam.ViewportToWorldPoint(new Vector3(at2.x, at2.y, front));
             block.Clear();

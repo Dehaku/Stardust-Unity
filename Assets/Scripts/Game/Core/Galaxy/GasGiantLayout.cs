@@ -181,7 +181,7 @@ public sealed class GasGiantLayout : IEnvelopeSource
         if (systems)
         {
             systemScratch.Clear();
-            SolarSystems.Near(seed, at, range + MaxRadius, systemScratch);
+            SolarSystems.Within(seed, at, range + MaxRadius, systemScratch);
             foreach (SolarSystem s in systemScratch)
                 foreach (GasGiant g in s.Giants) if (GalacticPosition.Distance(at, g.Centre) - g.Radius <= range) into.Add(g);
             systemScratch.Clear();

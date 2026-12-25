@@ -8,7 +8,8 @@ using UnityEngine;
 /// against it: HeldLayers puts that group on a layer of its own, which the body leaves out. Everything else (other ships, rocks) still hits
 /// it, and the push of those hits goes on to the holding ship (HeldContacts). Releasing undoes all of that and gives the body the speed the
 /// ship has at that point. The load (Mass, centre, size) is what the ship's Mass,
-/// centre of mass and inertia count through ShipAssembly.SetCarried. A body is held by at most one weld at a time.
+/// centre of mass and inertia count through ShipAssembly.SetCarried. It is read live from the body, which shrinks as it is ground, drilled or cut;
+/// ShipAssembly.RefreshCargo looks a few times a second and counts it again. A body is held by at most one weld at a time.
 /// </summary>
 public sealed class BodyWeld
 {
@@ -44,12 +45,22 @@ public sealed class BodyWeld
     HeldContacts contacts;
 
     public AsteroidBody Body { get; }
-    /// <summary>The body's Mass, in Mass units.</summary>
-    public float Mass { get; }
-    /// <summary>Where the body's centre of mass is, in the ship's frame, in metres.</summary>
-    public Vector3 LocalCentre { get; }
-    /// <summary>About how big the body is, as a ball's radius in metres (for its share of the ship's inertia).</summary>
-    public float Radius { get; }
+    float lastMass, sizedMass;
+    readonly float sizedRadius;
+    Vector3 lastCentre;
+    /// <summary>The Mass the body has left now, in Mass units (the last known once it is gone).</summary>
+    public float Mass => Alive && Body.HasComposition ? lastMass = Body.VisibleMass : lastMass;
+    /// <summary>Where the body's centre of mass is now, in the ship's frame, in metres.</summary>
+    public Vector3 LocalCentre => Alive && ship != null && Body.HasComposition ? lastCentre = ship.transform.InverseTransformPoint(Body.transform.TransformPoint(Body.CentreOfMass)) : lastCentre;
+    /// <summary>About how big the body is now, as a ball's radius in metres (for its share of the ship's inertia): measured when it was gripped, then by its Mass.</summary>
+    public float Radius
+    {
+        get
+        {
+            if (sizedMass <= 0f && Alive && Body.HasComposition) sizedMass = Body.VisibleMass; // it was gripped before its first count
+            return HeldLoadRules.Radius(sizedRadius, sizedMass, Mass);
+        }
+    }
     /// <summary>The body is still there (it hasn't been destroyed).</summary>
     public bool Alive => Body != null;
     /// <summary>Held by mooring clamps (not a cargo bay): it stays held when the player flies another ship, and is let go by the clamp key.</summary>
@@ -62,9 +73,10 @@ public sealed class BodyWeld
         this.ship = ship;
         this.rb = rb;
         Body = body;
-        Mass = body.HasComposition ? body.VisibleMass : rb.mass;
-        LocalCentre = ship.transform.InverseTransformPoint(rb.worldCenterOfMass);
-        Radius = RadiusOf(body);
+        lastMass = body.HasComposition ? body.VisibleMass : rb.mass;
+        sizedMass = body.HasComposition ? lastMass : 0f;
+        lastCentre = ship.transform.InverseTransformPoint(rb.worldCenterOfMass);
+        sizedRadius = RadiusOf(body);
         oldParent = body.transform.parent;
         oldInterpolation = rb.interpolation;
         oldExclude = rb.excludeLayers;
@@ -138,10 +150,12 @@ public sealed class BodyWeld
         if (contacts != null) { Object.Destroy(contacts); contacts = null; }
         if (Body == null) { HeldLayers.Changed(); return; }
         if (Quitting) return; // the game is closing: the ship is being switched off, and a body can't change parent while its parent is deactivating. It stays welded for the save.
-        Vector3 velocity = ship != null ? ship.GetPointVelocity(rb.worldCenterOfMass) : Vector3.zero;
-        Vector3 spin = ship != null ? ship.angularVelocity : Vector3.zero;
+        Rigidbody mover = Carrier != null ? Carrier : ship; // a docked holder's own body is kinematic and has no speed: its group's root has
         Body.transform.SetParent(oldParent, true);
         rb.isKinematic = false;
+        Body.SyncRigidbody(); // as heavy as it is now, not as it was when it was gripped
+        Vector3 velocity = mover != null ? mover.GetPointVelocity(rb.worldCenterOfMass) : Vector3.zero;
+        Vector3 spin = mover != null ? mover.angularVelocity : Vector3.zero;
         rb.interpolation = oldInterpolation;
         rb.excludeLayers = oldExclude;
         excludedLayer = -1;
@@ -150,6 +164,34 @@ public sealed class BodyWeld
         rb.WakeUp();
         releasedAt[Body] = Time.time;
         HeldLayers.Changed();
+    }
+
+    /// <summary>
+    /// A piece has just come off a body (a split, a crater's chunk) and was made as a copy of it. Off a held body it would be frozen to the ship too, with
+    /// nothing holding it, counting it or ever letting it go: so it comes free instead. Gives the speed and spin (rad/s) the ship has there, and the parent a
+    /// free body has. False, and nothing done, when no weld holds the source.
+    /// </summary>
+    public static bool FreePiece(AsteroidBody source, GameObject piece, out Vector3 velocity, out Vector3 spin, out Transform parent)
+    {
+        velocity = spin = Vector3.zero;
+        parent = source.transform.parent;
+        if (!IsHeld(source)) return false;
+        BodyWeld weld = null;
+        for (int i = 0; i < live.Count; i++) if (live[i].Body == source) { weld = live[i]; break; }
+        if (weld == null) return false;
+        parent = weld.oldParent;
+        if (piece.TryGetComponent(out HeldContacts copied)) Object.Destroy(copied);
+        if (piece.TryGetComponent(out Rigidbody free))
+        {
+            free.isKinematic = false;
+            free.interpolation = weld.oldInterpolation;
+            free.excludeLayers = weld.oldExclude; // the copy still left out the holder's layer: it would drift through the ship
+        }
+        Rigidbody mover = weld.Carrier != null ? weld.Carrier : weld.ship;
+        if (mover == null) return true;
+        velocity = mover.GetPointVelocity(piece.transform.position);
+        spin = mover.angularVelocity;
+        return true;
     }
 
     /// <summary>The body the ship's push goes to: the dynamic body that carries the holder (its own, or the root's of the group it is docked into).</summary>

@@ -207,6 +207,10 @@ public sealed class SunClock
     public bool Striking => HasFlare && FlareIn <= 0;
     /// <summary>How strong the flare is at this moment (0 with none): it comes up fast, holds and dies away.</summary>
     public float FlareLevel => Striking ? FlareStrength * FlareRules.Shape(-FlareIn) : 0f;
+    /// <summary>How brightly the flare shows at this moment (looks only): a harmless one is still clearly seen.</summary>
+    public float FlareSight => Striking ? FlareRules.Sight(FlareStrength) * FlareRules.Shape(-FlareIn) : 0f;
+    /// <summary>How big its eruption at the star is now (looks only), from the first moment of the warning.</summary>
+    public float Eruption => HasFlare ? FlareRules.Sight(FlareStrength) * FlareRules.Eruption(FlareIn) : 0f;
 
     /// <summary>
     /// Lets time pass; says what is new. The seed only spreads the flares differently in each game. AgeRate (debug) ages it faster, but never through the
@@ -276,8 +280,11 @@ public sealed class SunClock
     public void SendFlare(double arrivesIn)
     {
         float s = Stage < DyingSun.CollapseStage ? DyingSun.Stages[Stage].Flare : 0f;
-        Set(Math.Max(0.1, arrivesIn), Math.Max(s, DyingSun.Stages[3].Flare));
+        SendFlare(arrivesIn, Math.Max(s, DyingSun.Stages[3].Flare));
     }
+
+    /// <summary>The same of a given strength (0.15 is a harmless one).</summary>
+    public void SendFlare(double arrivesIn, float strength) => Set(Math.Max(0.1, arrivesIn), strength);
 
     // ---- saves
 

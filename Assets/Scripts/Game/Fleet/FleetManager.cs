@@ -1095,7 +1095,7 @@ public class FleetManager : MonoBehaviour
     }
 
     /// <summary>
-    /// The rest of a chosen start's fleet, around the piloted ship. Standard and Fleet: Grinder 1 (with a Transport bay) and Clamp 1 docked to the piloted
+    /// The rest of a chosen start's fleet, around the piloted ship. Standard and Fleet: Grinder 1 (with a Transport bay), Clamp 1 and its mirror Clamp 2 docked to the piloted
     /// Tug 1 exactly as AddDockShips docks them, the grinder placed so the Tug stays where it is. Fleet also: Drill 1 and Drill 2 beside them on the
     /// Harvest nearest asteroids order, unloading into Grinder 1, and Pathfinder (a tier 3 Warp Drive) holding position. Nothing adds nothing.
     /// </summary>
@@ -1113,6 +1113,12 @@ public class FleetManager : MonoBehaviour
         c.SoloBays().Deposit(Matter.Propellant, StarterFleet.ClampPropellant, default); // its chemical thrusters' fuel
         docks.Graph.Add(g.Id, new Int3(tugLink.ax, tugLink.ay, tugLink.az), t.Id, new Int3(tugLink.bx, tugLink.by, tugLink.bz), PoseOf(tugLink));
         docks.Graph.Add(g.Id, new Int3(clampLink.ax, clampLink.ay, clampLink.az), c.Id, new Int3(clampLink.bx, clampLink.by, clampLink.bz), PoseOf(clampLink));
+        // A second one on the other side, to fly while the first fetches (or to fetch too).
+        ShipDesign clampTwo = StarterFleet.SecondClampVessel();
+        DockLinkData twoLink = StarterFleet.SecondClampLink(grinder, clampTwo);
+        VesselRecord c2 = AddDocked(StarterFleet.ClampTwoName, clampTwo, origin, Quaternion.identity, twoLink);
+        c2.SoloBays().Deposit(Matter.Propellant, StarterFleet.ClampPropellant, default);
+        docks.Graph.Add(g.Id, new Int3(twoLink.ax, twoLink.ay, twoLink.az), c2.Id, new Int3(twoLink.bx, twoLink.by, twoLink.bz), PoseOf(twoLink));
         dirty = true;
         if (start != StartKind.Fleet) return;
 

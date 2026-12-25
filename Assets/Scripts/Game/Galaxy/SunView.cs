@@ -67,6 +67,7 @@ public sealed partial class SunView : MonoBehaviour
     {
         if (sphere != null) Destroy(sphere);
         if (quad != null) Destroy(quad);
+        if (softGlow != null) Destroy(softGlow);
     }
 
     void LateUpdate()
@@ -115,6 +116,7 @@ public sealed partial class SunView : MonoBehaviour
                 SteerLight(star, -direction, distance - star.Radius);
                 lightedStar = star; flareAt = at; flareSize = size;
             }
+            if (SunRunner.IsHome(star)) DrawFlareFront(cam, star, direction, distance, eyeAt); // seen whichever way the camera looks
             // Well behind the camera and small in the sky: nothing to draw.
             if (distance > star.Radius * 6.0 && Vector3.Dot(direction, eye.forward) < -0.2f) continue;
             DrawStar(star, at, size, direction, eye);
@@ -133,6 +135,7 @@ public sealed partial class SunView : MonoBehaviour
         block.SetColor(ColorId, colour);
         block.SetFloat(SeedId, seed);
         bool home = SunRunner.IsHome(star);
+        float burst = home ? SunRunner.FlareSight : 0f;
         float lively = home ? HomeGlow() : 1f; // its flicker, its flares and the flash of its end
         block.SetFloat(IntensityId, SurfaceIntensity(star.Kind) * lively);
         block.SetFloat(SpotsId, home ? SunRunner.Look.Spots : star.Kind == StarKind.NeutronStar ? 0f : 0.5f);
@@ -144,13 +147,14 @@ public sealed partial class SunView : MonoBehaviour
         block.SetFloat(SeedId, seed);
         block.SetFloat(IntensityId, SurfaceIntensity(star.Kind) * 0.45f * lively);
         // A flare throws the corona far out, and a dead star's is wide for its size or it would be a speck.
-        float radii = star.Kind == StarKind.NeutronStar ? NeutronCoronaRadii * (1f + (home ? 5f * SunRunner.Look.Flash : 0f)) : CoronaRadii * (1f + (home ? 0.8f * Mathf.Min(1.5f, SunRunner.FlareLevel) : 0f));
+        float radii = star.Kind == StarKind.NeutronStar ? NeutronCoronaRadii * (1f + (home ? 5f * SunRunner.Look.Flash : 0f)) : CoronaRadii * (1f + (home ? 0.8f * Mathf.Min(1.5f, burst) : 0f));
         block.SetFloat(RadiiId, radii);
-        block.SetFloat(FalloffId, star.Kind == StarKind.NeutronStar ? 0.7f : home ? 3.2f / (1f + 1.5f * SunRunner.FlareLevel) : 3.2f);
+        block.SetFloat(FalloffId, star.Kind == StarKind.NeutronStar ? 0.7f : 3.2f / (1f + 1.5f * burst));
         var coronaParameters = new RenderParams(corona) { matProps = block, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, layer = 0 };
         Quaternion facing = Quaternion.LookRotation(-direction, eye.up);
         Graphics.RenderMesh(coronaParameters, quad, 0, Matrix4x4.TRS(at, facing, Vector3.one * (size * radii * 2f)));
         if (star.Kind == StarKind.NeutronStar) DrawBeams(star, at, size, eye.GetComponent<Camera>());
+        if (home) DrawEruption(at, size, direction);
         if (home && SunRunner.Look.Flash > 0f) DrawShockwave(at, size);
     }
 

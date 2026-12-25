@@ -152,9 +152,10 @@ More than one agent works in this project, sometimes at the same time.
   flying. Clamp ships feed it with the Fetch asteroids order. Cargo has weight.
 - **What the three docked ships are for** (2026-12-22): the **Tug** moves ships, not bodies: it is the big engine (and the hyperdrive) for the docked group,
   strong enough to push the heavy grinder and all it has processed. The **Clamp** ship moves bodies: it goes out, takes small ones and brings them to the
-  **Grinder**. Never write a goal, hint, order or note that sends the Tug after rocks.
+  **Grinder**. New games have two Clamp ships, one on each side of the grinder (2026-12-24). Never write a goal, hint, order or note that sends the Tug after rocks.
 - **Build mode doesn't slow the ship** (2026-12-22): it keeps its drift and spin while you build. Only flight assist, when it is on, brakes it.
 - **New-game starts and The First Hour** (2026-12-22): three starts on the New Game page (Standard, the default; (Almost) Nothing; Fleet), and a goal list for games started that way (older saves have none). **Read FIRSTHOUR.md** before changing a goal, a start, or anything a goal watches.
+  Its hints, glows and marks come from `FirstHourGuide`; name a control for it with `GuideTag.Set` (2026-12-24). Goals ask what happened, never who is flown.
 - **Fusion and Fission converters** (2026-12-23): element-to-element recipes in their own table (`Conversions`), outside normal crafting. Only a converter
   runs one, and only the one picked on its panel: never add them to `Recipes`, and never let orders, stock rules, other machines, prices or the
   Celestial Engine read them. Speed follows power (1 GW is full speed at tier 1, 10 MW is 1%), and they never empty the batteries

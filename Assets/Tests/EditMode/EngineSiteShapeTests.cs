@@ -64,15 +64,15 @@ public class EngineSiteShapeTests
         {
             SiteSpot a = SiteLayout.Spot((EngineSection)i);
             if (a.Section == EngineSection.GroundGrinder) { Assert.AreEqual(0f, a.Radius); continue; }
-            Assert.Greater(a.Radius - a.HalfZ, SiteLayout.StripeRadius + 10f, a.Section + " is at the hole");
+            Assert.Greater(a.Radius - a.HalfZ, SiteLayout.StripeRadius + 5f, a.Section + " is at the hole");
             double outer = Math.Sqrt(a.HalfX * a.HalfX + (a.Radius + a.HalfZ) * (a.Radius + a.HalfZ));
-            Assert.Less(outer, SiteLayout.DeckRadius - 8f, a.Section + " hangs over the edge");
+            Assert.Less(outer, SiteLayout.DeckRadius - 5f, a.Section + " hangs over the edge");
             for (int j = i + 1; j < EngineRules.Sections.Count; j++)
             {
                 SiteSpot b = SiteLayout.Spot((EngineSection)j);
                 if (b.Section == EngineSection.GroundGrinder) continue;
                 double reachA = Math.Sqrt(a.HalfX * a.HalfX + a.HalfZ * a.HalfZ), reachB = Math.Sqrt(b.HalfX * b.HalfX + b.HalfZ * b.HalfZ);
-                Assert.Greater((a.At - b.At).Magnitude - reachA - reachB, 10.0, a.Section + " crowds " + b.Section);
+                Assert.Greater((a.At - b.At).Magnitude - reachA - reachB, 5.0, a.Section + " crowds " + b.Section);
             }
         }
     }

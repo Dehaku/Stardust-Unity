@@ -400,7 +400,8 @@ public partial class CraftingWindow
         var button = card.gameObject.AddComponent<Button>();
         button.targetGraphic = back;
         button.navigation = new Navigation { mode = Navigation.Mode.None };
-        button.onClick.AddListener(() => { UiSkin.Click(); pick = (int)m; });
+        button.onClick.AddListener(() => { UiSkin.Click(); pick = (int)m; float advised = FirstHourRunner.AmountFor(m); if (advised > 0f) pickAmount = advised; });
+        GuideTag.Set(button, FirstHourGuide.MatterCardKey(m));
         Swatch(card, m, 14f, 17f, 13f);
         Ui.Label(card, MatterInfo.DisplayName(m), 21f, Ui.Text, UiWeight.SemiBold).rectTransform.TopBand(34f, 8f, 6f, 30f);
         Ui.Label(card, r.Machine.ToString(), 16f, Ui.Dim).rectTransform.TopBand(14f, 8f, 34f, 22f);
@@ -459,6 +460,7 @@ public partial class CraftingWindow
                 a.Announce(settings.Orders.Count >= CraftingSettings.MaxOrders ? "Too many orders" : "Can't order that");
         }, 20f);
         ((RectTransform)order.transform).TopLeft(196f, 52f, 150f, 42f);
+        GuideTag.Set(order, FirstHourGuide.MatterOrderKey(r.Subject));
         Button keep = Ui.Button(box, "", UiButton.Normal, () => settings.SetOn(r.Subject, !settings.IsOn(r.Subject)), 19f);
         ((RectTransform)keep.transform).TopLeft(354f, 52f, 290f, 42f);
         TMP_Text needs = Ui.Para(box, "", 17f, Ui.Text);

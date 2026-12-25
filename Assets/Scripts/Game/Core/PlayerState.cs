@@ -67,12 +67,13 @@ public sealed partial class PlayerState
     /// <summary>Puts the starting Propellant in a ship's cargo (as much as fits).</summary>
     public static void GiveStarterMatter(IMatterStore cargo) => cargo?.Deposit(Matter.Propellant, StarterPropellant, default);
 
-    /// <summary>Adds the one free Sensor Array (tier 1) to the part inventory, once.</summary>
+    /// <summary>Adds the one free Sensor Array (tier 1) to the part inventory, once. Not in a First Hour game: there the council gives what one is made of (CouncilGift).</summary>
     public bool GiveStarterSensor()
     {
         if (SensorGiven) return false;
-        Parts.Give(PartKind.SensorArray);
         SensorGiven = true;
+        if (FirstHour != null) return false;
+        Parts.Give(PartKind.SensorArray);
         return true;
     }
 

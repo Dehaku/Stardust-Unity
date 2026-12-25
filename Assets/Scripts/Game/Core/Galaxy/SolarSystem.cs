@@ -41,21 +41,31 @@ public sealed class AsteroidBelt
     /// <summary>How thick with asteroids the middle of a clump is, against a field's.</summary>
     public const double Density = 0.6;
 
-    /// <summary>The clumps, from the star's centre.</summary>
-    public readonly FieldLobe[] Lobes;
+    /// <summary>The clumps, from the star's centre. Strung the first time they are asked for (a map asks for hundreds of systems, and draws the clumps of the near ones only). Safe from any thread.</summary>
+    public FieldLobe[] Lobes => lobes ?? (lobes = String()); // two threads at once make the same ones
+    volatile FieldLobe[] lobes;
+    /// <summary>The clumps have been strung (tests).</summary>
+    public bool Strung => lobes != null;
     public readonly double Radius;
+    readonly ulong hash;
+    readonly Double3 u, v;
 
     public AsteroidBelt(ulong hash, SystemLane lane)
     {
-        Radius = lane.Radius;
-        Double3 up = SolarSystem.Cross(lane.U, lane.V);
+        this.hash = hash;
+        Radius = lane.Radius; u = lane.U; v = lane.V;
+    }
+
+    FieldLobe[] String()
+    {
+        Double3 up = SolarSystem.Cross(u, v);
         var rng = new Rng(hash);
-        int tries = Math.Max(24, (int)(2.0 * Math.PI * lane.Radius / LobeSpacing));
+        int tries = Math.Max(24, (int)(2.0 * Math.PI * Radius / LobeSpacing));
         // How thick the ring is, all the way round: random heights at evenly spaced points, eased between. Below GapShare is a gap.
         int knots = Math.Max(8, tries / 14);
         var thick = new double[knots];
         for (int i = 0; i < knots; i++) thick[i] = rng.NextDouble();
-        var lobes = new List<FieldLobe>(tries);
+        var made = new List<FieldLobe>(tries);
         for (int i = 0; i < tries; i++)
         {
             double turn = (i + rng.NextDouble()) / tries;
@@ -68,10 +78,10 @@ public sealed class AsteroidBelt
             if (here < GapShare) continue;
             double radius = MinLobe + (MaxLobe - MinLobe) * size * (0.5 + 0.5 * here);
             double angle = turn * 2.0 * Math.PI;
-            Double3 outward = lane.U * Math.Cos(angle) + lane.V * Math.Sin(angle);
-            lobes.Add(new FieldLobe(outward * (lane.Radius + wide * 0.5 * (HalfWidth - MaxLobe)) + up * (high * (HalfThickness - MaxLobe)), radius));
+            Double3 outward = u * Math.Cos(angle) + v * Math.Sin(angle);
+            made.Add(new FieldLobe(outward * (Radius + wide * 0.5 * (HalfWidth - MaxLobe)) + up * (high * (HalfThickness - MaxLobe)), radius));
         }
-        Lobes = lobes.ToArray();
+        return made.ToArray();
     }
 }
 
@@ -531,5 +541,29 @@ public static class SolarSystems
                     var cell = new Long3(x, y, z);
                     if (cell != own) into.Add(Of(seed, cell));
                 }
+    }
+
+    /// <summary>Like Near, but only the systems whose cell comes within Range of the place itself: about half of what Near gives for a long range.</summary>
+    public static void Within(long seed, GalacticPosition at, double range, List<SolarSystem> into)
+    {
+        var span = new Double3(range, range, range);
+        Long3 own = CellOf(at), lo = CellOf(at - span), hi = CellOf(at + span);
+        into.Add(Of(seed, own));
+        for (long x = lo.X; x <= hi.X; x++)
+            for (long y = lo.Y; y <= hi.Y; y++)
+                for (long z = lo.Z; z <= hi.Z; z++)
+                {
+                    var cell = new Long3(x, y, z);
+                    if (cell != own && GapTo(cell, at) <= range) into.Add(Of(seed, cell));
+                }
+    }
+
+    /// <summary>From a place to the nearest point of a system cell, in metres (0 inside it).</summary>
+    public static double GapTo(Long3 cell, GalacticPosition at)
+    {
+        Double3 d = CentreOf(cell) - at;
+        const double half = CellSize * 0.5;
+        double x = Math.Max(0.0, Math.Abs(d.X) - half), y = Math.Max(0.0, Math.Abs(d.Y) - half), z = Math.Max(0.0, Math.Abs(d.Z) - half);
+        return Math.Sqrt(x * x + y * y + z * z);
     }
 }

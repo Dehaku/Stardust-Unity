@@ -7,8 +7,8 @@ using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
 
 /// <summary>
-/// The region map's screen furniture, built in code in the Crafting window's style (Ui, the Shift kit): the bar along the top (map centre, Back to ship), the hint
-/// box, the Active waypoints panel on the left (MapScreen.Waypoints.cs), the panel on the right (selected card, Align, toggles, scan range), the scoop card beside it for a selected star, the gizmo, the hover card, and pooled labels and edge pins. Everything is placed from
+/// The region map's screen furniture, built in code in the Crafting window's style (Ui, the Shift kit): the bar along the top (map centre, Find fields, Centre on my ship), the hint
+/// box, the Active waypoints drawer on the left (MapScreen.Waypoints.cs), the panel on the right (selected card, Align, toggles, scan range), the scoop card beside it for a selected star, the gizmo, the hover card, and pooled labels and edge pins. Everything is placed from
 /// the map's projection each frame, so it follows the map and never holds a Unity world position.
 /// </summary>
 public sealed partial class MapScreen
@@ -83,12 +83,16 @@ public sealed partial class MapScreen
 
     RectTransform BuildTopBar()
     {
-        RectTransform bar = Ui.Node("Top bar", uiRoot.transform).TopLeft(24f, 24f, 960f, 60f);
+        // As wide as the hint box at the bottom, with the same room round its buttons on every side.
+        RectTransform bar = Ui.Node("Top bar", uiRoot.transform).TopLeft(24f, 24f, 900f, 60f);
         Ui.Frame(bar, new Color(0.03f, 0.055f, 0.08f, 0.94f), Ui.CardEdge, true, 0.8f);
-        centreText = Ui.Label(bar, "", 20f, Ui.Text, UiWeight.Medium);
-        centreText.rectTransform.Stretch(20f, 0f, 394f, 0f);
-        Button back = Ui.Button(bar, "Back to ship · H", UiButton.Normal, BackToShip, 19f);
-        ((RectTransform)back.transform).TopRight(10f, 10f, 214f, 40f);
+        TMP_Text title = Ui.Label(bar, "MAP CENTRE", 14f, Ui.Accent, UiWeight.Bold);
+        title.characterSpacing = 8f;
+        title.rectTransform.TopLeft(20f, 7f, 300f, 20f);
+        centreText = Ui.Label(bar, "", 19f, Ui.Text, UiWeight.Medium);
+        centreText.rectTransform.Stretch(20f, 27f, 402f, 7f);
+        Button back = Ui.Button(bar, "Centre on my ship  [" + KeyBindings.KeyText("Map", "Home", "H") + "]", UiButton.Normal, BackToShip, 19f);
+        ((RectTransform)back.transform).TopRight(10f, 10f, 230f, 40f);
         return bar;
     }
 
@@ -100,7 +104,7 @@ public sealed partial class MapScreen
         TMP_Text text = Ui.Para(box,
             "<color=#80dbff>W A S D</color> fly across the view    <color=#80dbff>Q E</color> along it (with Ctrl: roll)    <color=#80dbff>Shift</color> faster\n" +
             "<color=#80dbff>Right or middle drag</color> orbit    <color=#80dbff>Wheel</color> zoom    <color=#80dbff>Double-click</color> glide to it    <color=#80dbff>Right-click</color> what can be done\n" +
-            "<color=#80dbff>F</color> centre on hovered    <color=#80dbff>H</color> back to your ship    <color=#80dbff>T</color> align to the selection    <color=#80dbff>M</color> or <color=#80dbff>Esc</color> close the map",
+            "<color=#80dbff>F</color> centre on hovered    <color=#80dbff>H</color> centre on your ship    <color=#80dbff>T</color> align to the selection    <color=#80dbff>M</color> or <color=#80dbff>Esc</color> close the map",
             17f, Ui.Dim, UiWeight.Medium);
         text.rectTransform.Stretch(18f, 10f, 18f, 8f);
     }
@@ -163,7 +167,7 @@ public sealed partial class MapScreen
         range.rectTransform.TopLeft(20f, 774f, 160f, 28f);
         scanValueText = Ui.Label(panel, "", 19f, Ui.Accent, UiWeight.SemiBold, TextAlignmentOptions.MidlineRight);
         scanValueText.rectTransform.TopLeft(190f, 774f, 150f, 28f);
-        scanSlider = Ui.Slider(panel, MinScanKm, MaxScanKm, ScanStepKm, scanRangeKm, v => pendingRangeKm = v);
+        scanSlider = Ui.Slider(panel, MapScanRules.LeastKm, MapScanRules.MostKm(HasSystems), MapScanRules.StepKm, scanRangeKm, v => pendingRangeKm = v);
         scanSlider.GetComponent<RectTransform>().TopLeft(16f, 806f, 236f, 28f);
         scanButton = Ui.Button(panel, "Scan", UiButton.Normal, ApplyScanRange, 18f);
         ((RectTransform)scanButton.transform).TopLeft(260f, 802f, 84f, 36f);
@@ -213,7 +217,7 @@ public sealed partial class MapScreen
     {
         if (Mathf.Approximately(pendingRangeKm, scanRangeKm)) return;
         SetRange(pendingRangeKm);
-        MapPrefs.SaveRange(scanRangeKm);
+        MapPrefs.SaveRange(scanRangeKm, HasSystems);
     }
 
     /// <summary>A Mass shown to two figures, from its log10 (the mass slider's scale).</summary>
@@ -296,12 +300,18 @@ public sealed partial class MapScreen
 
     // The last planet named, and its name: the panel asks every frame, and a name is a new string each time it is built.
     BodyId namedBody;
+    long namedSeed;
     string namedBodyName;
 
     string PlanetName(GeneratedAsteroid body)
     {
-        if (bodyLayout == null) return "Planet";
-        if (namedBodyName == null || body.Id != namedBody) { namedBody = body.Id; namedBodyName = BodyNames.Name(BodyNames.CodeFor(bodyLayout.Seed, body.Id)); }
+        long seed = AsteroidStreamer.Active != null ? AsteroidStreamer.Active.Seed : 0;
+        if (seed == 0) return "Planet";
+        if (namedBodyName == null || body.Id != namedBody || seed != namedSeed)
+        {
+            namedBody = body.Id; namedSeed = seed;
+            namedBodyName = BodyNames.Name(BodyNames.CodeFor(seed, body.Id));
+        }
         return namedBodyName;
     }
 
@@ -317,6 +327,7 @@ public sealed partial class MapScreen
             case MapPickKind.Vessel: return pick.VesselName;
             case MapPickKind.Derelict: return pick.Wreck.Name;
             case MapPickKind.Field: return pick.Field.Name;
+            case MapPickKind.Rock: return pick.Rock.Name;
             case MapPickKind.Engine: return EngineSite.SiteName;
             case MapPickKind.Waypoint: { PlayerWaypoint own = pick.Way.Kind == WaypointKind.Player ? Waypoints.Own?.Find(pick.Way.Slot) : null; return own != null ? own.Name : pick.WayName; }
         }
@@ -340,6 +351,7 @@ public sealed partial class MapScreen
             case MapPickKind.Star: return StarText(pick.Star);
             case MapPickKind.Giant: return "Gas giant";
             case MapPickKind.Body: return "Mass " + CompactMass(pick.Body.Mass); // the name already says planet or moon
+            case MapPickKind.Rock: return pick.Rock.Mass > 0.0 ? "Mass " + CompactMass(pick.Rock.Mass) : "Already worked";
             case MapPickKind.Station: return StationKindText(pick);
             case MapPickKind.Ship: return "The ship you fly";
             case MapPickKind.Vessel: return "Fleet vessel";
@@ -378,7 +390,7 @@ public sealed partial class MapScreen
     string InfoOf(MapPick pick, GalacticPosition at, bool angle)
     {
         var sb = new System.Text.StringBuilder(160);
-        double radius = pick.Kind == MapPickKind.Star ? pick.Star.Radius : pick.Kind == MapPickKind.Giant ? pick.Giant.Radius : pick.Kind == MapPickKind.Body ? pick.Body.BoundingRadius : pick.Kind == MapPickKind.Field ? pick.Field.Reach : pick.Kind == MapPickKind.Waypoint && pick.WayRadius > 0.0 ? pick.WayRadius : -1.0;
+        double radius = pick.Kind == MapPickKind.Star ? pick.Star.Radius : pick.Kind == MapPickKind.Giant ? pick.Giant.Radius : pick.Kind == MapPickKind.Body ? pick.Body.BoundingRadius : pick.Kind == MapPickKind.Field ? pick.Field.Reach : pick.Kind == MapPickKind.Rock ? pick.Rock.Radius : pick.Kind == MapPickKind.Waypoint && pick.WayRadius > 0.0 ? pick.WayRadius : -1.0;
         if (radius >= 0.0) sb.Append("Radius   ").Append(Distance(radius)).Append('\n');
         if (haveShip) sb.Append("Distance   ").Append(Distance(GalacticPosition.Distance(shipAt, at))).Append(" from you\n");
         Long3 s = at.Sector;
@@ -481,7 +493,7 @@ public sealed partial class MapScreen
     void AddPin(GalacticPosition at, Color colour, string label)
     {
         Project(Rel(at), out float sx, out float sy, out bool behind);
-        float left = (WaypointLeft + WaypointWidth + 12f) * uiScale + 12f, right = screenW - (PanelWidth + PanelRight + 28f) * uiScale, top = 96f * uiScale, bottom = screenH - 136f * uiScale; // above the hint box
+        float left = (LeftTaken + 12f) * uiScale + 12f, right = screenW - (PanelWidth + PanelRight + 28f) * uiScale, top = 96f * uiScale, bottom = screenH - 136f * uiScale; // above the hint box
         if (!MapPins.EdgePin(sx, screenH - sy, behind, (left + right) * 0.5f, (top + bottom) * 0.5f, left, top, right, bottom, out float px, out float py, out float angle)) return;
         PinItem pin = NextPin();
         pin.Rt.anchoredPosition = new Vector2(px / uiScale, (screenH - py) / uiScale);
@@ -574,13 +586,17 @@ public sealed partial class MapScreen
         }
     }
 
+    /// <summary>Nearer than this the map's centre is on the ship, as far as the map can show.</summary>
+    const double AtShipMetres = 500.0;
+
     bool OnScreen(float sx, float sy) => sx > 0f && sx < screenW && sy > 0f && sy < screenH;
 
     void RefreshTexts()
     {
         GalacticPosition c = cam.Centre;
-        string centre = "Map centre  <color=#80dbff>sector " + c.Sector.X.ToString(Culture) + ", " + c.Sector.Y.ToString(Culture) + ", " + c.Sector.Z.ToString(Culture) + "</color>"
-            + (haveShip ? "  ·  " + Distance(GalacticPosition.Distance(shipAt, c)) + " from your ship" : "");
+        double fromShip = haveShip ? GalacticPosition.Distance(shipAt, c) : -1.0;
+        string centre = "Sector " + c.Sector.X.ToString(Culture) + ", " + c.Sector.Y.ToString(Culture) + ", " + c.Sector.Z.ToString(Culture)
+            + (fromShip < 0.0 ? "" : "  <color=#8fa3b5>·  " + (fromShip < AtShipMetres ? "at your ship" : Distance(fromShip) + " from your ship") + "</color>");
         if (centre != lastCentreText) { lastCentreText = centre; centreText.text = centre; }
 
         RefreshScoopCard();
@@ -615,9 +631,10 @@ public sealed partial class MapScreen
 
         BodySet set = DrawnBodies;
         int count = set != null ? set.Visible : 0;
-        bodyStatus.text = building != null && sweep != null && sweep.CellsTotal > 0
-            ? "Planets and moons  " + count.ToString("#,0", Culture) + "  ·  sweeping " + Mathf.RoundToInt(BodyProgress * 100f) + "%"
-            : "Planets and moons  " + count.ToString("#,0", Culture);
+        string bodies = "Planets and moons  " + count.ToString("#,0", Culture);
+        if (building != null && sweep != null && sweep.CellsTotal > 0) bodies += "  ·  sweeping " + Mathf.RoundToInt(BodyProgress * 100f) + "%";
+        else if (scanRangeKm > MapScanRules.StationKm) bodies = "Bodies  " + count.ToString("#,0", Culture) + "  ·  stations to " + MapScanRules.StationKm.ToString("0", Culture) + " km";
+        bodyStatus.text = bodies;
     }
 
     /// <summary>The Warp button: the distance to the selection, or why it can't be pressed ("Needs tier 3", "No warp drive"); Cancel warp while a warp aligns or charges.</summary>
@@ -655,6 +672,7 @@ public sealed partial class MapScreen
             case MapPickKind.Field: return pick.Field.Reach + 300.0;
             case MapPickKind.Station: return 400.0;
             case MapPickKind.Waypoint: return pick.Way.Kind == WaypointKind.Comet ? 500.0 : pick.WayRadius + 400.0;
+            case MapPickKind.Rock: return pick.Rock.Radius + 300.0;
             case MapPickKind.Derelict: return 300.0;
             default: return 300.0; // a fleet ship
         }

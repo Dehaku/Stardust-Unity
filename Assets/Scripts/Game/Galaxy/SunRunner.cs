@@ -32,6 +32,9 @@ public sealed class SunRunner : MonoBehaviour
     public static float FlareAt(GalacticPosition at) => Known ? Active.level * FlareRules.Reach(GalacticPosition.Distance(at, Active.healthy.Centre)) : 0f;
     /// <summary>The flare's level now, near the sun.</summary>
     public static float FlareLevel => Known ? Active.level : 0f;
+    /// <summary>How brightly the flare shows now near the sun (looks only: a harmless one shows clearly), and how big its eruption is, which starts with the warning.</summary>
+    public static float FlareSight => Known && Clock != null ? Clock.FlareSight : 0f;
+    public static float Eruption => Known && Clock != null ? Clock.Eruption : 0f;
     /// <summary>The coming or blowing flare is strong enough here to matter.</summary>
     public static bool FlareMatters(GalacticPosition at) =>
         Known && Clock != null && (Clock.Warning || Clock.Striking) && Clock.FlareStrength * FlareRules.Reach(GalacticPosition.Distance(at, Active.healthy.Centre)) >= 0.05f;
@@ -165,8 +168,8 @@ public sealed class SunRunner : MonoBehaviour
         if ((news & SunNews.FlareWarning) != 0 && FlareMatters(here) && strip != null)
         {
             bool harmless = clock.FlareStrength < FlareRules.HarmlessBelow;
-            strip.Toast("SOLAR FLARE IN " + Mathf.CeilToInt((float)clock.FlareIn) + " SECONDS", harmless ? "A weak one: harmless, only a sight" :
-                        "A " + FlareRules.Word(clock.FlareStrength) + " one: get behind a planet, a moon or a big rock, or have a Shield generator on", harmless ? Ui.Accent : Ui.Amber, 8f);
+            strip.Toast("SOLAR FLARE IN " + Mathf.CeilToInt((float)clock.FlareIn) + " SECONDS", harmless ? "A harmless one. Look at the sun to watch it erupt" :
+                        "A " + FlareRules.Word(clock.FlareStrength) + " one: get behind a planet, a moon or a big rock, or have a Shield generator on", harmless ? Ui.Accent : Ui.Amber, 10f);
         }
         // The letters wait for a moment with nothing else up, and for a flare to pass.
         if (cardAt < 0f || Time.unscaledTime < cardAt || StoryCard.IsOpen || ConfirmDialog.IsOpen || Pilot.Ship == null || clock.Warning || clock.Striking) return;

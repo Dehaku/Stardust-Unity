@@ -525,6 +525,7 @@ public class TowingTether : MonoBehaviour, IPartPanelSource
         Vector3 centre = latchedRb.worldCenterOfMass;
         Vector3 toZone = zonePosition - centre;
         float distance = toZone.magnitude;
+        if (zone == null) return CarryAhead(zonePosition, rotation * (Quaternion.Inverse(transform.rotation) * AimForward), centre);
         float feedSpeed = approachSpeedPerTier * (grinder != null ? grinder.Tier : 1);
 
         // The gap between the zone's front face and the rock, along the line to the body's centre (voxel ray, a few
@@ -564,6 +565,53 @@ public class TowingTether : MonoBehaviour, IPartPanelSource
         latchedRb.AddForce(force, ForceMode.Force);
         shipBody.AddForce(-force, ForceMode.Force); // equal and opposite
         return force.magnitude;
+    }
+
+    /// <summary>How hard a rock is held in front of a ship with no grinder, in m/s²: enough to come round with the ship as it turns.</summary>
+    const float CarryAcceleration = 8f;
+    const float CarryGap = 0.75f;
+
+    /// <summary>
+    /// Held mode on a ship with no grinder (a Clamp): the rock is carried just in front of the beam, turning with the ship. One that has swung beside or
+    /// behind the nose is brought round the ship and back to the front. Returns the size of the force used, in newtons.
+    /// </summary>
+    float CarryAhead(Vector3 beam, Vector3 forward, Vector3 centre)
+    {
+        // From the rock's middle to its skin on this side (a voxel ray a few times a second: rocks are uneven).
+        Vector3 off = centre - beam;
+        float along = Vector3.Dot(off, forward);
+        heldGapTimer -= Time.fixedDeltaTime;
+        if (heldGapTimer <= 0f || float.IsInfinity(heldGap))
+        {
+            heldGapTimer = 0.1f;
+            float reach = off.magnitude;
+            heldGap = along > 0f && reach > 1e-2f && BodyRaycast.Raycast(new Ray(beam, off / reach), reach, shipBody, out BodyHit hit)
+                ? reach - hit.distance : (float)BodyResolution.RadiusOfMass(latchedBody.VisibleMass); // here: middle to skin
+        }
+        float skin = heldGap;
+        Vector3 want = beam + forward * (skin + CarryGap);
+        if (along < 0f)
+        {
+            // Round the outside of the ship, not through it: out to its side first, then forward.
+            Vector3 side = off - forward * along;
+            float wide = side.magnitude, clear = (assembly != null && assembly.Stats != null ? assembly.Extent * 0.5f : 5f) + skin;
+            Vector3 outward = wide > 0.1f ? side / wide : rotationUp(forward);
+            want = beam + outward * clear + forward * (wide > clear * 0.7f ? skin + CarryGap : along);
+        }
+
+        Vector3 to = want - centre;
+        float left = to.magnitude;
+        float limit = Mathf.Min(CarryAcceleration, maxForce * Strength / Mathf.Max(0.01f, latchedRb.mass));
+        Vector3 target = shipBody.GetPointVelocity(centre);
+        if (left > 1e-3f) target += to / left * Mathf.Min(holdCloseSpeed, Mathf.Min(left * 1.5f, Mathf.Sqrt(limit * left)));
+        Vector3 accel = Vector3.ClampMagnitude((target - latchedRb.linearVelocity) * 4f, limit);
+        if (!IsFinite(accel)) return 0f;
+        Vector3 force = accel * latchedRb.mass;
+        latchedRb.AddForce(force, ForceMode.Force);
+        shipBody.AddForce(-force, ForceMode.Force); // equal and opposite
+        return force.magnitude;
+
+        static Vector3 rotationUp(Vector3 f) => Vector3.Cross(f, Mathf.Abs(f.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
     }
 
     // ------------------------------------------------------------------ beam

@@ -76,6 +76,9 @@ public static class QuestDesk
     public static string RewardText(JobOffer o) => Pay(o.PaysPart, o.RewardPart, o.PaysBlueprint, o.Blueprint, o.Reward);
     public static string RewardText(ActiveJob j) => Pay(j.PaysPart, j.RewardPart, State != null && !j.PaysPart && State.Jobs.PaysInKind(j), j.Blueprint, j.Reward);
 
+    /// <summary>What counts for a craft order, in plain words.</summary>
+    public const string CraftRule = "Must be made in your own Factory after you accept. Bought parts don't count.";
+
     /// <summary>One line on how an offer works and pays.</summary>
     public static string HowText(JobOffer o)
     {
@@ -84,7 +87,7 @@ public static class QuestDesk
         switch (o.Kind)
         {
             case JobKind.Chain: return "Three jobs, each bigger. Then pick one of " + o.Choices.Length + " blueprints";
-            case JobKind.Craft: return "Only parts your own Factories make from now on count";
+            case JobKind.Craft: return CraftRule;
             case JobKind.Clearing: return "Harvest them all: pays when the last is gone";
             default: return "Partial deliveries count";
         }
@@ -118,6 +121,7 @@ public static class QuestDesk
             foreach (JobKind k in Kinds) h = h * 31 + state.Jobs.Completed(station.JobKey, k) * 2 + (state.Jobs.Find(station.JobKey, k) != null ? 1 : 0);
             h = h * 31 + state.Stations.QuestOf(station.JobKey).Points;
             h = h * 31 + (state.Stations.Target != null ? state.Stations.Target.Part.Slot + 1 : 0);
+            h = h * 31 + (state.ChainsHeldBack ? 1 : 0) + (state.CraftHeldBack ? 2 : 0);
             foreach (PartKind k in BlueprintKinds) h = h * 31 + state.Blueprints.Top(k);
             BodyRequest request = station.Request;
             return h * 31 + (request != null ? request.MinMass * 64 + (int)request.Wanted : 0);
@@ -192,8 +196,8 @@ public static class QuestDesk
         Ship ship = Player.Active.Ship;
         QuestStation station = Find(job.StationKey);
         bool craft = job.Task == JobKind.Craft, inKind = state.Jobs.PaysInKind(job);
-        string what = craft ? job.Part.Name : MatterInfo.DisplayName(job.Wanted), given;
-        int pay, done = state.Jobs.CompletedTotal;
+        string what = craft ? job.Part.Name : MatterInfo.DisplayName(job.Wanted), given, title = Title(job, false);
+        int pay, done = state.Jobs.CompletedTotal, step = job.Step;
         if (craft)
         {
             pay = state.Jobs.HandInParts(job, ship.Hold, Door(ship), out int count);
@@ -209,8 +213,9 @@ public static class QuestDesk
         state.AddCredits(pay);
         bool finished = state.Jobs.CompletedTotal > done;
         if (finished) station.NoteJobDone();
-        Player.Active.Say("Delivered " + given + what + (inKind ? "" : ": +" + N(pay) + " credits") + (finished ? ". Job complete" : ""));
-        GiveOwedParts();
+        if (finished) TellDone(job.Kind == JobKind.Chain ? "JOB CHAIN COMPLETE" : "JOB COMPLETE", pay, title);
+        else if (job.Step != step) TellDone("CHAIN STEP DONE", pay, title);
+        else Player.Active.Say("Delivered " + given + what + (inKind ? "" : ": +" + N(pay) + " credits"));
         Player.Active.Save();
     }
 
@@ -222,20 +227,20 @@ public static class QuestDesk
 
     /// <summary>
     /// Hands over the parts finished jobs won (a Specialized producer): into the flown ship's cargo when it has room, else into the player's part list (Player
-    /// moves those into a ship's bays as soon as there is room).
+    /// moves those into a ship's bays as soon as there is room). Adds to Told what to say of each.
     /// </summary>
-    public static void GiveOwedParts()
+    static void GiveOwedParts(List<string> told)
     {
         PlayerState state = State;
         if (state == null || state.Jobs.OwedParts.Count == 0) return;
         Ship ship = Player.Active.Ship;
         foreach (PartType part in state.Jobs.TakeOwedParts())
         {
-            if (ship != null && ship.Hold.HasRoomFor(part) && ship.Hold.DepositPart(part, 1, Door(ship), true)) Player.Active.Say(part.Name + " is in your cargo");
+            if (ship != null && ship.Hold.HasRoomFor(part) && ship.Hold.DepositPart(part, 1, Door(ship), true)) told.Add(part.Name + " is in your cargo");
             else
             {
                 state.Parts.Give(part.Kind, 1, part.Tier);
-                Player.Active.Say(part.Name + " is waiting for room in your cargo");
+                told.Add(part.Name + " is waiting for room in your cargo");
             }
         }
     }
@@ -254,6 +259,40 @@ public static class QuestDesk
     }
 
     // ------------------------------------------------------------------ prizes and news
+
+    /// <summary>The news of a finished job stays up this long, as it is easily missed (the user, 2026-12-24); a click puts it away at once.</summary>
+    public const float DoneSeconds = 30f;
+    /// <summary>The most that fits on a toast's second line; what doesn't goes to F1's Messages tab.</summary>
+    const int DoneLetters = 140;
+    static readonly Color DoneColour = new Color(0.82f, 0.58f, 1f);
+
+    /// <summary>
+    /// Announces a finished job, or a chain's step: gives the part it won and shows it all in one long toast (its title, the part, a level reached, a blueprint won), so
+    /// that none of the news takes the rest's place.
+    /// </summary>
+    public static void TellDone(string head, int credits, string title)
+    {
+        var lines = new List<string> { title };
+        GiveOwedParts(lines);
+        List<string> news = State?.TakeQuestNews();
+        if (news != null) lines.AddRange(news);
+        ShowDone(head, credits, lines);
+    }
+
+    /// <summary>Shows a long toast that a click puts away: a headline with the credits, and as many of these lines as fit.</summary>
+    public static void ShowDone(string head, int credits, List<string> lines)
+    {
+        if (credits > 0) head += "   <color=#" + ColorUtility.ToHtmlStringRGB(Ui.Good) + ">+" + N(credits) + " CR</color>";
+        string detail = "";
+        foreach (string line in lines)
+        {
+            if (detail.Length == 0) detail = line;
+            else if (detail.Length + line.Length <= DoneLetters) detail += "   ·   " + line;
+            else MessageLog.Add(line, MessageKind.Good);
+        }
+        if (HudStrip.Instance != null) HudStrip.Instance.Toast(head, detail, DoneColour, DoneSeconds, true);
+        else if (Player.Active != null) Player.Active.Say(head + "  " + detail);
+    }
 
     /// <summary>Takes one of a finished chain's blueprints.</summary>
     public static bool Choose(BlueprintChoice choice, PartType part)

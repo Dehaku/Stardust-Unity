@@ -23,6 +23,11 @@ public sealed class OfferContext
     public Blueprints Owned;
     /// <summary>The target blueprint when this station is the one it is to come from; null otherwise.</summary>
     public PartType? Target;
+    /// <summary>
+    /// The First Hour hasn't got to these yet: no chains, and no craft orders (nor chains, as each has a craft order in it). The other offers are the same as ever, and
+    /// these are what they would have been once the flag goes.
+    /// </summary>
+    public bool NoChains, NoCraft;
 }
 
 /// <summary>
@@ -63,6 +68,7 @@ public static class QuestOffers
     public static JobOffer Make(JobKind kind, long stationSeed, int completed, OfferContext context)
     {
         OfferContext c = context ?? new OfferContext();
+        if ((kind == JobKind.Chain && (c.NoChains || c.NoCraft)) || (kind == JobKind.Craft && c.NoCraft)) return null;
         switch (kind)
         {
             case JobKind.Delivery:

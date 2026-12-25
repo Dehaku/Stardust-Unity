@@ -18,7 +18,7 @@ public sealed partial class MapScreen
     static readonly Color SelectColour = new Color(1f, 0.9f, 0.5f);
 
     const int GridSegments = 10, RulerSegments = 24, MaxTrailDots = 900;
-    const float GridPeak = 0.17f, RulerPeak = 0.4f, TickSpacingKm = 100f;
+    const float GridPeak = 0.17f, RulerPeak = 0.4f;
 
     MapBatch lines, sprites;
     readonly double[] centreKm = new double[3];
@@ -42,7 +42,7 @@ public sealed partial class MapScreen
         centreKm[2] = c.Sector.Z * 2.0 + c.Offset.Z * 0.001;
         float half = scanRangeKm;
 
-        float spacing = scanRangeKm <= 100f ? 10f : (scanRangeKm <= 330f ? 25f : 50f);
+        float spacing = MapScanRules.GridKm(scanRangeKm);
         if (showGrid[0]) AddGrid(0, 2, half, spacing, GridPlaneXZ);
         if (showGrid[1]) AddGrid(0, 1, half, spacing, GridPlaneXY);
         if (showGrid[2]) AddGrid(2, 1, half, spacing, GridPlaneZY);
@@ -110,18 +110,18 @@ public sealed partial class MapScreen
                 lines.Line(along * t0, along * t1, Px(colour, f0), Px(colour, f1));
                 t0 = t1; f0 = f1;
             }
-            double cc = centreKm[axis];
-            long k0 = (long)System.Math.Ceiling((cc - half) / TickSpacingKm), k1 = (long)System.Math.Floor((cc + half) / TickSpacingKm);
+            double cc = centreKm[axis], every = MapScanRules.TickKm(scanRangeKm);
+            long k0 = (long)System.Math.Ceiling((cc - half) / every), k1 = (long)System.Math.Floor((cc + half) / every);
             float tick = Mathf.Max(1.5f, half * 0.01f);
             for (long k = k0; k <= k1; k++)
             {
-                float rel = (float)(k * (double)TickSpacingKm - cc);
+                float rel = (float)(k * every - cc);
                 float fade = MapStyle.GridFade(Mathf.Abs(rel), half, 0.8f);
                 if (fade < 0.02f) continue;
                 Vector3 at = along * rel;
                 Vector3 off = default; off[across] = tick;
                 lines.Line(at - off, at + off, Px(colour, fade));
-                int value = (int)(k * (long)TickSpacingKm);
+                int value = (int)(k * (long)every);
                 if (!tickText.TryGetValue(value, out string text)) tickText[value] = text = value.ToString();
                 ticks.Add(new TickLabel { Rel = at + off, Text = text, Colour = new Color(colour.r, colour.g, colour.b, Mathf.Clamp01(fade * 1.6f)) });
             }
@@ -137,13 +137,13 @@ public sealed partial class MapScreen
         {
             Star a = stars[links[i].a], b = stars[links[i].b];
             double da = GalacticPosition.Distance(a.Centre, cam.Centre), db = GalacticPosition.Distance(b.Centre, cam.Centre);
-            if (da > range || db > range) continue;
+            if (!InRange(a.Centre) || !InRange(b.Centre)) continue;
             lines.Line(Rel(a.Centre), Rel(b.Centre), Px(LinkColour, 0.2f * MapStyle.StarDim(da, range)), Px(LinkColour, 0.2f * MapStyle.StarDim(db, range)));
         }
     }
 
     static readonly Color OrbitColour = new Color(0.55f, 0.72f, 1f), BeltColour = new Color(0.86f, 0.74f, 0.56f);
-    /// <summary>Systems whose star is within this of the map's centre show their belts clump by clump; further ones as a plain ring. The orbits of none past OrbitKm.</summary>
+    /// <summary>Systems whose star is within this of the map's centre show their belts clump by clump; further ones as a plain ring. The orbits of none past OrbitKm. The system the centre is in always shows both.</summary>
     const double BeltDetailKm = 260.0, OrbitKm = 420.0;
     const int OrbitSegments = 72;
 
@@ -159,10 +159,11 @@ public sealed partial class MapScreen
             if (d > OrbitKm * 1000.0) break; // nearest first
             SolarSystem system = SolarSystems.At(streamer.Seed, stars[i].Centre);
             Vector3 middle = Rel(system.Centre);
-            float dim = d > range ? 0.35f : MapStyle.StarDim(d, range);
+            bool own = system.Cell == SolarSystems.CellOf(cam.Centre);
+            float dim = d > range && !own ? 0.35f : MapStyle.StarDim(d, range);
             foreach (SystemLane lane in system.Lanes)
             {
-                bool clumps = lane.Belt != null && d <= BeltDetailKm * 1000.0;
+                bool clumps = lane.Belt != null && (own || d <= BeltDetailKm * 1000.0);
                 if (clumps)
                 {
                     Color32 rock = Px(BeltColour, 0.42f * dim);
@@ -252,8 +253,8 @@ public sealed partial class MapScreen
         for (int i = 0; i < stars.Count; i++)
         {
             Star s = stars[i];
+            if (!InRange(s.Centre)) continue;
             double d = GalacticPosition.Distance(s.Centre, cam.Centre);
-            if (d > range) continue;
             float core = MapStyle.StarCorePixels(s.Radius), glow = MapStyle.StarGlowPixels(s.Radius);
             StarKindDef def = s.Def;
             sprites.Sprite(Rel(s.Centre), glow + 1f, MapBatch.SpriteStar, core / (glow + 1f), 0.9f, Px(new Color(def.R, def.G, def.B), MapStyle.StarDim(d, range)));
@@ -266,8 +267,8 @@ public sealed partial class MapScreen
         for (int i = 0; i < giants.Count; i++)
         {
             GasGiant g = giants[i];
+            if (!InRange(g.Centre)) continue;
             double d = GalacticPosition.Distance(g.Centre, cam.Centre);
-            if (d > range) continue;
             DotStyle(MapBodyKind.GasGiant, out float radius, out Color _, out float alpha);
             sprites.Sprite(Rel(g.Centre), radius + 1.5f, MapBatch.SpriteDot, radius / (radius + 1.5f), 0f, Px(GiantColour(g), alpha * MapStyle.StarDim(d, range)));
         }

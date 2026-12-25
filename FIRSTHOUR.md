@@ -35,6 +35,17 @@ selling, Fetch, anchoring, jobs, blueprints).
   station, home planet and engine site are marked while a goal is about them.
 - **The starting ships don't get a Tractor beam:** it is close to an endgame part. Fetch works with the Towing tether. (Stations still sell the beam.)
 
+## Decided (by the user, 2026-12-24)
+- **Hold the player's hand.** The objective glows until the pointer has been over it, and again after about 30 minutes. With the pointer over it, it points
+  at what to use. The right thing glows: a docking arm, a panel's button, a tab, a card.
+- **Goals complete by what happened, not by who is flown:** goal 1 is the ships coming apart, and any rock and either Clamp ship will do.
+- **No docking to feed the grinder.** Grinder 1's own marker blinks while a rock is brought to it.
+- **A second Clamp ship** on the grinder's other side, to play with while the first one fetches.
+- **Blueprints come after crafting.** First the machines are bought and built, then the council gives both blueprints and the raw elements for a Sensor Array
+  and a Drill, to be crafted and built. The checks are only "was it built", not where.
+- **No job chains and no craft orders at quest stations** until the player has made parts (QUESTSTATIONS.md).
+- **The last goal always guides to ordering the Steel and Glass,** even when they are in the hold.
+
 ## Decided by Claude (2026-12-22), open to change
 These were my calls, made while the user was away. Change any of them freely.
 - **All three starts were built, not only Standard.**
@@ -54,37 +65,36 @@ These were my calls, made while the user was away. Change any of them freely.
 ## The starts
 | Start | Ships | Made by |
 |---|---|---|
-| Standard (default) | Grinder 1 (with a Transport bay), Clamp 1 and Tug 1, docked together; you start flying Tug 1 | `FleetManager.MakeStartPilotedShip`, `AddStartFleet` |
+| Standard (default) | Grinder 1 (with a Transport bay), Clamp 1 on its right, Clamp 2 (its mirror) on its left and Tug 1 behind, docked together; you start flying Tug 1 | `FleetManager.MakeStartPilotedShip`, `AddStartFleet` |
 | (Almost) Nothing | One small drill ship, "Drill 1" (16 parts: Drill 1 without its Transport bay) | `StarterFleet.SmallDrillVessel` |
-| Fleet | Standard's three, plus Drill 1 and Drill 2 harvesting with their ore unloaded into Grinder 1, plus **Pathfinder** (the Tender with a T3 Warp Drive, a T2 battery, a T2 solar panel and a radiator) | `StarterFleet.PathfinderVessel` |
+| Fleet | Standard's four, plus Drill 1 and Drill 2 harvesting with their ore unloaded into Grinder 1, plus **Pathfinder** (the Tender with a T3 Warp Drive, a T2 battery, a T2 solar panel and a radiator) | `StarterFleet.PathfinderVessel` |
 
 - Grinder 1 has its Transport bay in every new game.
 - A game started any other way (Play pressed in the editor, a ship reset) keeps the old six ships and has no First Hour.
 
 ## The goals
-Standard and Fleet (13 goals, 3,750 credits in all):
+Standard and Fleet (16 goals, 4,150 credits in all):
 
 | # | Chapter | Goal | Reward |
 |---|---|---|---|
-| 1 | Bring it home | Undock Clamp 1 from Grinder 1 (Fleet menu, Pilot, then the Dock key) | 50 |
-| 2 | | Grab a small rock with Clamp 1 | 100 |
-| 3 | | Bring the rock back to Grinder 1 (dock Clamp 1 on its right flank) | 150 |
-| 4 | | Grind 200 Mass | 200 |
-| 5 | | Sell your ore | 200 |
-| 6 | Let the machines work | Order Clamp 1 to Fetch rocks | 150 |
-| 7 | | Anchor Grinder 1 (undock Tug 1 first: a grinder docked under another ship can't anchor) | 100 |
+| 1 | Bring it home | Undock Clamp 1 from Grinder 1 (either Clamp ship, from any ship) | 50 |
+| 2 | | Grab a small rock with Clamp 1 (any rock) | 100 |
+| 3 | | Bring the rock to Grinder 1 (within 45 m; no docking) | 150 |
+| 4 | | Feed the rock into Grinder 1 (200 Mass ground) | 200 |
+| 5 | | Sell the ore from Grinder 1 (fly it, HOLD tab, pick an ore, Send) | 200 |
+| 6 | Let the machines work | Order a Clamp ship to Fetch rocks | 150 |
+| 7 | | Anchor Grinder 1 (no need to undock the Tug while Grinder 1 is the one flown) | 100 |
 | 8 | | Grind 2,000 Mass | 400 |
 | 9 | | Take a job at a quest station | 200 |
-| 10 | | Buy a blueprint at a quest station | 300 |
-| 11 | | Make a part in a Factory (any part; the hint suggests a Hull, whose blueprint every game starts with) | 400 |
-| 12 | Our star is dying | Visit the home planet (within 2 km of its surface) | 500 |
-| 13 | | Build the Survey camp (300 Steel and 100 Glass, handed over at the engine site) | 1000 |
+| 10 | Make your own | Buy a Factory, a Fabricator and an Assembler | 200 |
+| 11 | | Build the three machines | 200 |
+| 12 | | Craft a Sensor Array and a Drill (the council's gift) | 400 |
+| 13 | | Build the Sensor Array and the Drill | 200 |
+| 14 | | Buy a blueprint at a quest station | 300 |
+| 15 | Our star is dying | Visit the home planet (within 2 km of its surface) | 500 |
+| 16 | | Build the Survey camp (300 Steel and 100 Glass, handed over at the engine site) | 1000 |
 
-(Almost) Nothing has 8 goals:
-- Drill 100 Mass (50);
-- Sell your ore at the trade station (150);
-- Drill 1,000 Mass (300);
-- then the same last five: job, blueprint, Factory, home planet and Survey camp.
+(Almost) Nothing has 11 goals: drill 100 Mass (50), sell your ore at the trade station (150), drill 1,000 Mass (300), then the same goals from 9 on.
 
 ## How it works
 - **Rules** (Stardust.Core, no UnityEngine): `Core/Quests/FirstHour.cs`, tested in `Tests/EditMode/FirstHourTests.cs` and
@@ -92,7 +102,11 @@ Standard and Fleet (13 goals, 3,750 credits in all):
   - `FirstHourPlan.For(start)` gives the goals.
   - `FirstHour.Advance(facts, completed)` moves on and adds the rewards paid. Several "state" goals (undocked, latched) can complete in one
     call. Amounts such as Mass ground count only from when their goal began.
-  - `FirstHourData.version` 2 has the Factory goal: `StepOf` keeps an older save on the goal it was at. Raise the version when a goal is put in or taken out.
+  - `FirstHourData.version` is 3: `StepOf` puts an older save at the same goal, or at goal 10 when it was at the blueprint or Factory goal. Raise the version when a goal is put in or taken out.
+  - `FirstHourGuide` (Core, tested in `FirstHourGuideTests.cs`): for a goal and how things stand (`GuideState`), the hint, the mark and the keys of the
+    controls to light up, from the last thing to press back to the first. Change what the player is told here.
+  - `CouncilGift` (Core): the gift's elements, worked out from the recipes plus a quarter.
+  - `FirstHour.Passed(kind)`: a goal is behind the player (the quest stations ask it).
   - `FirstRock` (Core) finds the place and Mass of the first rock; `AsteroidStreamer.PlaceFirstRock` adds it to a new galaxy and `FirstHour.Rock` remembers its id.
   - The enum is `FirstHourGoal`, because the Game assembly already has a `GoalKind`.
 - **Saving:** in player.json as `firstHour` (`FirstHourData`). JsonUtility always writes nested classes, so an `active` flag says whether
@@ -102,19 +116,24 @@ Standard and Fleet (13 goals, 3,750 credits in all):
   - It saves on each goal, and progress at most every 10 s.
   - It shows the story card once (`IntroShown`).
   - **What it reads:**
-    - docking: `fleet.IsDocked` (goal 1 is "the flown ship is not docked");
-    - grabbing: the flown ship's `Clamps.HeldBodies`, its `Tether.Latched`, or a body in its `Beam` (any meets goal 2);
-    - clamps: `Clamps.HeldBodies` across the grinder's dock group;
+    - docking: a ship with mooring clamps whose dock group has no grinder (`fleet.HasGrinder`);
+    - grabbing: any ship's `Clamps.HeldBodies`, the flown ship's `Tether.Latched`, or a body in its `Beam` (any meets goal 2);
+    - a rock at the grinder: a ship holding one within 45 m of a ship with a grinder;
     - Fetch: `OrderKind.FetchForGrinder`;
     - anchoring: `Anchor.Anchored`;
     - blueprints: the sum of `Blueprints.Top`;
     - grinding, harvesting and selling: the totals `HarvestLog.TotalGround`, `TotalHarvested` and `CargoSale.TotalCredits`;
-    - jobs: `JobLog.AcceptedCount`; parts: `JobLog.PartsMade`; the Survey camp: `StationBook.Engine`;
+    - jobs: `JobLog.AcceptedCount`; parts made: `JobLog.MadeOf(kind)`; machines, sensors and drills: the parts of every ship's design, and the holds; the Survey camp: `StationBook.Engine`;
     - the home planet: the cell (0,0,0) body in the home planet's Mass range.
+- **The guiding** (`FirstHourRunner.Guide.cs`): reads the `GuideState`, asks `FirstHourGuide`, and draws the answer:
+  - **Controls:** a window names its own with `GuideTag.Set(control, key)` (keys in `FirstHourGuide`). The first key whose control is on screen, not greyed
+    out and not scrolled away glows (`UiPulse.Keep`). A new window or button the guiding should reach only needs a tag.
+  - **In the world:** `FirstHourMarker` marks a body (`MarkBody`), a place (`MarkPlace`) or something on a ship (`MarkOn`, a transform read every frame).
+    `FleetMarkers.BlinkId` makes a ship's own marker blink.
+  - **The line** from the objective while the pointer is over it: `FirstHourMarker.Pointer`, on its own canvas over the windows.
+  - **`Wanted`:** the parts a goal is about come first in the Parts tab and the build catalog.
 - **The rest of the UI:**
   - `FirstHourTracker`: the two HUD lines; hints show `{Action}` as the player's bound key;
-  - `FirstHourMarker`: the amber marker. During goals 2 and 3 it is on a rock (the placed one first, else a loose one of 50-500 Mass within 2 km; hidden
-    once the flown ship's clamps hold a rock). For the job, blueprint, home planet and Survey goals it is on the place (`MarkPlace`), with its label above, clear of the station's own;
   - `StoryCard`: the opening card; the ship gets no keys behind it (`ShipControls.StoryBlock`);
   - the start cards on `MainMenu`'s New Game page; `Profiles.CreateProfile(name, creative, start)` hands the start to the new game.
 
@@ -129,7 +148,7 @@ Standard and Fleet (13 goals, 3,750 credits in all):
   - the grind goals counted correctly from fed numbers;
   - the end message shows, and the save keeps the progress.
 
-- Tested in Play on 2026-12-24 by script, through the game's own systems: all 13 Standard goals and the end message (goal 8's Mass was fed in as a number,
+- The 13-goal list was tested in Play on 2026-12-24 by script, through the game's own systems: all 13 Standard goals and the end message (goal 8's Mass was fed in as a number,
   goal 13's Steel and Glass handed over by script); docking Clamp 1 with rocks of 207 and 813 Mass in its clamps; Fetch (FLEET.md); the Fleet drills' ore
   reaching Grinder 1; Pathfinder warping 312 km.
 

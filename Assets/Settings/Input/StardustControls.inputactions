@@ -1049,15 +1049,6 @@
                     "initialStateCheck": false
                 },
                 {
-                    "name": "Creative",
-                    "type": "Button",
-                    "id": "2b7b2b28-c468-4f35-b632-b5d3c7a42d37",
-                    "expectedControlType": "Button",
-                    "processors": "",
-                    "interactions": "",
-                    "initialStateCheck": false
-                },
-                {
                     "name": "PalettePrev",
                     "type": "Button",
                     "id": "db7e41af-f2f9-42a0-975f-ddc5e53667e5",
@@ -1547,17 +1538,6 @@
                     "isPartOfComposite": false
                 },
                 {
-                    "name": "I",
-                    "id": "81598124-ce6e-4c6b-89ad-adbedad35b56",
-                    "path": "<Keyboard>/i",
-                    "interactions": "",
-                    "processors": "",
-                    "groups": "",
-                    "action": "Creative",
-                    "isComposite": false,
-                    "isPartOfComposite": false
-                },
-                {
                     "name": "",
                     "id": "a1ceae66-479d-481f-9a45-ae120190050f",
                     "path": "<Keyboard>/comma",
@@ -1687,6 +1667,15 @@
                     "processors": "",
                     "interactions": "",
                     "initialStateCheck": false
+                },
+                {
+                    "name": "Creative",
+                    "type": "Button",
+                    "id": "2b7b2b28-c468-4f35-b632-b5d3c7a42d37",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
                 }
             ],
             "bindings": [
@@ -1786,6 +1775,17 @@
                     "processors": "",
                     "groups": "",
                     "action": "CloseWindow",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "81598124-ce6e-4c6b-89ad-adbedad35b56",
+                    "path": "<Keyboard>/end",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "Creative",
                     "isComposite": false,
                     "isPartOfComposite": false
                 }

@@ -10,6 +10,8 @@ Read this before changing a Quest station, its jobs, its blueprints or its windo
 - **Jobs pay blueprints of T1 and T2 only**, and one T3 at the end of a chain.
 - **The home station's stock is fixed** in every game, has the Factory, and its locked rewards are hand-picked.
 - Buttons that can't be used look greyed out.
+- **First Hour games** (2026-12-24): job chains and craft orders wait until the player has made a part (`PlayerState.ChainsHeldBack`, `CraftHeldBack`); a First Hour
+  hidden in Settings holds nothing back. Clearing jobs show their bodies from the start, and a finished job's note stays 30 s or until clicked.
 
 ## The rules (Stardust.Core, tested in `QuestStationTests`, `BlueprintStockTests`, `JobsTests`)
 | What | Where | Numbers |
@@ -31,6 +33,7 @@ Read this before changing a Quest station, its jobs, its blueprints or its windo
   not `Kind`, when what matters is the work.
 - **Parts made** are told by `CraftingBay.PartMade` (every ship's Factories) and `EngineProject.PartMade` (the planet's Works), to `JobLog.NotePartMade`.
 - **What a finished job gives** happens in one place, `PlayerState.OnJobDone`: standing, the blueprint, and news lines the game shows (`QuestDesk.Tell`).
+  Say that a job is finished only through `QuestDesk.TellDone` / `ShowDone`.
 - **Saves:** standing, visited stations and the target are in `StationBookData` (`quests`, `target*`). A save from before (`questsSaved` false) gets a point for
   every job done, and keeps the locked blueprints its handed-in Mass had opened.
 

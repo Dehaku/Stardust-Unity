@@ -42,6 +42,7 @@ public sealed partial class EnginePanel : MonoBehaviour
         instance.open = true;
         instance.remote = false;
         instance.nextRefresh = 0f;
+        instance.StartOnProject();
         instance.root.gameObject.SetActive(true);
     }
 
@@ -219,6 +220,18 @@ public sealed partial class EnginePanel : MonoBehaviour
         status = Ui.Label(panel, "", 15f, Ui.Dim);
         status.rectTransform.BottomBand(Pad, Pad, 10f, 28f);
         BuildTrash();
+        Show(Page.Project);
+    }
+
+    /// <summary>The game the window was last opened in. This window outlives a game, so its tab would too.</summary>
+    WeakReference<PlayerState> openedIn;
+
+    /// <summary>The first time it opens in a game it shows the Project tab; after that, the tab it was left on.</summary>
+    void StartOnProject()
+    {
+        PlayerState state = Player.Active != null ? Player.Active.State : null;
+        if (state == null || (openedIn != null && openedIn.TryGetTarget(out PlayerState last) && ReferenceEquals(last, state))) return;
+        openedIn = new WeakReference<PlayerState>(state);
         Show(Page.Project);
     }
 

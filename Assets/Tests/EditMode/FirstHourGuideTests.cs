@@ -1,0 +1,117 @@
+using System.Collections.Generic;
+using NUnit.Framework;
+
+/// <summary>What the First Hour says, marks and lights up as things stand (FirstHourGuide).</summary>
+public class FirstHourGuideTests
+{
+    static Goal Of(FirstHourGoal kind, StartKind start = StartKind.Standard)
+    {
+        foreach (Goal g in FirstHourPlan.For(start)) if (g.Kind == kind) return g;
+        Assert.Fail("no " + kind);
+        return null;
+    }
+
+    static GuideState Standard() => new GuideState { GrinderId = 2, ClampId = 3 };
+
+    [Test] public void EveryGoalOfEveryStartHasAHintWithKnownKeys()
+    {
+        var actions = new HashSet<string> { "Clamp", "Fleet", "Hold", "Crafting", "BuildMode", "Map", "Interact", "Fire" };
+        foreach (StartKind start in new[] { StartKind.Standard, StartKind.Nothing, StartKind.Fleet })
+            foreach (Goal g in FirstHourPlan.For(start))
+                foreach (GuideState s in new[] { default, Standard(), new GuideState { GrinderId = 2, FlyingClamp = true, FlyingGrinder = true, Building = true, AtTradeStation = true, Want = PartKind.Drill, Order = Matter.Glass, RoomNeeded = 3.2f } })
+                {
+                    GuideStep step = FirstHourGuide.For(g, s);
+                    Assert.IsNotEmpty(step.Hint, g.Title);
+                    Assert.IsNotNull(step.Glow, g.Title);
+                    int at = 0;
+                    while ((at = step.Hint.IndexOf('{', at)) >= 0)
+                    {
+                        int end = step.Hint.IndexOf('}', at);
+                        Assert.IsTrue(actions.Contains(step.Hint.Substring(at + 1, end - at - 1)), step.Hint);
+                        at = end;
+                    }
+                }
+    }
+
+    [Test] public void UndockingPointsAtTheArmAndItsButtonOnly()
+    {
+        var s = Standard();
+        s.ArmKeyA = FirstHourGuide.UndockKey(3, 9);
+        s.ArmKeyB = FirstHourGuide.UndockKey(2, 14);
+        GuideStep step = FirstHourGuide.For(Of(FirstHourGoal.Undock), s);
+        Assert.AreEqual(GuideMark.ClampArm, step.Mark);
+        CollectionAssert.AreEqual(new[] { "panel:undock:3:9", "panel:undock:2:14" }, step.Glow); // never the Tug's link
+    }
+
+    [Test] public void ThePlayerIsSentToTheRightShipFirst()
+    {
+        GuideStep tow = FirstHourGuide.For(Of(FirstHourGoal.Tow), Standard());
+        Assert.AreEqual(GuideMark.ClampShip, tow.Mark);
+        StringAssert.Contains("Clamp 1", tow.Hint);
+        CollectionAssert.Contains(tow.Glow, FirstHourGuide.PilotKey(3));
+        var s = Standard(); s.FlyingClamp = true;
+        Assert.AreEqual(GuideMark.Rock, FirstHourGuide.For(Of(FirstHourGoal.Tow), s).Mark);
+
+        GuideStep sell = FirstHourGuide.For(Of(FirstHourGoal.Sell), s);
+        StringAssert.Contains("Grinder 1", sell.Hint);
+        CollectionAssert.Contains(sell.Glow, FirstHourGuide.PilotKey(2));
+        s = Standard(); s.FlyingGrinder = true;
+        CollectionAssert.AreEqual(new[] { FirstHourGuide.HoldSendKey, FirstHourGuide.HoldSquaresKey, FirstHourGuide.HoldTabKey }, FirstHourGuide.For(Of(FirstHourGoal.Sell), s).Glow);
+        Assert.AreEqual(GuideMark.TradeStation, FirstHourGuide.For(Of(FirstHourGoal.Sell, StartKind.Nothing), default).Mark);
+    }
+
+    [Test] public void TheGrindersMarkerBlinksWhileARockIsBroughtToIt()
+    {
+        var s = Standard(); s.HoldingRock = true;
+        GuideStep bring = FirstHourGuide.For(Of(FirstHourGoal.ClampAtGrinder), s);
+        Assert.IsTrue(bring.BlinkGrinder);
+        Assert.AreEqual(GuideMark.None, bring.Mark);
+        Assert.AreEqual(GuideMark.Rock, FirstHourGuide.For(Of(FirstHourGoal.ClampAtGrinder), Standard()).Mark, "it got away");
+        GuideStep feed = FirstHourGuide.For(Of(FirstHourGoal.Grind), s);
+        Assert.AreEqual(GuideMark.GrinderMouth, feed.Mark);
+        StringAssert.DoesNotContain("dock", feed.Hint.ToLowerInvariant());
+    }
+
+    [Test] public void BuyingPlacingAndOrderingFollowTheNextPart()
+    {
+        var s = Standard(); s.Want = PartKind.Fabricator;
+        Assert.AreEqual(GuideMark.TradeStation, FirstHourGuide.For(Of(FirstHourGoal.BuyMachines), s).Mark);
+        s.AtTradeStation = true;
+        GuideStep buy = FirstHourGuide.For(Of(FirstHourGoal.BuyMachines), s);
+        Assert.AreEqual(FirstHourGuide.PartBuyKey(PartKind.Fabricator), buy.Glow[0]);
+        StringAssert.Contains("Fabricator", buy.Hint);
+
+        s.Building = true;
+        Assert.AreEqual(FirstHourGuide.BuildTileKey(PartKind.Fabricator), FirstHourGuide.For(Of(FirstHourGoal.BuildMachines), s).Glow[0]);
+        s.WantInHand = true;
+        Assert.IsEmpty(FirstHourGuide.For(Of(FirstHourGoal.BuildMachines), s).Glow);
+        s.Want = PartKind.SensorArray;
+        StringAssert.Contains("top", FirstHourGuide.For(Of(FirstHourGoal.BuildGift), s).Hint);
+        s.Want = PartKind.Drill;
+        StringAssert.Contains("front", FirstHourGuide.For(Of(FirstHourGoal.BuildGift), s).Hint);
+        Assert.AreEqual(FirstHourGuide.PartOrderKey(PartKind.Drill), FirstHourGuide.For(Of(FirstHourGoal.MakePart), s).Glow[0]);
+        s.RoomNeeded = 12.3f;
+        StringAssert.Contains("13 Mass", FirstHourGuide.For(Of(FirstHourGoal.MakePart), s).Hint);
+    }
+
+    [Test] public void TheSurveyCampAsksForBothOrdersThenTheSite()
+    {
+        var s = Standard(); s.Order = Matter.Steel;
+        GuideStep steel = FirstHourGuide.For(Of(FirstHourGoal.SurveyCamp), s);
+        StringAssert.Contains("order 300", steel.Hint);
+        s.Order = Matter.Glass;
+        StringAssert.Contains("order 100", FirstHourGuide.For(Of(FirstHourGoal.SurveyCamp), s).Hint);
+        s.Order = null;
+        Assert.AreEqual(GuideMark.EngineSite, FirstHourGuide.For(Of(FirstHourGoal.SurveyCamp), s).Mark);
+    }
+
+    [Test] public void TheHomeStationAlwaysSellsTheThreeMachines()
+    {
+        foreach (PartKind k in CouncilGift.Machines)
+        {
+            bool sold = false;
+            foreach (StockOffer o in TradeRules.Generate(0, "home")) if (o.Kind == StockKind.Part && o.Part == k && o.Tier == 1 && o.Lock < 0) sold = true;
+            Assert.IsTrue(sold, k.ToString());
+        }
+    }
+}

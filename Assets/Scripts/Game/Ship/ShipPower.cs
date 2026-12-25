@@ -68,6 +68,8 @@ public class ShipPower : MonoBehaviour, IPowerRequester, IPartPanelSource
     public float Generation { get { PowerNetwork n = Network; return n != null ? n.Generation : OwnGeneration; } }
     /// <summary>What this ship's own generators make now, in kW.</summary>
     public float OwnGeneration => solarKW + thermalKW;
+    /// <summary>What this ship's own generators make now without starlight, in kW.</summary>
+    public float SunlessGeneration => thermalKW;
     /// <summary>What the Thermal generators make now, in kW of electricity (they need heat in their part).</summary>
     public float ThermalKW => thermalKW;
     /// <summary>What the Thermal generators would make at their caps, in kW.</summary>
@@ -161,6 +163,7 @@ public class ShipPower : MonoBehaviour, IPowerRequester, IPartPanelSource
         solarMax = stats.SolarOutput;
         thermalMax = stats.ThermalOutput;
         dirty = true;
+        sunWaysStale = true;
     }
 
     bool IsShutdown(ShipPart part) => assembly.Heat != null && assembly.Heat.IsShutdown(part);
@@ -235,6 +238,98 @@ public class ShipPower : MonoBehaviour, IPowerRequester, IPartPanelSource
         Vector3 dir = sun != null ? -sun.transform.forward : fallbackStarDirection.normalized;
         rays.Add(new ShipExposure.LightRay((toShip * dir).ToVec3(), 1f));
         return rays;
+    }
+
+    // ------------------------------------------------------------------ the best way to face
+
+    readonly List<SolarFacing.Way> sunWays = new List<SolarFacing.Way>();
+    readonly List<ShipPart> working = new List<ShipPart>();
+    int workingKey;
+    bool sunWaysStale = true;
+
+    /// <summary>Lists the solar generators that work (switched on, not shut down for heat); true when they aren't the ones the best facing was worked out for.</summary>
+    bool RefreshWorking()
+    {
+        working.Clear();
+        int key = 17;
+        for (int i = 0; i < panels.Count; i++)
+        {
+            ShipPart p = panels[i];
+            if (IsShutdown(p) || !IsOn(p)) continue;
+            working.Add(p);
+            key = unchecked(key * 31 + p.Id + 1);
+        }
+        bool stale = sunWaysStale || key != workingKey;
+        workingKey = key;
+        return stale;
+    }
+
+    /// <summary>
+    /// How the ship should be turned for its solar generators to make the most from the strongest star here, with the smallest turn from Present, and what
+    /// they would make then in kW. False (and Present) with no working generator or no star in view. The facing itself is kept until the parts change.
+    /// </summary>
+    public bool SunFacing(Quaternion present, out Quaternion facing, out float kW)
+    {
+        facing = present; kW = 0f;
+        if (assembly == null || assembly.Design == null) return false;
+        if (RefreshWorking()) { SolarFacing.Ways(assembly.Design, working, sunWays); sunWaysStale = false; }
+        if (sunWays.Count == 0 || !StrongestLight(out Vector3 toward, out float strength)) return false;
+        SolarFacing.Way way = SolarFacing.Nearest(sunWays, (Quaternion.Inverse(present) * toward).ToVec3());
+        kW = way.Output * strength;
+        Quat4 q = SolarFacing.Turn(new Quat4(present.x, present.y, present.z, present.w), way.Toward, toward.ToVec3());
+        facing = new Quaternion(q.X, q.Y, q.Z, q.W);
+        return true;
+    }
+
+    /// <summary>The ship has a solar generator that is switched on and not too hot.</summary>
+    public bool HasWorkingPanel
+    {
+        get
+        {
+            for (int i = 0; i < panels.Count; i++) if (!IsShutdown(panels[i]) && IsOn(panels[i])) return true;
+            return false;
+        }
+    }
+
+    /// <summary>The way to the star that lights the ship most (a world direction) and its strength, after what stands in the way.</summary>
+    bool StrongestLight(out Vector3 toward, out float strength)
+    {
+        CheckStar();
+        toward = default; strength = 0f;
+        if (!haveGalaxy)
+        {
+            Rays(); // finds the scene's sun
+            toward = sun != null ? -sun.transform.forward : fallbackStarDirection.normalized;
+            strength = 1f;
+            return true;
+        }
+        for (int i = 0; i < lights.Count; i++)
+        {
+            EnvelopeRules.StarLight l = lights[i];
+            if (l.Strength <= strength) continue;
+            strength = (float)l.Strength;
+            toward = new Vector3((float)l.Toward.X, (float)l.Toward.Y, (float)l.Toward.Z);
+        }
+        return strength > 0f;
+    }
+
+    /// <summary>0 to 1: how full this ship's own batteries are (Fraction is the whole network's, which counts the ships docked to it).</summary>
+    public float OwnFraction
+    {
+        get
+        {
+            if (assembly == null || assembly.Design == null) return 0f;
+            float held = 0f, room = 0f;
+            IReadOnlyList<ShipPart> parts = assembly.Design.Parts;
+            for (int i = 0; i < parts.Count; i++)
+            {
+                ShipPart p = parts[i];
+                if (p.Kind != PartKind.Battery || !p.Built || !IsOn(p)) continue;
+                held += ChargeOf(p);
+                room += p.EnergyCapacity;
+            }
+            return room > 0f ? held / room : 0f;
+        }
     }
 
     /// <summary>Measures every panel's exposure to the stars from the ship's present turn and adds up what they make.</summary>

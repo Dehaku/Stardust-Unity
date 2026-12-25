@@ -15,12 +15,23 @@ public sealed partial class PlayerState
         Stations.Engine.PartMade = p => Jobs.NotePartMade(p);
     }
 
+    /// <summary>The First Hour is still under way (one put away in the settings holds nothing back) and hasn't got past this goal.</summary>
+    bool Before(FirstHourGoal goal) => FirstHour != null && !FirstHour.Hidden && !FirstHour.Passed(goal);
+    /// <summary>No job chains yet: a new player takes a plain job first (the user, 2026-12-24).</summary>
+    public bool ChainsHeldBack => Before(FirstHourGoal.AcceptJob) || CraftHeldBack;
+    /// <summary>No craft orders yet, nor chains, which have one in them: a new player is shown how to make a part first.</summary>
+    public bool CraftHeldBack => Before(FirstHourGoal.MakePart);
+
     /// <summary>What a station's offers depend on now (see QuestOffers).</summary>
     public OfferContext OffersAt(string stationKey)
     {
         QuestRecord q = Stations.QuestOf(stationKey);
         BlueprintTarget t = Stations.Target;
-        return new OfferContext { Level = q.Level, Theme = q.Theme, Owned = Blueprints, Target = t != null && t.StationKey == stationKey ? t.Part : (PartType?)null };
+        return new OfferContext
+        {
+            Level = q.Level, Theme = q.Theme, Owned = Blueprints, Target = t != null && t.StationKey == stationKey ? t.Part : (PartType?)null,
+            NoChains = ChainsHeldBack, NoCraft = CraftHeldBack,
+        };
     }
 
     /// <summary>The job of a kind a station offers now, or null. Seed is the station's own (QuestStation.JobSeed).</summary>

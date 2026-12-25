@@ -21,12 +21,45 @@ public sealed class FirstHourMarker : MonoBehaviour
     string placeName;
 
     /// <summary>Marks a place instead of a body (used while Target is null): its name, and its radius when it has a surface to measure to.</summary>
-    public void MarkPlace(string name, GalacticPosition at, double radius) { Target = null; placeName = name; place = at; placeRadius = radius; }
+    public void MarkPlace(string name, GalacticPosition at, double radius) { Clear(); placeName = name; place = at; placeRadius = radius; }
+
+    /// <summary>Marks something on a ship (a docking arm, the grinder's open front): a transform that moves with it, read every frame.</summary>
+    public void MarkOn(Transform on, float radius, string name) { Clear(); anchor = on; anchorRadius = radius; anchorName = name; }
+
+    /// <summary>Marks a body.</summary>
+    public void MarkBody(AsteroidBody body) { Clear(); Target = body; }
 
     /// <summary>Marks nothing.</summary>
-    public void Clear() { Target = null; placeName = null; }
+    public void Clear() { Target = null; placeName = null; anchor = null; arm = null; armShip = null; }
 
-    RectTransform canvasRect, root, square, pin;
+    /// <summary>The marked docking arm (null when something else is marked): a right-click anywhere in its square opens it, not the solar panel or thruster in front.</summary>
+    public void MarkArm(Transform on, float radius, string name, Ship ship, ShipPart part) { MarkOn(on, radius, name); armShip = ship; arm = part; }
+
+    /// <summary>The marked docking arm, when the point (screen pixels) is in its square.</summary>
+    public static bool ArmAt(Vector2 screenPoint, out Ship ship, out ShipPart part)
+    {
+        ship = null; part = null;
+        if (active == null || active.arm == null || active.armShip == null || !active.root.gameObject.activeSelf || !active.square.gameObject.activeSelf) return false;
+        if (!RectTransformUtility.RectangleContainsScreenPoint(active.square, screenPoint, null)) return false;
+        ship = active.armShip; part = active.arm;
+        return true;
+    }
+
+    static FirstHourMarker active;
+    Ship armShip;
+    ShipPart arm;
+    Transform anchor;
+    float anchorRadius;
+    string anchorName;
+
+    /// <summary>Where the mark was drawn this frame, in screen pixels; null when nothing is.</summary>
+    public Vector2? DrawnAt { get; private set; }
+
+    /// <summary>A line is drawn from here to there this frame (screen pixels): from the objective under the pointer to what it is about. Null: none.</summary>
+    public (Vector2 from, Vector2 to)? Pointer { get; set; }
+
+    RectTransform canvasRect, root, square, pin, line, lineHead;
+    Image[] lineImages;
     TMP_Text label;
     Canvas canvas;
     Camera cam;
@@ -36,7 +69,7 @@ public sealed class FirstHourMarker : MonoBehaviour
     readonly WaypointSource waypoints = new WaypointSource();
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() => pinSprite = null;
+    static void ResetStatics() { pinSprite = null; active = null; }
 
     void Awake()
     {
@@ -71,12 +104,64 @@ public sealed class FirstHourMarker : MonoBehaviour
         lr.pivot = new Vector2(0.5f, 1f);
         lr.sizeDelta = new Vector2(140f, 20f);
         root.gameObject.SetActive(false);
+        BuildLine();
     }
 
-    void OnEnable() => Waypoints.Register(waypoints);
-    void OnDisable() => Waypoints.Unregister(waypoints);
+    /// <summary>The pointing line has its own canvas, over the windows: what it points at can be a button in one.</summary>
+    void BuildLine()
+    {
+        var go = new GameObject("First Hour pointer UI", typeof(RectTransform), typeof(Canvas));
+        go.transform.SetParent(transform, false);
+        lineCanvas = go.GetComponent<Canvas>();
+        lineCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        lineCanvas.sortingOrder = 70;
+        line = Ui.Node("Line", go.transform);
+        line.anchorMin = line.anchorMax = Vector2.zero;
+        line.pivot = new Vector2(0f, 0.5f);
+        Image bar = Ui.Flat(line, Amber);
+        lineHead = Ui.Node("Head", go.transform);
+        lineHead.anchorMin = lineHead.anchorMax = Vector2.zero;
+        lineHead.pivot = new Vector2(0.5f, 0.5f);
+        lineHead.sizeDelta = new Vector2(26f, 26f);
+        var head = lineHead.gameObject.AddComponent<Image>();
+        head.sprite = PinSprite();
+        head.color = Amber;
+        head.raycastTarget = false;
+        lineImages = new[] { bar, head };
+        go.SetActive(false);
+    }
+
+    Canvas lineCanvas;
+
+    void DrawPointer()
+    {
+        bool on = Pointer.HasValue && (Pointer.Value.to - Pointer.Value.from).sqrMagnitude > 60f * 60f;
+        if (lineCanvas.gameObject.activeSelf != on) lineCanvas.gameObject.SetActive(on);
+        if (!on) return;
+        (Vector2 from, Vector2 to) = Pointer.Value;
+        Vector2 along = (to - from).normalized;
+        Vector2 end = to - along * 26f; // just short of it, so it isn't covered
+        float angle = Mathf.Atan2(along.y, along.x) * Mathf.Rad2Deg;
+        line.position = from;
+        line.localRotation = Quaternion.Euler(0f, 0f, angle);
+        line.sizeDelta = new Vector2(Mathf.Max(0f, (end - from).magnitude - 10f), 3f);
+        lineHead.position = end;
+        lineHead.localRotation = Quaternion.Euler(0f, 0f, angle - 90f);
+        float alpha = 0.55f + 0.45f * Mathf.Sin(Time.unscaledTime * 7f);
+        foreach (Image i in lineImages) i.canvasRenderer.SetAlpha(alpha);
+    }
+
+    void OnEnable() { active = this; Waypoints.Register(waypoints); }
+    void OnDisable() { if (active == this) active = null; Waypoints.Unregister(waypoints); }
 
     void LateUpdate()
+    {
+        DrawnAt = null;
+        Draw();
+        DrawPointer();
+    }
+
+    void Draw()
     {
         waypoints.Begin();
         AsteroidBody body = Target;
@@ -87,13 +172,14 @@ public sealed class FirstHourMarker : MonoBehaviour
             waypoint = waypoints.Add(new WaypointKey(WaypointKind.FirstHour), "Asteroid", Amber, WorldOrigin.ToGalactic(body.transform.position));
             waypoint.ListName = "First Hour rock";
         }
-        else if (placeName != null)
+        // A mark on a ship's part is no waypoint: the click must reach the part under it, not open the marker's menu.
+        else if (anchor == null && placeName != null)
         {
             waypoint = waypoints.Add(new WaypointKey(WaypointKind.FirstHour), placeName, Amber, place);
             waypoint.ListName = "First Hour: " + placeName;
             waypoint.Radius = placeRadius;
         }
-        bool show = waypoint != null && waypoint.Drawable && !MapScreen.IsOpen;
+        bool show = (anchor != null || (waypoint != null && waypoint.Drawable)) && !MapScreen.IsOpen;
         if (show)
         {
             if (cam == null) cam = Camera.main;
@@ -104,8 +190,9 @@ public sealed class FirstHourMarker : MonoBehaviour
         float scale = Mathf.Max(0.01f, canvas.scaleFactor);
         Vector3 camPos = cam.transform.position;
         // A far place is worked out in doubles and seen along its direction, a kilometre off (WorldToScreenPoint has no use for big floats).
-        Vector3 offset = body != null ? body.transform.position - camPos : FromCamera(camPos);
-        float distance = body != null ? offset.magnitude : (float)System.Math.Max(0.0, Metres(camPos) - placeRadius);
+        bool near = body != null || anchor != null; // a thing in the scene, not a far place
+        Vector3 offset = body != null ? body.transform.position - camPos : anchor != null ? anchor.position - camPos : FromCamera(camPos);
+        float distance = near ? offset.magnitude : (float)System.Math.Max(0.0, Metres(camPos) - placeRadius);
         float width = Screen.width, height = Screen.height;
         Vector3 screen = cam.WorldToScreenPoint(camPos + offset);
         bool behind = screen.z <= 0f;
@@ -122,19 +209,21 @@ public sealed class FirstHourMarker : MonoBehaviour
         if (pin.gameObject.activeSelf != off) pin.gameObject.SetActive(off);
         float half = 11f;
         const float LabelHeight = 20f;
-        if (off) { pin.localRotation = Quaternion.Euler(0f, 0f, angle - 90f); label.rectTransform.anchoredPosition = new Vector2(0f, body != null ? -22f : 22f + LabelHeight); }
+        if (off) { pin.localRotation = Quaternion.Euler(0f, 0f, angle - 90f); label.rectTransform.anchoredPosition = new Vector2(0f, near ? -22f : 22f + LabelHeight); }
         else
         {
-            float side = body != null
-                ? JobMarkerMath.SquareSide(JobMarkerMath.ApparentRadius(Mathf.Max(1f, (float)BodyResolution.RadiusOfMass(body.VisibleMass)), distance, cam.fieldOfView, height)) / scale
+            float side = near
+                ? JobMarkerMath.SquareSide(JobMarkerMath.ApparentRadius(Mathf.Max(1f, body != null ? (float)BodyResolution.RadiusOfMass(body.VisibleMass) : anchorRadius), distance, cam.fieldOfView, height)) / scale
                 : 30f;
             half = side * 0.5f;
             square.sizeDelta = new Vector2(side, side);
-            label.rectTransform.anchoredPosition = new Vector2(0f, body != null ? -half - 2f : half + 2f + LabelHeight);
+            label.rectTransform.anchoredPosition = new Vector2(0f, near ? -half - 2f : half + 2f + LabelHeight);
+            square.localScale = Vector3.one * (anchor != null ? 1f + 0.06f * Mathf.Sin(Time.unscaledTime * 6f) : 1f); // on a ship it breathes, to stand out from the hull
         }
-        waypoint.Drawn(root, label, half);
+        DrawnAt = new Vector2(x, y);
+        waypoint?.Drawn(root, label, half);
         int key = distance < 1000f ? Mathf.RoundToInt(distance) : 100000 + Mathf.RoundToInt(distance / 100f);
-        string what = body != null ? "ROCK" : "GOAL";
+        string what = body != null ? "ROCK" : anchor != null ? anchorName : "GOAL";
         if (key != shownKey || !ReferenceEquals(what, shownWhat))
         {
             shownKey = key;

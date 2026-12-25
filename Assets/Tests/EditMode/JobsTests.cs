@@ -197,16 +197,18 @@ public class JobsTests
     }
 
     [Test]
-    public void ShownBodies_SurviveASaveAndOldSavesAreOff()
+    public void ShownBodies_AreOnAtFirstSurviveASaveAndOldSavesAreOff()
     {
         var log = new JobLog();
         ActiveJob job = log.Accept(new JobOffer { Kind = JobKind.Clearing, BodyCount = 2, Reward = 10 }, "A", "Alpha", new[] { "k1", "k2" }, out _);
         Assert.IsNotNull(job);
-        Assert.IsFalse(job.Shown);
-        job.Shown = true;
+        Assert.IsTrue(job.Shown);
         var other = new JobLog();
         other.Apply(JsonUtility.FromJson<JobLogData>(JsonUtility.ToJson(log.ToData())));
         Assert.IsTrue(other.Active[0].Shown);
+        job.Shown = false;
+        other.Apply(JsonUtility.FromJson<JobLogData>(JsonUtility.ToJson(log.ToData())));
+        Assert.IsFalse(other.Active[0].Shown, "hidden stays hidden");
         var old = new JobLog();
         old.Apply(new JobLogData { jobs = new[] { new ActiveJobData { id = 1, kind = (int)JobKind.Clearing, stationKey = "A", bodies = new[] { "k1" } } } });
         Assert.IsFalse(old.Active[0].Shown);

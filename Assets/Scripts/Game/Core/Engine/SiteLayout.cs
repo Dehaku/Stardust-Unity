@@ -43,13 +43,16 @@ public static class SiteLayout
 {
     /// <summary>The grinder's hole. Its lip slopes out to LipRadius, and warning stripes go round it to StripeRadius.</summary>
     public const float MouthRadius = 34f, LipRadius = 37f, StripeRadius = 42f;
-    public const float DeckRadius = 118f, DeckThick = 6f, RimWidth = 3f;
-    /// <summary>The sections other than the grinder stand on this circle.</summary>
-    public const float RingRadius = 88f;
+    public const float DeckRadius = 76f, DeckThick = 6f, RimWidth = 3f;
+    /// <summary>
+    /// The sections other than the grinder stand on this circle, midway between the stripes and the deck's edge. The ring round the hole is 42 m wide, half of what it
+    /// was (the user, 2026-12-24): any narrower and the biggest sections (22 m deep) would hang over its edges.
+    /// </summary>
+    public const float RingRadius = 59f;
     /// <summary>The hole goes straight down to PitTaper, then narrows to PitRadius at its floor.</summary>
     public const float PitTaper = 32f, PitRadius = 15f, PitDepth = 46f;
     /// <summary>The shaft round the hole, and where it widens to carry the deck.</summary>
-    public const float ShaftRadius = 50f, FlareRadius = 74f, FlareDepth = 30f;
+    public const float ShaftRadius = 50f, FlareRadius = 64f, FlareDepth = 30f;
     /// <summary>The cover over the hole before the grinder is built: two halves that slide away into the deck.</summary>
     public const float CoverTop = -2f, CoverThick = 2f, CoverSlide = 34.5f;
     public const int Sides = 64;

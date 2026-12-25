@@ -20,14 +20,15 @@ public sealed partial class SunView
     static float HomeGlow()
     {
         float warning = SunRunner.Clock != null && SunRunner.Clock.Warning ? 0.25f * (0.5f + 0.5f * Mathf.Sin(Time.time * 4f)) : 0f;
-        return (1f - 0.45f * Flicker()) * (1f + 1.6f * SunRunner.FlareLevel + warning) + 8f * SunRunner.Look.Flash;
+        return (1f - 0.45f * Flicker()) * (1f + 1.6f * SunRunner.FlareSight + 0.5f * SunRunner.Eruption + warning) + 8f * SunRunner.Look.Flash;
     }
 
     /// <summary>The scene's light from the home star: it dims less than the panels' share says, so the game stays playable in its last hours.</summary>
-    static float HomeLight()
+    static float HomeLight(double distance)
     {
         SunLook look = SunRunner.Look;
-        return Mathf.Pow(Mathf.Max(0.01f, (float)look.Light), 0.6f) * (1f - 0.3f * Flicker()) * (1f + 0.9f * SunRunner.FlareLevel) + 4f * look.Flash;
+        float flare = Mathf.Max(SunRunner.FlareLevel, FlareRules.Reach(distance) * (0.35f * SunRunner.FlareSight + 0.7f * FrontSwell())); // the swell as its front passes
+        return Mathf.Pow(Mathf.Max(0.01f, (float)look.Light), 0.6f) * (1f - 0.3f * Flicker()) * (1f + 0.9f * flare) + 4f * look.Flash;
     }
 
     /// <summary>A neutron star's two beams: long quads out of its poles, turned about their length to face the camera, swinging round as it spins.</summary>

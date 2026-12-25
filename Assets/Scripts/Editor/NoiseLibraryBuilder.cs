@@ -31,6 +31,9 @@ public static class NoiseLibraryBuilder
         return e;
     }
 
+    /// <summary>A second sound played with the first.</summary>
+    static Entry With(Entry e, string layer) { e.Layer = layer; e.Source += " + " + layer; return e; }
+
     [MenuItem("Stardust/Noise Library (build and open)")]
     public static void BuildAndOpen()
     {
@@ -139,6 +142,23 @@ public static class NoiseLibraryBuilder
 
     static IEnumerable<(NoiseShelfKind, string, string, Entry[])> Shelves()
     {
+        yield return (NoiseShelfKind.DroneLaunch, "Transport drone launch",
+            "A Transport bay launching a drone: launches, engine starts, fly-bys and bursts of steam from the owned packs. The sound starts at the bay and flies off with the drone.",
+            new[]
+            {
+                Pack("Robot launch, clean", "Sci-Fi Game Sound Effects", "scifi_robotic_launch_clean.wav"),
+                Pack("Robot launch, long tail", "Sci-Fi Game Sound Effects", "scifi_robotic_launch_tail.wav"),
+                Pack("Energy launch", "Sci-Fi Game Sound Effects", "scifi_energy_particle_launch_01.wav"),
+                Pack("Energy launch, short", "Sci-Fi Game Sound Effects", "scifi_energy_particle_launch_03.wav"),
+                Pack("Small engine start", "Sci-Fi Effects (FORGE3D)", "engine_start_004.wav"),
+                Pack("Small engine start, quicker", "Sci-Fi Effects (FORGE3D)", "engine_start_005.wav"),
+                Pack("Engine fly-by", "Sci-Fi Effects (FORGE3D)", "engine_flyby_001.wav"),
+                Pack("Engine fly-by, longer", "Sci-Fi Effects (FORGE3D)", "engine_flyby_003.wav"),
+                Pack("Missile launch", "Space Combat Kit", "MissileLaunch.wav"),
+                Pack("Blow-torch boost", "Karts Multiplayer (Photon Fusion)", "BoostSFXBlowTorch.wav"),
+                Pack("Steam burst", "Industrial Sound FX", "Steam_Burst_Release_v1.wav"),
+                With(Pack("Airlock, then an energy launch", "Sci-Fi Game Sound Effects", "scifi_mechanism_airlock_01.wav"), "scifi_energy_particle_launch_04.wav"),
+            });
         yield return (NoiseShelfKind.FusionConverter, "Fusion converter",
             "The Fusion converter running: plasma, energy and engine loops from the owned packs. The Power slider plays it the way the game would, from a trickle to a full gigawatt.",
             new[]

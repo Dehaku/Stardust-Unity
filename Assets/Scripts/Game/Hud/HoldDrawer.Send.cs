@@ -64,6 +64,7 @@ public partial class HoldDrawer
         quote = Ui.Label(sendBox, "", 14f, Ui.Dim, UiWeight.Medium, TextAlignmentOptions.TopLeft);
         quote.textWrappingMode = TextWrappingModes.Normal;
         sendAll = Ui.Button(sendBox, "Send all", UiButton.Primary, () => SendNow(sendOnly), 16f);
+        GuideTag.Set(sendAll, FirstHourGuide.HoldSendKey);
         sendAllMatter = Ui.Button(sendBox, "Send all", UiButton.Chip, SendAllToggle, 14f);
         sendReady = true;
     }

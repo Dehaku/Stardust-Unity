@@ -33,7 +33,7 @@ data sweeps, its warp button, or anything it draws. Positions on the map follow 
   - gas giants, stations (live or generated; a Quest station says its specialty, and your standing once you have docked there), and derelicts you've seen or scanned;
   - the flown ship (with its facing arrow), fleet vessels, and the ship's trail;
   - grids, rulers, star links, a gizmo, edge pins, a hover cube and card.
-- **Active waypoints, on the left** (2026-12-22, `MapScreen.Waypoints.cs`): a line and a switch for every HUD marker there is. A "nearest X" stays in
+- **Active waypoints, a drawer on the left edge** (2026-12-24, closed at first, like the hold's; `MapScreen.Waypoints.cs`): a line and a switch for every HUD marker there is. A "nearest X" stays in
   the list while off (saved in PlayerPrefs, `Stardust.Waypoint.*`); a single thing leaves it, and "Show hidden" brings those back. Clicking a line
   selects the thing and glides there. The markers themselves: MENUS.md.
 - **Every waypoint shows on the map** (2026-12-23, `MapScreen.Marks.cs`): each switched-on one gets a mark, a name and a right-click menu; what the map
@@ -44,9 +44,11 @@ data sweeps, its warp button, or anything it draws. Positions on the map follow 
   A selected star also gets a scoop card (`ScoopTable`).
 - **The right-click menu** (`MapScreen.Menu.cs`, 2026-12-22): a tap of the right button on a thing: Align, Warp, Centre the map here, and what the
   Celestial Engine's sections add (`MenuExtras`: Scan matter, and the Planet laser on a loaded moon or planet). Holding the button still orbits.
+  One list, `MapScreen.OptionsOf`, feeds this menu and the one a right-click on a body opens in flight (`WaypointMenu`, 2026-12-24): add options there. What needs
+  the map open calls `ShowThing` first.
   A line from an engine section starts with its name, as in "[Observatory] Scan matter". Right-clicking a line of the left lists opens the same menu.
 - **The Observatory** (`MapScreen.Observatory.cs`, rules in `Core/Map/FieldSearch.cs`; a section of the Celestial Engine, always on in Creative):
-  - Find fields (top bar) opens a panel in place of the Active waypoints: the 30 nearest fields to the map's centre, any or with a matter as one of
+  - Find fields (top bar) opens a panel beside the Active waypoints' tab, instead of the drawer: the 30 nearest fields to the map's centre, any or with a matter as one of
     the three main ones, within 200 km. They show on the map as clouds in their main ore's colour, only while the panel is open;
   - Scan matter shows a planet's or moon's matters and Mass in the Matter card, from any distance. It reads how the body was made, so what has been
     mined out isn't taken off. It isn't saved;
@@ -81,9 +83,10 @@ data sweeps, its warp button, or anything it draws. Positions on the map follow 
 - **Warp:** the Warp button uses the flown ship's Warp Drive (aligns first). In Creative it always works, at once (`WarpDrive.StartFree`).
 
 ## Scan range and memory (the map caused the worst web OOMs)
-- **With solar systems** the scan range starts at 400 km (`FitScanRange`), so the whole system always shows; planets and moons are swept over all of it,
+- **With solar systems** the scan range starts at 400 km, and the system the map's centre is in always shows whole, whatever the range; planets and moons are swept over all of it,
   a system a step, since there are so few.
-- **Limits:** the scan range is 100-600 km, in 10 km steps. Planets and moons are swept within 330 km of the map centre (`BodyRangeKm`),
+- **Limits** (all in `MapScanRules`, the user asked for wider, 2026-12-24): the scan range is 50-1,200 km with solar systems, 50-800 km in older galaxies, in 10 km steps.
+  Stations stop at 600 km. In older galaxies giants stop at 600 km, and planets and moons are swept within 330 km of the map centre,
   a few field cells per frame (`BodySweep`, 2 cells a step, 2.5 ms budget).
 - **The 2026-12-21 OOM** came from the map. Every 30 km of travel it re-swept every planet cell within 330 km (about 58,000 cells) from
   scratch, because its layout cache forgot everything past 4,000 cells; one minute of that took managed memory from 2.0 to 2.7 GB.

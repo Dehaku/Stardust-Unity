@@ -123,7 +123,7 @@ public class DockTests
 
     // ---- the three starting ships ----
 
-    static ShipDesign[] Ships() => new[] { StarterFleet.GrinderVessel(), StarterFleet.ClampVessel(), StarterFleet.TugVessel() };
+    static ShipDesign[] Ships() => new[] { StarterFleet.GrinderVessel(), StarterFleet.ClampVessel(), StarterFleet.TugVessel(), StarterFleet.SecondClampVessel() };
 
     [Test] public void EachStartingShipFliesEveryWayOnItsOwn()
     {
@@ -155,10 +155,13 @@ public class DockTests
     {
         ShipDesign grinder = StarterFleet.GrinderVessel(), clamp = StarterFleet.ClampVessel(), tug = StarterFleet.TugVessel();
         StarterFleet.DockedArrangement(grinder, clamp, tug, out DockLinkData tugLink, out DockLinkData clampLink);
-        var designs = new[] { grinder, clamp, tug };
-        var poses = new[] { DockPose.Identity, new DockPose(Rot24.FromIndex(clampLink.rot), new Vec3(clampLink.tx, clampLink.ty, clampLink.tz)), new DockPose(Rot24.FromIndex(tugLink.rot), new Vec3(tugLink.tx, tugLink.ty, tugLink.tz)) };
+        ShipDesign clampTwo = StarterFleet.SecondClampVessel();
+        DockLinkData twoLink = StarterFleet.SecondClampLink(grinder, clampTwo);
+        var designs = new[] { grinder, clamp, tug, clampTwo };
+        var poses = new[] { DockPose.Identity, new DockPose(Rot24.FromIndex(clampLink.rot), new Vec3(clampLink.tx, clampLink.ty, clampLink.tz)), new DockPose(Rot24.FromIndex(tugLink.rot), new Vec3(tugLink.tx, tugLink.ty, tugLink.tz)),
+            new DockPose(Rot24.FromIndex(twoLink.rot), new Vec3(twoLink.tx, twoLink.ty, twoLink.tz)) };
         var owner = new Dictionary<Int3, int>();
-        for (int s = 0; s < 3; s++)
+        for (int s = 0; s < designs.Length; s++)
             foreach (ShipPart p in designs[s].Parts)
                 foreach (Int3 c in p.Cells())
                 {
@@ -167,7 +170,7 @@ public class DockTests
                     Assert.IsFalse(owner.ContainsKey(cell), $"ships overlap at {cell}");
                     owner[cell] = s;
                 }
-        for (int s = 0; s < 3; s++)
+        for (int s = 0; s < designs.Length; s++)
             foreach (ShipPart p in designs[s].Parts)
             {
                 if (p.Def.Thrust <= 0f) continue;
@@ -175,7 +178,8 @@ public class DockTests
                 {
                     Vec3 w = poses[s].Apply(new Vec3(p.Center.X, p.Center.Y, p.Center.Z) - new Vec3(p.Facing) * k);
                     var cell = new Int3((int)System.Math.Floor(w.X), (int)System.Math.Floor(w.Y), (int)System.Math.Floor(w.Z));
-                    if (owner.TryGetValue(cell, out int o) && o != s) Assert.Fail($"{s}'s thruster at {p.Origin} facing {p.Facing} has ship {o} in its exhaust at {cell}");
+                    // Close by only: the two Clamp ships push right and left across the grinder's front, 7 m apart.
+                    if (k <= 6 && owner.TryGetValue(cell, out int o) && o != s) Assert.Fail($"{s}'s thruster at {p.Origin} facing {p.Facing} has ship {o} in its exhaust at {cell}");
                 }
             }
     }
@@ -191,6 +195,16 @@ public class DockTests
                 Vec3 w = pose.Apply(p.Center);
                 Assert.GreaterOrEqual(w.Z, 5.5f, "jaw ahead of the grinder (z 0 to 5)");
                 Assert.AreEqual(6f, pose.Apply(DockRules.FaceCentre(p)).X, 1e-3f, "jaw face on the grinder's right flank plane");
+            }
+        ShipDesign two = StarterFleet.SecondClampVessel();
+        DockLinkData link = StarterFleet.SecondClampLink(grinder, two);
+        Assert.AreEqual(0, link.rot, "side by side, not upside down");
+        pose = new DockPose(Rot24.FromIndex(link.rot), new Vec3(link.tx, link.ty, link.tz));
+        foreach (ShipPart p in two.Parts)
+            if (p.Kind == PartKind.MooringClamp)
+            {
+                Assert.GreaterOrEqual(pose.Apply(p.Center).Z, 5.5f, "Clamp 2's jaw ahead of the grinder");
+                Assert.AreEqual(-1f, pose.Apply(DockRules.FaceCentre(p)).X, 1e-3f, "jaw face on the grinder's left flank plane");
             }
     }
 

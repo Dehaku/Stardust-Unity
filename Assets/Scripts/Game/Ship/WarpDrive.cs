@@ -743,9 +743,8 @@ public sealed class WarpDrive : MonoBehaviour, IPartPanelSource
     /// <summary>Everything that warps, in Mass units: the group's ships (docked ones included, with what they carry), the followers that come along, and the body on the tether.</summary>
     float WarpMass()
     {
-        float mass = 0f;
         GroupShips(groupScratch);
-        foreach (Ship s in groupScratch) if (s.Assembly != null && s.Assembly.Stats != null) mass += s.Assembly.Stats.Mass;
+        float mass = MassOf(groupScratch);
         FleetManager fleet = ship.Fleet;
         if (fleet != null)
         {
@@ -753,7 +752,7 @@ public sealed class WarpDrive : MonoBehaviour, IPartPanelSource
             foreach (Ship f in followerScratch)
             {
                 GroupShips(f, riderGroup);
-                foreach (Ship s in riderGroup) if (s.Assembly != null && s.Assembly.Stats != null) mass += s.Assembly.Stats.Mass;
+                mass += MassOf(riderGroup);
             }
             riderGroup.Clear();
             followerScratch.Clear();
@@ -764,6 +763,14 @@ public sealed class WarpDrive : MonoBehaviour, IPartPanelSource
             Rigidbody rb = towed.GetComponent<Rigidbody>();
             mass += towed.HasComposition ? towed.VisibleMass : rb != null ? rb.mass : 0f;
         }
+        return mass;
+    }
+
+    /// <summary>The Mass of a docked group. The ship the others hang on already counts them in its own (DockGroups.Carry), so the docked ones aren't added again.</summary>
+    static float MassOf(List<Ship> group)
+    {
+        float mass = 0f;
+        foreach (Ship s in group) if (!s.Docked && s.Assembly != null && s.Assembly.Stats != null) mass += s.Assembly.Stats.Mass;
         return mass;
     }
 

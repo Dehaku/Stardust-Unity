@@ -163,7 +163,7 @@ public sealed partial class SettingsMenu
     }
 
     /// <summary>A button that does something (the web build's full screen) with a label that follows the game.</summary>
-    static void ButtonRow(RectTransform list, List<Action> refresh, string label, string hint, Func<string> text, Action click)
+    static void ButtonRow(RectTransform list, List<Action> refresh, string label, string hint, Func<string> text, Action click, Func<bool> visible = null)
     {
         RectTransform row = MakeRow(list, label, hint, out RectTransform area);
         Button b = Ui.Button(area, text(), UiButton.Normal, click, 18f);
@@ -172,7 +172,7 @@ public sealed partial class SettingsMenu
         rt.pivot = new Vector2(1f, 0.5f);
         rt.sizeDelta = new Vector2(260f, 38f);
         rt.anchoredPosition = Vector2.zero;
-        refresh.Add(() => Ui.LabelOf(b).text = text());
+        refresh.Add(() => { ShowIf(row, visible); Ui.LabelOf(b).text = text(); });
     }
 
     /// <summary>A key row: the key, a button to change it (click, then press a key), the default, and a warning when another action is on the same key.</summary>

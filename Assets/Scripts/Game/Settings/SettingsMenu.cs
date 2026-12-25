@@ -84,6 +84,7 @@ public sealed partial class SettingsMenu : MonoBehaviour
     void Update()
     {
         UpdateHint();
+        TickSaved();
         Keyboard keys = Keyboard.current;
         bool escape = keys != null && keys.escapeKey.wasPressedThisFrame;
         // A key waiting to be bound, or one that just ended (Escape cancels it), has used this Escape.

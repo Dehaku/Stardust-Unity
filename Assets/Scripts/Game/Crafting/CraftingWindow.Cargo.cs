@@ -23,6 +23,9 @@ public partial class CraftingWindow
     string cargoFilter = "";
     int cargoPick = -1;
     int cargoPartPick = -1;    // a part picked instead of a matter: its PartType.Slot
+    TMP_InputField cargoSearch;
+    RectTransform cargoPickedRow;  // the picked matter's row, when it is listed
+    bool cargoReveal;              // scroll the list to the picked row once it is built
     static readonly List<KeyValuePair<PartType, int>> cargoParts = new List<KeyValuePair<PartType, int>>();
     static readonly Color[] ShipColors = { new Color(0.42f, 0.78f, 0.88f), new Color(0.72f, 0.5f, 0.86f), new Color(0.95f, 0.7f, 0.35f), new Color(0.5f, 0.86f, 0.5f) };
 
@@ -109,7 +112,7 @@ public partial class CraftingWindow
         // The list.
         RectTransform listBox = Ui.Node("Matter", page).Anchors(new Vector2(0f, 0f), new Vector2(0.68f, 1f), Vector2.zero, new Vector2(-8f, -120f));
         RectTransform list = Ui.Section(listBox, "", "");
-        TMP_InputField search = Ui.Search(list, "search...");
+        TMP_InputField search = cargoSearch = Ui.Search(list, "search...");
         search.GetComponent<RectTransform>().TopLeft(14f, 6f, 260f, 38f);
         search.onValueChanged.AddListener(s => cargoFilter = s ?? "");
         fields.Add(search);
@@ -188,6 +191,38 @@ public partial class CraftingWindow
         }, () => Ui.Accent);
     }
 
+    /// <summary>Picks a matter from outside the tab: a group or a search that would hide its row is cleared, and the list scrolls to it.</summary>
+    void PickCargo(Matter m)
+    {
+        cargoPick = (int)m;
+        cargoPartPick = -1;
+        if (cargoGroup != CargoGroup.All && (int)MatterInfo.Group(m) != (int)cargoGroup - 1) cargoGroup = CargoGroup.All;
+        string filter = cargoFilter.Trim();
+        if (filter.Length > 0 && MatterInfo.DisplayName(m).IndexOf(filter, StringComparison.OrdinalIgnoreCase) < 0)
+        {
+            cargoFilter = "";
+            if (cargoSearch != null) cargoSearch.text = "";
+        }
+        cargoReveal = true;
+    }
+
+    /// <summary>Scrolls the list so the picked row is in the middle of it (as far as the list goes).</summary>
+    void RevealCargoPick()
+    {
+        cargoReveal = false;
+        if (cargoPickedRow == null) return;
+        ScrollRect scroll = cargoPickedRow.GetComponentInParent<ScrollRect>();
+        if (scroll == null) return;
+        Canvas.ForceUpdateCanvases();
+        RectTransform content = scroll.content;
+        LayoutRebuilder.ForceRebuildLayoutImmediate(content);
+        float max = content.rect.height - scroll.viewport.rect.height;
+        if (max <= 0f) return;
+        float top = content.rect.yMax - content.InverseTransformPoint(cargoPickedRow.TransformPoint(new Vector3(0f, cargoPickedRow.rect.yMax, 0f))).y;
+        float want = Mathf.Clamp(top - (scroll.viewport.rect.height - cargoPickedRow.rect.height) * 0.5f, 0f, max);
+        scroll.verticalNormalizedPosition = 1f - want / max;
+    }
+
     /// <summary>The list's column headers: matter, mass, where, per minute, value, set aside (the rows use the same fractions).</summary>
     void CargoColumns(RectTransform row, bool header)
     {
@@ -241,6 +276,7 @@ public partial class CraftingWindow
     void BuildCargoRows(Region region)
     {
         IMatterStore store = crafting.Storage;
+        cargoPickedRow = null;
         if (store == null) return;
         var shown = new List<Matter>();
         string filter = cargoFilter.Trim();
@@ -337,6 +373,7 @@ public partial class CraftingWindow
     {
         bool picked = (int)m == cargoPick && cargoPartPick < 0;
         RectTransform row = Ui.Row(region.Root, 34f, picked ? Ui.Selected : new Color(1f, 1f, 1f, 0.025f), picked ? new Color(Ui.Accent.r, Ui.Accent.g, Ui.Accent.b, 0.5f) : new Color(0f, 0f, 0f, 0f));
+        if (picked) cargoPickedRow = row;
         Clickable(row, () => { if (AltHeld) OpenArchive((int)m); else { cargoPick = (int)m; cargoPartPick = -1; } });
         row.gameObject.AddComponent<ClickCatcher>().On = e => { if (e.button == UnityEngine.EventSystems.PointerEventData.InputButton.Right) OpenMatterMenu(m, e.position); };
         RectTransform cells = Ui.Node("Cells", row).Stretch(4f, 0f, 12f, 0f);

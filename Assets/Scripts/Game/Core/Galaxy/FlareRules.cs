@@ -40,6 +40,29 @@ public static class FlareRules
         return (float)Math.Min(1.0, Math.Min(since / RiseSeconds, (Seconds - since) / FallSeconds));
     }
 
+    // How it looks. Its looks never fall as low as its harm can: a harmless flare is there to be seen (the user, 2026-12-24).
+
+    /// <summary>How strongly even the weakest flare shows, against one of strength 1.</summary>
+    public const float LeastSight = 0.6f;
+    /// <summary>The share of its full size the eruption at the star has grown to when the flare arrives here.</summary>
+    const float EruptedBefore = 0.4f;
+    /// <summary>The flare's front takes this long to sweep past the ship: a warm glow across the view and a swell of light.</summary>
+    public const double FrontSeconds = 3.0;
+
+    /// <summary>How strongly a flare of this strength shows (looks only): at least LeastSight, and never under its strength.</summary>
+    public static float Sight(float strength) => strength <= 0f ? 0f : Math.Max(strength, LeastSight + (1f - LeastSight) * strength);
+
+    /// <summary>How far the eruption at the star has come up, 0 to 1, by the seconds until the flare arrives: it grows through the warning, bursts as the flare arrives and dies away with it.</summary>
+    public static float Eruption(double arrivesIn)
+    {
+        if (arrivesIn >= WarningSeconds) return 0f;
+        if (arrivesIn > 0) return EruptedBefore * (float)(1.0 - arrivesIn / WarningSeconds);
+        return -arrivesIn < RiseSeconds ? EruptedBefore + (1f - EruptedBefore) * Shape(-arrivesIn) : Shape(-arrivesIn);
+    }
+
+    /// <summary>How far the front has swept past, 0 to 1, or below 0 while it isn't passing.</summary>
+    public static float Front(double arrivesIn) => arrivesIn > 0 || -arrivesIn >= FrontSeconds ? -1f : (float)(-arrivesIn / FrontSeconds);
+
     /// <summary>The share of a flare that reaches this far from the star's centre.</summary>
     public static float Reach(double distance) => distance <= FullRange ? 1f : (float)(FullRange / distance * (FullRange / distance));
 

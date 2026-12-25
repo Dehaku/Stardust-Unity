@@ -12,7 +12,7 @@ using UnityEngine.UI;
 /// below it the picked part: its tiers and size, power, heat and Mass, what one takes to make at a Factory, and Place, Make and Buy.
 /// Clicking a card picks the part for the ghost, as the number keys do. The window can be moved and resized like the crafting window
 /// (WindowFrame), and the camera's view slides sideways so the ship sits in the middle of the room the window leaves (a lens shift: the
-/// projection is offset, so orbiting still turns about the ship). Creative mode (I) shows every part as free.
+/// projection is offset, so orbiting still turns about the ship). Creative mode (End) shows every part as free.
 /// </summary>
 [DefaultExecutionOrder(-100)] // before ShipBuildMode's ray (it uses the shifted projection) and before the HUD reads PointerOver
 public class BuildCatalog : MonoBehaviour
@@ -322,6 +322,7 @@ public class BuildCatalog : MonoBehaviour
         unchecked
         {
             int h = group * 31 + (haveOnly ? 7 : 0) + filter.Trim().ToLowerInvariant().GetHashCode() * 17 + (Creative ? 3 : 0);
+            if (FirstHourRunner.Wanted.Count > 0) h = h * 31 + 1 + (int)FirstHourRunner.Wanted[0];
             if (haveOnly) foreach (PartDef def in PartDef.All) h = h * 3 + (OwnedAny(def.Kind) > 0 ? 1 : 0);
             return h;
         }
@@ -339,14 +340,22 @@ public class BuildCatalog : MonoBehaviour
             || def.Summary.IndexOf(f, StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
+    static bool IsWanted(IReadOnlyList<PartKind> wanted, PartKind kind)
+    {
+        for (int i = 0; i < wanted.Count; i++) if (wanted[i] == kind) return true;
+        return false;
+    }
+
     void BuildGrid()
     {
         for (int i = grid.childCount - 1; i >= 0; i--) Destroy(grid.GetChild(i).gameObject);
         tiles.Clear();
         int shown = 0;
+        IReadOnlyList<PartKind> wanted = FirstHourRunner.Wanted; // what the First Hour's goal is about comes first, whatever the group shown
+        foreach (PartKind kind in wanted) { MakeTile(kind); shown++; }
         for (int p = 0; p < PalettePages.Count; p++)
             foreach (PartKind kind in PalettePages.Get(p).Kinds)
-                if (Shown(kind)) { MakeTile(kind); shown++; }
+                if (Shown(kind) && !IsWanted(wanted, kind)) { MakeTile(kind); shown++; }
         if (shown == 0)
         {
             RectTransform note = Ui.Node("None", grid);
@@ -365,6 +374,7 @@ public class BuildCatalog : MonoBehaviour
         button.targetGraphic = back;
         button.navigation = new Navigation { mode = Navigation.Mode.None };
         button.onClick.AddListener(() => { UiSkin.Click(); if (build != null) build.Select(kind); });
+        GuideTag.Set(button, FirstHourGuide.BuildTileKey(kind));
         Image cube = Ui.Cube(card, PartColour(kind));
         cube.rectTransform.anchorMin = cube.rectTransform.anchorMax = new Vector2(0.5f, 1f);
         cube.rectTransform.pivot = new Vector2(0.5f, 1f);
@@ -506,7 +516,7 @@ public class BuildCatalog : MonoBehaviour
             bool inStock = ledger == null || (sold && ledger.PartsInStock(kind, tier) > 0);
             buy.interactable = shop && !creative && inStock;
             Ui.LabelOf(buy).text = shop && !creative && !inStock ? (sold ? "Out of stock" : "Not sold here") : "Buy · " + PartShop.BuyPrice(kind, tier).ToString("N0", Ui.Culture) + " cr";
-            note.text = creative ? "Creative mode (" + KeyBindings.KeyText("Build", "Creative", "I") + "): every part is free to place."
+            note.text = creative ? "Creative mode (" + KeyBindings.KeyText("Hud", "Creative", "End") + "): every part is free to place."
                       : !shop ? "Buy at a Trade station. Make needs a Factory and the blueprint, from a Quest station."
                       : !inStock ? (sold ? "This station has run out: stock comes back slowly." : "This station doesn't sell it.")
                       : "Bought parts go into the cargo.";

@@ -2,6 +2,29 @@
 // A version starts with "# <version> | <yyyy-mm-dd>"; each "- " line under it is one change, in a few words.
 // Lines starting with // are notes for us and are not shown. Keep the top version the same as Player Settings' version.
 
+# 0.20.0 | 2026-12-25
+- First Hour: goals now show you where to click. The goal glows, what it needs glows too, and pointing at the goal draws a line to the part it means
+- First Hour: goals count however you do them. Undock any way you like, bring any rock, and no docking is needed to feed the grinder
+- First Hour: the Council gives you the elements and blueprints for a Sensor and a Drill, then walks you through ordering and building both
+- First Hour: job chains and craft orders wait until you have made a part, and the last goal asks for Steel and Glass
+- New games start with a second Clamp ship on the other side of the grinder, to fly while the first one fetches. Either one counts for the goals
+- Right-click an asteroid, moon, planet, gas giant, comet or star in flight for the map's menu: Align, Warp, Centre the map here, Scan matter
+- Map: Active waypoints is a drawer on the left edge, "Back to ship" is "Centre on my ship", and the scan range goes from 50 to 1,200 km (800 in older galaxies)
+- Settings > General: Save now and Export save, at the top
+- Fetching and harvesting ships turn their solar panels to the star while they recharge. One that can't recharge says why, and docks with the grinder to charge if it can
+- Two ships can fetch for one grinder without taking the same rock or blocking each other
+- Ships get lighter as the rock in their clamps is ground up, and pieces cut off a clamped rock float free
+- Solar flares are easy to see: the sun erupts, its marker points you there, and light sweeps past your ship
+- The Celestial Engine's ring of buildings is half as wide, with the same grinder hole, and its window opens on Project the first time
+- Creative mode's key is now End and works anywhere (rebind it again if you had changed it)
+- Clicking a matter in the hold drawer picks it on the Cargo tab
+- Ordering a part says so and lights up the Make tab
+- Undock this link is the first line on a docking arm's panel
+- Finished jobs and goals stay on screen for 30 seconds, or until you click them. Clearing jobs show their bodies from the start
+- Clearer words on craft orders, the Mining Station's intake and the Celestial Engine
+- Fixed: warping with ships docked cost far too much power, because the docked ships were counted twice
+- Ships without a grinder carry a towed rock firmly at their nose, even through a turn, so fetching ships no longer stall with it
+
 # 0.19.0 | 2026-12-24
 - Autosaves: every 5 minutes into 5 slots, the oldest replaced first. Settings > General sets how often, or turns them off
 - F5 makes a quicksave, in 5 slots of its own. Both are on the Continue page; loading one keeps your current game too, as "(before)"

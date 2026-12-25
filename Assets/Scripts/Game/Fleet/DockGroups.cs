@@ -165,16 +165,18 @@ public class DockGroups : MonoBehaviour
     /// <summary>A held ship's cargo changed: only the mass the root carries does. (A filling hold does this four times a second; its colliders stay as they are.)</summary>
     void RefreshMass()
     {
-        foreach (int id in massChanged) if (members.TryGetValue(id, out Member m) && m.Body != null) Carry(m);
+        foreach (int id in massChanged) if (members.TryGetValue(id, out Member m) && m.Body != null) Carry(m, true);
         massChanged.Clear();
     }
 
-    static void Carry(Member m)
+    static void Carry(Member m, bool massOnly = false)
     {
         ShipAssembly a = m.Assembly;
         if (a == null || a.Stats == null || m.RootAssembly == null) return;
         Transform t = m.Body.transform;
-        m.RootAssembly.SetCarried(m, a.Stats.Mass, t.localPosition + t.localRotation * Vector(a.Stats.Com), a.Extent * 0.5f);
+        Vector3 centre = t.localPosition + t.localRotation * Vector(a.Stats.Com);
+        if (massOnly) m.RootAssembly.UpdateCarried(m, a.Stats.Mass, centre, a.Extent * 0.5f); // up to four times a second: no part has changed
+        else m.RootAssembly.SetCarried(m, a.Stats.Mass, centre, a.Extent * 0.5f);
     }
 
     /// <summary>A held ship's parts changed (one was built or destroyed): its stand-in colliders and the mass the root carries are made again.</summary>

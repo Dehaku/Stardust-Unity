@@ -36,13 +36,13 @@ public partial class CraftingWindow
         int credits = state.Jobs.Sweep(key => BodyId.TryParse(key, out BodyId id) && streamer.IsBodyGone(id), jobsFinished);
         if (jobsFinished.Count == 0) return;
         state.AddCredits(credits);
+        string titles = "";
         foreach (ActiveJob job in jobsFinished)
         {
             QuestDesk.Find(job.StationKey)?.NoteJobDone();
-            Player.Active.Say("Job complete: " + QuestDesk.Title(job, false) + (job.Paid > 0 ? "  +" + job.Paid.ToString("N0", CultureInfo.InvariantCulture) + " credits" : ""));
+            titles += (titles.Length > 0 ? ", " : "") + QuestDesk.Title(job, false);
         }
-        QuestDesk.GiveOwedParts();
-        QuestDesk.Tell();
+        QuestDesk.TellDone(jobsFinished.Count > 1 ? jobsFinished.Count + " JOBS COMPLETE" : "JOB COMPLETE", credits, titles);
         Player.Active.Save();
     }
 

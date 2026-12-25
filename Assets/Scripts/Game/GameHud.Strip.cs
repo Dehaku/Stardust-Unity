@@ -280,7 +280,7 @@ public partial class GameHud
         if (target != null) trackerLines.Add(target);
         int more = HudStripRules.TrackerMore(total);
         if (more > 0) trackerLines.Add("<color=#" + dim + ">+" + more + " more  -  Jobs tab</color>");
-        strip.SetTracker(trackerLines);
+        strip.SetTracker(trackerLines, hasFirstHour);
     }
 
     BlueprintTarget targetSeen;

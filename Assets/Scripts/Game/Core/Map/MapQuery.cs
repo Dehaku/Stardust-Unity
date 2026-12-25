@@ -14,15 +14,23 @@ public static class MapQuery
     /// <summary>How many nearest stars each star links to.</summary>
     public const int LinksPerStar = 3;
 
-    /// <summary>Replaces 'into' with the stars whose centre is within range of a point, nearest first (only the star cells that can reach are looked at).</summary>
-    public static void StarsWithin(StarLayout layout, GalacticPosition centre, double range, List<Star> into)
+    /// <summary>
+    /// Replaces 'into' with the stars whose centre is within range of a point, nearest first (only the star cells that can reach are looked at).
+    /// OwnToo: the star of the solar system the point is in comes along however far it is.
+    /// </summary>
+    public static void StarsWithin(StarLayout layout, GalacticPosition centre, double range, List<Star> into, bool ownToo = false)
     {
         into.Clear();
         if (range < 0) return;
         if (layout.HasSystems)
         {
-            layout.WithinSystems(centre, range, into);
-            into.RemoveAll(s => GalacticPosition.Distance(s.Centre, centre) > range);
+            var near = new List<SolarSystem>();
+            SolarSystems.Within(layout.Seed, centre, range, near);
+            for (int i = 0; i < near.Count; i++)
+            {
+                Star star = near[i].Star == null ? null : layout.InCell(near[i].Star.Cell); // through InCell, for the home star as it is now
+                if (star != null && ((ownToo && i == 0) || GalacticPosition.Distance(star.Centre, centre) <= range)) into.Add(star);
+            }
             into.Sort((a, b) => GalacticPosition.Distance(a.Centre, centre).CompareTo(GalacticPosition.Distance(b.Centre, centre)));
             return;
         }
@@ -56,22 +64,29 @@ public static class MapQuery
     {
         into.Clear();
         int count = stars.Count;
+        if (count < 2) return;
+        // Offsets from the first star, and only the nearest few kept while looking: a long range has hundreds of stars, so every pair is a lot of pairs.
+        var at = new Double3[count];
+        for (int i = 0; i < count; i++) at[i] = stars[i].Centre - stars[0].Centre;
+        double most = maxLength * maxLength;
         var seen = new HashSet<long>();
-        var near = new List<KeyValuePair<double, int>>();
+        var near = new int[LinksPerStar];
+        var gap = new double[LinksPerStar];
         for (int i = 0; i < count; i++)
         {
-            near.Clear();
+            int found = 0;
+            Double3 here = at[i];
             for (int j = 0; j < count; j++)
             {
-                if (j == i) continue;
-                double d = GalacticPosition.Distance(stars[i].Centre, stars[j].Centre);
-                if (d <= maxLength) near.Add(new KeyValuePair<double, int>(d, j));
+                double x = at[j].X - here.X, y = at[j].Y - here.Y, z = at[j].Z - here.Z, d = x * x + y * y + z * z;
+                if (d > most || j == i || (found == LinksPerStar && d >= gap[found - 1])) continue;
+                int k = found < LinksPerStar ? found++ : found - 1;
+                for (; k > 0 && gap[k - 1] > d; k--) { gap[k] = gap[k - 1]; near[k] = near[k - 1]; }
+                gap[k] = d; near[k] = j;
             }
-            near.Sort((p, q) => p.Key != q.Key ? p.Key.CompareTo(q.Key) : p.Value.CompareTo(q.Value));
-            for (int k = 0; k < near.Count && k < LinksPerStar; k++)
+            for (int k = 0; k < found; k++)
             {
-                int j = near[k].Value;
-                int a = Math.Min(i, j), b = Math.Max(i, j);
+                int a = Math.Min(i, near[k]), b = Math.Max(i, near[k]);
                 if (seen.Add((long)a * count + b)) into.Add((a, b));
             }
         }

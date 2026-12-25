@@ -73,7 +73,7 @@ public class CargoIntakeTests
         Assert.AreEqual("10:00", CargoIntake.Countdown(TimeSpan.FromSeconds(600)));
         Assert.AreEqual("Processing a body: 7:12 left", CargoIntake.BusyMessage(TimeSpan.FromSeconds(432)));
         StringAssert.Contains("PROCESSING 7:12", CargoIntake.SignText(TimeSpan.FromSeconds(432)));
-        StringAssert.Contains("Deliver whole bodies", CargoIntake.SignText(TimeSpan.Zero));
+        StringAssert.Contains("for credits", CargoIntake.SignText(TimeSpan.Zero));
     }
 
     [Test]

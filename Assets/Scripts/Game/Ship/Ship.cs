@@ -35,6 +35,8 @@ public class Ship : MonoBehaviour, IFlightCommander, IPartPanelSource
     public Func<Ship, AutopilotGoal> FetchGoal;
     /// <summary>What the fetch order says it is doing (FetchRunner sets it every step while the order is Fetch).</summary>
     public string FetchStatus { get; set; }
+    /// <summary>What the ship is docked for, when its order docked it (FetchRunner: to recharge). Null: the Fleet menu says who it is docked with.</summary>
+    public string DockedStatus { get; set; }
 
     public VesselRecord Record { get; private set; }
     public FleetManager Fleet { get; private set; }
@@ -450,6 +452,8 @@ public class Ship : MonoBehaviour, IFlightCommander, IPartPanelSource
     {
         panel.Section("Docking arm");
         panel.Readout("Linked to", () => LinkedTo(part));
+        // First: it is what the panel is opened for most.
+        panel.Button("Undock this link", () => DockGroups.Active?.UndockLink(this, part), () => DockGroups.Active != null && DockGroups.Active.LinkAt(this, part) != null, null, FirstHourGuide.UndockKey(Id, part.Id));
         panel.Readout("Arms", () => DockGroups.Active != null && DockGroups.Active.IsEngaged(Id) ? "engaged: looking for a free arm in reach" : "off");
         panel.Button(() => DockGroups.Active != null && DockGroups.Active.IsEngaged(Id) ? "Disengage docking arms" : DockGroups.Active?.EngageRefusal(Id) ?? "Engage docking arms (dock with the nearest free arm)",
                      () =>
@@ -461,7 +465,6 @@ public class Ship : MonoBehaviour, IFlightCommander, IPartPanelSource
                          else if (why != null) Assembly.Announce(why);
                      },
                      () => DockGroups.Active != null && (DockGroups.Active.IsEngaged(Id) || DockGroups.Active.EngageRefusal(Id) == null));
-        panel.Button("Undock this link", () => DockGroups.Active?.UndockLink(this, part), () => DockGroups.Active != null && DockGroups.Active.LinkAt(this, part) != null);
         panel.Button(() => FleetManager.Active == null ? "Build a new ship here" : FleetManager.Active.NewShipRefusal(this, part) is string no ? "Build a new ship here: " + no : "Build a new ship here (uses 1 Docking arm)",
                      () =>
                      {
@@ -533,6 +536,7 @@ public class Ship : MonoBehaviour, IFlightCommander, IPartPanelSource
     {
         if (IsPiloted && !Autonomous) return "You are flying this ship";
         if (Carried) return "Jumping with you";
+        if (Docked && !string.IsNullOrEmpty(DockedStatus)) return DockedStatus;
         if (Docked && DockGroups.Active != null) return DockGroups.Active.Label(Record.Id) ?? "Docked";
         if (Record.Order.Kind == OrderKind.DockWith && !string.IsNullOrEmpty(DockStatus)) return DockStatus;
         VesselOrder o = Record.Order;

@@ -607,6 +607,7 @@ public partial class FleetMenu : MonoBehaviour
         var pick = rt.gameObject.AddComponent<Button>();
         pick.transition = Selectable.Transition.None;
         pick.onClick.AddListener(() => Pick(id));
+        GuideTag.Set(pick, FirstHourGuide.FleetRowKey(id));
         if (id != fleet.Roster.PilotedId) rt.gameObject.AddComponent<FleetRowDrag>().Init(this, id); // drag with LMB to reorder
         FleetUi.Box(FleetUi.Rect("Line", rt, Vector2.zero, new Vector2(1f, 0f), Vector2.zero, new Vector2(0f, 1f), new Vector2(0.5f, 0f)), RowLine, false);
 
@@ -811,7 +812,9 @@ public partial class FleetMenu : MonoBehaviour
         OrderKind shown = pending ?? r.Order.Kind;
         bool waiting = pending != null;
         for (int i = 0; i < orderButtons.Length; i++)
-            if (orderButtons[i] != null) Picked(orderButtons[i], OrderInfo.All[i] == shown);
+            if (orderButtons[i] != null) { Picked(orderButtons[i], OrderInfo.All[i] == shown); GuideTag.Set(orderButtons[i], FirstHourGuide.FleetOrderKey(OrderInfo.All[i], r.Id)); }
+        GuideTag.Set(target, FirstHourGuide.FleetTargetKey(shown, r.Id));
+        GuideTag.Set(pilot, FirstHourGuide.FleetPilotKey(r.Id));
 
         bool follow = shown == OrderKind.Follow, harvest = shown == OrderKind.HarvestNearestAsteroids, dock = shown == OrderKind.DockWith, fetch = shown == OrderKind.FetchForGrinder;
         targetLabel.gameObject.SetActive(follow || dock || fetch);

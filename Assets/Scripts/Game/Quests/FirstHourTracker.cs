@@ -4,7 +4,7 @@ using UnityEngine;
 
 /// <summary>
 /// The First Hour's two tracker lines (the title with its progress, and the hint with the bound keys), kept between looks: they are rebuilt only when the
-/// goal, its count or the key bindings change, so the strip's five looks a second make no garbage.
+/// goal, its count, its hint (FirstHourGuide: it follows what the player is doing) or the key bindings change, so the strip's five looks a second make no garbage.
 /// </summary>
 public sealed class FirstHourTracker
 {
@@ -13,7 +13,7 @@ public sealed class FirstHourTracker
     int step = -1;
     long countKey = long.MinValue;
     int bindingsFrame = int.MinValue;
-    string lineOne, lineTwo;
+    string lineOne, lineTwo, shownHint;
 
     /// <summary>The two lines for the tracker, or false when the First Hour shows nothing (none, hidden or done).</summary>
     public bool Lines(FirstHour fh, EngineProject engine, string accentHex, string dimHex, out string first, out string second)
@@ -21,11 +21,13 @@ public sealed class FirstHourTracker
         first = second = null;
         if (fh == null || fh.Hidden || fh.Done) return false;
         Goal g = fh.Current;
-        long key = g.Kind == FirstHourGoal.SurveyCamp ? (long)FirstHourRunner.SurveyGiven(engine) : g.Counts ? (long)fh.Counted : 0L;
+        FirstHourFacts facts = FirstHourRunner.Facts;
+        facts.SurveyGiven = FirstHourRunner.SurveyGiven(engine);
+        string hint = FirstHourRunner.HintFor(fh) ?? g.Hint;
+        long key = g.CountsNow ? (long)fh.Now(g.Kind, facts) : g.Counts ? (long)fh.Counted : 0L;
         bool newGoal = fh != lineFor || fh.Step != step;
         if (newGoal || key != countKey)
         {
-            var facts = new FirstHourFacts { SurveyGiven = FirstHourRunner.SurveyGiven(engine) };
             string progress = fh.ProgressText(facts, CultureInfo.InvariantCulture);
             sb.Clear();
             sb.Append("<color=#").Append(accentHex).Append(">FIRST HOUR ").Append(fh.Step + 1).Append('/').Append(fh.Count).Append("</color>  <b>").Append(g.Title).Append("</b>");
@@ -33,12 +35,13 @@ public sealed class FirstHourTracker
             lineOne = sb.ToString();
             countKey = key;
         }
-        if (newGoal || bindingsFrame != KeyBindings.EndedFrame)
+        if (newGoal || bindingsFrame != KeyBindings.EndedFrame || !string.Equals(hint, shownHint, System.StringComparison.Ordinal))
         {
             bindingsFrame = KeyBindings.EndedFrame;
             lineFor = fh;
             step = fh.Step;
-            lineTwo = "<color=#" + dimHex + ">" + ExpandKeys(g.Hint) + "</color>";
+            shownHint = hint;
+            lineTwo = ExpandKeys(hint); // as bright as the goal: it has to be read over ships and nebulas
         }
         first = lineOne;
         second = lineTwo;

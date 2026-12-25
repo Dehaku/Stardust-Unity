@@ -194,6 +194,40 @@ public class DyingSunTests
     }
 
     [Test]
+    public void EvenAHarmlessFlareIsASight()
+    {
+        float weak = DyingSun.Stages[1].Flare * 0.85f;
+        Assert.AreEqual(0f, FlareRules.Harm(1f, weak));
+        Assert.GreaterOrEqual(FlareRules.Sight(weak), FlareRules.LeastSight);
+        Assert.AreEqual(0f, FlareRules.Sight(0f));
+        for (float s = 0.1f; s < 2f; s += 0.1f) { Assert.GreaterOrEqual(FlareRules.Sight(s), s); Assert.Greater(FlareRules.Sight(s + 0.1f), FlareRules.Sight(s)); }
+
+        // The eruption: nothing before the warning, growing through it, at its height in the flare, gone at its end, and never a jump.
+        Assert.AreEqual(0f, FlareRules.Eruption(FlareRules.WarningSeconds + 1));
+        float before = 0f;
+        for (double t = FlareRules.WarningSeconds; t >= -FlareRules.Seconds; t -= 0.05)
+        {
+            float now = FlareRules.Eruption(t);
+            Assert.Less(Math.Abs(now - before), 0.03f, "a jump at " + t);
+            if (t > -10.0) Assert.GreaterOrEqual(now, before);
+            before = now;
+        }
+        Assert.AreEqual(1f, FlareRules.Eruption(-10));
+        Assert.AreEqual(0f, FlareRules.Eruption(-FlareRules.Seconds), 1e-4f);
+        Assert.Less(FlareRules.Front(1), 0f);
+        Assert.AreEqual(0.5f, FlareRules.Front(-FlareRules.FrontSeconds / 2), 1e-4f);
+        Assert.Less(FlareRules.Front(-FlareRules.FrontSeconds), 0f);
+
+        var clock = new SunClock();
+        clock.SendFlare(20, weak);
+        Assert.AreEqual(0f, clock.FlareSight);
+        Assert.Greater(clock.Eruption, 0f, "it is seen coming");
+        clock.Advance(30, 1);
+        Assert.Greater(clock.FlareSight, 0.6f);
+        Assert.Less(clock.FlareLevel, FlareRules.HarmlessBelow, "and does no more than before");
+    }
+
+    [Test]
     public void ABodyInTheWayHidesTheStar()
     {
         var star = new Double3(0, 0, 30000);

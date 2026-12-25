@@ -4,11 +4,11 @@ using System.Collections.Generic;
 /// <summary>How a new game starts (the New Game page's three choices). Saves made before the choice existed have no First Hour at all.</summary>
 public enum StartKind
 {
-    /// <summary>Grinder 1, Clamp 1 and Tug 1 docked together: a parked grinder that Clamp 1 brings rocks to; the Tug moves the group. The player starts flying the Tug.</summary>
+    /// <summary>Grinder 1, Clamp 1, Clamp 2 and Tug 1 docked together: a parked grinder that the Clamp ships bring rocks to; the Tug moves the group. The player starts flying the Tug.</summary>
     Standard = 0,
     /// <summary>One small drill ship and 100 credits.</summary>
     Nothing = 1,
-    /// <summary>Standard's three, two drill ships already harvesting into the grinder's Transport bay, and a big ship with a tier 3 Warp Drive.</summary>
+    /// <summary>Standard's four, two drill ships already harvesting into the grinder's Transport bay, and a big ship with a tier 3 Warp Drive.</summary>
     Fleet = 2,
 }
 
@@ -27,8 +27,8 @@ public static class StartKinds
     public static string Blurb(StartKind k) => k switch
     {
         StartKind.Nothing => "One small drill ship and 100 credits. Everything else you earn.",
-        StartKind.Fleet => "The Standard trio, two drill ships already harvesting for your grinder, and a big ship with a tier 3 Warp Drive.",
-        _ => "A grinder ship, a Clamp ship to bring it rocks and a Tug to move them all, docked together. Recommended.",
+        StartKind.Fleet => "The Standard four, two drill ships already harvesting for your grinder, and a big ship with a tier 3 Warp Drive.",
+        _ => "A grinder ship, two Clamp ships to bring it rocks and a Tug to move them all, docked together. Recommended.",
     };
 
     /// <summary>A saved number back to a start (anything unknown is Standard).</summary>
@@ -38,11 +38,11 @@ public static class StartKinds
 /// <summary>What a First Hour goal waits for.</summary>
 public enum FirstHourGoal
 {
-    /// <summary>The flown ship is not docked to another.</summary>
+    /// <summary>A ship with clamps is not docked to a grinder's group, whoever flies it.</summary>
     Undock,
     /// <summary>The flown ship holds a body, in its own clamps or with its tractor beam.</summary>
     Tow,
-    /// <summary>A ship with a grinder (or one docked with it) holds a body in its clamps.</summary>
+    /// <summary>A body in a ship's clamps is beside a grinder (docked or not).</summary>
     ClampAtGrinder,
     /// <summary>Target Mass ground by any of the player's grinders since the goal began.</summary>
     Grind,
@@ -60,10 +60,16 @@ public enum FirstHourGoal
     BuyBlueprint,
     /// <summary>The flown ship is within Target km of the home planet's surface.</summary>
     VisitHome,
-    /// <summary>Target parts finished by the player's own Factories since the goal began.</summary>
+    /// <summary>The Sensor Array and the Drill the council gave the matter for are made (CouncilGift).</summary>
     MakePart,
     /// <summary>The Celestial Engine's Survey camp stands (Target: the Mass it takes, for the count on the tracker).</summary>
     SurveyCamp,
+    /// <summary>A Factory, a Fabricator and an Assembler are owned, held or built.</summary>
+    BuyMachines,
+    /// <summary>All three are built on the player's ships.</summary>
+    BuildMachines,
+    /// <summary>A Sensor Array and a Drill were built since the goal to craft them began, on any ship.</summary>
+    BuildGift,
 }
 
 /// <summary>One step of the First Hour. Hints may name keys as {Action} (an input action of the Ship or Hud map); the game puts the bound key there.</summary>
@@ -80,7 +86,9 @@ public sealed class Goal
     }
 
     /// <summary>The goal counts something up to Target (a progress bar), rather than waiting for a state.</summary>
-    public bool Counts => Kind == FirstHourGoal.Grind || Kind == FirstHourGoal.Harvest || Kind == FirstHourGoal.Sell || Kind == FirstHourGoal.AcceptJob || Kind == FirstHourGoal.MakePart || Kind == FirstHourGoal.SurveyCamp;
+    public bool Counts => Kind == FirstHourGoal.Grind || Kind == FirstHourGoal.Harvest || Kind == FirstHourGoal.Sell || Kind == FirstHourGoal.AcceptJob || CountsNow;
+    /// <summary>What it counts is how things are now (FirstHour.Now), not a running total.</summary>
+    public bool CountsNow => Kind == FirstHourGoal.SurveyCamp || Kind == FirstHourGoal.BuyMachines || Kind == FirstHourGoal.BuildMachines || Kind == FirstHourGoal.MakePart || Kind == FirstHourGoal.BuildGift;
 }
 
 /// <summary>
@@ -89,12 +97,22 @@ public sealed class Goal
 /// </summary>
 public struct FirstHourFacts
 {
-    public bool FlownDocked, FlownTowing, GrinderHolding, AnyFetchOrder, AnyAnchored;
-    /// <summary>The flown ship's own mooring clamps hold a body.</summary>
+    public bool FlownTowing, GrinderHolding, AnyFetchOrder, AnyAnchored;
+    /// <summary>A ship with mooring clamps is free of every grinder (not docked to its group).</summary>
+    public bool ClampLoose;
+    /// <summary>A ship holds a body in its clamps close beside a grinder.</summary>
+    public bool RockAtGrinder;
+    /// <summary>The flown ship's own mooring clamps (or another clamp ship's) hold a body.</summary>
     public bool FlownClamping;
     public double MassGroundDelta, MassHarvestedDelta;
     public long SalesDelta;
-    public int JobsTakenDelta, PartsMadeDelta;
+    public int JobsTakenDelta;
+    /// <summary>The player's Factories finished one of these since the last update.</summary>
+    public bool SensorMade, DrillMade;
+    /// <summary>How many of the Factory, Fabricator and Assembler are owned (held or built), and how many are built: 0 to 3.</summary>
+    public int MachinesOwned, MachinesBuilt;
+    /// <summary>How many Sensor Arrays and Drills stand built on the player's ships.</summary>
+    public int SensorsBuilt, DrillsBuilt;
     /// <summary>Blueprint tiers owned, summed over every part (buying one raises it).</summary>
     public int BlueprintTiers;
     /// <summary>From the flown ship to the home planet's surface in km; negative when not known.</summary>
@@ -107,61 +125,67 @@ public struct FirstHourFacts
 /// <summary>The First Hour's goals for each start.</summary>
 public static class FirstHourPlan
 {
-    public const string ChapterHome = "Bring it home", ChapterMachines = "Let the machines work", ChapterStar = "Our star is dying";
+    public const string ChapterHome = "Bring it home", ChapterMachines = "Let the machines work", ChapterCraft = "Make your own", ChapterStar = "Our star is dying";
 
     static readonly double SurveyMass = EngineRules.Of(EngineSection.SurveyCamp).Mass;
 
-    static readonly Goal[] standard =
+    /// <summary>The goals from the first job on: the same for every start.</summary>
+    static Goal[] Tail() => new[]
     {
-        new Goal(ChapterHome, FirstHourGoal.Undock, 0, 50, "Undock Clamp 1 from Grinder 1",
-            "Clamp 1 fetches the rocks. Open the Fleet menu ({Fleet}), pick Clamp 1, press Pilot, then press {Dock} to undock it."),
-        new Goal(ChapterHome, FirstHourGoal.Tow, 0, 100, "Grab a small rock with Clamp 1",
-            "The clamps are on its left side, by the nose. Press {Clamp}, then slide left until they take hold of the marked rock."),
-        new Goal(ChapterHome, FirstHourGoal.ClampAtGrinder, 0, 150, "Bring the rock back to Grinder 1",
-            "Return to the grinder's right side and press {Dock} to dock Clamp 1 where it was. Its clamps hold the rock at the grinder's face."),
-        new Goal(ChapterHome, FirstHourGoal.Grind, 200, 200, "Grind 200 Mass",
-            "A rock held still by the clamps grinds at full rate. The drum takes a few seconds to spin up."),
-        new Goal(ChapterHome, FirstHourGoal.Sell, 1, 200, "Sell your ore",
-            "Open the hold drawer and Send the cargo to the trade station through Grinder 1's Transport bay."),
-        new Goal(ChapterMachines, FirstHourGoal.FetchOrder, 0, 150, "Order Clamp 1 to Fetch rocks",
-            "Open the Fleet menu ({Fleet}) and Pilot Tug 1 again, then give Clamp 1 the Fetch rocks order for Grinder 1."),
-        new Goal(ChapterMachines, FirstHourGoal.Anchor, 0, 100, "Anchor Grinder 1",
-            "Undock Tug 1 ({Dock}): a grinder docked to another ship can't anchor. Then Pilot Grinder 1 and turn on Anchor in its grinder's panel. It works twice as fast, but can't fly."),
-        new Goal(ChapterMachines, FirstHourGoal.Grind, 2000, 400, "Grind 2,000 Mass",
-            "Keep it fed: bring rocks in with Clamp 1's clamps, or leave it on Fetch for the small ones. Bigger rocks grind longer."),
         new Goal(ChapterMachines, FirstHourGoal.AcceptJob, 1, 200, "Take a job at a quest station",
-            "Quest stations pay well for bodies and deliveries. Dock at one and press {Interact}, or look in the Jobs tab ({Crafting})."),
-        new Goal(ChapterMachines, FirstHourGoal.BuyBlueprint, 0, 300, "Buy a blueprint at a quest station",
-            "With a blueprint, a Factory can make that part. Dock at a quest station and press {Interact}. Some of its jobs pay a blueprint too."),
-        new Goal(ChapterMachines, FirstHourGoal.MakePart, 1, 400, "Make a part in a Factory",
-            "The trade station sells a Factory, a Fabricator and an Assembler: add them in build mode ({BuildMode}). Then order a Hull in the crafting window ({Crafting}); you know its blueprint."),
+            "Fly to the marked quest station, press {Interact} there, and Accept a job. Clearing nearby bodies is an easy first one."),
+        new Goal(ChapterCraft, FirstHourGoal.BuyMachines, 3, 200, "Buy a Factory, a Fabricator and an Assembler",
+            "Fly to the marked trade station and press {Interact}. The three are at the top of the Parts tab."),
+        new Goal(ChapterCraft, FirstHourGoal.BuildMachines, 3, 200, "Build the three machines on your ship",
+            "Press {BuildMode} to build. Pick each machine from the catalog and place it anywhere on the ship you fly."),
+        new Goal(ChapterCraft, FirstHourGoal.MakePart, 2, 400, "Craft a Sensor Array and a Drill",
+            "The council's materials are in your hold. Open Operations ({Crafting}) and order one of each in the Parts tab: the machines do the rest."),
+        new Goal(ChapterCraft, FirstHourGoal.BuildGift, 2, 200, "Build the Sensor Array and the Drill",
+            "Press {BuildMode}. The Sensor Array goes well on top of the ship, and the Drill at the front, facing ahead."),
+        new Goal(ChapterCraft, FirstHourGoal.BuyBlueprint, 0, 300, "Buy a blueprint at a quest station",
+            "Now that you can make parts, a blueprint teaches your Factory a new one. Fly to the marked quest station and press {Interact}."),
         new Goal(ChapterStar, FirstHourGoal.VisitHome, 2, 500, "Visit the home planet",
             "Our star is dying, and this world needs a new one. Open the map ({Map}) and fly to the home planet."),
         new Goal(ChapterStar, FirstHourGoal.SurveyCamp, SurveyMass, 1000, "Build the Survey camp",
-            "Make 300 Steel and 100 Glass in a Fabricator, then dock at the engine site on the home planet and hand them over. It is the first piece of the Celestial Engine."),
+            "Order 300 Steel and 100 Glass in Operations ({Crafting}), Make tab, then dock at the engine site on the home planet and hand them over. It is the first piece of the Celestial Engine."),
     };
 
-    static readonly Goal[] nothing =
+    static Goal[] With(params Goal[] first)
     {
+        Goal[] tail = Tail();
+        var all = new Goal[first.Length + tail.Length];
+        first.CopyTo(all, 0);
+        tail.CopyTo(all, first.Length);
+        return all;
+    }
+
+    static readonly Goal[] standard = With(
+        new Goal(ChapterHome, FirstHourGoal.Undock, 0, 50, "Undock Clamp 1 from Grinder 1",
+            "Right-click the marked docking arm and press Undock this link."),
+        new Goal(ChapterHome, FirstHourGoal.Tow, 0, 100, "Grab a small rock with Clamp 1",
+            "Any small rock will do; a close one is marked. Press {Clamp}, then slide against it, clamps first, until they take hold. They are on the ship's side, by the nose."),
+        new Goal(ChapterHome, FirstHourGoal.ClampAtGrinder, 0, 150, "Bring the rock to Grinder 1",
+            "Fly back to Grinder 1: its marker is blinking. There is no need to dock."),
+        new Goal(ChapterHome, FirstHourGoal.Grind, 200, 200, "Feed the rock into Grinder 1",
+            "Push the rock slowly into the grinder's open front, which is marked. Keep holding it and creep in: a rock held almost still grinds fastest."),
+        new Goal(ChapterHome, FirstHourGoal.Sell, 1, 200, "Sell the ore from Grinder 1",
+            "Open the HOLD tab on the right edge ({Hold}), click an ore's squares, and Send it to the trade station."),
+        new Goal(ChapterMachines, FirstHourGoal.FetchOrder, 0, 150, "Order a Clamp ship to Fetch rocks",
+            "Open the Fleet menu ({Fleet}), pick Clamp 1, press Fetch rocks, then choose Grinder 1. It feeds the grinder by itself."),
+        new Goal(ChapterMachines, FirstHourGoal.Anchor, 0, 100, "Anchor Grinder 1",
+            "Right-click the marked grinder and press Anchor this ship here. It grinds twice as fast, but can't fly until you release it."),
+        new Goal(ChapterMachines, FirstHourGoal.Grind, 2000, 400, "Grind 2,000 Mass",
+            "While Clamp 1 works, you can set Clamp 2 to Fetch too, or fly it yourself while you wait!"));
+
+    static readonly Goal[] nothing = With(
         new Goal(ChapterHome, FirstHourGoal.Harvest, 100, 50, "Drill 100 Mass",
             "Fly up to a rock and hold {Fire} to drill it. What you drill goes into your hold."),
         new Goal(ChapterHome, FirstHourGoal.Sell, 1, 150, "Sell your ore at the trade station",
-            "Fly to the trade station and sell your cargo there."),
+            "Fly to the marked trade station and press {Interact} to sell your cargo there."),
         new Goal(ChapterHome, FirstHourGoal.Harvest, 1000, 300, "Drill 1,000 Mass",
-            "Bigger rocks hold more. Watch your hold: a full hold stops the drill."),
-        new Goal(ChapterMachines, FirstHourGoal.AcceptJob, 1, 200, "Take a job at a quest station",
-            "Quest stations pay well for bodies and deliveries. Dock at one and press {Interact}, or look in the Jobs tab ({Crafting})."),
-        new Goal(ChapterMachines, FirstHourGoal.BuyBlueprint, 0, 300, "Buy a blueprint at a quest station",
-            "With a blueprint, a Factory can make that part. Dock at a quest station and press {Interact}. Some of its jobs pay a blueprint too."),
-        new Goal(ChapterMachines, FirstHourGoal.MakePart, 1, 400, "Make a part in a Factory",
-            "The trade station sells a Factory, a Fabricator and an Assembler: add them in build mode ({BuildMode}). Then order a Hull in the crafting window ({Crafting}); you know its blueprint."),
-        new Goal(ChapterStar, FirstHourGoal.VisitHome, 2, 500, "Visit the home planet",
-            "Our star is dying, and this world needs a new one. Open the map ({Map}) and fly to the home planet."),
-        new Goal(ChapterStar, FirstHourGoal.SurveyCamp, SurveyMass, 1000, "Build the Survey camp",
-            "Make 300 Steel and 100 Glass in a Fabricator, then dock at the engine site on the home planet and hand them over. It is the first piece of the Celestial Engine."),
-    };
+            "Bigger rocks hold more. Watch your hold: a full hold stops the drill."));
 
-    /// <summary>The goals of a start, in order. Fleet plays the Standard goals (it has the same trio).</summary>
+    /// <summary>The goals of a start, in order. Fleet plays the Standard goals (it has the same ships).</summary>
     public static IReadOnlyList<Goal> For(StartKind kind) => kind == StartKind.Nothing ? nothing : standard;
 
     /// <summary>Every goal's reward of a start, added up.</summary>
@@ -177,8 +201,9 @@ public static class FirstHourPlan
 [Serializable]
 public sealed class FirstHourData
 {
-    /// <summary>2 (2026-12-24): the Factory goal came in after the blueprint goal, so later steps moved up by one (FirstHour.StepOf).</summary>
-    public const int Current = 2;
+    /// <summary>2 (2026-12-24): the Factory goal came in after the blueprint goal, so later steps moved up by one (FirstHour.StepOf).
+    /// 3 (2026-12-25): the goals after the first job were made anew (machines, the council's gift, then the blueprint).</summary>
+    public const int Current = 3;
     public int version = Current;
     public bool active;
     public int start;
@@ -189,6 +214,12 @@ public sealed class FirstHourData
     public double progress;
     /// <summary>Blueprint tiers owned when the current goal began (-1: not yet read).</summary>
     public int blueprintBase = -1;
+    /// <summary>What the craft goal has seen made: 1 the Sensor Array, 2 the Drill.</summary>
+    public int made;
+    /// <summary>Sensor Arrays and Drills that stood built when the craft goal began (-1: not yet read).</summary>
+    public int sensorBase = -1, drillBase = -1;
+    /// <summary>The council's gift for the craft goal was handed over.</summary>
+    public bool gift;
     public int paid;
     /// <summary>The id of the rock placed near the start (FirstRock), empty for none.</summary>
     public string rock;
@@ -212,7 +243,12 @@ public sealed class FirstHour
     public string Rock { get; set; }
     /// <summary>How far the current goal has counted.</summary>
     public double Counted { get; private set; }
-    int blueprintBase = -1;
+    int blueprintBase = -1, made, sensorBase = -1, drillBase = -1;
+    /// <summary>The council's gift (CouncilGift) has been handed over.</summary>
+    public bool GiftGiven { get; set; }
+    /// <summary>The craft goal has seen a Sensor Array, or a Drill, made.</summary>
+    public bool SensorMade => (made & 1) != 0;
+    public bool DrillMade => (made & 2) != 0;
 
     public FirstHour(StartKind start)
     {
@@ -234,23 +270,47 @@ public sealed class FirstHour
         f.IntroShown = d.introShown;
         f.Counted = d.progress > 0 && !double.IsNaN(d.progress) ? d.progress : 0;
         f.blueprintBase = d.blueprintBase;
+        f.made = d.made & 3;
+        f.sensorBase = d.sensorBase;
+        f.drillBase = d.drillBase;
+        f.GiftGiven = d.gift;
         f.Paid = Math.Max(0, d.paid);
         f.Rock = d.rock;
         return f;
     }
 
-    /// <summary>The saved step in today's list: a save from before the Factory goal that had got past the blueprint goal stays at the goal it was on.</summary>
+    /// <summary>
+    /// The saved step in today's list. Up to the first job every version has the same goals. Version 2 went on with blueprint, Factory part, home planet and
+    /// Survey camp, and version 1 the same without the Factory part. A game that was at one of the first two starts the crafting goals from their beginning
+    /// (what it already has completes at once), and the last two are where they were.
+    /// </summary>
     static int StepOf(FirstHourData d, IReadOnlyList<Goal> goals)
     {
-        if (d.version >= 2) return d.step;
-        int added = 0;
-        while (added < goals.Count && goals[added].Kind != FirstHourGoal.MakePart) added++;
-        return d.step >= added ? d.step + 1 : d.step;
+        if (d.version >= 3) return d.step;
+        int job = IndexOf(goals, FirstHourGoal.AcceptJob);
+        if (d.step <= job) return d.step;
+        int past = d.step - job;                       // 1 blueprint, 2 Factory part, 3 home, 4 Survey camp, 5 done
+        if (d.version < 2 && past >= 2) past++;
+        return past <= 2 ? job + 1 : past == 3 ? IndexOf(goals, FirstHourGoal.VisitHome) : past == 4 ? IndexOf(goals, FirstHourGoal.SurveyCamp) : goals.Count;
+    }
+
+    static int IndexOf(IReadOnlyList<Goal> goals, FirstHourGoal kind)
+    {
+        for (int i = 0; i < goals.Count; i++) if (goals[i].Kind == kind) return i;
+        return goals.Count;
+    }
+
+    /// <summary>No goal of this kind is the current one or still to come (true for all when the First Hour is done).</summary>
+    public bool Passed(FirstHourGoal kind)
+    {
+        for (int i = Step; i < Goals.Count; i++) if (Goals[i].Kind == kind) return false;
+        return true;
     }
 
     public FirstHourData ToData() => new FirstHourData
     {
-        active = true, start = (int)Start, step = Step, hidden = Hidden, introShown = IntroShown, progress = Counted, blueprintBase = blueprintBase, paid = Paid, rock = Rock,
+        active = true, start = (int)Start, step = Step, hidden = Hidden, introShown = IntroShown, progress = Counted, blueprintBase = blueprintBase,
+        made = made, sensorBase = sensorBase, drillBase = drillBase, gift = GiftGiven, paid = Paid, rock = Rock,
     };
 
     /// <summary>How far the current goal is, 0 to 1 (a waiting goal: 0 until it is done).</summary>
@@ -258,7 +318,7 @@ public sealed class FirstHour
     {
         Goal g = Current;
         if (g == null) return 1;
-        if (g.Kind == FirstHourGoal.SurveyCamp) return g.Target > 0 ? Math.Max(0, Math.Min(1, f.SurveyGiven / g.Target)) : 1;
+        if (g.CountsNow) return g.Target > 0 ? Math.Max(0, Math.Min(1, Now(g.Kind, f) / g.Target)) : 1;
         if (!g.Counts) return 0;
         return g.Target > 0 ? Math.Min(1, Counted / g.Target) : 1;
     }
@@ -268,9 +328,28 @@ public sealed class FirstHour
     {
         Goal g = Current;
         if (g == null || !g.Counts || g.Target <= 1) return null;
-        double have = g.Kind == FirstHourGoal.SurveyCamp ? Math.Max(0, f.SurveyGiven) : Counted;
+        double have = g.CountsNow ? Now(g.Kind, f) : Counted;
         return Math.Min(have, g.Target).ToString("N0", culture) + " / " + g.Target.ToString("N0", culture);
     }
+
+    /// <summary>How far a goal that counts the present is (Goal.CountsNow).</summary>
+    public double Now(FirstHourGoal kind, in FirstHourFacts f) => kind switch
+    {
+        FirstHourGoal.SurveyCamp => Math.Max(0, f.SurveyGiven),
+        FirstHourGoal.BuyMachines => Math.Max(f.MachinesOwned, f.MachinesBuilt),
+        FirstHourGoal.BuildMachines => f.MachinesBuilt,
+        FirstHourGoal.MakePart => (made & 1) + (made >> 1),
+        FirstHourGoal.BuildGift => (SensorBuilt(f) ? 1 : 0) + (DrillBuilt(f) ? 1 : 0),
+        _ => 0,
+    };
+
+    /// <summary>How many Sensor Arrays and Drills stood built when the craft goal began (-1: not read yet).</summary>
+    public int SensorBase => sensorBase;
+    public int DrillBase => drillBase;
+
+    /// <summary>A Sensor Array (a Drill) was built since the goal to craft them began.</summary>
+    public bool SensorBuilt(in FirstHourFacts f) => sensorBase >= 0 && f.SensorsBuilt > sensorBase;
+    public bool DrillBuilt(in FirstHourFacts f) => drillBase >= 0 && f.DrillsBuilt > drillBase;
 
     /// <summary>
     /// Adds this update's facts and completes every goal they finish (a state that already holds can finish several in a row). Completed goals are
@@ -284,6 +363,12 @@ public sealed class FirstHour
         {
             Goal g = Current;
             if (g.Kind == FirstHourGoal.BuyBlueprint && blueprintBase < 0) blueprintBase = f.BlueprintTiers;
+            if (g.Kind == FirstHourGoal.MakePart || g.Kind == FirstHourGoal.BuildGift)
+            {
+                if (sensorBase < 0) sensorBase = Math.Max(0, f.SensorsBuilt); // kept from the craft goal to the building one: either can be built before the other is made
+                if (drillBase < 0) drillBase = Math.Max(0, f.DrillsBuilt);
+            }
+            if (g.Kind == FirstHourGoal.MakePart) made |= (f.SensorMade ? 1 : 0) | (f.DrillMade ? 2 : 0);
             // The counters of this update count toward the goal that was current when they happened: only the first goal checked gets them.
             if (first) Counted += Delta(g.Kind, f);
             first = false;
@@ -306,7 +391,6 @@ public sealed class FirstHour
             FirstHourGoal.Harvest => f.MassHarvestedDelta,
             FirstHourGoal.Sell => f.SalesDelta,
             FirstHourGoal.AcceptJob => f.JobsTakenDelta,
-            FirstHourGoal.MakePart => f.PartsMadeDelta,
             _ => 0,
         };
         return d > 0 && !double.IsNaN(d) && !double.IsInfinity(d) ? d : 0;
@@ -314,14 +398,18 @@ public sealed class FirstHour
 
     bool Met(Goal g, in FirstHourFacts f) => g.Kind switch
     {
-        FirstHourGoal.Undock => !f.FlownDocked,
+        FirstHourGoal.Undock => f.ClampLoose,
         FirstHourGoal.Tow => f.FlownTowing || f.FlownClamping, // either: games in progress were told to use a tractor
-        FirstHourGoal.ClampAtGrinder => f.GrinderHolding || f.MassGroundDelta > 0.0, // a small rock can be ground up before the arms have locked
+        FirstHourGoal.ClampAtGrinder => f.RockAtGrinder || f.GrinderHolding || f.MassGroundDelta > 0.0,
         FirstHourGoal.FetchOrder => f.AnyFetchOrder,
         FirstHourGoal.Anchor => f.AnyAnchored,
         FirstHourGoal.BuyBlueprint => blueprintBase >= 0 && f.BlueprintTiers > blueprintBase,
         FirstHourGoal.VisitHome => f.HomePlanetKm >= 0 && f.HomePlanetKm <= g.Target,
         FirstHourGoal.SurveyCamp => f.SurveyDone,
+        FirstHourGoal.BuyMachines => Now(g.Kind, f) >= g.Target,
+        FirstHourGoal.BuildMachines => Now(g.Kind, f) >= g.Target,
+        FirstHourGoal.MakePart => Now(g.Kind, f) >= g.Target,
+        FirstHourGoal.BuildGift => Now(g.Kind, f) >= g.Target,
         _ => Counted >= Math.Max(1, g.Target),
     };
 

@@ -77,18 +77,18 @@ public sealed partial class MapScreen
             Offer(Rel(fieldSearch.Found[i].Field.Centre), 1f, 6f, PickOfField(fieldSearch.Found[i].Field));
         if (selected.Kind == MapPickKind.Field) Offer(Rel(selected.Field.Centre), 1f, 6f, selected);
         OfferWaypoints();
-        double rangeMetres = scanRangeKm * 1000.0;
+
         for (int i = 0; showStars && i < stars.Count; i++)
         {
             Star s = stars[i];
-            if (GalacticPosition.Distance(s.Centre, cam.Centre) > rangeMetres) continue;
+            if (!InRange(s.Centre)) continue;
             Offer(Rel(s.Centre), 0f, MapStyle.StarCorePixels(s.Radius), new MapPick { Kind = MapPickKind.Star, Star = s, At = s.Centre });
         }
 
         for (int i = 0; showGiants && i < giants.Count; i++)
         {
             GasGiant g = giants[i];
-            if (GalacticPosition.Distance(g.Centre, cam.Centre) > rangeMetres) continue;
+            if (!InRange(g.Centre)) continue;
             Offer(Rel(g.Centre), -0.5f, 4f, new MapPick { Kind = MapPickKind.Giant, Giant = g, At = g.Centre });
         }
 

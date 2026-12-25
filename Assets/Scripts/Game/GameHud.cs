@@ -211,12 +211,21 @@ public partial class GameHud : MonoBehaviour
     {
         if (strip == null) return;
         bool quest = receipt.Kind == DeliveryKind.Quest;
-        Color head = quest ? questColor : receipt.Kind == DeliveryKind.Cargo ? new Color(1f, 0.78f, 0.35f) : accent;
+        Color head = receipt.Kind == DeliveryKind.Cargo ? new Color(1f, 0.78f, 0.35f) : accent;
         sb.Clear();
         bool ground = receipt.Kind == DeliveryKind.Ground;
         if (receipt.Note != null) sb.Append(receipt.BodyName).Append(": ").Append(receipt.Note);
         else if (ground) sb.Append(receipt.BodyName).Append(": ").Append(receipt.TotalMass.ToString("N0", Culture)).Append(" Mass into the vault");
         else sb.Append(receipt.BodyName).Append(" delivered, ").Append(receipt.Multiplier.ToString("0.0#", Culture)).Append("x its value of ").Append(receipt.BaseValue.ToString("N0", Culture));
+        if (quest)
+        {
+            // A job's news stays up long, with the level or blueprint it brought (they would take its place a moment later).
+            var lines = new List<string> { sb.ToString() };
+            List<string> news = player.State != null ? player.State.TakeQuestNews() : null;
+            if (news != null) lines.AddRange(news);
+            QuestDesk.ShowDone("QUEST COMPLETE", receipt.TotalCredits, lines);
+            return;
+        }
         int shown = 0;
         foreach (BodyReceipt.Line line in receipt.Lines)
         {
@@ -225,7 +234,7 @@ public partial class GameHud : MonoBehaviour
         }
         if (receipt.Lines.Count > 3) sb.Append("  +").Append(receipt.Lines.Count - 3).Append(" more");
         if (ground) strip.Toast(receipt.TotalCredits > 0 ? "SWALLOWED   <color=#" + Hex(good) + ">+" + receipt.TotalCredits.ToString("N0", Culture) + " CR</color>" : "SWALLOWED", sb.ToString(), EngineSite.Marker, saleSeconds * 0.7f);
-        else strip.Toast((quest ? "QUEST COMPLETE" : "BODY SOLD") + "   <color=#" + Hex(good) + ">+" + receipt.TotalCredits.ToString("N0", Culture) + " CR</color>", sb.ToString(), head, saleSeconds * 0.7f);
+        else strip.Toast("BODY SOLD   <color=#" + Hex(good) + ">+" + receipt.TotalCredits.ToString("N0", Culture) + " CR</color>", sb.ToString(), head, saleSeconds * 0.7f);
     }
 
     void OnNotice(string message)

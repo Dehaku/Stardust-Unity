@@ -3,7 +3,8 @@ using System.Collections.Generic;
 
 /// <summary>
 /// Walks the field cells (14 km, BigBodyLayout) around a centre, nearest first, a few at a time, and hands out their planets and moons.
-/// The map keeps one and calls Step each frame so thousands of bodies appear without a hitch. In a galaxy with solar systems it walks those instead.
+/// The map keeps one and calls Step each frame so thousands of bodies appear without a hitch. In a galaxy with solar systems it walks those instead: all of the
+/// one the centre is in, whatever the range, and what is in range of the others.
 /// </summary>
 public sealed class BodySweep
 {
@@ -31,7 +32,9 @@ public sealed class BodySweep
         from = centre; reach = range;
         if (layout.HasSystems)
         {
-            if (range >= 0) SolarSystems.Near(layout.Seed, centre, range, systems);
+            if (range < 0) return;
+            SolarSystems.Within(layout.Seed, centre, range, systems); // the centre's own first
+            systems.Sort((a, b) => SolarSystems.GapTo(a.Cell, centre).CompareTo(SolarSystems.GapTo(b.Cell, centre)));
             return;
         }
         centreCell = BigBodyLayout.CellOf(centre);
@@ -70,8 +73,12 @@ public sealed class BodySweep
         if (layout.HasSystems)
         {
             if (next < systems.Count) // one a step: about as long to work out as the cells it stands for
-                foreach (GeneratedAsteroid body in systems[next++].Bodies)
-                    if (GalacticPosition.Distance(body.Position, from) <= reach) into.Add(body);
+            {
+                SolarSystem system = systems[next++];
+                bool own = system.Cell == SolarSystems.CellOf(from);
+                foreach (GeneratedAsteroid body in system.Bodies)
+                    if (own || GalacticPosition.Distance(body.Position, from) <= reach) into.Add(body);
+            }
             return next >= systems.Count;
         }
         for (int done = 0; done < cellBudget && next < order.Count; done++, next++)

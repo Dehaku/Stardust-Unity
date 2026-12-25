@@ -83,11 +83,11 @@ public static class StarterFleet
     // Their roles (the user, 2026-12-22): Clamp 1 moves bodies (it goes out, takes small ones and brings them to the grinder). Tug 1 moves ships: it is
     // the big engine of the docked group (thrust for the heavy grinder and its processed mass, and the Hyperdrive). The Tug does not move bodies.
 
-    public const string GrinderName = "Grinder 1", ClampName = "Clamp 1", TugName = "Tug 1";
+    public const string GrinderName = "Grinder 1", ClampName = "Clamp 1", ClampTwoName = "Clamp 2", TugName = "Tug 1";
 
-    /// <summary>Where each ship's docking arms are, in cells. The Grinder's rear arm takes the Tug, its right-hand flank arm the Clamp ship; the left flank arm is spare.</summary>
-    public static readonly Int3 GrinderRearArm = new Int3(2, 2, -4), GrinderFlankArm = new Int3(5, 2, 3), GrinderSpareArm = new Int3(-1, 2, 3);
-    public static readonly Int3 ClampArmCell = new Int3(0, 1, 2), TugArmCell = new Int3(2, 2, 0);
+    /// <summary>Where each ship's docking arms are, in cells. The Grinder's rear arm takes the Tug, its right-hand flank arm Clamp 1 and its left one Clamp 2.</summary>
+    public static readonly Int3 GrinderRearArm = new Int3(2, 2, -4), GrinderFlankArm = new Int3(5, 2, 3), GrinderLeftArm = new Int3(-1, 2, 3);
+    public static readonly Int3 ClampArmCell = new Int3(0, 1, 2), ClampTwoArmCell = new Int3(2, 1, 2), TugArmCell = new Int3(2, 2, 0);
 
     static ShipDesign Build(string label, System.Action<System.Action<PartKind, int, int, int, int>> fill)
     {
@@ -106,7 +106,7 @@ public static class StarterFleet
     /// <summary>
     /// Grinder 1: the 5 x 5 x 5 Grinder at the front (its zone along +Z), a cluster behind on the centre line (two storage bays, a gyroscope, three batteries,
     /// a solar roof and two radiators), a Transport bay under the gyroscope (it can send its ore to a station), the cockpit on top, photon thrusters for all six directions on its flanks (every exhaust runs clear of the grinder and of
-    /// the docked ships) and three docking arms: rear (the Tug), right flank near the front (the Clamp ship) and a spare on the left flank.
+    /// the docked ships) and three docking arms: rear (the Tug), right flank near the front (Clamp 1) and left flank (Clamp 2).
     /// </summary>
     public static ShipDesign GrinderVessel() => Build("Grinder 1", add =>
     {
@@ -135,8 +135,8 @@ public static class StarterFleet
         add(PartKind.PhotonThruster, Face(0, 1, 0), 3, -1, 2);
         add(PartKind.PhotonThruster, Face(0, -1, 0), 1, 5, 1);   // down, on top
         add(PartKind.PhotonThruster, Face(0, -1, 0), 3, 5, 1);
-        add(PartKind.PhotonThruster, Face(1, 0, 0), -1, 1, 2);   // right, on the left flank
-        add(PartKind.PhotonThruster, Face(1, 0, 0), -1, 3, 2);
+        add(PartKind.PhotonThruster, Face(1, 0, 0), -1, 0, 2);   // right, on the left flank, off Clamp 2's rows
+        add(PartKind.PhotonThruster, Face(1, 0, 0), -1, 4, 2);
         add(PartKind.PhotonThruster, Face(-1, 0, 0), 5, 0, 2);   // left, on the right flank, off the Clamp ship's rows
         add(PartKind.PhotonThruster, Face(-1, 0, 0), 5, 4, 2);
     });
@@ -149,19 +149,27 @@ public static class StarterFleet
     /// that runs out. On photon thrusters alone the Fetch order could only take rocks up to 40 Mass (FetchRules.TowLimit; now over 800), and they and the
     /// tractor beam together drained the battery on the first trip: the beam alone draws less than the solar roof makes.
     /// </summary>
-    public static ShipDesign ClampVessel() => Build("Clamp 1", add =>
+    public static ShipDesign ClampVessel() => ClampVessel(false);
+
+    /// <summary>Clamp 2: Clamp 1 mirrored (its clamps and docking arm on its right side), for the grinder's left flank.</summary>
+    public static ShipDesign SecondClampVessel() => ClampVessel(true);
+
+    static ShipDesign ClampVessel(bool mirrored) => Build(mirrored ? ClampTwoName : ClampName, place =>
     {
+        // Mirrored: every cell across the centre line (x = 1), and what faces left faces right.
+        void add(PartKind kind, int rot, int x, int y, int z) => place(kind, rot, mirrored && kind != PartKind.SolarGenerator ? 2 - x : x, y, z);
+        int left = Face(mirrored ? 1 : -1, 0, 0), right = Face(mirrored ? -1 : 1, 0, 0);
         add(PartKind.Cockpit, 0, 1, 1, 4);
         add(PartKind.Hull, 0, 1, 1, 5);
         add(PartKind.Gyroscope, 0, 1, 1, 3);
         add(PartKind.Battery, 0, 1, 1, 2);
-        add(PartKind.MooringClamp, Face(-1, 0, 0), 0, 1, 5);
+        add(PartKind.MooringClamp, left, 0, 1, 5);
         add(PartKind.Hull, 0, 1, 1, 6);
-        add(PartKind.MooringClamp, Face(-1, 0, 0), 0, 1, 6);
+        add(PartKind.MooringClamp, left, 0, 1, 6);
         add(PartKind.TowingTether, Face(0, 0, 1), 1, 1, 7);       // at the nose, aimed ahead: what the Fetch order tows with
-        add(PartKind.DockingArm, Face(-1, 0, 0), 0, 1, 2);
+        add(PartKind.DockingArm, left, 0, 1, 2);
         add(PartKind.SolarGenerator, Flat, 0, 2, 1);
-        add(PartKind.Radiator, Face(1, 0, 0), 2, 1, 2);          // on the right side, away from the Grinder it docks to
+        add(PartKind.Radiator, right, 2, 1, 2);          // on the right side, away from the Grinder it docks to
         add(PartKind.StorageBay, 0, 1, 0, 2);                    // the propellant for its chemical thrusters
         add(PartKind.Thruster, Face(0, 0, 1), 1, 1, 1);          // forward, on the centre line
         add(PartKind.Thruster, Face(0, 0, -1), 1, 2, 6);         // back, over and under the nose so they don't turn the ship
@@ -170,8 +178,8 @@ public static class StarterFleet
         add(PartKind.PhotonThruster, Face(0, 0, -1), 2, 1, 5);   // back
         add(PartKind.Thruster, Face(0, 1, 0), 1, 0, 3);          // up
         add(PartKind.Thruster, Face(0, -1, 0), 1, 2, 5);         // down
-        add(PartKind.Thruster, Face(1, 0, 0), 0, 1, 4);          // right
-        add(PartKind.Thruster, Face(-1, 0, 0), 2, 1, 3);         // left
+        add(PartKind.Thruster, right, 0, 1, 4);          // right
+        add(PartKind.Thruster, left, 2, 1, 3);         // left
         add(PartKind.Battery, 0, 1, 0, 4);                       // a second one, under the cockpit
     });
 
@@ -219,6 +227,9 @@ public static class StarterFleet
         tugLink = LinkOf(grinder, GrinderRearArm, tug, TugArmCell);
         clampLink = LinkOf(grinder, GrinderFlankArm, clamp, ClampArmCell);
     }
+
+    /// <summary>Clamp 2 on the Grinder's left flank arm, the mirror of Clamp 1.</summary>
+    public static DockLinkData SecondClampLink(ShipDesign grinder, ShipDesign clampTwo) => LinkOf(grinder, GrinderLeftArm, clampTwo, ClampTwoArmCell);
 
     static DockLinkData LinkOf(ShipDesign a, Int3 cellA, ShipDesign b, Int3 cellB)
     {

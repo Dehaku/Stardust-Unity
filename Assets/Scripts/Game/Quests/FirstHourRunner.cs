@@ -4,26 +4,28 @@ using UnityEngine;
 
 /// <summary>
 /// Runs the First Hour in a game: a few times a second it reads what the game knows (FirstHourFacts), lets the plain-logic FirstHour advance, pays and
-/// announces each goal it completes, and saves. It also shows the opening story card once, and marks the rock, station, planet or site a goal is about. One object lives for the
+/// announces each goal it completes, and saves. It also shows the opening story card once, and guides the player to what a goal is about (FirstHourRunner.Guide.cs: the marks, the glowing controls and the hint). One object lives for the
 /// whole run of the program and only works while the active Player has a First Hour and a ship is flown. Nothing here keeps a world position: the home
 /// planet is a galactic place and the marked rock is a body object.
 /// </summary>
-public sealed class FirstHourRunner : MonoBehaviour
+public sealed partial class FirstHourRunner : MonoBehaviour
 {
     const float Every = 0.25f, Grace = 2f, IntroDelay = 1.5f, SaveEvery = 10f;
-    // Small rocks only: Clamp 1 pushes with 150 N, so a heavy rock hardly moves (and a wide one bumps the grinder while docking).
+    // The marked rock: Clamp 1 pushes with 150 N, so a heavy one hardly moves. Any other rock completes the goal too.
     const float RockMin = 50f, RockMax = 500f, RockRange = 2000f;
+    /// <summary>A done goal stays up this long; a click sends it away.</summary>
+    const float ToastSeconds = 30f;
     const string IntroTitle = "Our star is dying";
     const string IntroBody =
         "Our sun has begun to fail. The astronomers once gave our world a few generations; now they count in hours. It will redden, swell and flare, and then it will go out.\n\n" +
         "The council has one plan left: build the Celestial Engine, and fly the home planet to a new star.\n\n" +
-        "It starts small. A grinder, a clamp ship to feed it, a tug to move them, a field of rocks, and a trade station in sight. Turn rock into credits, credits into ships, and ships into the engine that saves us.";
+        "It starts small. A grinder, two clamp ships to feed it, a tug to move them, a field of rocks, and a trade station in sight. Turn rock into credits, credits into ships, and ships into the engine that saves us.";
 
     static FirstHourRunner instance;
     static readonly PartKind[] partKinds = (PartKind[])Enum.GetValues(typeof(PartKind));
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() => instance = null;
+    static void ResetStatics() { instance = null; ForgetGuide(); }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Create()
@@ -42,7 +44,7 @@ public sealed class FirstHourRunner : MonoBehaviour
     float readySince = -1f, nextTick, introAt = -1f, lastSaveAt = -100f;
     double lastHarvested, lastGround;
     long lastSales;
-    int lastJobs, lastParts;
+    int lastJobs, lastSensors, lastDrills;
     double savedCounted;
 
     long homeSeed;
@@ -69,7 +71,7 @@ public sealed class FirstHourRunner : MonoBehaviour
             readySince = -1f;
             introAt = -1f;
             attachedState = null;
-            marker.Clear();
+            StopGuiding();
             return;
         }
         float now = Time.unscaledTime;
@@ -83,7 +85,9 @@ public sealed class FirstHourRunner : MonoBehaviour
         {
             // A new game, or a loaded one: the running totals start from where they are now.
             attachedState = state; attachedJobs = state.Jobs;
-            lastHarvested = HarvestLog.TotalHarvested; lastGround = HarvestLog.TotalGround; lastSales = CargoSale.TotalCredits; lastJobs = state.Jobs.AcceptedCount; lastParts = state.Jobs.PartsMade;
+            lastHarvested = HarvestLog.TotalHarvested; lastGround = HarvestLog.TotalGround; lastSales = CargoSale.TotalCredits; lastJobs = state.Jobs.AcceptedCount;
+            lastSensors = state.Jobs.MadeOf(PartKind.SensorArray); lastDrills = state.Jobs.MadeOf(PartKind.Drill);
+            StartGuiding();
             savedCounted = fh.Counted;
         }
 
@@ -99,6 +103,7 @@ public sealed class FirstHourRunner : MonoBehaviour
             });
         }
 
+        GuideFrame(fh, now);
         if (now < nextTick) return;
         nextTick = now + Every;
         Tick(player, state, fh, fleet, flown, now);
@@ -117,7 +122,8 @@ public sealed class FirstHourRunner : MonoBehaviour
             Save(player, fh, now);
         }
         else if (fh.Counted - savedCounted >= 1.0 && now - lastSaveAt >= SaveEvery) Save(player, fh, now);
-        UpdateMarker(fh, flown);
+        OfferGift(player, state, fh, fleet, flown, now);
+        Guide(player, state, fh, fleet, flown, facts);
     }
 
     void Save(Player player, FirstHour fh, float now)
@@ -131,8 +137,8 @@ public sealed class FirstHourRunner : MonoBehaviour
     {
         HudStrip strip = HudStrip.Instance;
         if (strip == null) return;
-        if (fh.Done) strip.Toast("THE FIRST HOUR IS DONE  ·  +" + reward.ToString("N0") + " cr", "The Celestial Engine has begun. Its Foundations are next, at the same site.", Ui.Amber, 8f);
-        else strip.Toast("GOAL DONE  ·  +" + reward.ToString("N0") + " cr", fh.Current.Title, Ui.Accent, 6f);
+        if (fh.Done) strip.Toast("THE FIRST HOUR IS DONE  ·  +" + reward.ToString("N0") + " cr", "The Celestial Engine has begun. Its Foundations are next, at the same site.", Ui.Amber, ToastSeconds, true);
+        else strip.Toast("GOAL DONE  ·  +" + reward.ToString("N0") + " cr", "Next: " + fh.Current.Title, Ui.Accent, ToastSeconds, true);
     }
 
     // ------------------------------------------------------------------ the facts
@@ -141,13 +147,14 @@ public sealed class FirstHourRunner : MonoBehaviour
     {
         double harvested = HarvestLog.TotalHarvested, ground = HarvestLog.TotalGround;
         long sales = CargoSale.TotalCredits;
-        int jobs = state.Jobs.AcceptedCount, parts = state.Jobs.PartsMade;
+        int jobs = state.Jobs.AcceptedCount, sensors = state.Jobs.MadeOf(PartKind.SensorArray), drills = state.Jobs.MadeOf(PartKind.Drill);
         EngineProject engine = state.Stations.Engine;
         var f = new FirstHourFacts
         {
-            FlownDocked = fleet.IsDocked(fleet.Roster.PilotedId),
+            ClampLoose = ClampLoose(fleet),
             FlownTowing = (flown.Tether != null && flown.Tether.Latched) || (flown.Beam != null && flown.Beam.HeldBody != null),
-            FlownClamping = Holding(flown),
+            FlownClamping = AnyHolding(),
+            RockAtGrinder = RockAtGrinder(),
             GrinderHolding = GrinderHolding(fleet),
             AnyFetchOrder = AnyFetchOrder(fleet.Roster),
             AnyAnchored = AnyAnchored(),
@@ -155,13 +162,16 @@ public sealed class FirstHourRunner : MonoBehaviour
             MassHarvestedDelta = harvested - lastHarvested,
             SalesDelta = sales - lastSales,
             JobsTakenDelta = jobs - lastJobs,
-            PartsMadeDelta = parts - lastParts,
+            SensorMade = sensors > lastSensors,
+            DrillMade = drills > lastDrills,
             BlueprintTiers = BlueprintTiers(state),
             HomePlanetKm = HomeKm(flown),
             SurveyDone = engine != null && engine.Done(EngineSection.SurveyCamp),
             SurveyGiven = SurveyGiven(engine),
         };
-        lastHarvested = harvested; lastGround = ground; lastSales = sales; lastJobs = jobs; lastParts = parts;
+        lastHarvested = harvested; lastGround = ground; lastSales = sales; lastJobs = jobs; lastSensors = sensors; lastDrills = drills;
+        CountParts(fleet, ref f);
+        Facts = f;
         return f;
     }
 
@@ -202,6 +212,96 @@ public sealed class FirstHourRunner : MonoBehaviour
         return false;
     }
 
+    /// <summary>A ship with mooring clamps that isn't docked to a grinder's group (from the records, whoever flies it).</summary>
+    static bool ClampLoose(FleetManager fleet)
+    {
+        foreach (VesselRecord v in Everyone(fleet.Roster))
+            if (v.Design != null && v.Design.Find(PartKind.MooringClamp) != null && !fleet.HasGrinder(v.Id)) return true;
+        return false;
+    }
+
+    static readonly List<VesselRecord> everyone = new List<VesselRecord>();
+
+    /// <summary>Every ship of the fleet, the flown one first. The list is used again by the next call.</summary>
+    static List<VesselRecord> Everyone(FleetRoster roster)
+    {
+        everyone.Clear();
+        if (roster.Piloted != null) everyone.Add(roster.Piloted);
+        for (int i = 0; i < roster.Vessels.Count; i++) everyone.Add(roster.Vessels[i]);
+        return everyone;
+    }
+
+    static bool AnyHolding()
+    {
+        List<Ship> all = Ship.All;
+        for (int i = 0; i < all.Count; i++) if (all[i] != null && all[i].isActiveAndEnabled && Holding(all[i])) return true;
+        return false;
+    }
+
+    /// <summary>How near a grinder a clamped rock must be to count as brought there, in metres from the ship holding it.</summary>
+    const float BesideGrinder = 45f;
+
+    static bool RockAtGrinder()
+    {
+        List<Ship> all = Ship.All;
+        for (int i = 0; i < all.Count; i++)
+        {
+            if (all[i] == null || !all[i].isActiveAndEnabled || !Holding(all[i])) continue;
+            Vector3 at = all[i].transform.position;
+            for (int k = 0; k < all.Count; k++)
+            {
+                Ship g = all[k];
+                if (k == i || g == null || !g.isActiveAndEnabled || PartOf(g, PartKind.Grinder) == null) continue;
+                if ((g.transform.position - at).sqrMagnitude <= BesideGrinder * BesideGrinder) return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>The ship's first built part of a kind, or null.</summary>
+    static ShipPart PartOf(Ship s, PartKind kind)
+    {
+        ShipDesign d = s != null && s.Assembly != null ? s.Assembly.Design : null;
+        if (d == null) return null;
+        for (int i = 0; i < d.Parts.Count; i++) if (d.Parts[i].Kind == kind && d.Parts[i].Built) return d.Parts[i];
+        return null;
+    }
+
+    /// <summary>How many of a kind stand on the fleet's ships: built ones, or scaffolds too.</summary>
+    static int OnShips(FleetManager fleet, PartKind kind, bool scaffolds)
+    {
+        int n = 0;
+        foreach (VesselRecord v in Everyone(fleet.Roster))
+        {
+            if (v.Design == null) continue;
+            for (int i = 0; i < v.Design.Parts.Count; i++) if (v.Design.Parts[i].Kind == kind && (scaffolds || v.Design.Parts[i].Built)) n++;
+        }
+        return n;
+    }
+
+    /// <summary>Whether a ship near enough to be simulated has the part in its hold, at any tier.</summary>
+    static bool InAHold(PartKind kind)
+    {
+        List<Ship> all = Ship.All;
+        for (int i = 0; i < all.Count; i++)
+        {
+            if (all[i] == null || !all[i].isActiveAndEnabled || all[i].Hold == null) continue;
+            for (int t = 1; t <= PartDef.Of(kind).MaxTier; t++) if (all[i].Hold.PartCount(new PartType(kind, t)) > 0) return true;
+        }
+        return false;
+    }
+
+    static void CountParts(FleetManager fleet, ref FirstHourFacts f)
+    {
+        foreach (PartKind k in CouncilGift.Machines)
+        {
+            if (OnShips(fleet, k, false) > 0) { f.MachinesBuilt++; f.MachinesOwned++; }
+            else if (OnShips(fleet, k, true) > 0 || InAHold(k)) f.MachinesOwned++;
+        }
+        f.SensorsBuilt = OnShips(fleet, PartKind.SensorArray, false);
+        f.DrillsBuilt = OnShips(fleet, PartKind.Drill, false);
+    }
+
     static bool Holding(Ship s) => s != null && s.Clamps != null && s.Clamps.HeldBodies > 0;
 
     /// <summary>
@@ -235,69 +335,5 @@ public sealed class FirstHourRunner : MonoBehaviour
         homeKnown = layout.HomePlanet(out home);
         homeSeed = layout.Seed;
         return homeKnown;
-    }
-
-    // ------------------------------------------------------------------ what is marked
-
-    AsteroidBody rock;
-
-    void UpdateMarker(FirstHour fh, Ship flown)
-    {
-        Goal g = fh.Current;
-        if (g == null || fh.Hidden || flown.Body == null) { rock = null; marker.Clear(); return; }
-        if (g.Kind != FirstHourGoal.Tow && g.Kind != FirstHourGoal.ClampAtGrinder)
-        {
-            rock = null;
-            MarkPlaceOf(g.Kind);
-            return;
-        }
-        marker.Clear();
-        Vector3 at = flown.transform.position;
-        if (g.Kind == FirstHourGoal.ClampAtGrinder)
-        {
-            if (Holding(flown)) { rock = null; marker.Target = null; return; } // it is in the clamps: nothing left to point at
-            AsteroidBody towed = flown.Tether != null ? flown.Tether.LatchedBody : null;
-            if (towed == null && flown.Beam != null) towed = flown.Beam.HeldBody;
-            if (towed != null) { rock = towed; marker.Target = towed; return; } // the rock being brought to the grinder by tractor
-        }
-        AsteroidBody placed = PlacedRock(fh); // the rock put near the start for this, while it is still what the goal asks for
-        if (placed != null && Suits(placed, at)) { rock = placed; marker.Target = placed; return; }
-        if (rock != null && Suits(rock, at)) { marker.Target = rock; return; }
-        AsteroidBody best = null;
-        float bestSq = RockRange * RockRange;
-        IReadOnlyList<AsteroidBody> all = AsteroidBody.All;
-        for (int i = 0; i < all.Count; i++)
-        {
-            AsteroidBody b = all[i];
-            if (b == null || !Suits(b, at)) continue;
-            float d = (b.transform.position - at).sqrMagnitude;
-            if (d < bestSq) { bestSq = d; best = b; }
-        }
-        rock = best;
-        marker.Target = best;
-    }
-
-    /// <summary>Marks the quest station, the home planet or the engine site for the goals about them, or nothing.</summary>
-    void MarkPlaceOf(FirstHourGoal kind)
-    {
-        EngineRunner engine = EngineRunner.Active;
-        if (kind == FirstHourGoal.AcceptJob || kind == FirstHourGoal.BuyBlueprint)
-            marker.MarkPlace("Quest station", new GalacticPosition(Long3.Zero, GalaxyRules.QuestStationAt), 0.0);
-        else if (kind == FirstHourGoal.SurveyCamp && engine != null && engine.PlanetKnown) marker.MarkPlace("Engine site", engine.SiteAt, 0.0);
-        else if (kind == FirstHourGoal.VisitHome && FindHome()) marker.MarkPlace("Home planet", home.Position, BodyResolution.RadiusOfMass(home.Mass));
-        else marker.Clear();
-    }
-
-    static AsteroidBody PlacedRock(FirstHour fh)
-    {
-        AsteroidStreamer streamer = AsteroidStreamer.Active;
-        return streamer != null && BodyId.TryParse(fh.Rock, out BodyId id) && streamer.TryGetRock(id, out StreamRock found) ? found.Body : null;
-    }
-
-    static bool Suits(AsteroidBody b, Vector3 at)
-    {
-        if (b == null || !b.isActiveAndEnabled) return false;
-        float m = b.VisibleMass;
-        return m >= RockMin && m <= RockMax && !BodyWeld.IsHeld(b) && (b.transform.position - at).sqrMagnitude <= RockRange * RockRange;
     }
 }

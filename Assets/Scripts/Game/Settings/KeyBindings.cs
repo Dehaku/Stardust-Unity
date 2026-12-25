@@ -59,6 +59,7 @@ public static class KeyBindings
     {
         { "Hud.Arrange", "Operations (tap), arrange HUD (hold)" },
         { "Hud.CloseWindow", "Close window" },
+        { "Hud.Creative", "Creative mode" },
         { "Build.Remove", "Remove (hold: selection, attached)" },
         { "Build.Rotate", "Turn part" },
         { "Build.Tip", "Tip part over" },
@@ -67,7 +68,6 @@ public static class KeyBindings
         { "Build.SelectModifier", "Select parts (hold and click)" },
         { "Build.Mirror", "Mirror the paste" },
         { "Build.Confirm", "Place / paste" },
-        { "Build.Creative", "Creative mode" },
         { "Build.TierPrev", "Tier down" },
         { "Build.TierNext", "Tier up" },
     };

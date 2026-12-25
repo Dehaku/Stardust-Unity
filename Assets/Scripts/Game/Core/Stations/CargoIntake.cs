@@ -47,7 +47,7 @@ public static class CargoIntake
     /// <summary>The sign's text: the invitation when the box is free, the countdown while it works.</summary>
     public static string SignText(TimeSpan remaining)
     {
-        if (remaining <= TimeSpan.Zero) return "CARGO INTAKE\nDeliver whole bodies here";
+        if (remaining <= TimeSpan.Zero) return "CARGO INTAKE\nDeliver whole rocks here for credits";
         return "PROCESSING " + Countdown(remaining) + "\nIntake closed";
     }
 

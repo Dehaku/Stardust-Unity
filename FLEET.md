@@ -74,9 +74,11 @@ positions follow FLOATING-ORIGIN.md.
 - **Dock with:** line a free arm up with the target's free arm, approach slowly, and lock.
 - **Fetch asteroids for a grinder:**
   - `FetchBrain` and `FetchRunner` run it;
-  - any ship with a Towing tether can run it ("tug" below and in the code means that ship, not Tug 1); in the starting fleet it is Clamp 1's job;
+  - any ship with a Towing tether can run it ("tug" below and in the code means that ship, not Tug 1); in the starting fleet it is a Clamp ship's job;
   - the tug finds a loose asteroid within 2 km of the grinder that it can tow, latches the tether, reels it to the nose, and tows it to a
     staging point 45 m out, then slowly up to a post a metre off the face;
+  - reeled right in, a rock is carried in front of the beam (`TowingTether.CarryAhead`, 2026-12-25) and brought round the ship when a turn swings it aside. The grinder's own feed
+    (`SteerHeld`) is only for a ship with a grinder: on a Clamp it pushed such a rock slowly away, and the trip stalled at "Reeling in";
   - **it feeds the rock in until it is used up** (`FetchFeed` in Core, 2026-12-24): rays from the grinder's side measure how far the rock sticks out
     ahead of the nose, over a grid that shrinks with it. The mouth is kept over what sticks out most, so a rock wider than the mouth is milled
     down evenly; rock stays 0.5 m and the nose 0.7 m off the face; under 0.42 m/s in all, so the grinder works at full rate. `FetchFeedTests` runs it
@@ -85,7 +87,12 @@ positions follow FLOATING-ORIGIN.md.
   - while the grinder is off, unpowered or full, the tug holds the rock 2.5 m off and says why; it doesn't set out for another;
   - a rock the grinder takes nothing of for 20 s is set again once, then given up and left alone for 120 s;
   - harvesting ships and tugs keep off each other's rocks (`FetchRunner.Claims`, `HeldByAnother`);
+  - several tugs on one grinder (2026-12-24): `FetchRules.GoesFirst` is the queue and `Yields` settles two after one rock; exactly one of any two waits, and tests pin
+    it. A tug waits on the side of the grinder it was on when the order began;
   - goals beside a moving ship carry its velocity (`AutopilotGoal.Velocity`).
+- **Waiting for charge** (the user, 2026-12-24): any order that waits for charge turns the ship to `ShipPower.SunFacing`, the best facing for all its panels together
+  (`SolarFacing` in Core), and asks `RechargeWatch` whether charge is coming at all and why not. Fetch then docks to a free arm of the grinder's group if that has
+  5 kW to spare, and undocks at 90%; `FetchRunner.FixedUpdate` watches it, since a docked ship's order isn't run.
 - **Groups** (`FleetGroups`, the menu's Groups tab):
   - groups you make: Hold, Follow (the lead follows, the rest follow the lead), Harvest or Dock with;
   - docked groups: the order goes to the lead, which flies the rest; Sharing switches power and storage flow; Undock all.
@@ -108,6 +115,8 @@ positions follow FLOATING-ORIGIN.md.
   - Only within a crossfeed network: a link with either arm's crossfeed off lets nothing through.
   - Nobody drops below their reserve. A ship with full bays swaps something it holds above its own reserve.
   - It waits while a manual transfer runs. Ships that are only data (frozen) don't take part.
+
+- **A held rock's Mass is counted live** (2026-12-24): `ShipAssembly.RefreshCargo` recounts four times a second, so a ship gets lighter as its rock is ground up.
 
 ## Transport bays and drones
 - **What a launch is** (`TransportRules`): a launch is a drone (data with a GalacticPosition) flying at 40 m/s that delivers into a ship's
@@ -142,7 +151,7 @@ positions follow FLOATING-ORIGIN.md.
 
 ## Starting ships (`Core/Fleet/StarterFleet.cs`)
 - **Standard:** Grinder 1 (a 5x5x5 grinder, a Transport bay and three arms) with Clamp 1 on its right flank (two mooring clamps and a
-  tractor; it moves bodies) and Tug 1 on its rear arm (nine forward chemical thrusters, a Hyperdrive and a spare tractor; it moves the
+  tractor; it moves bodies), Clamp 2, its mirror, on the left (2026-12-24: one to fly while the other fetches), and Tug 1 on its rear arm (nine forward chemical thrusters, a Hyperdrive and a spare tractor; it moves the
   group), all docked.
 - **(Almost) Nothing:** a small drill ship with no Transport bay.
 - **Fleet:** Standard plus drill ships on Harvest and Pathfinder (a tier 3 Warp Drive, 625 km a warp).

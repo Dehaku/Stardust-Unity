@@ -49,6 +49,7 @@ public sealed partial class QuestPanel
     void BuildShopColumn(RectTransform column)
     {
         RectTransform body = Ui.Section(column, "BLUEPRINTS", "");
+        GuideTag.Set(column, FirstHourGuide.BlueprintsKey);
         shopList = Ui.Scroll(Ui.Node("List", body).Stretch(10f, 0f, 4f, 10f), 5f); // rows 306 wide
     }
 
@@ -186,6 +187,7 @@ public sealed partial class QuestPanel
         status = Ui.Label(column, "", 16f, Ui.Dim, UiWeight.SemiBold);
         status.rectTransform.BottomBand(Inset, Inset, 51f, 24f);
         buy = Act(column, "Buy", UiButton.Primary, ClickBuy, 18f);
+        GuideTag.Set(buy, FirstHourGuide.BlueprintBuyKey);
         ((RectTransform)buy.transform).Anchors(Vector2.zero, Vector2.zero, new Vector2(Inset, 12f), new Vector2(Inset + 168f, 46f));
         sureBuy = new ConfirmClick(buy, "Buy", Buy, null, 0f);
         target = Act(column, "Set as target", UiButton.Normal, () => { if (picked is PartType part) QuestDesk.ToggleTarget(stationKey, part); }, 17f);

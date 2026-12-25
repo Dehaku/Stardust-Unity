@@ -104,7 +104,8 @@ Finishing the engine isn't needed to gain from them. What is built says so.
   - **Grinder with no vault:** only Interact feeds it. Projects and contracts take what they need and pay; the rest is wasted, and the prompt says so.
   - **Tractor array:** needs no line of sight: it moves bodies round the planet as data. It takes untouched comets too (`EngineHaul.OfComet`).
     `ArraySearch` builds its sector list a few field cells a frame: never from every sector in reach.
-  - **The site's shape** is in `SiteLayout` (Core, tested): hole radius 34, sections at radius 88, deck radius 118. `DeckHeight` must stay above `PitDepth`. A new
+  - **The site's shape** is in `SiteLayout` (Core, tested): hole radius 34, sections at radius 59, deck radius 76: a ring 42 m wide, half what it was (the user, 2026-12-24); the sections leave no
+    room for a narrower one. `DeckHeight` must stay above `PitDepth`. A new
     section needs a size in `SiteLayout.SizeOf` and a shape in `BuildSection`. Past 1 km `EngineSite.Far.cs` draws a far model in layers, each 3 depth
     steps nearer the camera: the web's depth step is distance² / (near x 2^24), 21 m at 6 km, so thin layers flicker.
   - **Small choices made while building** (change them if the user says so): the Survey camp's own 400 Mass is unpaid; three contracts at
@@ -117,7 +118,8 @@ Finishing the engine isn't needed to gain from them. What is built says so.
   - **How it reaches the game:** `SunRunner` puts the sun as it is now in `StarLayout.HomeOverride`, so light, heat, scooping, the map, warp and the HUD all follow. Anything that keeps a
     `Star` must look again when `StarLayout.Version` changes. The swollen sun is worked out so home never gets hotter than `DyingSun.HomeLimitC`.
   - **Flares** (`FlareRules`, `ShipFlare` on every ship): a minute's warning, 30 s of heat on parts facing the sun and battery drain (never the last tenth). Stage 1's are
-    harmless. Weaker with distance, half on ships over 2 km from the flown one. Solar generators surge and Scoops gather Helium-3 from them.
+    harmless, but always easy to see (the user, 2026-12-24): looks use `FlareRules.Sight`, `Eruption` and `Front`, harm uses `FlareLevel`; never mix them.
+    `SunClock.SendFlare(seconds, strength)` sends one to test. Weaker with distance, half on ships over 2 km from the flown one. Solar generators surge and Scoops gather Helium-3 from them.
   - **Shade** (`SunShadow`): planets, moons and gas giants now block starlight and star heat from ships at all times; big rocks also shelter from a flare.
   - **Shield generator** (`PartKind.ShieldGenerator`, 3 x 3 x 3, 100 kW, `Blender/parts_shield.py`): comes up by itself for a flare and covers 25 m (+10 m a tier), other ships
     too. It stops flares only, not collisions or crush. The home Trade station sells it and about half the others. Made with Voidglass.

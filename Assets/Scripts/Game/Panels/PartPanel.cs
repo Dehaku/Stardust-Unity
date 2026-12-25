@@ -89,16 +89,17 @@ public sealed class PartPanel
     }
 
     /// <summary>A button with a fixed label. enabled (optional) greys it out; visible (optional) hides the row.</summary>
-    public void Button(string label, Action click, Func<bool> enabled = null, Func<bool> visible = null) => Button(() => label, click, enabled, visible);
+    public void Button(string label, Action click, Func<bool> enabled = null, Func<bool> visible = null, string guide = null) => Button(() => label, click, enabled, visible, guide);
 
-    /// <summary>A button whose label follows the game (a refusal's reason can be the text of a disabled button).</summary>
-    public void Button(Func<string> label, Action click, Func<bool> enabled = null, Func<bool> visible = null)
+    /// <summary>A button whose label follows the game (a refusal's reason can be the text of a disabled button). guide names it for the First Hour's guiding (GuideTag).</summary>
+    public void Button(Func<string> label, Action click, Func<bool> enabled = null, Func<bool> visible = null, string guide = null)
     {
         var row = new ButtonRow { LabelOf = label, Enabled = enabled, Visible = visible };
         row.Root = NewRow("Button", RowHeight);
         row.Button = FleetUi.MakeButton("Button", row.Root, label(), Vector2.zero, new Vector2(Width - 2f * Pad, RowHeight - 2f), out row.Label, 19f);
         Stretch((RectTransform)row.Button.transform);
         row.Label.alignment = TextAlignmentOptions.Midline;
+        if (guide != null) GuideTag.Set(row.Button, guide);
         row.Button.onClick.AddListener(() => { click?.Invoke(); row.Refresh(); });
         Add(row);
     }
@@ -194,6 +195,7 @@ public sealed class PartPanel
         {
             if (!Pilot.Request(Ship, out string why) && Ship != null && Pilot.Ship != null) Pilot.Ship.Assembly.Announce(why);
         });
+        if (Ship != null) GuideTag.Set(pilotButton, FirstHourGuide.PilotKey(Ship.Id));
         RefreshPilotTab();
 
         body = FleetUi.At("Body", Root, Vector2.zero, new Vector2(Width, 10f));

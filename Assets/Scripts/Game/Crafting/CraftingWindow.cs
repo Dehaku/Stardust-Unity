@@ -62,12 +62,16 @@ public partial class CraftingWindow : MonoBehaviour
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() { PointerOver = false; Showing = false; cargoAsked = false; jobsAsked = false; closeKey = null; }
+    static void ResetStatics() { PointerOver = false; Showing = false; cargoAsked = false; jobsAsked = false; askedMatter = -1; closeKey = null; }
 
     static bool cargoAsked, jobsAsked;
+    static int askedMatter = -1; // the matter OpenCargo was asked to pick
 
     /// <summary>Opens the window on the Cargo tab (the Trade station prompt), next frame.</summary>
     public static void OpenCargo() => cargoAsked = true;
+
+    /// <summary>Opens the window on the Cargo tab with this matter picked and scrolled into view (the hold drawer's rows), next frame.</summary>
+    public static void OpenCargo(Matter matter) { cargoAsked = true; askedMatter = (int)matter; }
 
     /// <summary>Opens the window on the Jobs tab (the Quest station prompt), next frame.</summary>
     public static void OpenJobs() => jobsAsked = true;
@@ -118,6 +122,7 @@ public partial class CraftingWindow : MonoBehaviour
             crafting.PanelOpen = true;
             if (!open) SetOpen(true);
             ShowTab(asked);
+            if (askedMatter >= 0) { PickCargo((Matter)askedMatter); askedMatter = -1; }
         }
         bool show = crafting != null && crafting.PanelOpen && crafting.Settings != null;
         if (show != open) SetOpen(show);
@@ -134,6 +139,8 @@ public partial class CraftingWindow : MonoBehaviour
             int sig = r.Sig();
             if (sig != r.Built) Rebuild(r, sig);
         }
+        if (cargoReveal && tab == Tab.Cargo) RevealCargoPick();
+        TickOrderNote();
         if (Time.unscaledTime >= nextRefresh)
         {
             nextRefresh = Time.unscaledTime + 0.2f;
@@ -195,6 +202,7 @@ public partial class CraftingWindow : MonoBehaviour
         if (on) Invalidate();
         else
         {
+            HideOrderNote();
             foreach (SearchDropdown d in dropdowns) if (d != null) d.Close();
             if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
             ResizeCursor.Hide();
@@ -258,6 +266,7 @@ public partial class CraftingWindow : MonoBehaviour
         {
             int index = i;
             tabButtons[i] = Ui.Button(bar, names[i], UiButton.Tab, () => ShowTab((Tab)index), 21f);
+            GuideTag.Set(tabButtons[i], FirstHourGuide.OpsTabKey(((Tab)i).ToString()));
             chipRows[i] = Ui.Node("Chips " + names[i], bar);
             chipRows[i].anchorMin = new Vector2(0.5f, 0f); chipRows[i].anchorMax = new Vector2(1f, 1f);
             chipRows[i].offsetMin = new Vector2(0f, 14f); chipRows[i].offsetMax = new Vector2(-64f, -14f);
@@ -299,6 +308,7 @@ public partial class CraftingWindow : MonoBehaviour
     {
         tab = t;
         CraftingPrefs.SaveTab(t);
+        HideOrderNote();
         for (int i = 0; i < TabCount; i++)
         {
             pages[i].gameObject.SetActive(i == (int)t);

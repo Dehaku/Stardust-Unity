@@ -19,7 +19,7 @@ public partial class GameHud
         int stamp = seconds + (striking ? 1000 : 0) + open * 10000 + shield * 1000000 + (ready ? 100000000 : 0);
         if (stamp == flareStamp) return flareLine;
         flareStamp = stamp;
-        string safe = harmless ? "Harmless: only a sight"
+        string safe = harmless ? (open <= 1 ? "Harmless. The sun is hidden from here" : "Harmless. Look at the sun to watch it")
             : shield >= 20 ? "Shield up: safe"
             : open <= 1 ? "Sheltered: safe here"
             : shield > 0 ? "Shield up over " + shield * 5 + "% of the ship"

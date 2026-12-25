@@ -7,10 +7,14 @@ using UnityEngine.UI;
 
 /// <summary>
 /// The map's right-click menu: a quick right-click (a tap: holding the button still orbits) on a thing lists what can be done with it. Esc, a click elsewhere,
-/// a drag or closing the map closes it.
+/// a drag or closing the map closes it. What it lists comes from OptionsOf, which the flight view's menu (WaypointMenu) uses too: add a new line there.
 /// </summary>
 public sealed partial class MapScreen
 {
+    /// <summary>One line of a right-click menu: what it says, what it does, and why it can't be used now (null: it can).</summary>
+    public struct MenuOption { public string Label, Why; public Action Act; }
+
+    readonly List<MenuOption> menuOptions = new List<MenuOption>();
     const float MenuWidth = 270f, MenuMaxWidth = 480f, MenuHead = 62f, MenuItem = 34f;
 
     TapDetector menuTap;
@@ -95,17 +99,9 @@ public sealed partial class MapScreen
         menuTitle.text = shown;
         menuKind.text = (shown == real ? "" : real + "  ·  ") + KindOf(pick) + (haveShip && pick.Kind != MapPickKind.Ship ? "  ·  " + Distance(GalacticPosition.Distance(shipAt, where)) : "");
         menuUsed = 0;
-        if (pick.Kind != MapPickKind.Ship)
-        {
-            MenuLine("Align", ToggleAlign, haveShip ? null : "no ship");
-            WarpDrive warp = Pilot.Ship != null ? Pilot.Ship.Warp : null;
-            bool busy = warp != null && (warp.State == WarpState.Aligning || warp.State == WarpState.Charging);
-            MenuLine(busy ? "Cancel warp" : "Warp", WarpToSelection, busy ? null : warp == null ? "no warp drive" : warp.RefusalTo(where, WarpStandOff(pick)));
-        }
-        MenuLine("Centre the map here", () => { if (PickAt(menuPick, out GalacticPosition at)) cam.GlideTo(at); });
-        MenuEngine(pick);
-        MenuExtras(pick);
-        MenuWaypoint(pick, menuFromList);
+        OptionsOf(pick, false, menuOptions);
+        OwnOptions(pick, menuFromList, menuOptions);
+        foreach (MenuOption o in menuOptions) MenuLine(o.Label, o.Act, o.Why);
         for (int i = menuUsed; i < menuItems.Count; i++) menuItems[i].gameObject.SetActive(false);
         float height = MenuHead + menuUsed * (MenuItem + 2f) + 6f;
         float width = Mathf.Max(menuTitle.GetPreferredValues(menuTitle.text).x, menuKind.GetPreferredValues(menuKind.text).x) + 32f;
@@ -121,49 +117,86 @@ public sealed partial class MapScreen
         UiSkin.Click();
     }
 
-    /// <summary>The Celestial Engine's window, from anywhere: the map closes first (Esc would close both, and the window's own keys are off under it).</summary>
-    void MenuEngine(MapPick pick)
+    // ------------------------------------------------------------------ what can be done with a thing
+
+    static void Option(List<MenuOption> into, string label, Action act, string why = null) => into.Add(new MenuOption { Label = label, Act = act, Why = why });
+
+    /// <summary>
+    /// What can be done with a thing, for the map's menu and the flight view's alike. InFlight: the map is closed, and what only makes sense on it opens it on
+    /// the thing first.
+    /// </summary>
+    void OptionsOf(MapPick pick, bool inFlight, List<MenuOption> into)
     {
-        if (pick.Kind != MapPickKind.Engine && !(pick.Kind == MapPickKind.Station && pick.Station is EngineSite)) return;
-        MenuLine("Open the engine's menu", () => { Close(); if (!EnginePanel.OpenRemote() && Player.Active != null) Player.Active.Say("The Celestial Engine has no project yet"); },
-            EngineRunner.Project != null ? null : "no project yet");
+        into.Clear();
+        if (pick.Kind != MapPickKind.Ship)
+        {
+            Option(into, AligningTo(pick) ? "Stop aligning" : "Align", () => AlignTo(pick), haveShip ? null : "no ship");
+            WarpDrive warp = Pilot.Ship != null ? Pilot.Ship.Warp : null;
+            bool busy = WarpBusy(warp);
+            string why = busy ? null : warp == null ? "no warp drive" : PickAt(pick, out GalacticPosition at) ? warp.RefusalTo(at, WarpStandOff(pick)) : "gone";
+            Option(into, busy ? "Cancel warp" : "Warp", () => { Prime(); WarpTo(pick); }, why);
+        }
+        Option(into, "Centre the map here", () => { if (inFlight) ShowThing(pick); else if (PickAt(pick, out GalacticPosition at)) cam.GlideTo(at); });
+        // The Celestial Engine's window, from anywhere: the map closes first (Esc would close both, and the window's own keys are off under it).
+        if (pick.Kind == MapPickKind.Engine || (pick.Kind == MapPickKind.Station && pick.Station is EngineSite))
+            Option(into, "Open the engine's menu", () => { Close(); if (!EnginePanel.OpenRemote()) Say("The Celestial Engine has no project yet"); }, EngineRunner.Project != null ? null : "no project yet");
+        // What the engine's sections add. In flight a scan is always offered: its card is on the map.
+        if (CanScan(pick) && (inFlight || !Scanned(pick)))
+            Option(into, "[Observatory] Scan matter", () => { if (!inFlight || ShowThing(pick)) ScanMatter(pick); }, HasObservatory ? null : "not built yet");
+        if (pick.Kind == MapPickKind.Body && PlanetLaser.Built)
+        {
+            AsteroidBody body = AsteroidStreamer.Active != null ? AsteroidStreamer.Active.LiveBodyOf(pick.Body.Id) : null;
+            string why = body == null ? "fly nearer first" : PlanetLaser.Active != null ? PlanetLaser.Active.Refusal(body, false) : "not ready";
+            Option(into, "[Planet laser] Cut in two", () => FirePlanetLaser(pick.Body.Id), why);
+        }
     }
 
-    /// <summary>Flying and naming ships, and the player's own waypoints on anything that stays where it is.</summary>
-    void MenuWaypoint(MapPick pick, bool fromList)
+    /// <summary>Adds flying and naming ships, and the player's own waypoints on anything that stays where it is.</summary>
+    void OwnOptions(MapPick pick, bool fromList, List<MenuOption> into)
     {
-        if (pick.Kind == MapPickKind.Ship) { MenuLine("Rename ship", () => WaypointActions.AskRenameShip(FleetRoster.Me)); return; }
+        if (pick.Kind == MapPickKind.Ship) { Option(into, "Rename ship", () => WaypointActions.AskRenameShip(FleetRoster.Me)); return; }
         if (pick.Kind == MapPickKind.Vessel)
         {
             int ship = pick.VesselId;
-            MenuLine("Pilot", () => { if (WaypointActions.PilotShip(ship)) Close(); }, WaypointActions.PilotRefusal(ship)); // the view goes to the new ship
-            MenuLine("Rename ship", () => WaypointActions.AskRenameShip(ship));
+            Option(into, "Pilot", () => { if (WaypointActions.PilotShip(ship)) Close(); }, WaypointActions.PilotRefusal(ship)); // the view goes to the new ship
+            Option(into, "Rename ship", () => WaypointActions.AskRenameShip(ship));
             return;
         }
         PlayerWaypoint own = OwnOf(pick);
         if (own != null)
         {
             int id = own.Id;
-            MenuLine("Rename waypoint", () => WaypointActions.AskRename(Waypoints.Own?.Find(id)));
-            MenuLine("Remove waypoint", () => WaypointActions.Remove(id));
+            Option(into, "Rename waypoint", () => WaypointActions.AskRename(Waypoints.Own?.Find(id)));
+            Option(into, "Remove waypoint", () => WaypointActions.Remove(id));
         }
         else if (ThingOf(pick, out WaypointKind thing, out GalacticPosition at, out double radius))
         {
             string name = NameOf(pick);
-            MenuLine(fromList ? "Rename" : "Add waypoint", () => WaypointActions.AskAdd(name, at, thing, radius), WaypointActions.AddRefusal(thing));
+            Option(into, fromList ? "Rename" : "Add waypoint", () => WaypointActions.AskAdd(name, at, thing, radius), WaypointActions.AddRefusal(thing));
         }
     }
 
-    /// <summary>What the Celestial Engine's sections add to the menu.</summary>
-    void MenuExtras(MapPick pick)
+    static void Say(string message) { if (Player.Active != null) Player.Active.Say(message); }
+
+    /// <summary>The ship is turning to this very thing (and not for a warp).</summary>
+    bool AligningTo(MapPick pick)
     {
-        if (pick.Kind == MapPickKind.Body && !scannedBodies.Contains(pick.Body.Id)) MenuLine("[Observatory] Scan matter", () => ScanMatter(menuPick), HasObservatory ? null : "not built yet");
-        if (pick.Kind == MapPickKind.Body && PlanetLaser.Built)
-        {
-            AsteroidBody body = AsteroidStreamer.Active != null ? AsteroidStreamer.Active.LiveBodyOf(pick.Body.Id) : null;
-            string why = body == null ? "fly nearer first" : PlanetLaser.Active != null ? PlanetLaser.Active.Refusal(body, false) : "not ready";
-            MenuLine("[Planet laser] Cut in two", () => FirePlanetLaser(pick.Body.Id), why);
-        }
+        Ship ship = Pilot.Ship;
+        ShipAlign align = ship != null ? ship.GetComponent<ShipAlign>() : null;
+        if (align == null || !align.IsActive || (ship.Warp != null && ship.Warp.Active) || !PickAt(pick, out GalacticPosition at)) return false;
+        return GalacticPosition.Distance(align.Target, at) <= System.Math.Max(20.0, GalacticPosition.Distance(shipAt, at) * 0.002); // a moving thing has moved on since
+    }
+
+    /// <summary>The menus' Align: turns the ship to a thing, whatever it was turning to (or stops, when that was this one), or says why it can't.</summary>
+    void AlignTo(MapPick pick)
+    {
+        Prime();
+        Ship ship = Pilot.Ship;
+        if (AligningTo(pick)) { ShipAlign.For(ship).Stop(); return; }
+        string why = WaypointMenu.WhyNotAlign(ship) ?? (PickAt(pick, out _) ? null : "It is gone");
+        if (why != null) { Say(why); return; }
+        PickAt(pick, out GalacticPosition at);
+        ShipAlign.For(ship).Begin(at);
     }
 
     /// <summary>Cuts a loaded moon or planet in two through its middle, on a plane that holds the line from the home planet.</summary>

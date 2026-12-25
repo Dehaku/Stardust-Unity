@@ -78,7 +78,7 @@ public sealed partial class EnginePanel
         Put(arrayBrought, built ? $"Brought in so far: {N(p.ArrayMass)} Mass" : "");
         string reach = $"{p.ArrayReach / 1000.0:0} km";
         Put(arrayNote, $"{p.ArrayBeams} beams reel in asteroids within {reach} and feed them to the ground grinder, wherever you are. Nothing blocks them: what is behind the planet is brought round it.\n\n"
-            + "A comet that passes in reach is taken first, before it is gone. Comets only pass where you are, so none come while you are far from home.\n\n"
+            + "A comet that passes in reach is taken first, before it is gone.\n\n"
             + "Left alone: what a ship is near, what a job names, and what you have mined or moved.");
         haulLines.Begin();
         GalacticPosition site = EngineRunner.Active != null ? EngineRunner.Active.SiteAt : default;

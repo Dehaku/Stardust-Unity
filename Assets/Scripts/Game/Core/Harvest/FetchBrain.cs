@@ -16,6 +16,8 @@ public enum FetchStage
     Towing,
     /// <summary>The asteroid is in front of the face: pushing it in as the grinder eats it (FetchFeed).</summary>
     Feeding,
+    /// <summary>Another tug is at the grinder for a while: it has let go of its asteroid (still its own) and waits beside it, drawing no power for the tether.</summary>
+    Parked,
 }
 
 /// <summary>Where the tug should go this step (the host turns it into an autopilot goal).</summary>
@@ -33,6 +35,10 @@ public enum FetchMove
     Tow,
     /// <summary>At the face: push the asteroid into the grinder as it melts, or hold it just clear while the grinder can't take any.</summary>
     Feed,
+    /// <summary>Back off a little from the asteroid it has let go of, and wait there.</summary>
+    Park,
+    /// <summary>Dock with the grinder's ships, to recharge from their generators.</summary>
+    DockToCharge,
 }
 
 /// <summary>What the tug does once.</summary>
@@ -66,6 +72,10 @@ public struct FetchInput
     public bool BurnsPropellant;
     public float Propellant;
     public float ChargeFraction;
+    /// <summary>Whether it is getting its charge back, and why not (RechargeWatch).</summary>
+    public SunCharge Sun;
+    /// <summary>It could dock with the grinder's ships and charge from what their generators have to spare.</summary>
+    public bool CanDockToCharge;
     /// <summary>The tether is shut down for heat (it can't latch until it cools).</summary>
     public bool TractorHot;
     public bool TargetExists;
@@ -131,6 +141,19 @@ public struct FetchCommand
     public bool WantCandidate;
 }
 
+/// <summary>Where one of several tugs is in bringing the same grinder an asteroid (FetchRules.GoesFirst).</summary>
+public struct FetchTurn
+{
+    public FetchStage Stage;
+    /// <summary>Towing, and past the staging point: on its way up to the face.</summary>
+    public bool FinalLeg;
+    /// <summary>It has delivered and is still backing out of the space before the face.</summary>
+    public bool Clearing;
+    /// <summary>When it began its tow, in seconds.</summary>
+    public float Since;
+    public int Id;
+}
+
 /// <summary>Which asteroid a fetching tug goes for, and what it can tow.</summary>
 public static class FetchRules
 {
@@ -189,14 +212,40 @@ public static class FetchRules
     }
 
     /// <summary>
-    /// Where a waiting tug holds, in the grinder ship's own frame: about 40 m off a flank (alternating sides, and spread apart by ship id so
-    /// several tugs don't share a spot), clear of the face.
+    /// Whether another tug bringing the same grinder an asteroid goes before this one: the one at the face, then one backing out of the space before it, then
+    /// one on its last leg, then whichever began its tow first (the lower id at the same moment). So of any two only one ever waits, and a tug under way is
+    /// never overtaken and left standing in the other's path.
     /// </summary>
-    public static Vec3 WaitOffset(int shipId, float grinderShipRadius)
+    public static bool GoesFirst(in FetchTurn other, in FetchTurn self)
     {
-        int slot = ((shipId % 5) + 5) % 5;
-        float side = (shipId & 1) == 0 ? 1f : -1f;
-        return new Vec3(side * (grinderShipRadius + 40f), (slot % 2 == 0 ? 1f : -1f) * 6f * (slot / 2), (slot - 2) * -14f);
+        int o = Place(other), s = Place(self);
+        if (o == 0) return false;
+        if (o != s) return o > s;
+        return other.Since != self.Since ? other.Since < self.Since : other.Id < self.Id;
+    }
+
+    static int Place(in FetchTurn t) =>
+        t.Stage == FetchStage.Feeding ? 4 : t.Clearing ? 3 : t.Stage != FetchStage.Towing ? 0 : t.FinalLeg ? 2 : 1;
+
+    /// <summary>
+    /// Of two tugs going for the same asteroid, whether this one leaves it to the other: the one further along keeps it, else the lower id. So exactly one yields.
+    /// </summary>
+    public static bool Yields(FetchStage self, int selfId, FetchStage other, int otherId)
+    {
+        int s = Along(self), o = Along(other);
+        return o != s ? o > s : otherId < selfId;
+    }
+
+    static int Along(FetchStage stage) => stage >= FetchStage.Towing ? 2 : stage == FetchStage.Latching ? 1 : 0;
+
+    /// <summary>
+    /// Where a waiting tug holds, in the grinder ship's own frame: about 40 m off a flank, clear of the face. side: 1 the grinder ship's right, -1 its left,
+    /// the one the tug is on already, so it never crosses the grinder to get there. Ten ids in a row all get a spot of their own on one side.
+    /// </summary>
+    public static Vec3 WaitOffset(int shipId, float grinderShipRadius, int side)
+    {
+        int n = ((shipId % 10) + 10) % 10, slot = n % 5, row = n / 5;
+        return new Vec3((side < 0 ? -1f : 1f) * (grinderShipRadius + 40f + row * 16f), (slot % 2 == 0 ? 1f : -1f) * 6f * (slot / 2), (slot - 2) * -14f);
     }
 
     /// <summary>The words for "no asteroid": the reason, in the order's status.</summary>
@@ -230,17 +279,23 @@ public sealed class FetchBrain
     public const float SetOutCharge = 0.6f, RechargedCharge = 0.9f;
     /// <summary>A tug on chemical thrusters with less Propellant than this doesn't set out (it would run dry with a rock in tow).</summary>
     public const float SetOutPropellant = 20f;
+    /// <summary>Held up behind another tug this long, it lets go of its asteroid and waits beside it (the tether would drain its batteries meanwhile).</summary>
+    public const float ParkSeconds = 6f;
+    /// <summary>A parked tug takes its asteroid up again only with this much charge.</summary>
+    public const float ParkedCharge = 0.35f;
     bool recharging;
+    /// <summary>It is waiting for charge before the next trip.</summary>
+    public bool Recharging => recharging;
 
     public FetchStage Stage { get; private set; } = FetchStage.Seeking;
 
-    float stageTime, retry, delivered, idle, post;
+    float stageTime, retry, delivered, idle, post, queued;
     int tries; // times this rock was set again because the grinder took none of it
 
     public void Reset()
     {
         Stage = FetchStage.Seeking;
-        stageTime = retry = delivered = idle = post = 0f;
+        stageTime = retry = delivered = idle = post = queued = 0f;
         tries = 0;
         recharging = false;
     }
@@ -248,7 +303,7 @@ public sealed class FetchBrain
     void Go(FetchStage stage)
     {
         Stage = stage;
-        stageTime = retry = idle = post = 0f;
+        stageTime = retry = idle = post = queued = 0f;
     }
 
     static FetchCommand Say(FetchMove move, string status) => new FetchCommand { Move = move, Status = status };
@@ -284,6 +339,13 @@ public sealed class FetchBrain
                 {
                     if (i.ChargeFraction < SetOutCharge) recharging = true;
                     else if (i.ChargeFraction >= RechargedCharge) recharging = false;
+                    if (recharging && i.Sun != SunCharge.Gaining)
+                    {
+                        // No more charge is coming: enough for a trip is enough, else it charges from the grinder's ships, else it says why it can't go.
+                        if (i.ChargeFraction >= SetOutCharge) recharging = false;
+                        else if (i.CanDockToCharge) return Say(FetchMove.DockToCharge, $"Docking with {who} to recharge ({RechargeWatch.Why(i.Sun)})");
+                        else return Say(FetchMove.ToWaitSpot, $"Can't recharge: {RechargeWatch.Why(i.Sun)} ({(int)(i.ChargeFraction * 100f)}%)");
+                    }
                     if (recharging) return Say(FetchMove.ToWaitSpot, $"Recharging before the next trip ({(int)(i.ChargeFraction * 100f)}%)");
                 }
                 if (i.GrinderBusy) { Go(FetchStage.Waiting); return Say(FetchMove.ToWaitSpot, $"Waiting: {who} is busy"); }
@@ -328,10 +390,26 @@ public sealed class FetchBrain
                     if (stageTime > ReelGiveUpSeconds) { Go(FetchStage.Seeking); return new FetchCommand { Move = FetchMove.ToWaitSpot, Act = FetchAct.ReleaseTether, AbandonRock = true, WantCandidate = true, Status = "Couldn't reel the asteroid in: looking again" }; }
                     return Say(FetchMove.ReelIn, "Reeling in the asteroid");
                 }
-                if (i.OthersBusy && !i.AtPost) return Say(FetchMove.Hold, $"Waiting: {who} is busy (holding the asteroid)");
+                if (i.OthersBusy && !i.AtPost)
+                {
+                    queued += i.Dt;
+                    if (queued <= ParkSeconds) return Say(FetchMove.Hold, $"Waiting: {who} is busy (holding the asteroid)");
+                    Go(FetchStage.Parked);
+                    return new FetchCommand { Move = FetchMove.Park, Act = FetchAct.ReleaseTether, Status = $"Waiting beside the asteroid: {who} is busy" };
+                }
+                queued = 0f;
                 if (i.AtPost) post += i.Dt; else post = 0f;
                 if (i.AtPost && (i.RockSpeed <= FetchRules.DeliverSpeed || post >= PostSettleSeconds)) { Go(FetchStage.Feeding); return Say(FetchMove.Feed, $"Feeding the asteroid to {who}"); }
                 return Say(FetchMove.Tow, $"Towing the {rock} to {who}, {i.RockToDeliver:0} m");
+            }
+            case FetchStage.Parked:
+            {
+                if (i.Clamped) return Delivered(who);
+                if (!i.RockValid || i.RockTooHeavy) { Go(FetchStage.Seeking); return new FetchCommand { Move = FetchMove.ToWaitSpot, AbandonRock = true, WantCandidate = true, Status = "Lost the asteroid: looking again" }; }
+                if (i.OthersBusy) return Say(FetchMove.Park, $"Waiting beside the asteroid: {who} is busy");
+                if (i.ChargeKnown && i.ChargeFraction < ParkedCharge && i.Sun == SunCharge.Gaining) return Say(FetchMove.Park, $"Recharging beside the asteroid ({(int)(i.ChargeFraction * 100f)}%)");
+                Go(FetchStage.Approaching);
+                return Say(FetchMove.ToRock, "Going back for the asteroid");
             }
             default: // Feeding
             {

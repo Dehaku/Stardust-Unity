@@ -89,6 +89,9 @@ cell, with `i = x + y*n + z*n*n`. Voxel size = `RootSize / (Cell_Subdivision * w
   grinder uses `RemoveMass` instead, as it knows what it took.
 - Rebuild as little as possible: every touched cell is rebuilt whole. After a chunk link changes, rebuild only the border (`BodyChunks.RebuildBorder`).
 
+- **A body held by clamps is kinematic**, so its Rigidbody's mass isn't kept up; the ship counts it live (`BodyWeld.Mass`). Whoever frees one calls
+  `AsteroidBody.SyncRigidbody`, and code that makes a piece from a body calls `BodyWeld.FreePiece`, or the piece stays frozen to the ship.
+
 **Waiting**
 - **In Voxelica's routines, wait for a job with `StardustBudget.WaitFor(handle)`**, never a bare `while (!handle.IsCompleted) yield`: with worker threads
   that costs a frame per stage, and there are several stages for every batch.

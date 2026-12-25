@@ -5,7 +5,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 
 /// <summary>What the pointer is on, or what is selected, on the region map.</summary>
-public enum MapPickKind { None, Star, Body, Station, Ship, Vessel, Derelict, Giant, Field, Engine, Waypoint }
+public enum MapPickKind { None, Star, Body, Station, Ship, Vessel, Derelict, Giant, Field, Engine, Waypoint, Rock }
 
 /// <summary>One thing on the map: a star, a planet or moon, a station, the player's ship or a fleet vessel. Stars and bodies are data (their position never changes), the rest are looked up again each frame.</summary>
 public struct MapPick
@@ -29,6 +29,8 @@ public struct MapPick
     public WaypointKey Way;
     public string WayName;
     public double WayRadius;
+    /// <summary>An asteroid pointed at in the flight view (Kind Rock): the map doesn't draw those, but it can go to one.</summary>
+    public RockFacts Rock;
     /// <summary>Where it was last seen (the truth for Star and Body).</summary>
     public GalacticPosition At;
 
@@ -43,6 +45,7 @@ public struct MapPick
             case MapPickKind.Giant: return Giant == o.Giant;
             case MapPickKind.Body: return Body.Id == o.Body.Id;
             case MapPickKind.Waypoint: return Way == o.Way && (Way.Kind == WaypointKind.Player || GalacticPosition.Distance(At, o.At) < 8.0); // a job has several rocks
+            case MapPickKind.Rock: return Rock != null && o.Rock != null && Rock.Id == o.Rock.Id;
             case MapPickKind.Field: return Field != null && o.Field != null && Field.Cell == o.Field.Cell;
             case MapPickKind.Station: return Station == o.Station && (Gen == null ? o.Gen == null : o.Gen != null && Gen.Id == o.Gen.Id);
             case MapPickKind.Vessel: return VesselId == o.VesselId;
@@ -61,7 +64,7 @@ public struct MapPick
 ///
 /// Floating origin (CLAUDE.md): the map keeps only a MapCamera (a GalacticPosition and an orientation) and a selection of stars/bodies (data). Everything
 /// drawn is worked out every frame from galactic positions in MAP SPACE (km from the map centre) and drawn by the map's own camera, whose pose is set every
-/// LateUpdate, so an origin shift moves nothing. Created at run time by the streamer (MapScreen.Ensure); partial files: Data, Pick, Draw, Ui, Marks (the waypoints' marks), Waypoints (their panel), Menu, Observatory.
+/// LateUpdate, so an origin shift moves nothing. Created at run time by the streamer (MapScreen.Ensure); partial files: Data, Pick, Draw, Ui, Marks (the waypoints' marks), Waypoints (their drawer), Menu, Flight (the same menu in the flight view), Observatory.
 /// </summary>
 [DisallowMultipleComponent]
 [DefaultExecutionOrder(950)]
@@ -101,11 +104,8 @@ public sealed partial class MapScreen : MonoBehaviour
     // What the map shows.
     bool showLinks = true, showOrbits = true, showCube;
     readonly bool[] showGrid = { true, false, false }; // x-z, x-y, z-y
-    /// <summary>The scan range in km (stars, bodies, generated stations); one of RangeChoices. Zoom, range and toggles are remembered (MapPrefs).</summary>
-    float scanRangeKm = DefaultScanKm;
-    const float DefaultScanKm = 100f, MinScanKm = 100f, MaxScanKm = 600f, ScanStepKm = 10f;
-    /// <summary>The least scan range in a galaxy with solar systems: the whole of the one the map is on, from any place in it.</summary>
-    const float MinSystemScanKm = 400f;
+    /// <summary>The scan range in km (stars, bodies, generated stations), as MapScanRules allows. Zoom, range and toggles are remembered (MapPrefs).</summary>
+    float scanRangeKm = MapScanRules.DefaultOldKm;
     /// <summary>The first zoom in such a galaxy: frames the system.</summary>
     const double FirstSystemZoom = 520000.0;
     MapPick hovered, selected;
@@ -131,7 +131,7 @@ public sealed partial class MapScreen : MonoBehaviour
         showGrid[1] = MapPrefs.LoadGrid(1, false);
         showGrid[2] = MapPrefs.LoadGrid(2, false);
         showCube = MapPrefs.LoadCube(false);
-        scanRangeKm = Mathf.Clamp(Mathf.Round(MapPrefs.LoadRange(DefaultScanKm) / ScanStepKm) * ScanStepKm, MinScanKm, MaxScanKm);
+        drawerOut = MapPrefs.LoadDrawer();
         showStars = MapPrefs.LoadShow("Stars", true);
         showGiants = MapPrefs.LoadShow("Giants", true);
         showPlanets = MapPrefs.LoadShow("Planets", true);
@@ -214,19 +214,27 @@ public sealed partial class MapScreen : MonoBehaviour
         Frame();
     }
 
-    float leastScanKm = MinScanKm;
-
     static bool HasSystems => Envelopes.Stars != null && Envelopes.Stars.HasSystems;
 
-    /// <summary>Each time the map opens: the scan slider's ends for this galaxy, and the remembered range within them.</summary>
+    /// <summary>The kind of galaxy the scan slider was last fitted to.</summary>
+    bool? fittedSystems;
+
+    /// <summary>Each time the map opens: the scan slider's ends for this galaxy, and the range remembered for its kind.</summary>
     void FitScanRange()
     {
-        float least = HasSystems ? MinSystemScanKm : MinScanKm;
-        if (least == leastScanKm) return;
-        leastScanKm = least;
-        if (scanSlider != null) scanSlider.SetRange(least, MaxScanKm);
-        SetRange(Mathf.Clamp(Mathf.Round(MapPrefs.LoadRange(DefaultScanKm) / ScanStepKm) * ScanStepKm, least, MaxScanKm));
+        bool systems = HasSystems;
+        if (fittedSystems == systems) return;
+        fittedSystems = systems;
+        if (scanSlider != null) scanSlider.SetRange(MapScanRules.LeastKm, MapScanRules.MostKm(systems));
+        SetRange(MapPrefs.LoadRange(systems));
     }
+
+    /// <summary>A place the map shows: within the scan range (or less, for what is not looked for so far) of its centre, or in the solar system the centre is in.</summary>
+    bool InRange(GalacticPosition at) => InRange(at, scanRangeKm);
+    bool InRange(GalacticPosition at, float km) => MapScanRules.Shows(at, cam.Centre, km * 1000.0, HasSystems);
+
+    /// <summary>The map's centre is in another solar system than this place: what was gathered from there lacks the one it is in now.</summary>
+    bool OtherSystem(GalacticPosition from) => HasSystems && SolarSystems.CellOf(from) != SolarSystems.CellOf(cam.Centre);
 
     // ------------------------------------------------------------------ open and close
 
@@ -278,6 +286,7 @@ public sealed partial class MapScreen : MonoBehaviour
         ShipControls.MapBlock = false;
         if (renderer != null) renderer.Enabled = false;
         CloseMenu();
+        asked = default;
         SetUiVisible(false);
         if (mainCamera != null)
         {
@@ -328,24 +337,29 @@ public sealed partial class MapScreen : MonoBehaviour
 
     static bool PointerOverUi() => EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
 
-    /// <summary>"Back to ship": glide the map centre to the ship the player flies.</summary>
+    /// <summary>"Centre on my ship": glide the map centre to the ship the player flies.</summary>
     public void BackToShip()
     {
         if (TryShipAt(out GalacticPosition at)) cam.GlideTo(at);
     }
 
-    /// <summary>Warp: the ship aligns to the selection, then charges and warps to a stand-off short of it (or cancels a warp that is aligning or charging). In Creative it warps at once.</summary>
-    public void WarpToSelection()
+    /// <summary>The Warp button: WarpTo the selection.</summary>
+    public void WarpToSelection() => WarpTo(selected);
+
+    static bool WarpBusy(WarpDrive warp) => warp != null && (warp.State == WarpState.Aligning || warp.State == WarpState.Charging);
+
+    /// <summary>Warp: the ship aligns to a thing, then charges and warps to a stand-off short of it (or cancels a warp that is aligning or charging). In Creative it warps at once.</summary>
+    void WarpTo(MapPick pick)
     {
         Ship ship = Pilot.Ship;
         WarpDrive warp = ship != null ? ship.Warp : null;
         if (warp == null) return;
-        if (warp.State == WarpState.Aligning || warp.State == WarpState.Charging) { warp.Cancel(); return; }
-        if (!selected.Valid || selected.Kind == MapPickKind.Ship || !PickAt(selected, out GalacticPosition target)) return;
+        if (WarpBusy(warp)) { warp.Cancel(); return; }
+        if (!pick.Valid || pick.Kind == MapPickKind.Ship || !PickAt(pick, out GalacticPosition target)) return;
         System.Func<GalacticPosition?> track = null;
-        if (selected.Kind == MapPickKind.Vessel)
+        if (pick.Kind == MapPickKind.Vessel)
         {
-            int id = selected.VesselId;
+            int id = pick.VesselId;
             track = () =>
             {
                 FleetManager fleet = FleetManager.Active;
@@ -355,7 +369,7 @@ public sealed partial class MapScreen : MonoBehaviour
                 return record != null ? record.Position : (GalacticPosition?)null;
             };
         }
-        warp.RequestWarpTo(target, WarpStandOff(selected), track, ShownName(selected), out _);
+        warp.RequestWarpTo(target, WarpStandOff(pick), track, ShownName(pick), out _);
     }
 
     /// <summary>Align (T): turn the ship toward the selection (or stop turning when it is already doing that).</summary>

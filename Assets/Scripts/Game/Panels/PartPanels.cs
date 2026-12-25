@@ -189,7 +189,7 @@ public sealed class PartPanels : MonoBehaviour
     /// </summary>
     public bool Pick(Vector2 screenPoint, out Ship foundShip, out ShipPart foundPart)
     {
-        foundShip = null; foundPart = null;
+        if (FirstHourMarker.ArmAt(screenPoint, out foundShip, out foundPart)) return true; // the First Hour says to right-click the marked arm
         Camera cam = Camera.main;
         if (cam == null) return false;
         Ray seen = cam.ScreenPointToRay(screenPoint);

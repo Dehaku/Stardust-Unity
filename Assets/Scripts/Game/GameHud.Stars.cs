@@ -8,6 +8,7 @@ using UnityEngine.InputSystem;
 /// The nearest star always shows its name and the distance to its surface (kilometres, metres when close); the others only when aimed at.
 /// Targets are galactic: the marker is put along the direction to the star's centre, a fixed distance from the camera, so a star 100 km away
 /// is never a far float and an origin shift moves nothing.
+/// While a solar flare is coming or blowing the home star's marker blinks and says to look there, even if the marker is switched off.
 /// </summary>
 public partial class GameHud
 {
@@ -45,7 +46,8 @@ public partial class GameHud
             Waypoint waypoint = waypoints.Add(new WaypointKey(WaypointKind.Star, i), star.Name, tint, star.Centre);
             waypoint.Radius = star.Radius;
             waypoint.Thing = star;
-            if (!waypoint.Drawable || distance < 1e-3) { if (view != null) view.root.gameObject.SetActive(false); continue; }
+            SunClock clock = SunRunner.IsHome(star) && SunRunner.FlareMatters(from) ? SunRunner.Clock : null; // null: no flare
+            if ((!waypoint.Drawable && clock == null) || distance < 1e-3) { if (view != null) view.root.gameObject.SetActive(false); continue; }
             if (view == null)
             {
                 view = starViews[i] = NewMarkerView("Star " + i);
@@ -56,12 +58,24 @@ public partial class GameHud
             Vector3 world = cam.transform.position + WorldOrigin.ToVector3(toStar / distance) * StarMarkerDistance;
             Vector2 screen = PlaceMarker(view, world, cam, out bool offScreen);
             waypoint.Drawn(view.root, view.label, MarkerIconHalf);
-            TintMarker(view, tint);
+            TintMarker(view, clock != null && Mathf.Repeat(Time.unscaledTime, 1f) < 0.5f ? Color.white : tint);
 
-            bool aimed = i == 0 || (!offScreen && ((screen - centre).sqrMagnitude <= reach * reach || (hasMouse && (screen - mouse).sqrMagnitude <= reach * reach)));
+            bool aimed = i == 0 || clock != null || (!offScreen && ((screen - centre).sqrMagnitude <= reach * reach || (hasMouse && (screen - mouse).sqrMagnitude <= reach * reach)));
             if (view.label == null) continue;
             if (view.label.gameObject.activeSelf != aimed) view.label.gameObject.SetActive(aimed);
             if (!aimed) continue;
+
+            if (clock != null)
+            {
+                int left = Mathf.CeilToInt((float)(clock.Striking ? clock.FlareIn + FlareRules.Seconds : clock.FlareIn));
+                int flare = int.MinValue + left + (clock.Striking ? 1000 : 0);
+                if (flare == view.shownDistance) continue;
+                view.shownDistance = flare;
+                sb.Clear();
+                sb.Append(star.Name.ToUpperInvariant()).Append("\n<size=80%>").Append(clock.Striking ? "Solar flare now: look here   " : "Solar flare: look here   ").Append(left).Append(" s</size>");
+                Put(view.label, sb);
+                continue;
+            }
 
             double surface = Math.Max(0.0, distance - star.Radius);
             int shown = surface >= 1000.0 ? (int)(Math.Round(surface / 100.0) * 100.0) : (int)(Math.Round(surface / 10.0) * 10.0);
