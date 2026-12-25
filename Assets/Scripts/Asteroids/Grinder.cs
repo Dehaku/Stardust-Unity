@@ -125,6 +125,8 @@ public class Grinder : MonoBehaviour, IPartPanelSource
     GrindState contactState = GrindState.Held, stateNow = GrindState.Held;
     Rigidbody moverMine;
     ParticleSystem sparks;
+    Color dust;
+    float dustReadAt = -1f;
     const float ContactHold = 0.5f;            // seconds a contact counts after it was last seen
     const float IdleBiteSeconds = 1f;          // with no contact, a check (a bite of nothing) this often notices rock the colliders miss
     const string LooseWarning = "Body not held: grinding at 20%. Hold it with clamps or the tractor beam.";
@@ -529,6 +531,7 @@ public class Grinder : MonoBehaviour, IPartPanelSource
         BitePulse = 1f;
         Vector3 face = harvestZone.position - harvestZone.forward * (harvestZone.lossyScale.z * 0.5f);
         CameraShake.KickFrom(face, KickStrength * (0.4f + 0.6f * DrumSpeed), KickSeconds, 6f, 30f);
+        Smoke(face);
         if (sparks == null) sparks = MakeSparks();
         if (sparks == null) return;
         // The system is local to the ship (any floating origin shift moves it with the ship); the burst is placed ship-locally.
@@ -537,6 +540,24 @@ public class Grinder : MonoBehaviour, IPartPanelSource
         ParticleSystem.ShapeModule shape = sparks.shape;
         shape.scale = new Vector3(harvestZone.lossyScale.x * 0.8f, harvestZone.lossyScale.y * 0.8f, 0.2f);
         sparks.Emit(Mathf.RoundToInt(Mathf.Lerp(SparksMin, SparksMax, DrumSpeed)));
+    }
+
+    /// <summary>Ground rock blown out round the edge of the mouth, in the rock's own colour, with every bite.</summary>
+    void Smoke(Vector3 face)
+    {
+        if (Time.time >= dustReadAt) { dustReadAt = Time.time + 1f; dust = DigSmoke.Of(compositionBody, face + harvestZone.forward * 0.5f); }
+        float wide = harvestZone.lossyScale.x, tall = harvestZone.lossyScale.y;
+        Vector3 right = harvestZone.right, up = harvestZone.up, ahead = harvestZone.forward;
+        Vector3 drift = ownBody != null ? ownBody.linearVelocity : Vector3.zero;
+        int puffs = Mathf.RoundToInt(Mathf.Lerp(5f, 10f, DrumSpeed) * Mathf.Sqrt(wide / 5f));
+        for (int i = 0; i < puffs; i++)
+        {
+            float along = Random.Range(-0.5f, 0.5f), side = Random.value < 0.5f ? -1f : 1f;
+            bool level = Random.value < 0.5f;
+            Vector3 outward = (level ? up : right) * side;
+            Vector3 at = face + ahead * Random.Range(0f, 1f) + outward * ((level ? tall : wide) * 0.5f) + (level ? right * (along * wide) : up * (along * tall));
+            DigSmoke.Puff(1, at, outward, 0.3f, 2.5f, 0.9f * Mathf.Sqrt(wide / 5f), dust, 0.7f, drift);
+        }
     }
 
     ParticleSystem MakeSparks()

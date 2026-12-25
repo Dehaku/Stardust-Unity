@@ -10,7 +10,7 @@ using UnityEngine.SceneManagement;
 /// store-pack files imported under Assets/ThirdParty (git-ignored, found here by file name), synthesized ones only where the packs had too
 /// few (AGENTS.md). A file that isn't in the project (a fresh clone) is listed as missing. Rebuild after importing more.
 /// </summary>
-public static class NoiseLibraryBuilder
+public static partial class NoiseLibraryBuilder
 {
     public const string ScenePath = "Assets/Scenes/NoiseLibrary.unity";
 
@@ -29,6 +29,36 @@ public static class NoiseLibraryBuilder
     {
         e.Gain = Mathf.Min(1f, Mathf.Pow(10f, (-30f - level) / 20f));
         return e;
+    }
+
+    /// <summary>The same, down to the level of its own library's quieter candidates (GameShelves).</summary>
+    static Entry Even(float target, float level, Entry e)
+    {
+        e.Gain = Mathf.Min(1f, Mathf.Pow(10f, (target - level) / 20f));
+        return e;
+    }
+
+    /// <summary>What the game plays today, from a "Component.field" of the ship prefab.</summary>
+    static Entry Today(string label, string prefab) => new Entry { Label = label, Source = "Ship prefab · " + prefab, Prefab = prefab, Reference = true };
+
+    /// <summary>What the game plays today, synthesized.</summary>
+    static Entry TodayMade(string label, string proc) => new Entry { Label = label, Source = "Synthesized · " + proc, Proc = proc, Reference = true };
+
+    /// <summary>One library: what it is for, how it is played (NoiseShelf) and its candidates.</summary>
+    class ShelfDef
+    {
+        public NoiseShelfKind Kind;
+        public NoiseStage Stage;
+        public string Group, Name, Hint, Note = "";
+        public float Volume = 0.7f, Every = 2f, Hold, Distance = 20f;
+        public Entry[] Entries;
+    }
+
+    static IEnumerable<ShelfDef> AllShelves()
+    {
+        foreach (ShelfDef d in GameShelves()) yield return d;
+        foreach ((NoiseShelfKind kind, string name, string hint, Entry[] entries) in Shelves())
+            yield return new ShelfDef { Kind = kind, Group = "ASKED FOR BEFORE", Name = name, Hint = hint, Entries = entries };
     }
 
     /// <summary>A second sound played with the first.</summary>
@@ -60,16 +90,23 @@ public static class NoiseLibraryBuilder
         var so = new SerializedObject(lib);
         SerializedProperty shelves = so.FindProperty("shelves");
         shelves.ClearArray();
-        foreach ((NoiseShelfKind kind, string name, string hint, Entry[] entries) in Shelves())
+        foreach (ShelfDef d in AllShelves())
         {
             shelves.InsertArrayElementAtIndex(shelves.arraySize);
             SerializedProperty s = shelves.GetArrayElementAtIndex(shelves.arraySize - 1);
-            s.FindPropertyRelative("Kind").enumValueIndex = (int)kind;
-            s.FindPropertyRelative("Name").stringValue = name;
-            s.FindPropertyRelative("Hint").stringValue = hint;
+            s.FindPropertyRelative("Kind").enumValueIndex = (int)d.Kind;
+            s.FindPropertyRelative("Name").stringValue = d.Name;
+            s.FindPropertyRelative("Hint").stringValue = d.Hint;
+            s.FindPropertyRelative("Group").stringValue = d.Group;
+            s.FindPropertyRelative("Stage").enumValueIndex = (int)d.Stage;
+            s.FindPropertyRelative("Note").stringValue = d.Note;
+            s.FindPropertyRelative("Volume").floatValue = d.Volume;
+            s.FindPropertyRelative("Every").floatValue = d.Every;
+            s.FindPropertyRelative("Hold").floatValue = d.Hold;
+            s.FindPropertyRelative("Distance").floatValue = d.Distance;
             SerializedProperty options = s.FindPropertyRelative("Options");
             options.ClearArray();
-            foreach (Entry e in entries)
+            foreach (Entry e in d.Entries)
             {
                 options.InsertArrayElementAtIndex(options.arraySize);
                 SerializedProperty o = options.GetArrayElementAtIndex(options.arraySize - 1);

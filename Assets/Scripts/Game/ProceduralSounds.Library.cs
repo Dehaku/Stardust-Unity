@@ -22,6 +22,7 @@ public static partial class ProceduralSounds
             case "GrindCrunch": return GrindCrunchLoop;
             case "GrindCut": return GrindCutLoop;
             case "SliceCrack": return SliceCrack;
+            case "DockThunk": return DockThunk;
             // Sonar candidates.
             case "SonarDeep": data = Sonar(3.4f, 760f, 0.22f, 9f, 2.8f, new[] { 0.36f, 0.74f, 1.15f, 1.6f }, new[] { 0.42f, 0.25f, 0.13f, 0.06f }, 0.6f); break;
             case "SonarTwin": data = Twin(Sonar(2.6f, 1180f, 0.12f, 18f, 5f, new[] { 0.3f, 0.62f }, new[] { 0.3f, 0.14f }, 0.5f), 0.17f, 0.7f); break;

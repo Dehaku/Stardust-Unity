@@ -74,6 +74,8 @@ public sealed class LaserBeam
     readonly Light light;
     readonly ParticleSystem sparks;
     readonly float seed = Random.value * 100f;
+    float smokeOwed, dustReadAt = -1f;
+    Color dust;
 
     public LaserBeam(ShipPart part, Material glowMaterial, Transform parent, Transform viewParent)
     {
@@ -261,5 +263,11 @@ public sealed class LaserBeam
 
         sparks.transform.SetPositionAndRotation(end, Quaternion.LookRotation(normal));
         SetSparks(look.SparkRate * Intensity);
+
+        // Burnt rock smoking off the cut, in its own colour (read twice a second: the beam moves over different ores).
+        if (!Working || !onBody) return;
+        if (Time.time >= dustReadAt) { dustReadAt = Time.time + 0.5f; dust = DigSmoke.Of(Body, end - normal * 0.3f); }
+        float wide = Mathf.Pow(Blocks, 1f / 3f);
+        DigSmoke.Puff(DigSmoke.Due(ref smokeOwed, 20f * Intensity, deltaTime), end, normal, 0.15f * wide, 2f + wide * 0.4f, 0.45f * wide, dust, 0.7f, DigSmoke.DriftOf(Body, end));
     }
 }

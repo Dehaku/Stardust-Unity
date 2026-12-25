@@ -169,6 +169,10 @@ made only where the surface is. So a bite meshes one small patch, not the whole 
 - **Not done:** Vein and Seam charges (`BodyExtract`), the Ooze beam, and craters from bodies that collide still dig in wide voxels. A charge freezes about 0.2 s
   when it goes off (`BodyRefill.Read`, `BlastCarve`, `ChunkFill`, all managed code). Not tried in a web build yet.
 
+**Smoke** (the user, 2026-12-25: every digging tool has it): `DigSmoke` (`Tools/DigSmoke.cs`) is one shared particle system in the rock's own colour. A new digging tool calls
+`DigSmoke.Puff` where it bites, with a rate through `DigSmoke.Due` so it doesn't depend on the frame rate; `DigSmoke.Cut` puffs along a cut. Blow it sideways or away from the
+ship, or the hull hides it. Drill, laser, ship grinder and the Engine's ground grinder use it; the Mass cannon, charges and Ooze beam have their own older puffs.
+
 ## 6. Measuring and checking
 
 Rules for the editor, Dev Saves and builds are in AGENTS.md. Run nothing else heavy meanwhile: a planet split measured 282 ms with the

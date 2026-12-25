@@ -189,6 +189,7 @@ public class LaserCutMemory : MonoBehaviour
         splitTries = 0;
         measured.Remove(cut);
         Body.NoteEdited();
+        DigSmoke.Cut(Body, point, normal, area);
         CutThrough?.Invoke(Body, half, point, normal, area);
     }
 

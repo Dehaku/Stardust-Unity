@@ -22,14 +22,19 @@ AGENTS.md; this is the detail. Read it before adding, changing or choosing a sou
   - synthesized ones come from `ProceduralSounds.Library` and only make up the number;
   - each shelf can also list a **Reference** (what the game plays now) for comparison, and a **Silent** "no sound" choice.
 - **In the scene** (`Game/Audio/NoiseLibrary.cs`, the shelves and their candidates in `NoiseLibraryBuilder`):
+  - the libraries stand in a list on the left, by group (`NoiseShelf.Group`); a star marks one with a pick;
   - cycle the options with the arrows, repeat, and pick one per library;
+  - most libraries share a player, chosen by `NoiseShelf.Stage` (`NoiseLibrary.Stages.cs`): Work (a loop that is used and let go, following how hard it works),
+    Place (a one-shot at a distance), Alarm (everywhere, cut after a few seconds), Interface (everywhere) and Near (a loop you come close to). The grinder can
+    run under any of them, to hear whether the sound carries. A new library needs a player of its own only when none of these fits;
   - music and ambient tracks loop, crossfading as you cycle, and have a scrub bar to skip around;
   - the gas giant shelf has a depth slider (louder and more muffled deeper);
   - the converter shelves have a power slider, 100 kW to 1 GW (louder and higher with more), and can sweep it on their own.
 - **Picks** are written to `Assets/ThirdParty/NoiseLibrary/Picks.txt`: library, option number, label, source. Older picks for libraries
   since removed stay in the file. After the user picks, remove that shelf from the builder and wire the pick into the game.
-- **Shelves now** (`NoiseShelfKind`): GrinderBite, BeamSplit, Music, AmbientSounds, GasGiant, FusionConverter, FissionConverter, DroneLaunch. The GrinderBite and BeamSplit players are
-  kept for when those sounds are chosen again.
+- **Shelves now** (`NoiseShelfKind`): GrinderBite, BeamSplit, Music, AmbientSounds, GasGiant, FusionConverter, FissionConverter, DroneLaunch (all in
+  `NoiseLibraryBuilder.cs`), and the 23 of 2026-12-25 below (`NoiseLibraryBuilder.Game.cs`). The GrinderBite and BeamSplit players are kept for when those sounds
+  are chosen again. Add a new `NoiseShelfKind` at the end only: the scene and Picks.txt keep them.
 
 ## What was picked (Picks.txt)
 | Sound | Pick | Source |
@@ -48,6 +53,31 @@ AGENTS.md; this is the detail. Read it before adding, changing or choosing a sou
   `ConverterLevel` and `ConverterPitch`.
 - **Still to pick:** the Transport bay's drone launch (the user asked for the shelf on 2026-12-24): 12 candidates, imported to `DroneLaunch/`. The game plays nothing
   there today. The shelf plays them from the bay and lets the sound fly off with the drone; wire the pick into `TransportDrones.Launch` the same way.
+- **Still to pick: the sounds the game lacked** (the user, 2026-12-25: "look through the whole project and find places that could benefit from having sounds").
+  23 libraries. Every candidate is evened out inside its library: a pick takes its Gain times the shelf's Volume as its `SoundLevels` volume. Where to wire each pick in:
+
+| Library | Plays at | Today |
+|---|---|---|
+| OozeBeam | `OozeBeam`, while it melts | silent |
+| TractorBeam | `ShipAudio` (tractorHum), while `TractorGrip` holds | borrows the tether's hum |
+| Scoop | `ShipAudio`, while the ship's scoops take in gas (`EnvelopeRules`) | silent |
+| GrinderJam | `Grinder`, when the state turns `GrindState.Jammed` | HUD warning only |
+| Anchor | `GrinderAnchor`, when it is dropped or raised | silent |
+| MachineLoop, CraftDone | the ship's `CraftingBay` machines working; a job finished | silent |
+| PartBuilt | `ShipAssembly.PartCompleted` | only the drones are heard |
+| Dock, Undock | `DockGroups`, where it plays `DockThunk`; where a link is let go | synthesized thunk; silent |
+| PartLost | `ShipDamage`, beside `BurstEffect.Spawn` | only the crash |
+| DroneArrive | `TransportDrones`, when one unloads | silent |
+| LowPower | `GameHud.Strip`, `WarnLowPower` | HUD pulse only |
+| Overheat | `ShipHeat.Notice` | message only |
+| FlareWarning, FlareStrike, SunStage | `SunNews` (FlareWarning, FlareStrikes, Stage and Collapsed) | message only |
+| GoalDone | `FirstHourRunner`, when a goal completes | message only |
+| Bought | a blueprint or part bought at a station | silent |
+| WindowOpen | `PartPanels.Opened` and the windows' `SetOpen` | the button's click |
+| EngineSection | `EngineProject.SectionDone` | message only |
+| StationNear | each station, by distance | only the Mining station's intake |
+| CometPass | `CometView`, by distance | silent |
+
 - **Other earlier choices:**
   - the cargo bay doors use Heavy_Steel_Door_Open_V1 and Heavy_SteelDoor_Close_V2, with the animation timed to the sound;
   - the Mining station's intake hums from the industrial pack;

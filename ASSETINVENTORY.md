@@ -81,7 +81,13 @@ any store asset (models, sounds, music, textures, UI, tools). For sounds, NOISEL
     An Asset Inventory update overwrites it: check it is still there after one (it was on 2026-12-22).
 - **Name clashes:** `import_asset`'s dry run doesn't simulate collisions with files already in the project. What happens is the window's Filename
   Conflicts setting, which the commands can't change: check with `search_project_assets` before importing over an existing file.
-- **Remote catalogs** (Poly Haven, ambientCG, Sketchfab and others) are turned off; only owned packs are searched. Turning one on is the user's call.
+- **Online sources** (2026-12-25): the user turned on **Openverse** (images and audio, much of it from Freesound) and **Wikimedia Commons**. They are asked live, so there is
+  nothing to cache first: `asset_inventory_search_remote_online --source_id openverse|wikimedia --search_phrase "..." --max_results 100`. A result's id goes to
+  `asset_inventory_import_asset` like an owned file's, which downloads it.
+  - Results mix pictures and sound: keep only types wav, mp3, ogg, flac.
+  - Openverse refuses after a few dozen searches in a row (HTTP 429, "could not be reached"): plan the phrases and wait it out, never loop on it.
+  - Licences differ per file. Use CC0, public domain or CC-BY only (never NC, ND or SA), and credit CC-BY authors on the About page.
+- **The other remote catalogs** (Poly Haven, ambientCG, Sketchfab and others) are turned off. Turning one on is the user's call.
 
 ## Not used yet
-Tags, saved actions, exports, the remote catalogs and `add_to_scene`. Read the matching skill in `Assets/AssetInventory/AI/Skills/` first.
+Tags, saved actions, exports, the other remote catalogs and `add_to_scene`. Read the matching skill in `Assets/AssetInventory/AI/Skills/` first.

@@ -119,7 +119,7 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
---- !u!1 &1906104360
+--- !u!1 &476812701
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -127,8 +127,100 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 1906104362}
-  - component: {fileID: 1906104361}
+  - component: {fileID: 476812704}
+  - component: {fileID: 476812703}
+  - component: {fileID: 476812702}
+  m_Layer: 0
+  m_Name: Camera
+  m_TagString: MainCamera
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!81 &476812702
+AudioListener:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 476812701}
+  m_Enabled: 1
+--- !u!20 &476812703
+Camera:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 476812701}
+  m_Enabled: 1
+  serializedVersion: 2
+  m_ClearFlags: 2
+  m_BackGroundColor: {r: 0.03, g: 0.04, b: 0.07, a: 1}
+  m_projectionMatrixMode: 1
+  m_GateFitMode: 2
+  m_FOVAxisMode: 0
+  m_Iso: 200
+  m_ShutterSpeed: 0.005
+  m_Aperture: 16
+  m_FocusDistance: 10
+  m_FocalLength: 50
+  m_BladeCount: 5
+  m_Curvature: {x: 2, y: 11}
+  m_BarrelClipping: 0.25
+  m_Anamorphism: 0
+  m_SensorSize: {x: 36, y: 24}
+  m_LensShift: {x: 0, y: 0}
+  m_NormalizedViewPortRect:
+    serializedVersion: 2
+    x: 0
+    y: 0
+    width: 1
+    height: 1
+  near clip plane: 0.3
+  far clip plane: 1000
+  field of view: 60
+  orthographic: 0
+  orthographic size: 5
+  m_Depth: 0
+  m_CullingMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_RenderingPath: -1
+  m_TargetTexture: {fileID: 0}
+  m_TargetDisplay: 0
+  m_TargetEye: 3
+  m_HDR: 1
+  m_AllowMSAA: 1
+  m_AllowDynamicResolution: 0
+  m_ForceIntoRT: 0
+  m_OcclusionCulling: 1
+  m_StereoConvergence: 10
+  m_StereoSeparation: 0.022
+--- !u!4 &476812704
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 476812701}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1982880567
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1982880569}
+  - component: {fileID: 1982880568}
   m_Layer: 0
   m_Name: Noise Library
   m_TagString: Untagged
@@ -136,22 +228,2289 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &1906104361
+--- !u!114 &1982880568
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1906104360}
+  m_GameObject: {fileID: 1982880567}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 17e3b9d0ce5ade841a59eb35214a59de, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::NoiseLibrary
   shelves:
+  - Kind: 8
+    Name: Ooze beam
+    Hint: The Ooze beam melting an ore vein out of a rock.
+    Group: TOOLS
+    Stage: 1
+    Note: The game plays nothing today.
+    Volume: 1
+    Every: 2
+    Hold: 0
+    Distance: 20
+    Options:
+    - Label: Bubbling boiler
+      Source: "Industrial Sound FX \xB7 Boiler_Bubble_Loop_v1.wav"
+      Clip: {fileID: 8300000, guid: fe77c48de8eecc6488e7c1d333d23ff8, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.83176374
+    - Label: Bubbling boiler 2
+      Source: "Industrial Sound FX \xB7 Boiler_Bubble_Loop_v2.wav"
+      Clip: {fileID: 8300000, guid: 288deeab5315741469eb439a6b6d23e3, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.64565426
+    - Label: Hissing steam
+      Source: "Industrial Sound FX \xB7 Steam_Leak_Hiss_Loop_v1.wav"
+      Clip: {fileID: 8300000, guid: 36fa4693a4dfbf74db63a1d69a20dee7, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.7161434
+    - Label: Blowtorch
+      Source: "Industrial Sound FX \xB7 Blowtorch_Flame_Loop_v1.wav"
+      Clip: {fileID: 8300000, guid: 9355356f9b2817148ae5212dca019f97, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Liquid in a pipe
+      Source: "Industrial Sound FX \xB7 Water_Pipe_Flow_Loop.wav"
+      Clip: {fileID: 8300000, guid: e02c5ed92aead564daef0ee8b9037902, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Welding arc
+      Source: "Industrial Sound FX \xB7 Welding_Arc_Loop_v1.wav"
+      Clip: {fileID: 8300000, guid: bff11cdd47671b54881c523d7aad401a, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Hissing steam 2
+      Source: "Industrial Sound FX \xB7 Steam_Leak_Hiss_Loop_v2.wav"
+      Clip: {fileID: 8300000, guid: 19ce82d2dd8909745acb9dcf8a28c19b, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.90157115
+    - Label: Laser loop
+      Source: "Space Combat Kit \xB7 Laser_Loop.wav"
+      Clip: {fileID: 8300000, guid: 180cbb39eabd2e842904e812317ea6ca, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.4466836
+    - Label: Burning
+      Source: "Space Combat Kit \xB7 Burn.wav"
+      Clip: {fileID: 8300000, guid: 7643f2f54d653304fbd3413c66eb4c74, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.35892195
+  - Kind: 9
+    Name: Tractor beam
+    Hint: The tractor beam holding or pushing something. It borrows the towing tether's hum today; it gets louder and higher the harder it works.
+    Group: TOOLS
+    Stage: 1
+    Note: The game borrows the tether's hum today (the reference).
+    Volume: 1
+    Every: 2
+    Hold: 0
+    Distance: 20
+    Options:
+    - Label: The tether's hum (today)
+      Source: "Ship prefab \xB7 ShipAudio.tractorHum"
+      Clip: {fileID: 8300000, guid: 008e8ed75c5054c43b28f0f0c9b3eccc, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 1
+      Silent: 0
+      Gain: 1
+    - Label: Force field
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_robotic_force_filed.wav"
+      Clip: {fileID: 8300000, guid: 127cac10e29574e8f9b5b57e21779eab, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.58210313
+    - Label: Power barrier
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_mechanism_power_barrier_01.wav"
+      Clip: {fileID: 8300000, guid: 4a27755857795457e8771b91c99c12cb, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Power barrier 2
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_mechanism_power_barrier_02.wav"
+      Clip: {fileID: 8300000, guid: e135817b27f0d4d41bc23c007e986aaf, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Power barrier 3
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_mechanism_power_barrier_03.wav"
+      Clip: {fileID: 8300000, guid: 347a43494f32f4dc1be428e06101f9fd, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.616595
+    - Label: Power barrier 4
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_mechanism_power_barrier_04.wav"
+      Clip: {fileID: 8300000, guid: d37a253d0bd64450093eeaea64635e34, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.5754399
+    - Label: Power barrier 5
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_mechanism_power_barrier_05.wav"
+      Clip: {fileID: 8300000, guid: ee201c1bd09c74b0f8f5f3ee6fcd86a4, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.3311311
+    - Label: Light beam
+      Source: "RPG Magic Sound Effects Pack 3 \xB7 RPG3_LightMagic4_P2_Beam_Loop.wav"
+      Clip: {fileID: 8300000, guid: 5fcb61be804514990a873d57f699b134, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.9549924
+    - Label: Laser hum
+      Source: "Sci-Fi Arsenal \xB7 loop_laser2.wav"
+      Clip: {fileID: 8300000, guid: b3dab173fc572fe4a96d89ab1aef5928, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.46238098
+    - Label: Deep energy
+      Source: "Sci-Fi Arsenal \xB7 loop_energy.wav"
+      Clip: {fileID: 8300000, guid: 3e3ea9e0f37802b488b934858afae7af, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Interference
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_interface_interference_loop_01.wav"
+      Clip: {fileID: 8300000, guid: 9c22e05b66ce548a987272691224180a, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.3758374
+  - Kind: 24
+    Name: Gas scoop
+    Hint: Scoops pulling in gas from a giant, a star or a comet's tail.
+    Group: TOOLS
+    Stage: 1
+    Note: The game plays nothing today.
+    Volume: 1
+    Every: 2
+    Hold: 0
+    Distance: 20
+    Options:
+    - Label: Air duct
+      Source: "Industrial Sound FX \xB7 Ventilation_Airflow_Loop_v1.wav"
+      Clip: {fileID: 8300000, guid: ae56a94ff7583c74d8f0c92072552e21, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.7943282
+    - Label: Air duct 2
+      Source: "Industrial Sound FX \xB7 Ventilation_Airflow_Loop_v2.wav"
+      Clip: {fileID: 8300000, guid: 54b43272826bcb84fa1ca161c3d9c202, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.5559042
+    - Label: Hiss
+      Source: "Industrial Sound FX \xB7 Steam_Leak_Hiss_Loop_v2.wav"
+      Clip: {fileID: 8300000, guid: 19ce82d2dd8909745acb9dcf8a28c19b, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.6382635
+    - Label: Turbine
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_propeller_design_stereo_loop_01.wav"
+      Clip: {fileID: 8300000, guid: 33d8dba51298d4b1b84147e9614bfb00, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.85113806
+    - Label: Turbine 2
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_propeller_design_stereo_loop_03.wav"
+      Clip: {fileID: 8300000, guid: f68c5daa5b5ed437699de8a00e0bb7a0, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.7943282
+    - Label: Filling tank
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_mechanism_tank_03.wav"
+      Clip: {fileID: 8300000, guid: 5964e6e86e2f14cf4b34b5b480af3d79, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Filling tank 2
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_mechanism_tank_05.wav"
+      Clip: {fileID: 8300000, guid: 008843ab5e56a48f6ab04dec56e1be10, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.92257136
+    - Label: Transporter
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_vehicle_transporter_loop_01.wav"
+      Clip: {fileID: 8300000, guid: 50ea71e3ee5ee4e2e961ac49bd77b05e, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Vacuum hose, sucking up bits
+      Source: "Freesound (kyles, CC0) \xB7 vacuum suction central debris through tube4.mp3"
+      Clip: {fileID: 8300000, guid: 9f18945872143109b8c64c066215bfc8, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+  - Kind: 26
+    Name: Grinder jams
+    Hint: The grinder jams on a body that moves too fast.
+    Group: TOOLS
+    Stage: 2
+    Note: The game only shows the warning today.
+    Volume: 1
+    Every: 2.5
+    Hold: 0
+    Distance: 20
+    Options:
+    - Label: Heavy gears
+      Source: "Industrial Sound FX \xB7 Gear_Click_Heavy_v1.wav"
+      Clip: {fileID: 8300000, guid: e04f62efc326cbc4db5ed6adb2843484, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Heavy gears 2
+      Source: "Industrial Sound FX \xB7 Gear_Click_Heavy_v2.wav"
+      Clip: {fileID: 8300000, guid: d8f8ce44bb776a8419a8f42d39a8071b, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Metal on metal
+      Source: "Industrial Sound FX \xB7 Angle_Grinder_Cut_Metal_v1.wav"
+      Clip: {fileID: 8300000, guid: e4b57b2db4bf74e409a994644cd32f4c, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.67608297
+    - Label: Motor stalling
+      Source: "Industrial Sound FX \xB7 Electric_Motor_Stop_v1.wav"
+      Clip: {fileID: 8300000, guid: 71546b7049b71c74d84a2a028c1baa6e, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.5248076
+    - Label: Chain rattle
+      Source: "Industrial Sound FX \xB7 Chain_Drop_Rattle_v1.wav"
+      Clip: {fileID: 8300000, guid: 3fcc901e06fda0f499b0e956c2147a4d, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Prying
+      Source: "Industrial Sound FX \xB7 Crowbar_Pry_Open.wav"
+      Clip: {fileID: 8300000, guid: 44705e7431534d848941bf4ddf57ebc2, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.82224274
+    - Label: Broken mechanism
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_mechanism_broken_02.wav"
+      Clip: {fileID: 8300000, guid: 384703c7f44ee4470a3fa8bfc9ea0621, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.67608297
+    - Label: Broken mechanism 2
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_mechanism_broken_05.wav"
+      Clip: {fileID: 8300000, guid: d7b253f03bff340cc89fd000aa19495d, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.50699073
+    - Label: Broken mechanism 3
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_mechanism_broken_07.wav"
+      Clip: {fileID: 8300000, guid: 167d1da730c104ffd9e6a83019a15d3f, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.966051
+  - Kind: 27
+    Name: Grinder anchor
+    Hint: The grinder's anchor is dropped or raised.
+    Group: TOOLS
+    Stage: 2
+    Note: The game plays nothing today.
+    Volume: 1
+    Every: 2.5
+    Hold: 0
+    Distance: 20
+    Options:
+    - Label: Heavy lever
+      Source: "Industrial Sound FX \xB7 Lever_Pull_Heavy_v1.wav"
+      Clip: {fileID: 8300000, guid: 92621f85c79058248b765869e7d25a9f, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Heavy lever 2
+      Source: "Industrial Sound FX \xB7 Lever_Pull_Heavy_v2.wav"
+      Clip: {fileID: 8300000, guid: e930ef8151c95c64da86fb2df8c9332a, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.6839117
+    - Label: Winch ratchet
+      Source: "Industrial Sound FX \xB7 Winch_Ratchet_Click_v1.wav"
+      Clip: {fileID: 8300000, guid: 7c8496507945a7d4fa54f922d47f6717, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Winch ratchet 2
+      Source: "Industrial Sound FX \xB7 Winch_Ratchet_Click_v2.wav"
+      Clip: {fileID: 8300000, guid: 5511e046115af3142919135a9a5c6f25, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.90157115
+    - Label: Press stamp
+      Source: "Industrial Sound FX \xB7 Industrial_Press_Stamp_v2.wav"
+      Clip: {fileID: 8300000, guid: 2f0e107c831667343a417a566205c194, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.60953695
+    - Label: Beam dropped
+      Source: "Industrial Sound FX \xB7 Steel_Beam_Heavy_Drop_v2.wav"
+      Clip: {fileID: 8300000, guid: cd7987cd9e80990429fddf80f12e7055, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.6606934
+    - Label: Heavy hit
+      Source: "Industrial Sound FX \xB7 Sledgehammer_Heavy_Hit_v2.wav"
+      Clip: {fileID: 8300000, guid: 918b9ad2671f84843844cf1f186d1001, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.7328246
+    - Label: Chain dropped
+      Source: "Industrial Sound FX \xB7 Chain_Drop_Rattle_v2.wav"
+      Clip: {fileID: 8300000, guid: 7084781dc63953b48aaab7603ec701fd, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Valve wheel
+      Source: "Industrial Sound FX \xB7 Valve_Wheel_Turn_v1.wav"
+      Clip: {fileID: 8300000, guid: d3bed310d973ce04d8817dfd9998c5a4, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.81283057
+  - Kind: 10
+    Name: Machines at work
+    Hint: A Factory, Refinery, Fabricator or Electrolysis unit making something.
+    Group: MACHINES AND BUILDING
+    Stage: 1
+    Note: The game plays nothing today.
+    Volume: 0.955
+    Every: 2
+    Hold: 0
+    Distance: 20
+    Options:
+    - Label: Electric motor
+      Source: "Industrial Sound FX \xB7 Electric_Motor_Run_Loop_v1.wav"
+      Clip: {fileID: 8300000, guid: 1d3a0f24a065b33498beeae7873e2133, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.67608297
+    - Label: Spinning gears
+      Source: "Industrial Sound FX \xB7 Gear_Spin_Loop_v1.wav"
+      Clip: {fileID: 8300000, guid: 33b109601105aa3478c14e4f4a1f9170, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Spinning gears 2
+      Source: "Industrial Sound FX \xB7 Gear_Spin_Loop_v2.wav"
+      Clip: {fileID: 8300000, guid: 52891df73356dd1419cd2213e204d1db, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Conveyor belt
+      Source: "Industrial Sound FX \xB7 Conveyor_Belt_Run_Loop_v1.wav"
+      Clip: {fileID: 8300000, guid: 0df55caa8881c7a49b92d38f656454f5, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.8128304
+    - Label: Pistons
+      Source: "Industrial Sound FX \xB7 Piston_Push_Cycle_v1.wav"
+      Clip: {fileID: 8300000, guid: 4044d0618dd555d42ac6ffca4233468c, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.85113806
+    - Label: Pistons 2
+      Source: "Industrial Sound FX \xB7 Piston_Push_Cycle_v2.wav"
+      Clip: {fileID: 8300000, guid: 1cac02521dc1cad43958b7fb3df21cba, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.67608297
+    - Label: Machine room
+      Source: "Industrial Sound FX \xB7 Mechanical_Room_Loop_v1.wav"
+      Clip: {fileID: 8300000, guid: f3a44e873f4b20144941faa2beb5d31d, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.6606934
+    - Label: Workbench
+      Source: "Industrial Sound FX \xB7 Crafting_Table_Loop_v1.wav"
+      Clip: {fileID: 8300000, guid: 2c37027cc8ac42f4b9985721534a82b7, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.80352616
+    - Label: Sci-fi motor
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_motor_design_stereo_loop_01.wav"
+      Clip: {fileID: 8300000, guid: b68563c61a0584b4eafb96fd0ccc381e, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.5011872
+    - Label: Sci-fi motor 2
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_motor_design_stereo_loop_03.wav"
+      Clip: {fileID: 8300000, guid: 2db11ade6b2c544e1956323506b3b6ba, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.5956622
+    - Label: Pressure tank
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_mechanism_tank_01.wav"
+      Clip: {fileID: 8300000, guid: 3010a6c89b75e4661a6c26d8ca29090d, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+  - Kind: 11
+    Name: Something is made
+    Hint: A machine finishes a part or an order.
+    Group: MACHINES AND BUILDING
+    Stage: 2
+    Note: The game plays nothing today.
+    Volume: 1
+    Every: 2.5
+    Hold: 0
+    Distance: 20
+    Options:
+    - Label: Bell
+      Source: "Industrial Sound FX \xB7 Bell_Ring_v1.wav"
+      Clip: {fileID: 8300000, guid: 83f2c7f1aaeb3964e83270abee67b743, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.7498942
+    - Label: Bell 2
+      Source: "Industrial Sound FX \xB7 Bell_Ring_v2.wav"
+      Clip: {fileID: 8300000, guid: 05744248066c10d49ab09c7d6afee92f, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.95499265
+    - Label: Press stamp
+      Source: "Industrial Sound FX \xB7 Industrial_Press_Stamp_v1.wav"
+      Clip: {fileID: 8300000, guid: 52a642f703265ca4c9619ee245d105aa, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.69183093
+    - Label: Belt stopping
+      Source: "Industrial Sound FX \xB7 Conveyor_Belt_Stop_v1.wav"
+      Clip: {fileID: 8300000, guid: 046163f1b20307e48b411abdcacf43e9, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Sci-fi confirm
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_game_ui_confirm_upgrade_02.wav"
+      Clip: {fileID: 8300000, guid: c204f2945568e4007903bb765525863e, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.6025596
+    - Label: Robot flourish
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_robotic_sfx_design_01.wav"
+      Clip: {fileID: 8300000, guid: f17ef9832c40a4e5b85ab49018cc9079, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.25703955
+    - Label: Robot device
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_robotic_device_clean_01.wav"
+      Clip: {fileID: 8300000, guid: 9935e14a00c55435cb10fe8ba5cfbdf8, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Crafting success
+      Source: "The Complete UI Sound Effects Library \xB7 crafting_success_01.wav"
+      Clip: {fileID: 8300000, guid: ab9d4e1beb062f741aab70a259a144cc, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.699842
+    - Label: Crafting success 2
+      Source: "The Complete UI Sound Effects Library \xB7 crafting_success_04.wav"
+      Clip: {fileID: 8300000, guid: 48363862dc03e444b817d752a64de2cf, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.8609936
+    - Label: Crafting an item
+      Source: "The Complete UI Sound Effects Library \xB7 crafting_item_03.wav"
+      Clip: {fileID: 8300000, guid: 50e1fef9f78c34e43bcd4b94dc205d86, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+  - Kind: 12
+    Name: Part built
+    Hint: A Builder drone finishes a part and it locks into place.
+    Group: MACHINES AND BUILDING
+    Stage: 2
+    Note: The drones hum and beep; the part itself is silent today.
+    Volume: 1
+    Every: 2.5
+    Hold: 0
+    Distance: 20
+    Options:
+    - Label: Nut tightened
+      Source: "Industrial Sound FX \xB7 Nut_Tightening_v1.wav"
+      Clip: {fileID: 8300000, guid: 868d3fc03a63fc441b3ecafdc999202b, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Ratchet wrench
+      Source: "Industrial Sound FX \xB7 Ratchet_Wrench_Turn_v1.wav"
+      Clip: {fileID: 8300000, guid: 7a0e6ecd623b6844a946be4f9e8ee8f9, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Power driver
+      Source: "Industrial Sound FX \xB7 Power_Drill_Action_v1.wav"
+      Clip: {fileID: 8300000, guid: 5be2316afab24814885efc1071f62731, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.5069906
+    - Label: Hammer on metal
+      Source: "Industrial Sound FX \xB7 Hammer_Hit_Metal_v1.wav"
+      Clip: {fileID: 8300000, guid: 244fafdf43a32784fa474f45a3088404, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.63095737
+    - Label: Welding burst
+      Source: "Industrial Sound FX \xB7 Welding_Spark_Burst_v1.wav"
+      Clip: {fileID: 8300000, guid: fae4547ed1edecc4c9c97d7c7a02790c, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.72443587
+    - Label: Metal hatch
+      Source: "Industrial Sound FX \xB7 Metal_Hatch_v1.wav"
+      Clip: {fileID: 8300000, guid: 7847695706a4aac449a06e018f4a48fb, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.69183093
+    - Label: Piston lock
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_mechanism_piston_single_01.wav"
+      Clip: {fileID: 8300000, guid: 7fe2d5fe7d9704b99afe0c38ae570880, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.5069906
+    - Label: Piston lock 2
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_mechanism_piston_single_04.wav"
+      Clip: {fileID: 8300000, guid: ff2a3e3e968094f5882556dc92a30088, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.3388441
+    - Label: Robot, metal
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_robotic_motion_metal_01.wav"
+      Clip: {fileID: 8300000, guid: 7f55bbf8127f2476bbc44f3ad88bbfc8, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.2951209
+    - Label: Equip
+      Source: "Space Combat Kit \xB7 Equip.wav"
+      Clip: {fileID: 8300000, guid: c1662454310a04c4abe9d7a0b48a83bd, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+  - Kind: 14
+    Name: Docking
+    Hint: Two ships' docking arms lock together.
+    Group: SHIPS
+    Stage: 2
+    Note: The game plays a synthesized thunk today (the reference).
+    Volume: 1
+    Every: 2.5
+    Hold: 0
+    Distance: 20
+    Options:
+    - Label: Synthesized thunk (today)
+      Source: "Synthesized \xB7 DockThunk"
+      Clip: {fileID: 0}
+      Procedural: DockThunk
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 1
+      Silent: 0
+      Gain: 1
+    - Label: Airlock
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_mechanism_airlock_01.wav"
+      Clip: {fileID: 8300000, guid: 41fd6062fe9bc4a1ba6f653eafa86522, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.41686937
+    - Label: Airlock 2
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_mechanism_airlock_02.wav"
+      Clip: {fileID: 8300000, guid: c591805b87aab47dfa85e00e5fac2db5, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.41686937
+    - Label: Airlock 3
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_mechanism_airlock_03.wav"
+      Clip: {fileID: 8300000, guid: b6702d101aad44ec38613bb1d8435d38, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.4897788
+    - Label: Steel door closing
+      Source: "Industrial Sound FX \xB7 Heavy_Steel_Door_Close_v1.wav"
+      Clip: {fileID: 8300000, guid: 5ce12df6aa36d2445960669d2edd3b3a, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Landing on metal
+      Source: "Space Combat Kit \xB7 Landing_Metal.wav"
+      Clip: {fileID: 8300000, guid: 6549b43c6b072d44e9a389ed0b858a84, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Heavy hit
+      Source: "Industrial Sound FX \xB7 Sledgehammer_Heavy_Hit_v1.wav"
+      Clip: {fileID: 8300000, guid: 3533c4026739a9c45b52cb82d2a77bed, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.6025596
+    - Label: Hatch and hydraulics
+      Source: "Industrial Sound FX \xB7 Metal_Hatch_v1.wav + Hydraulic_Hiss_v1.wav"
+      Clip: {fileID: 8300000, guid: 7847695706a4aac449a06e018f4a48fb, type: 3}
+      Procedural: 
+      Layer: {fileID: 8300000, guid: ecfcfbd1ccb0099478604f71b085b5f2, type: 3}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Mech joint
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_robotic_mecha_01.wav"
+      Clip: {fileID: 8300000, guid: c92aae6e480834d199709da0d88f3551, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.17579237
+    - Label: Mech joint 2
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_robotic_mecha_02.wav"
+      Clip: {fileID: 8300000, guid: 708e52200d44947b98b41192bced928f, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.21134889
+    - Label: Metal plate
+      Source: "Industrial Sound FX \xB7 Metal_Plate_Drop_v1.wav"
+      Clip: {fileID: 8300000, guid: b38fec4b17a30da4abf7b9d12c5b2a23, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.41686937
+  - Kind: 15
+    Name: Undocking
+    Hint: Two docked ships let go of each other.
+    Group: SHIPS
+    Stage: 2
+    Note: The game plays nothing today.
+    Volume: 1
+    Every: 2.5
+    Hold: 0
+    Distance: 20
+    Options:
+    - Label: Steam burst
+      Source: "Industrial Sound FX \xB7 Steam_Burst_Release_v2.wav"
+      Clip: {fileID: 8300000, guid: e77e6a3ac44cf6b4397fc6a85570cc1a, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.5069906
+    - Label: Hydraulic hiss
+      Source: "Industrial Sound FX \xB7 Hydraulic_Hiss_v1.wav"
+      Clip: {fileID: 8300000, guid: ecfcfbd1ccb0099478604f71b085b5f2, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.83176374
+    - Label: Hydraulic hiss, short
+      Source: "Industrial Sound FX \xB7 Hydraulic_Hiss_v2.wav"
+      Clip: {fileID: 8300000, guid: ad2979da89992b54485bbdfcb130d54d, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.70794576
+    - Label: Spring release
+      Source: "Industrial Sound FX \xB7 Spring_Release_Snap_v1.wav"
+      Clip: {fileID: 8300000, guid: 4b86de71355a9724da60e8a670a1c86f, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Chain unlocked
+      Source: "Industrial Sound FX \xB7 Padlock_Chain_Unlock_v1.wav"
+      Clip: {fileID: 8300000, guid: 5f0a15bbf59c23749815d8a0ca6667de, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Lever and steam
+      Source: "Industrial Sound FX \xB7 Lever_Pull_Heavy_v1.wav + Steam_Burst_Release_v1.wav"
+      Clip: {fileID: 8300000, guid: 92621f85c79058248b765869e7d25a9f, type: 3}
+      Procedural: 
+      Layer: {fileID: 8300000, guid: 796da1056e091114993134f6b95177d0, type: 3}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.803526
+    - Label: Airlock
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_mechanism_airlock_04.wav"
+      Clip: {fileID: 8300000, guid: 22d6f5f0f6148430e8f9577c1b71188c, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.3715352
+    - Label: Piston
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_mechanism_piston_single_03.wav"
+      Clip: {fileID: 8300000, guid: 02d1bb7b5e4ac4f73b1e80c5a4e7bfc4, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.65313053
+    - Label: Hatch
+      Source: "Industrial Sound FX \xB7 Metal_Hatch_v2.wav"
+      Clip: {fileID: 8300000, guid: 08030913f706c454f9e0f2d5dc4c789d, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Clunk
+      Source: "Space Combat Kit \xB7 BoostEnd_Clunk.wav"
+      Clip: {fileID: 8300000, guid: 6f40940743992f84b93e2bc915183dec, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.901571
+  - Kind: 13
+    Name: Part destroyed
+    Hint: A part of a ship breaks off in a crash.
+    Group: SHIPS
+    Stage: 2
+    Note: Only the crash itself is heard today.
+    Volume: 1
+    Every: 2.5
+    Hold: 0
+    Distance: 25
+    Options:
+    - Label: Small blast on metal
+      Source: "SFX Explosions, Bullet hits, Gunshots, Rockets \xB7 Small_metal_hit_explosion_1.wav"
+      Clip: {fileID: 8300000, guid: eb5cee8a6c17e8849a7761c8ef57d669, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.6606936
+    - Label: Small blast on metal 2
+      Source: "SFX Explosions, Bullet hits, Gunshots, Rockets \xB7 Small_metal_hit_explosion_3.wav"
+      Clip: {fileID: 8300000, guid: bcacff96a5b59d346898c17948bad92b, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Blast on metal
+      Source: "SFX Explosions, Bullet hits, Gunshots, Rockets \xB7 Explosion_hit_metal_1.wav"
+      Clip: {fileID: 8300000, guid: d35b2abc65d604044bff93d4fd0cbf60, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.43151912
+    - Label: Blast on metal 2
+      Source: "SFX Explosions, Bullet hits, Gunshots, Rockets \xB7 Explosion_hit_metal_3.wav"
+      Clip: {fileID: 8300000, guid: aec2baab8f9d95448946cfed420fa9cf, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.37583745
+    - Label: Shield breaking
+      Source: "Space Combat Kit \xB7 ShieldDestroyed.wav"
+      Clip: {fileID: 8300000, guid: fda5cb8514802dc49b83bd7cf7b1d288, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.90157115
+    - Label: Electrical blast
+      Source: "Space Combat Kit \xB7 Explosion_Electrical.wav"
+      Clip: {fileID: 8300000, guid: cf9ba45694aa2434898725b78979e758, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.67608297
+    - Label: Short circuit
+      Source: "Industrial Sound FX \xB7 Electrical_Short_Circuit_v1.wav"
+      Clip: {fileID: 8300000, guid: 101d71d4a1c7f224fa8b05c32bb6a0e5, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Falling beam
+      Source: "Industrial Sound FX \xB7 Steel_Beam_Heavy_Drop_v1.wav"
+      Clip: {fileID: 8300000, guid: c367d52e8f9da724d822f01ae76f879d, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Broken mechanism
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_mechanism_broken_01.wav"
+      Clip: {fileID: 8300000, guid: 43e973ade29314361ba3215c9c969f95, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.95499265
+    - Label: Broken mechanism 2
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_mechanism_broken_04.wav"
+      Clip: {fileID: 8300000, guid: 7d2b4425ba2924564a01b6c60779d149, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.85113806
+  - Kind: 28
+    Name: Transport drone arrives
+    Hint: A Transport drone reaches another ship's bay and unloads.
+    Group: SHIPS
+    Stage: 2
+    Note: The game plays nothing today (the launch has its own library).
+    Volume: 1
+    Every: 2.5
+    Hold: 0
+    Distance: 25
+    Options:
+    - Label: Motor stopping
+      Source: "Industrial Sound FX \xB7 Electric_Motor_Stop_v2.wav"
+      Clip: {fileID: 8300000, guid: 0482bc0e7f4871f4ba3f9985ca6585de, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.39810717
+    - Label: Crate set down
+      Source: "Industrial Sound FX \xB7 Metal_Crate_Drop_v2.wav"
+      Clip: {fileID: 8300000, guid: a574eca72d113c2499aeb53db66ac3b8, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Robot motor
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_robotic_motor_short.wav"
+      Clip: {fileID: 8300000, guid: d635b5d8803f049cb8e058ea1b5b4713, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.28840312
+    - Label: Feeder
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_robotic_feeder_long_01.wav"
+      Clip: {fileID: 8300000, guid: ea31c610e37ec4430b8afbe428045278, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.3548134
+    - Label: Feeder 2
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_robotic_feeder_long_02.wav"
+      Clip: {fileID: 8300000, guid: 2d469ea9f29f64a67a2b8466b14eec01, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.33884418
+    - Label: Servo
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_mechanism_servo_02.wav"
+      Clip: {fileID: 8300000, guid: 2cb5e9f75fc47445291eecdfc1fceb07, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.25703955
+    - Label: Servo 2
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_mechanism_servo_06.wav"
+      Clip: {fileID: 8300000, guid: 412b2a6da46494d0d9e4fd0e21751f48, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.22130945
+    - Label: Landing on metal
+      Source: "Space Combat Kit \xB7 Landing_Metal.wav"
+      Clip: {fileID: 8300000, guid: 6549b43c6b072d44e9a389ed0b858a84, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Engine stopping
+      Source: "Survival Game Sounds Pack - Lite Edition \xB7 Engine 2 - Stop.wav"
+      Clip: {fileID: 8300000, guid: 4d4abbc4bf9c846f985d4b3b6516700d, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+  - Kind: 16
+    Name: Low power
+    Hint: The LOW POWER pulse on the HUD (it flashes for five seconds, and again under 5%).
+    Group: WARNINGS
+    Stage: 3
+    Note: The game plays nothing today.
+    Volume: 0.569
+    Every: 2.5
+    Hold: 5
+    Distance: 20
+    Options:
+    - Label: Power shutting down
+      Source: "Industrial Sound FX \xB7 Emergency_Power_Shutdown.wav"
+      Clip: {fileID: 8300000, guid: 0015ef6358d49a74dbdf8bc68937bfd5, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Robot failure
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_robotic_failure_clean.wav"
+      Clip: {fileID: 8300000, guid: 7c0f86eeb03184c9baaa2100fa2168d8, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.36307806
+    - Label: Robot failure, long
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_robotic_failure_tail.wav"
+      Clip: {fileID: 8300000, guid: b3847d7aaee5f41bb960fe83c26649d7, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.36728227
+    - Label: Dying battery
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_energy_battery_broken_01.wav"
+      Clip: {fileID: 8300000, guid: 5e14338d1049c43df828db3a32202bce, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.36728227
+    - Label: Dying battery 2
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_energy_battery_broken_03.wav"
+      Clip: {fileID: 8300000, guid: bf1caee6d31c04a6ebd0dfc2f1501928, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.4216965
+    - Label: Soft alert
+      Source: "RPG Magic Sound Effects Pack 3 \xB7 RPG3_UI_NegativeAlert01.wav"
+      Clip: {fileID: 8300000, guid: 0a89822109ba44092ba91468c6964740, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Alert
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_interface_alert_loop_01.wav"
+      Clip: {fileID: 8300000, guid: 8a990b16e29284c088d81ab806f85f7f, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.85113806
+    - Label: Alert 2
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_interface_alert_loop_04.wav"
+      Clip: {fileID: 8300000, guid: 87358529cbdb549c28c2a6c1012069b1, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Alert 3
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_interface_alert_loop_07.wav"
+      Clip: {fileID: 8300000, guid: 3e75800a3dfd34b8dbf672bba16d2e21, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.88104886
+    - Label: Short alarm
+      Source: "Space Combat Kit \xB7 Alarm.wav"
+      Clip: {fileID: 8300000, guid: 65bf9615a5878d6479ac61eea2d7536f, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.72443587
+  - Kind: 17
+    Name: Overheating
+    Hint: A part of your ship gets too hot and shuts down.
+    Group: WARNINGS
+    Stage: 3
+    Note: The game only shows a message today.
+    Volume: 0.631
+    Every: 2.5
+    Hold: 3
+    Distance: 20
+    Options:
+    - Label: Alert
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_interface_alert_loop_02.wav"
+      Clip: {fileID: 8300000, guid: d63129536a68443958273e190047e5b4, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.7943282
+    - Label: Alert 2
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_interface_alert_loop_05.wav"
+      Clip: {fileID: 8300000, guid: 7068acb6e9ac042a593a270dc7767f6d, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.8912509
+    - Label: Alert 3
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_interface_alert_loop_08.wav"
+      Clip: {fileID: 8300000, guid: b6ae0f940ee45494aa8c9b30dbafb394, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.72443604
+    - Label: Hot metal cooling
+      Source: "Industrial Sound FX \xB7 Metal_Cooling_Hiss_v1.wav"
+      Clip: {fileID: 8300000, guid: 5ced3918cb420fc4ab468c7d2acdff91, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.88104886
+    - Label: Hot metal cooling 2
+      Source: "Industrial Sound FX \xB7 Metal_Cooling_Hiss_v2.wav"
+      Clip: {fileID: 8300000, guid: 0844bb92c57528c4d96b0bea59f9b03b, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Radar alarm
+      Source: "Space Combat Kit \xB7 Radar_Alarm.wav"
+      Clip: {fileID: 8300000, guid: 0b9fd352c884eba419dd59a93618f9fe, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.65313053
+    - Label: Denied
+      Source: "Industrial Sound FX \xB7 UI_Access_Denied_v1.wav"
+      Clip: {fileID: 8300000, guid: 9571a2709965e1f45847e437b5f07f09, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Sparks dying
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_energy_sparks_deactivation_01.wav"
+      Clip: {fileID: 8300000, guid: 0dc9094f2b7fb413a8bbdfb8570210cf, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.69183093
+    - Label: Negative
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_game_ui_cancel_negative_03.wav"
+      Clip: {fileID: 8300000, guid: 2b252abc9e6f14f8ebdbd976fd4b111f, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.82224256
+    - Label: Shutting down
+      Source: "Industrial Sound FX \xB7 Emergency_Power_Shutdown.wav"
+      Clip: {fileID: 8300000, guid: 0015ef6358d49a74dbdf8bc68937bfd5, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+  - Kind: 18
+    Name: Solar flare warning
+    Hint: 'The sun is about to throw a flare at you: the warning before it arrives.'
+    Group: WARNINGS
+    Stage: 3
+    Note: The game only shows the warning today.
+    Volume: 0.507
+    Every: 2.5
+    Hold: 7
+    Distance: 20
+    Options:
+    - Label: Siren
+      Source: "Industrial Sound FX \xB7 Alarm_Siren_Loop_v1.wav"
+      Clip: {fileID: 8300000, guid: 7231df2c5ce6e4a4b85c6287c6d06b99, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Siren 2
+      Source: "Industrial Sound FX \xB7 Alarm_Siren_Loop_v2.wav"
+      Clip: {fileID: 8300000, guid: 28daa78d41a391e4caff4633941defe7, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Sci-fi alarm
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_interface_alarm_loop_01.wav"
+      Clip: {fileID: 8300000, guid: 90afd6ec92d1549519e8ad0a06529995, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.98855305
+    - Label: Sci-fi alarm 2
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_interface_alarm_loop_02.wav"
+      Clip: {fileID: 8300000, guid: 994bd530df56146b89e243d92ae7e80a, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Alert
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_interface_alert_loop_03.wav"
+      Clip: {fileID: 8300000, guid: 00ec30a424a0c4e16822c6bbf538b9be, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.90157115
+    - Label: Alert 2
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_interface_alert_loop_06.wav"
+      Clip: {fileID: 8300000, guid: c6f5d7da7e29345cfb12dd5e2dc31bd1, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.98855305
+    - Label: Factory whistle
+      Source: "Industrial Sound FX \xB7 Distant_Factory_Whistle.wav"
+      Clip: {fileID: 8300000, guid: f1358eed44b038a4da6ee9c2e2cfd5d5, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.6095369
+    - Label: Reversing beep
+      Source: "Industrial Sound FX \xB7 Forklift_Reverse_Beep_Loop_v1.wav"
+      Clip: {fileID: 8300000, guid: c3b39c61865cc3744861ff565f76eb1f, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.98855305
+  - Kind: 20
+    Name: Goal complete
+    Hint: A First Hour goal is done and pays out.
+    Group: REWARDS AND WINDOWS
+    Stage: 4
+    Note: The game only shows a message today.
+    Volume: 0.861
+    Every: 2.5
+    Hold: 0
+    Distance: 20
+    Options:
+    - Label: Success, small
+      Source: "Space Combat Kit \xB7 SuccessSmall.wav"
+      Clip: {fileID: 8300000, guid: a8ee8386f47e43146afe39e6379b77a2, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.58210313
+    - Label: Success, big
+      Source: "Space Combat Kit \xB7 SuccessBig.wav"
+      Clip: {fileID: 8300000, guid: 17071ce86c3d15245a96c44ee44495b5, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.62373483
+    - Label: Mission complete
+      Source: "Space Combat Kit \xB7 MissionComplete.wav"
+      Clip: {fileID: 8300000, guid: 60d539dd164129246a6cd619034f6e7a, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Interface success
+      Source: "Industrial Sound FX \xB7 UI_Success_v1.wav"
+      Clip: {fileID: 8300000, guid: 375c08e55e995ec4fb63e5aa06f384e6, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Interface success 2
+      Source: "Industrial Sound FX \xB7 UI_Success_v2.wav"
+      Clip: {fileID: 8300000, guid: 8fec31c5f58034643a66a99245590098, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.88104886
+    - Label: Sci-fi upgrade
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_game_ui_confirm_upgrade_05.wav"
+      Clip: {fileID: 8300000, guid: 9e21ccdb8739a4636b36bf7cb546a146, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.3715352
+    - Label: Mission success
+      Source: "The Complete UI Sound Effects Library \xB7 mission_success_01.wav"
+      Clip: {fileID: 8300000, guid: 81eeeefdfc2123040b498876815cf32d, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.616595
+    - Label: Mission success 2
+      Source: "The Complete UI Sound Effects Library \xB7 mission_success_05.wav"
+      Clip: {fileID: 8300000, guid: 5004f6518c4d5534f9e70182528f12f0, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.75857747
+    - Label: Quest complete
+      Source: "The Complete UI Sound Effects Library \xB7 quest_completed_02.wav"
+      Clip: {fileID: 8300000, guid: 43d209d915580d949b67c82568fbc81c, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Quest complete 2
+      Source: "The Complete UI Sound Effects Library \xB7 quest_completed_06.wav"
+      Clip: {fileID: 8300000, guid: b8eb3967dacfe8b4f94ae6b453911ecb, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.8912509
+    - Label: Achievement
+      Source: "The Complete UI Sound Effects Library \xB7 achievement_unlocked_03.wav"
+      Clip: {fileID: 8300000, guid: e92975bb7849ec749bfa5eac6d8caef5, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.73282444
+  - Kind: 21
+    Name: Buying a blueprint or part
+    Hint: Paying a station for a blueprint or a part.
+    Group: REWARDS AND WINDOWS
+    Stage: 4
+    Note: Selling has a chime; buying is silent today.
+    Volume: 1
+    Every: 2
+    Hold: 0
+    Distance: 20
+    Options:
+    - Label: Sci-fi confirm
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_game_ui_confirm_upgrade_01.wav"
+      Clip: {fileID: 8300000, guid: 32febbc58e1554eeb820c1c85432be27, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.30902958
+    - Label: Sci-fi confirm 2
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_game_ui_confirm_upgrade_03.wav"
+      Clip: {fileID: 8300000, guid: 60758b9302d5d4bbb88f8fdc09349007, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.2917427
+    - Label: Sci-fi confirm 3
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_game_ui_confirm_upgrade_08.wav"
+      Clip: {fileID: 8300000, guid: 4729b5c812f704942b850d9366cb8e8d, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.16788042
+    - Label: Blueprint unrolled
+      Source: "Industrial Sound FX \xB7 UI_Blueprint_Open_v1.wav"
+      Clip: {fileID: 8300000, guid: 4d6c11b0ea026d64f965aa1d60bf036f, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Blueprint unrolled 2
+      Source: "Industrial Sound FX \xB7 UI_Blueprint_Open_v3.wav"
+      Clip: {fileID: 8300000, guid: 4e6809b96bce96448944520f01c3216b, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Purchase
+      Source: "The Complete UI Sound Effects Library \xB7 purchase_success_01.wav"
+      Clip: {fileID: 8300000, guid: da2afefea6bfb814b979c52d20b461af, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.44157043
+    - Label: Purchase 2
+      Source: "The Complete UI Sound Effects Library \xB7 purchase_success_03.wav"
+      Clip: {fileID: 8300000, guid: 7b56fa7cde0a0314481fd2a7f95ca4e3, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.4466836
+    - Label: Purchase 3
+      Source: "The Complete UI Sound Effects Library \xB7 purchase_success_06.wav"
+      Clip: {fileID: 8300000, guid: a29aa4562ec7b0f4ab8bee3e999c2aba, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.35892195
+    - Label: Item acquired
+      Source: "The Complete UI Sound Effects Library \xB7 item_acquired_long_02.wav"
+      Clip: {fileID: 8300000, guid: fc5b5f930339b2946a165a3ff2c8f25c, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.31988952
+    - Label: Confirm
+      Source: "Industrial Sound FX \xB7 UI_Confirm_v2.wav"
+      Clip: {fileID: 8300000, guid: 7e8a233b475ffd74a9668d66cbaba66f, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+  - Kind: 22
+    Name: Opening a window
+    Hint: Operations, the region map, a station or a part panel opens.
+    Group: REWARDS AND WINDOWS
+    Stage: 4
+    Note: Only the button click is heard today.
+    Volume: 0.832
+    Every: 1.6
+    Hold: 0
+    Distance: 20
+    Options:
+    - Label: Industrial open
+      Source: "Industrial Sound FX \xB7 UI_Open.wav"
+      Clip: {fileID: 8300000, guid: 7bd532dc220653348bf665b5a4da260b, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Blueprint
+      Source: "Industrial Sound FX \xB7 UI_Blueprint_Open_v2.wav"
+      Clip: {fileID: 8300000, guid: f09f1ac4117d9e24e9b800fa40651466, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.7161434
+    - Label: Sci-fi panel
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_interface_panel_01.wav"
+      Clip: {fileID: 8300000, guid: f3221a230278c495db9ad92eac62ecf6, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.80352616
+    - Label: Sci-fi panel 2
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_interface_panel_04.wav"
+      Clip: {fileID: 8300000, guid: 4a5d4a64d77194b0f904ff3f118b46a0, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.56234133
+    - Label: Dashboard
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_interface_dashboard_short_02.wav"
+      Clip: {fileID: 8300000, guid: 5d9e8722bf6a5417b933063b144c5725, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.12882496
+    - Label: Dashboard 2
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_interface_dashboard_short_07.wav"
+      Clip: {fileID: 8300000, guid: 6f06fde6b8e734e378999816d5bb01bb, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.22908677
+    - Label: Menu, fast
+      Source: "The Complete UI Sound Effects Library \xB7 menu_open_fast_02.wav"
+      Clip: {fileID: 8300000, guid: 43e4711c94a021b478804117024e1f20, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.6839117
+    - Label: Menu, slow
+      Source: "The Complete UI Sound Effects Library \xB7 menu_open_slow_01.wav"
+      Clip: {fileID: 8300000, guid: f064821fbe6a2304aa97dd85d4ebb3af, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Inventory
+      Source: "The Complete UI Sound Effects Library \xB7 inventory_open_03.wav"
+      Clip: {fileID: 8300000, guid: 6e787de6f5bcf6143ba493d20b8e4ae9, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Mechanical
+      Source: "The Complete UI Sound Effects Library \xB7 dropdown_menu_mechanical_03.wav"
+      Clip: {fileID: 8300000, guid: 4bc42fad2c85698418a69190980acd58, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.58884364
+  - Kind: 29
+    Name: Celestial Engine section finished
+    Hint: A section of the Celestial Engine is finished and powers up.
+    Group: REWARDS AND WINDOWS
+    Stage: 4
+    Note: The game only shows a message today.
+    Volume: 0.912
+    Every: 2.5
+    Hold: 0
+    Distance: 20
+    Options:
+    - Label: Great motor starting
+      Source: "Industrial Sound FX \xB7 Electric_Motor_Start_v1.wav"
+      Clip: {fileID: 8300000, guid: 06b813380fff266438ba16a8d777f2a6, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.9120107
+    - Label: Energy rising
+      Source: "Space Combat Kit \xB7 EnergyPowerUp.wav"
+      Clip: {fileID: 8300000, guid: 1886b01839d88dc4da8e2aa2d43029ba, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Portal
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_mechanism_portal_01.wav"
+      Clip: {fileID: 8300000, guid: 47e67b10032c8423cbbb3754a23d435d, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.7852356
+    - Label: Portal 2
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_mechanism_portal_04.wav"
+      Clip: {fileID: 8300000, guid: da8d801d3599c4ae7b8fdaf1115f91fe, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.63826346
+    - Label: Portal 3
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_mechanism_portal_07.wav"
+      Clip: {fileID: 8300000, guid: abb920354cfb94d72ad2c21328e5c2af, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.94406086
+    - Label: Pistons
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_mechanism_piston_burst_01.wav"
+      Clip: {fileID: 8300000, guid: 092a31d8f87b04b30b3f7b2ef53e589f, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Launch
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_robotic_launch_desing.wav"
+      Clip: {fileID: 8300000, guid: 30aa0d34ccf1f47fab463789de6da4a9, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Factory whistle
+      Source: "Industrial Sound FX \xB7 Distant_Factory_Whistle.wav"
+      Clip: {fileID: 8300000, guid: f1358eed44b038a4da6ee9c2e2cfd5d5, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.6760829
+    - Label: Charging
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_robotic_charge_02.wav"
+      Clip: {fileID: 8300000, guid: 6bcb8de36b6e144178d26c7b0b761d90, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.7673614
+  - Kind: 25
+    Name: Near a station
+    Hint: The hum and work of a station as you come close.
+    Group: SPACE
+    Stage: 5
+    Note: Only the Mining station's intake is heard today. The minute-long ones fade at their ends; the game would crossfade them, like its ambient beds.
+    Volume: 1
+    Every: 2
+    Hold: 0
+    Distance: 60
+    Options:
+    - Label: Factory floor
+      Source: "Industrial Sound FX \xB7 Factory_Floor_Loop_v1.wav"
+      Clip: {fileID: 8300000, guid: 39cf58d1b20c23b4a8da3e105fce6c75, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.4954503
+    - Label: Factory floor 2
+      Source: "Industrial Sound FX \xB7 Factory_Floor_Loop_v2.wav"
+      Clip: {fileID: 8300000, guid: a2783a18bde2322479293aacdf946e8f, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.46238106
+    - Label: Warehouse
+      Source: "Industrial Sound FX \xB7 Warehouse_Echo_Loop_v1.wav"
+      Clip: {fileID: 8300000, guid: 336ce76701401f54ab65d32dcf93514a, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.7161434
+    - Label: Machine room
+      Source: "Industrial Sound FX \xB7 Mechanical_Room_Loop_v2.wav"
+      Clip: {fileID: 8300000, guid: 8df254c4dedd06d43893a3423212a3e5, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.46238106
+    - Label: Construction site
+      Source: "Industrial Sound FX \xB7 Construction_Site_Loop_v1.wav"
+      Clip: {fileID: 8300000, guid: 7be5ef37da0ed264a8a6c426d9ea1700, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.5559043
+    - Label: Workshop
+      Source: "Industrial Sound FX \xB7 Workshop_Interior_Loop_v1.wav"
+      Clip: {fileID: 8300000, guid: 1f190c1f618e47c4bbd394351ef33205, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Sci-fi factory
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_amb_factory.wav"
+      Clip: {fileID: 8300000, guid: cad87c963724746e7827c5d597bbc3a6, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.8609938
+    - Label: Starship room
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_amb_starship.wav"
+      Clip: {fileID: 8300000, guid: e81a5cb2ddaf14266b072b3bf679aeaa, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Hangar
+      Source: "Space Combat Kit \xB7 Ambience_Hangar.wav"
+      Clip: {fileID: 8300000, guid: a32ace1fed9586144baee01cf2ada6ad, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Low drone
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_drone_05.wav"
+      Clip: {fileID: 8300000, guid: 48f1c3285b1a246d2a38d6c7762e608d, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.3019952
+  - Kind: 23
+    Name: Comet passing
+    Hint: A comet going by with its tail.
+    Group: SPACE
+    Stage: 5
+    Note: The game plays nothing today. The half-minute to minute-long ones fade at their ends; the game would crossfade them, like its ambient beds.
+    Volume: 1
+    Every: 2
+    Hold: 0
+    Distance: 150
+    Options:
+    - Label: Ice drone, big
+      Source: "RPG Magic Sound Effects Pack 3 \xB7 RPG3_IceMagic_DroneEpic01_Loop.wav"
+      Clip: {fileID: 8300000, guid: 3ef8921a40c1a4f70bd1ddea1a154a0e, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.4786301
+    - Label: Ice drone, subtle
+      Source: "RPG Magic Sound Effects Pack 3 \xB7 RPG3_IceMagic_DroneSubtle02_Loop.wav"
+      Clip: {fileID: 8300000, guid: 823032c6be5674420af7d7deec80f806, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Frost
+      Source: "Magic Spell Sound Effects Pack Vol 1 \xB7 Frost Loop 1.wav"
+      Clip: {fileID: 8300000, guid: 91f7d1bcbc42d4aa08d8b11fc58d2d5d, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Roaring wind
+      Source: "RPG Magic Sound Effects Pack 3 \xB7 RPG3_FireMagic_Drone01_FireTornado_Loop.wav"
+      Clip: {fileID: 8300000, guid: 85913aafd269d47fe92e003df18d6977, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Mystic
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_amb_mystic.wav"
+      Clip: {fileID: 8300000, guid: 45dda4ec9d1a44e8e9fc467fbdc6710c, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.58884364
+    - Label: Drone
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_drone_02.wav"
+      Clip: {fileID: 8300000, guid: 38ad15920fe444fd592ce9da9743913f, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.31988952
+    - Label: Drone 2
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_drone_08.wav"
+      Clip: {fileID: 8300000, guid: e3bf82e7abad141f39582e4d477172ea, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.35075188
+    - Label: Drone 3
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_drone_13.wav"
+      Clip: {fileID: 8300000, guid: 7f2e364a53bb943a5b16037a7065a145, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.5188
+  - Kind: 19
+    Name: Solar flare strikes
+    Hint: The flare washes over the ship.
+    Group: SPACE
+    Stage: 4
+    Note: The game plays nothing today.
+    Volume: 1
+    Every: 2.5
+    Hold: 0
+    Distance: 20
+    Options:
+    - Label: Nuclear blast
+      Source: "SFX Explosions, Bullet hits, Gunshots, Rockets \xB7 Nuclear_explosion_1.wav"
+      Clip: {fileID: 8300000, guid: 092eb92f2b1fe9d4f9bb67914c867d2c, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.53088444
+    - Label: Nuclear blast 2
+      Source: "SFX Explosions, Bullet hits, Gunshots, Rockets \xB7 Nuclear_explosion_3.wav"
+      Clip: {fileID: 8300000, guid: 36cde0df5fb236241822fcf18393e24a, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.5011872
+    - Label: Huge blast far off
+      Source: "SFX Explosions, Bullet hits, Gunshots, Rockets \xB7 Huge_explosion_in_distance_1.wav"
+      Clip: {fileID: 8300000, guid: 92925a4b0ca7607459e8c957df1e401c, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.6165951
+    - Label: Huge blast
+      Source: "SFX Explosions, Bullet hits, Gunshots, Rockets \xB7 Huge_explosion_1.wav"
+      Clip: {fileID: 8300000, guid: b0a3e154aa84ace4598338bdaf205fbc, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.51880014
+    - Label: Wall of flame
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_weapon_flamethrower_mono_01.wav"
+      Clip: {fileID: 8300000, guid: 0ec396f9d71084e5eb31199185cd2f54, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.72443604
+    - Label: Wall of flame 2
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_weapon_flamethrower_mono_05.wav"
+      Clip: {fileID: 8300000, guid: 3be99b34a6c7d49348e4c74fcb6a3efe, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.70794576
+    - Label: Black hole sun
+      Source: "Magic Effects Pack 5 \xB7 BlackHoleSun.wav"
+      Clip: {fileID: 8300000, guid: cdbcf041afe72474bb1935baa3cfd3f6, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.966051
+    - Label: Fireball
+      Source: "Space Combat Kit \xB7 Explosion_Fireball.wav"
+      Clip: {fileID: 8300000, guid: 0f5b32ceeb3720743bdaaaa20a4ca3e4, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Low crackling blast
+      Source: "Combat Magic Spells - Bundle \xB7 SFX_Fire_Explosion_LowPitch_Crackles.wav"
+      Clip: {fileID: 8300000, guid: ae38e83e5f6b38f439fcbe287976ed28, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Rush of fire
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_magic_spell_fire_01.wav"
+      Clip: {fileID: 8300000, guid: 6d5e63632843c48f48859b540d34365c, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+  - Kind: 30
+    Name: The sun changes
+    Hint: The dying sun moves on a stage, or collapses.
+    Group: SPACE
+    Stage: 4
+    Note: The game only shows a message today.
+    Volume: 0.851
+    Every: 2.5
+    Hold: 0
+    Distance: 20
+    Options:
+    - Label: Collapse
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_energy_collapse.wav"
+      Clip: {fileID: 8300000, guid: 6850f52bbc79043579dc05121b9ad0d1, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.6606934
+    - Label: Huge blast far off
+      Source: "SFX Explosions, Bullet hits, Gunshots, Rockets \xB7 Huge_explosion_in_distance_2.wav"
+      Clip: {fileID: 8300000, guid: f2d066e15d198da479893df748e08f48, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Heard from a bunker
+      Source: "SFX Explosions, Bullet hits, Gunshots, Rockets \xB7 Huge_explosion_from_bunker_1.wav"
+      Clip: {fileID: 8300000, guid: 5cbacb787bcc11e48ac3bab5db431aaf, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.65313053
+    - Label: Great blast
+      Source: "SFX Explosions, Bullet hits, Gunshots, Rockets \xB7 Big_nuclear_explosion_1.wav"
+      Clip: {fileID: 8300000, guid: ece9e874f2612b9489da083290078afe, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.82224256
+    - Label: Rift
+      Source: "Sci-Fi Arsenal \xB7 explosion_rift.wav"
+      Clip: {fileID: 8300000, guid: 0547646b811422d41bea28e4eb009d3a, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.63095737
+    - Label: Dark
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_magic_spell_dark_02.wav"
+      Clip: {fileID: 8300000, guid: aae4aed374dae476cb848f907022e37f, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Dark 2
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_magic_spell_dark_05.wav"
+      Clip: {fileID: 8300000, guid: c665dab573ba545c39d7d1792ca6c15c, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Impulse
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_magic_spell_impulse_03.wav"
+      Clip: {fileID: 8300000, guid: 2f068112590444395ae10a3d5dfde7b5, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Impulse 2
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_magic_spell_impulse_07.wav"
+      Clip: {fileID: 8300000, guid: 7f926202aff1b47baa017e58feece87a, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 0.93325424
   - Kind: 7
     Name: Transport drone launch
     Hint: 'A Transport bay launching a drone: launches, engine starts, fly-bys and bursts of steam from the owned packs. The sound starts at the bay and flies off with the drone.'
+    Group: ASKED FOR BEFORE
+    Stage: 0
+    Note: 
+    Volume: 0.7
+    Every: 2
+    Hold: 0
+    Distance: 20
     Options:
     - Label: Robot launch, clean
       Source: "Sci-Fi Game Sound Effects \xB7 scifi_robotic_launch_clean.wav"
@@ -264,6 +2623,13 @@ MonoBehaviour:
   - Kind: 5
     Name: Fusion converter
     Hint: 'The Fusion converter running: plasma, energy and engine loops from the owned packs. The Power slider plays it the way the game would, from a trickle to a full gigawatt.'
+    Group: ASKED FOR BEFORE
+    Stage: 0
+    Note: 
+    Volume: 0.7
+    Every: 2
+    Hold: 0
+    Distance: 20
     Options:
     - Label: Plasma drone, subtle
       Source: "RPG Magic Sound Effects Pack 3 \xB7 RPG3_PlasmaMagic_DroneSubtle02_Loop.wav"
@@ -367,6 +2733,13 @@ MonoBehaviour:
   - Kind: 6
     Name: Fission converter
     Hint: 'The Fission converter running: hums, crackles, bubbling and motors from the owned packs. The Power slider plays it the way the game would, from a trickle to a full gigawatt.'
+    Group: ASKED FOR BEFORE
+    Stage: 0
+    Note: 
+    Volume: 0.7
+    Every: 2
+    Hold: 0
+    Distance: 20
     Options:
     - Label: Electrical hum (the tractor and laser hum today)
       Source: "Industrial Sound FX \xB7 Electrical_Hum_Loop_v1.wav"
@@ -470,6 +2843,13 @@ MonoBehaviour:
   - Kind: 2
     Name: Background music
     Hint: Music from the owned music packs (none synthesized), looped; cycling crossfades. The game plays its picks now and then (BackgroundAudio).
+    Group: ASKED FOR BEFORE
+    Stage: 0
+    Note: 
+    Volume: 0.7
+    Every: 2
+    Hold: 0
+    Distance: 20
     Options:
     - Label: Limitless
       Source: "Discovery & Exploration Music Batch \xB7 Limitless.wav"
@@ -564,6 +2944,13 @@ MonoBehaviour:
   - Kind: 3
     Name: Ambient sounds
     Hint: 'Background sound beds (not music) from the owned packs: room tones, hums and spaces, looped and quiet under everything; cycling crossfades.'
+    Group: ASKED FOR BEFORE
+    Stage: 0
+    Note: 
+    Volume: 0.7
+    Every: 2
+    Hold: 0
+    Distance: 20
     Options:
     - Label: Room tone
       Source: "Sci-Fi Game Sound Effects \xB7 scifi_amb_roomtone.wav"
@@ -667,6 +3054,13 @@ MonoBehaviour:
   - Kind: 4
     Name: Gas giant
     Hint: 'Near and inside a gas giant: winds, storms and deep rumbles from the owned packs, looped. The Depth slider plays it the way the game would, from the muffled edge of the atmosphere to deep in the clouds.'
+    Group: ASKED FOR BEFORE
+    Stage: 0
+    Note: 
+    Volume: 0.7
+    Every: 2
+    Hold: 0
+    Distance: 20
     Options:
     - Label: Stormy wind
       Source: "UniStorm \xB7 Stormy Wind 1.wav"
@@ -777,105 +3171,13 @@ MonoBehaviour:
       Silent: 0
       Gain: 1
   laserHum: {fileID: 8300000, guid: 008e8ed75c5054c43b28f0f0c9b3eccc, type: 3}
---- !u!4 &1906104362
+--- !u!4 &1982880569
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1906104360}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &1921518403
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1921518406}
-  - component: {fileID: 1921518405}
-  - component: {fileID: 1921518404}
-  m_Layer: 0
-  m_Name: Camera
-  m_TagString: MainCamera
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!81 &1921518404
-AudioListener:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1921518403}
-  m_Enabled: 1
---- !u!20 &1921518405
-Camera:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1921518403}
-  m_Enabled: 1
-  serializedVersion: 2
-  m_ClearFlags: 2
-  m_BackGroundColor: {r: 0.03, g: 0.04, b: 0.07, a: 1}
-  m_projectionMatrixMode: 1
-  m_GateFitMode: 2
-  m_FOVAxisMode: 0
-  m_Iso: 200
-  m_ShutterSpeed: 0.005
-  m_Aperture: 16
-  m_FocusDistance: 10
-  m_FocalLength: 50
-  m_BladeCount: 5
-  m_Curvature: {x: 2, y: 11}
-  m_BarrelClipping: 0.25
-  m_Anamorphism: 0
-  m_SensorSize: {x: 36, y: 24}
-  m_LensShift: {x: 0, y: 0}
-  m_NormalizedViewPortRect:
-    serializedVersion: 2
-    x: 0
-    y: 0
-    width: 1
-    height: 1
-  near clip plane: 0.3
-  far clip plane: 1000
-  field of view: 60
-  orthographic: 0
-  orthographic size: 5
-  m_Depth: 0
-  m_CullingMask:
-    serializedVersion: 2
-    m_Bits: 4294967295
-  m_RenderingPath: -1
-  m_TargetTexture: {fileID: 0}
-  m_TargetDisplay: 0
-  m_TargetEye: 3
-  m_HDR: 1
-  m_AllowMSAA: 1
-  m_AllowDynamicResolution: 0
-  m_ForceIntoRT: 0
-  m_OcclusionCulling: 1
-  m_StereoConvergence: 10
-  m_StereoSeparation: 0.022
---- !u!4 &1921518406
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1921518403}
+  m_GameObject: {fileID: 1982880567}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
@@ -888,5 +3190,5 @@ Transform:
 SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
-  - {fileID: 1921518406}
-  - {fileID: 1906104362}
+  - {fileID: 476812704}
+  - {fileID: 1982880569}

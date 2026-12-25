@@ -34,6 +34,10 @@ public class DrillView : MonoBehaviour
         field.SetPropertyBlock(block);
     }
 
+    /// <summary>The bit's tip now (where the glow is), and the way it points.</summary>
+    public Vector3 Tip => glow != null ? glow.transform.position : transform.position + transform.forward * 0.5f;
+    public Vector3 Facing => bit != null ? bit.forward : transform.forward;
+
     /// <summary>Level 0 to 1: how hard the drill is working.</summary>
     public void SetWorking(float level, bool taking)
     {

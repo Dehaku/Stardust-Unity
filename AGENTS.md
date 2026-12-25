@@ -78,7 +78,7 @@ More than one agent works in this project, sometimes at the same time.
   - `unity command editor.playmode start` starts Play;
   - `unity command script eval --file x.cs` runs C# in the editor. Use `--file`; inline `--code` loses quotes when sent from PowerShell.
 - After a crash Unity opens with a "Scene Backup Detected" dialog: agents may click Keep Backups (the user, 2026-12-23). It goes to `Assets/_Recovery`.
-- A dirty open scene makes Unity show a "Scene(s) Have Been Modified" dialog that blocks every command. Save scenes often
+- A dirty open scene makes Unity show a "Scene(s) Have Been Modified" dialog that blocks every command; agents may answer it themselves (the user, 2026-12-25). Save scenes often
   (`unity command scene save`). Menu Stardust/Pause Editor Generation (on by default) stops edit-mode generation from dirtying scenes.
 - Scripted key presses in Play need a virtual keyboard: `InputSystem.AddDevice<Keyboard>()`, then `QueueStateEvent`, then remove it.
 - Never make player builds (WebGL or any other platform) unless the user directly asks in that message: a web build takes over an hour.

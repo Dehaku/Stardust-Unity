@@ -80,7 +80,8 @@ public class DrillWork : MonoBehaviour, IPartPanelSource
         public Vector3 Centre;            // the current voxel's centre, in the chunk's own space
         public bool HasVoxel;
         public readonly List<(VoxelGenerator chunk, Vector3 centre, float distance)> Queue = new List<(VoxelGenerator, Vector3, float)>();
-        public float WorkUntil, Timer, Glow;
+        public float WorkUntil, Timer, Glow, SmokeOwed;
+        public Color Dust;                // of the matter it last took most of
         // The extra Mass waiting to be thrown as chips (by Matter), and where from.
         public float ChipCarry, ChipPoolMass;
         public readonly float[] ChipPool = new float[ShipStorage.MatterCount];
@@ -496,6 +497,10 @@ public class DrillWork : MonoBehaviour, IPartPanelSource
         else for (int s = 0; s < slots; s++) takenPerSlot[s] = mass * shares[s] / sum;
         for (int s = 0; s < slots; s++) if (takenPerSlot[s] > 0f) Put(palette[s], takenPerSlot[s], u);
 
+        int most = 0;
+        for (int s = 1; s < slots; s++) if (takenPerSlot[s] > takenPerSlot[most]) most = s;
+        if (slots > 0) u.Dust = DigSmoke.Of(palette[most]);
+
         AsteroidBody owner = g.GetComponentInParent<AsteroidBody>();
         if (extraMass > 0f)
         {
@@ -582,7 +587,14 @@ public class DrillWork : MonoBehaviour, IPartPanelSource
             if (on) working++;
             u.Glow = Mathf.MoveTowards(u.Glow, on ? 1f : 0f, Time.deltaTime * 3f);
             if (u.View == null) { PartView pv = assembly.ViewOf(u.Part); if (pv != null) u.View = pv.GetComponent<DrillView>(); }
-            if (u.View != null) u.View.SetWorking(u.Glow, on);
+            if (u.View == null) continue;
+            u.View.SetWorking(u.Glow, on);
+            if (!on) continue;
+            // Dust thrown out sideways round the bit, along the rock: straight back it would only drift through the ship.
+            float wide = Mathf.Pow(Mathf.Max(1, u.Part.Footprint.Volume), 1f / 3f);
+            Vector3 facing = u.View.Facing, outward = Vector3.ProjectOnPlane(Random.onUnitSphere, facing).normalized;
+            DigSmoke.Puff(DigSmoke.Due(ref u.SmokeOwed, 22f, Time.deltaTime), u.View.Tip + outward * (wide * 0.35f), outward - facing * 0.35f, wide * 0.2f,
+                          1.8f + wide * 0.6f, 0.75f * wide, u.Dust, 0.9f, shipBody != null ? shipBody.linearVelocity : Vector3.zero);
         }
         soundLevel = Mathf.MoveTowards(soundLevel, working > 0 ? 1f : 0f, Time.deltaTime * 4f);
         if (loopSource.clip != loop) loopSource.clip = loop;

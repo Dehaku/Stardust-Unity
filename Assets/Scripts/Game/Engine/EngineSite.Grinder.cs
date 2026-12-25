@@ -16,6 +16,7 @@ public sealed partial class EngineSite
     readonly BodyContents mouthful = new BodyContents();
     AudioSource chew;
     ParticleSystem crumbs;
+    float smokeOwed;
     float nextMouthLook;
 
     /// <summary>The middle of the opening, a little above the lip.</summary>
@@ -160,6 +161,8 @@ public sealed partial class EngineSite
             chew.minDistance = 60f; chew.maxDistance = 700f; chew.pitch = 0.55f; // the ship's grinder, much bigger
             go.SetActive(true);
         }
+        if (eating)
+            DigSmoke.Puff(DigSmoke.Due(ref smokeOwed, 10f, Time.deltaTime), transform.TransformPoint(MouthAt), transform.up, MouthRadius * 0.7f, 9f, MouthRadius * 0.35f, DigSmoke.Of(Matter.Regolith), 0.6f, Vector3.zero);
         if (eating != crumbs.isEmitting) { if (eating) crumbs.Play(); else crumbs.Stop(true, ParticleSystemStopBehavior.StopEmitting); }
         chew.volume = chewing * (chew.clip != null ? SoundLevels.Of(chew.clip) : 0f);
         if (chew.volume > 0.01f && chew.clip != null) { if (!chew.isPlaying) chew.Play(); }

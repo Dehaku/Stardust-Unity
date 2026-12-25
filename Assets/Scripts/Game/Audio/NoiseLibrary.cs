@@ -4,8 +4,13 @@ using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 
-/// <summary>The libraries in the Noise Library scene, one per game sound being chosen.</summary>
-public enum NoiseShelfKind { GrinderBite, BeamSplit, Music, AmbientSounds, GasGiant, FusionConverter, FissionConverter, DroneLaunch }
+/// <summary>The libraries in the Noise Library scene, one per game sound being chosen. The scene and Picks.txt keep them: add new ones at the end.</summary>
+public enum NoiseShelfKind
+{
+    GrinderBite, BeamSplit, Music, AmbientSounds, GasGiant, FusionConverter, FissionConverter, DroneLaunch,
+    OozeBeam, TractorBeam, MachineLoop, CraftDone, PartBuilt, PartLost, Dock, Undock, LowPower, Overheat, FlareWarning, FlareStrike,
+    GoalDone, Bought, WindowOpen, CometPass, Scoop, StationNear, GrinderJam, Anchor, DroneArrive, EngineSection, SunStage,
+}
 
 /// <summary>One candidate sound in a library: an imported clip, or a synthesized one by ProceduralSounds.Library name.</summary>
 [Serializable]
@@ -37,6 +42,19 @@ public class NoiseShelf
     public NoiseShelfKind Kind;
     public string Name;
     [TextArea] public string Hint;
+    [Tooltip("The heading it stands under in the list of libraries.")]
+    public string Group;
+    public NoiseStage Stage;
+    [Tooltip("What the game plays there today.")]
+    public string Note;
+    [Tooltip("How loud the game would play it, on top of each candidate's Gain.")]
+    public float Volume = 0.7f;
+    [Tooltip("One-shots: seconds of quiet before it plays again.")]
+    public float Every = 2f;
+    [Tooltip("Warnings: cut after this many seconds. 0: played to the end.")]
+    public float Hold;
+    [Tooltip("In the world: metres out to which it is at full volume.")]
+    public float Distance = 20f;
     public List<NoiseOption> Options = new List<NoiseOption>();
 }
 
@@ -45,11 +63,12 @@ public class NoiseShelf
 /// played the way the game would play it, around the game's own sounds (SoundBank): the grinder's bite as the grinder loop starts and goes
 /// deeper; the beam's own split sounds as the laser's crack comes from the rock; music and ambient beds looped, crossfading as you cycle; a
 /// converter running at the ship, following its power.
+/// Most libraries share a player by their kind of sound (NoiseLibrary.Stages.cs).
 /// Cycle with the arrows, repeat, and pick one per library; the picks go to Assets/ThirdParty/NoiseLibrary/Picks.txt (older picks for
 /// libraries that are gone stay in the file). Music and ambient tracks show a scrub bar. The grinder-bite and beam-split players stay for
 /// when those sounds are chosen again (add their shelves back in NoiseLibraryBuilder).
 /// </summary>
-public class NoiseLibrary : MonoBehaviour
+public partial class NoiseLibrary : MonoBehaviour
 {
     [SerializeField] List<NoiseShelf> shelves = new List<NoiseShelf>();
     [Header("The game's own sounds around them (from the ship prefab; the grinder loop and the crack come from SoundBank)")]
@@ -107,6 +126,7 @@ public class NoiseLibrary : MonoBehaviour
             index[s] = picks.TryGetValue(shelves[s].Kind, out int p) && p < shelves[s].Options.Count ? p : Mathf.Max(0, first);
         }
         grindMain = MakeSource("Grind main", true);
+        ResetStage();
         Restart();
     }
 
@@ -160,9 +180,10 @@ public class NoiseLibrary : MonoBehaviour
     void Restart()
     {
         StopAll();
-        if (!Looped(Shelf.Kind)) FadeAmbienceOut();
+        if (!ShelfLoops) FadeAmbienceOut();
         if (!playing) return;
         NoiseOption o = Shelf.Options.Count > 0 ? Shelf.Options[index[shelf]] : null;
+        if (PlayStage(o)) return;
         switch (Shelf.Kind)
         {
             case NoiseShelfKind.GrinderBite: run = StartCoroutine(Grind(o)); break;
@@ -208,9 +229,10 @@ public class NoiseLibrary : MonoBehaviour
     {
         // ShipAudio: a working grinder is always heard (at least 0.35), and the level eases toward the harvest rate
         float target = grinding ? Mathf.Max(0.35f, levelTarget) : 0f;
+        if (GrinderUnder) target = 0.55f;
         level = Mathf.Lerp(level, target, 1f - Mathf.Exp(-dt * 4f));
-        if (Shelf.Kind != NoiseShelfKind.GrinderBite || !playing) { if (grindMain.isPlaying) grindMain.Stop(); return; }
-        status = grinding ? $"Grinding: biting {Mathf.RoundToInt(level * 100f)}% ({(level > 0.8f ? "deep in the rock" : level > 0.5f ? "eating in" : "skimming the crust")})" : "Grinder idle";
+        if (!GrinderUnder && (Shelf.Kind != NoiseShelfKind.GrinderBite || !playing)) { if (grindMain.isPlaying) grindMain.Stop(); return; }
+        if (!GrinderUnder) status = grinding ? $"Grinding: biting {Mathf.RoundToInt(level * 100f)}% ({(level > 0.8f ? "deep in the rock" : level > 0.5f ? "eating in" : "skimming the crust")})" : "Grinder idle";
         AudioClip loop = SoundBank.Grinder; // the game's grinder ("Rolling earth")
         if (grindMain.clip != loop) { grindMain.Stop(); grindMain.clip = loop; }
         grindMain.volume = level * 0.75f * SoundLevels.Of(loop) * master; // ShipAudio: grinderVolume 0.5 x 1.5
@@ -274,7 +296,7 @@ public class NoiseLibrary : MonoBehaviour
         FadeAmbienceOut();
         if (o == null || o.Main == null) { status = o != null && o.Silent ? "Silence" : "Nothing to play (file missing)"; return; }
         ambience = MakeSource("Ambience", repeat);
-        ambience.spatialBlend = Converter(Shelf.Kind) ? 1f : 0f; // a converter is heard at the ship, the beds everywhere
+        ambience.spatialBlend = Converter(Shelf.Kind) || LoopedStage(Shelf.Stage) ? 1f : 0f; // a converter or a tool is heard at its place, the beds everywhere
         ambience.clip = o.Main;
         ambience.volume = 0f;
         ambience.Play();
@@ -304,9 +326,11 @@ public class NoiseLibrary : MonoBehaviour
             want = ConverterVolume * ConverterLevel(share) * Shelf.Options[index[shelf]].Gain * master;
             if (ambience != null) ambience.pitch = ConverterPitch(share);
         }
+        bool stage = DriveStage(dt, out float stageWant);
+        if (stage) want = stageWant;
         if (ambience != null)
         {
-            ambience.volume = Mathf.MoveTowards(ambience.volume, want * SoundLevels.Of(ambience.clip), k);
+            ambience.volume = Mathf.MoveTowards(ambience.volume, want * SoundLevels.Of(ambience.clip), stage ? dt * 3f : k); // tools start and stop at once
             Muffle(ambience, Shelf.Kind == NoiseShelfKind.GasGiant ? GiantCutoff(giantDepth) : 22000f);
         }
         if (ambienceOld != null)
@@ -347,6 +371,8 @@ public class NoiseLibrary : MonoBehaviour
         if (s == shelf) return;
         shelf = (s + shelves.Count) % shelves.Count;
         scroll = Vector2.zero;
+        ResetStage();
+        ShowShelf();
         Restart();
     }
 
@@ -425,19 +451,13 @@ public class NoiseLibrary : MonoBehaviour
         GUILayout.Label("← → cycle    Space play / stop    R repeat    P pick    Tab next library", dim);
         GUILayout.Space(8);
         GUILayout.BeginHorizontal();
-        for (int s = 0; s < shelves.Count; s++)
-        {
-            string mark = picks.ContainsKey(shelves[s].Kind) ? " ★" : "";
-            if (GUILayout.Toggle(s == shelf, shelves[s].Name + mark, button, GUILayout.Height(40))) SelectShelf(s);
-        }
-        GUILayout.EndHorizontal();
-        GUILayout.Space(6);
+        ShelfList(740f);
+        GUILayout.Space(16);
+        // the list
+        GUILayout.BeginVertical(GUILayout.Width(Mathf.Min(760f, w * 0.4f)));
+        GUILayout.Label(Shelf.Name, new GUIStyle(body) { fontSize = 24, fontStyle = FontStyle.Bold });
         GUILayout.Label(Shelf.Hint, dim);
         GUILayout.Space(6);
-
-        GUILayout.BeginHorizontal();
-        // the list
-        GUILayout.BeginVertical(GUILayout.Width(Mathf.Min(900f, w * 0.58f)));
         scroll = GUILayout.BeginScrollView(scroll, GUILayout.Height(560));
         int number = 0;
         for (int i = 0; i < Shelf.Options.Count; i++)
@@ -481,10 +501,11 @@ public class NoiseLibrary : MonoBehaviour
         GUILayout.Space(12);
         GUILayout.Label(status, body);
         GUILayout.Space(8);
-        if (Looped(Shelf.Kind)) ScrubBar();
+        if (ShelfLoops) ScrubBar();
         GUILayout.Space(12);
 
-        switch (Shelf.Kind)
+        if (Shelf.Stage != NoiseStage.Own) StageControls();
+        else switch (Shelf.Kind)
         {
             case NoiseShelfKind.GrinderBite:
                 autoDepth = GUILayout.Toggle(autoDepth, " Go deeper on its own (a pass through the rock)", toggle);
