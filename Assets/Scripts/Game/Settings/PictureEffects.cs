@@ -13,10 +13,10 @@ using UnityEngine.SceneManagement;
 /// </summary>
 public static class PictureEffects
 {
-    /// <summary>What a switch starts as. In a web build only the glow is on: the other two draw every rock and part again for their depth image.</summary>
+    /// <summary>What a switch starts as. A web build starts with all three on, and GraphicsOptimizer switches them off again on a machine that is too slow for them.</summary>
     public static bool GlowDefault => true;
-    public static bool FineShadowsDefault => !GameSettings.Web;
-    public static bool BouncedLightDefault => false;
+    public static bool FineShadowsDefault => true;
+    public static bool BouncedLightDefault => GameSettings.Web;
 
     /// <summary>Beautify's bloom at 100 % of the slider, and how bright (1 is white) a thing must be to glow.</summary>
     const float Bloom = 0.6f, BloomFrom = 1.02f;

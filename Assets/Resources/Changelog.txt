@@ -5,6 +5,7 @@
 # 0.20.0 | 2026-12-25
 - Builder drones now put parts together piece by piece: each beam, pipe and light flies from the drone into its place. Taking a part off runs the other way
 - Suns, engines and lamps now glow, and shadows between beams and pipes are finer. Settings > Graphics has a switch for each, and one for bounced light
+- In a browser the glow, fine shadows and bounced light all start on. If the game runs slowly in its first two minutes, it says "Optimizing Graphics" and switches them off
 - Drills, grinders and the laser now throw up smoke in the rock's own colour, and a rock coming apart puffs along the cut
 - First Hour: goals now show you where to click. The goal glows, what it needs glows too, and pointing at the goal draws a line to the part it means
 - First Hour: goals count however you do them. Undock any way you like, bring any rock, and no docking is needed to feed the grinder

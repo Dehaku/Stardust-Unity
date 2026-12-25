@@ -184,6 +184,7 @@ public static class GameSettings
         if (!Ready) return;
         Provider.ResetGroup(group);
         if (group == KeysGroup) KeyBindings.Sync();
+        if (group == GraphicsGroup) GraphicsOptimizer.Forget();
         saveAt = Time.unscaledTime + 1f;
         Changed?.Invoke();
     }

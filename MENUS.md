@@ -86,7 +86,10 @@ the main menu's background scenes in VIGNETTES.md, and the First Hour goal list 
     A chord keeps its Ctrl and rebinds the other key. Two keys clash only when both work at the same time (`Core/Settings/KeyClash.cs`): a
     new Ship action that does nothing in build mode goes in its `FlightOnly` list.
 - **Picture effects** (2026-12-25, `PictureEffects`), each with its own switch, from three Kronnect packs (ASSETINVENTORY.md). Costs: PERFORMANCE.md, Findings.
-  - **Glow** (Beautify 3): on everywhere. **Fine shadows** (Umbra): on for desktop, off on the web. **Bounced light** (Radiant): off everywhere.
+  - **Glow** (Beautify 3): on everywhere. **Fine shadows** (Umbra): on everywhere. **Bounced light** (Radiant): on for the web, off for desktop (the user, 2026-12-25).
+  - **Too slow for them** (web only, `GraphicsOptimizer`, rule and numbers in `FrameRateWatch`): in the first two minutes in a game, 4 s in a row below 57 fps shows "Optimizing Graphics", and 5 frames later all three go off,
+    saved. 57, not 60, because a healthy game on a 60 Hz screen measures 59. The 5 s after loading or being away are not judged. It acts once: an effect the player puts back on stays on.
+    Reset to defaults on the Graphics page lets it watch again from the next start.
   - Both renderers (`PC_Renderer`, `Mobile_Renderer`) hold the three features; menu Stardust/Set Up Picture Effects puts them back. The camera's own post-processing stays off: turning it on changes the whole look.
   - The nebula is up to ten times white, so it would glow over everything. `SkyCap.shader` holds the sky at white while Glow is on. The sky writes a depth near 0.95 of the far plane, so the cap sits
     at 0.9: solid things must be drawn nearer than that (`MostDrawFraction` is 0.8).
