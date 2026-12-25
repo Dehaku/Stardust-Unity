@@ -108,7 +108,8 @@ More than one agent works in this project, sometimes at the same time.
   - the fleet, orders, docking, Transport drones and the Ship catalog: FLEET.md;
   - the main menu, the Operations window, settings, the HUD, part panels and build mode's catalog: MENUS.md;
   - Quest stations: jobs, standing, blueprints and their window: QUESTSTATIONS.md;
-  - saves, autosaves, quicksaves, and anything that writes or reads a file: SAVES.md.
+  - saves, autosaves, quicksaves, and anything that writes or reads a file: SAVES.md;
+  - putting the web build on itch.io (page settings, fixes and tests before an upload): ITCH.md.
 - **LESSONS.md** has general traps already paid for (Play-test scripts, Unity and .NET oddities, reading a player's log): read it before your first Play test.
 - **Store assets: read ASSETINVENTORY.md.** Owned packs are searched, downloaded and imported with Asset Inventory's commands
   (`unity command global asset_inventory_*`, dry run first, then `--dry_run=false --confirmation_token <token>`). Say what will be
