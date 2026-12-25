@@ -301,4 +301,8 @@ What the web page shows from its first moment to the main menu (2026-12-25; the 
     saved once a frame at most. Not measured in a web build since.
 - **2026-12-25, on-screen text** (editor, a new game with every main window opened once): 68 MB before, 51 of it the F1 changelog, all kept until the game closed. Now 16 MB with the windows just closed,
   3.5 MB 20 s later. Opening them again is no slower. Not measured in a web build yet.
+- **2026-12-25, picture effects** (`PictureEffects`; editor, 1920x1080, graphics card time added to a frame; without them 1.8 to 3.6 ms at PC quality, 0.8 to 1.2 with the web's renderer):
+  - PC quality: glow 0.4 to 0.8 ms, fine shadows 0.4 to 1.2, bounced light 1.0 to 2.1, all three 1.9 to 3.7. The most is with a ship filling the screen.
+  - The web's renderer: glow 0.4 to 0.5, fine shadows 0.4 to 1.1, bounced light 0.8 to 1.7, all three 1.5 to 2.7. The last two make it draw a depth image, which it otherwise doesn't.
+  - Frame times didn't differ beyond the editor's own noise. Not measured in a web build yet: check speed there, and the build's size and time (Umbra adds shader variants).
 - **2026-12-24, what an autosave costs** (editor): 3 ms a frame while copying. Its longest frame was 51 to 183 ms in an asteroid field, 63 to 259 beside a dug moon.

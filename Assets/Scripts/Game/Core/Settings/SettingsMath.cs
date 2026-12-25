@@ -13,6 +13,9 @@ public static class SettingsMath
     public const float RenderScaleMin = 0.5f, RenderScaleStep = 0.05f;
     public static float RenderScaleMax(bool web) => web ? 1f : 2f;
 
+    /// <summary>The glow's strength, as a multiple of the game's own (Settings > Graphics).</summary>
+    public const float GlowMin = 0f, GlowMax = 2f, GlowStep = 0.05f;
+
     /// <summary>The mouse and camera sensitivities, as a multiple of the game's own feel.</summary>
     public const float SensitivityMin = 0.25f, SensitivityMax = 3f, SensitivityStep = 0.05f, SensitivityDefault = 1f;
 

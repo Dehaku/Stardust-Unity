@@ -480,6 +480,7 @@ public sealed class MainMenu : MonoBehaviour
         "Modular Space Fighter PBR: ship parts",
         "MultiTexture URP: materials",
         "Artificer (Chris West): ship parts assembling piece by piece",
+        "Beautify 3, Umbra Soft Shadows and Radiant Global Illumination (Kronnect): glow, fine shadows and bounced light",
         "Unity, with the Input System, TextMesh Pro and the Universal Render Pipeline",
     };
 

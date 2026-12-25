@@ -80,11 +80,18 @@ the main menu's background scenes in VIGNETTES.md, and the First Hour goal list 
 - **Pages:**
   - **General:** HUD bar at the bottom (on by default), Original part models (off; ship parts and the engine site's buildings, PARTSTYLE.md), First Hour goals (show and skip), Music every (2-30 min), Dying sun debug buttons (`SettingsMenu.Sun.cs`, in a game with Creative mode on), Collect garbage early (web);
   - **Keys:** a list of every control, read from the live bindings;
-  - **Graphics:** quality, render scale, MSAA, shadows, the seven rock and ice switches (`BodyLook`), full screen;
+  - **Graphics:** quality, render scale, MSAA, shadows and Fine shadows, Glow (a strength and a switch) and Bounced light, the seven rock and ice switches (`BodyLook`), full screen;
   - **Audio:** master, ambience and music volume, and the audio history (NOISELIBRARY.md);
   - **Controls:** mouse feel (`ControlPrefs`) and the rebindable keys (`KeyBindings`; the "Ship", "Windows and map" and "Build mode" maps).
     A chord keeps its Ctrl and rebinds the other key. Two keys clash only when both work at the same time (`Core/Settings/KeyClash.cs`): a
     new Ship action that does nothing in build mode goes in its `FlightOnly` list.
+- **Picture effects** (2026-12-25, `PictureEffects`), each with its own switch, from three Kronnect packs (ASSETINVENTORY.md). Costs: PERFORMANCE.md, Findings.
+  - **Glow** (Beautify 3): on everywhere. **Fine shadows** (Umbra): on for desktop, off on the web. **Bounced light** (Radiant): off everywhere.
+  - Both renderers (`PC_Renderer`, `Mobile_Renderer`) hold the three features; menu Stardust/Set Up Picture Effects puts them back. The camera's own post-processing stays off: turning it on changes the whole look.
+  - The nebula is up to ten times white, so it would glow over everything. `SkyCap.shader` holds the sky at white while Glow is on. The sky writes a depth near 0.95 of the far plane, so the cap sits
+    at 0.9: solid things must be drawn nearer than that (`MostDrawFraction` is 0.8).
+  - The map's camera and the part pictures' camera sit on layers 31 and 30, which the features skip. A new camera that must stay plain goes on one of them.
+  - A sun made after a scene has loaded calls `PictureEffects.LightSuns`.
 - **Changes** apply and save at once, and each page has Reset to defaults.
 - **Esc:** the map, build mode, a part panel, an open dropdown or a text field get Esc first.
 - **Tests:** settings are PlayerPrefs, which Dev Saves doesn't move. Put back anything a test changes (AGENTS.md).

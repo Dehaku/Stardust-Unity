@@ -5,8 +5,7 @@ using UnityEngine.UI;
 using UnityEngine;
 
 // What each page of the settings menu holds. What a setting does is in GameSettings (its KAMGAM connection); this lists them with a range and a note.
-// Left out because nothing here would use them: music and effects volumes (no mixer groups or separate buses), bloom and other post effects (the scene
-// has no URP Volume), and in a web build VSync, the frame cap and the window mode (the browser's).
+// Left out because nothing here would use them: music and effects volumes (no mixer groups or separate buses), and in a web build VSync, the frame cap and the window mode (the browser's).
 public sealed partial class SettingsMenu
 {
     static string Whole(float v) => SettingsMath.Percent(v);
@@ -23,6 +22,12 @@ public sealed partial class SettingsMenu
         Header(list, "SHADOWS");
         SwitchRow(list, r, "Shadows", "Off is faster.", GameSettings.Shadows);
         OptionRow(list, r, "Shadow distance", "How far from the camera things cast shadows.", GameSettings.ShadowDistance, () => GameSettings.Shadows == null || GameSettings.Shadows.GetValue());
+        SwitchRow(list, r, "Fine shadows", web ? "Small shadows between beams and pipes. Slow in a browser." : "Softer edges, and small shadows between beams and pipes.", GameSettings.FineShadows,
+                  () => GameSettings.Shadows == null || GameSettings.Shadows.GetValue());
+        Header(list, "EFFECTS");
+        SliderSwitchRow(list, r, "Glow", "Suns, engines and beams glow, with richer colour.", GameSettings.GlowStrength, GameSettings.Glow,
+                        SettingsMath.GlowMin, SettingsMath.GlowMax, SettingsMath.GlowStep, Whole);
+        SwitchRow(list, r, "Bounced light", web ? "Lit surfaces light what is near them. Very slow in a browser." : "Lit surfaces light what is near them. Costs speed.", GameSettings.BouncedLight);
         Header(list, "ROCK AND ICE");
         SwitchRow(list, r, "Rock surface detail", "Grain, cracks and pits on asteroids and moons.", GameSettings.BodyBumps);
         SwitchRow(list, r, "Rock colour variation", "Weathered patches that break up repeating textures.", GameSettings.BodyMacro);

@@ -63,6 +63,9 @@ any store asset (models, sounds, music, textures, UI, tools). For sounds, NOISEL
 - **Artificer (Chris West), 2026-12-25:** the pieces of ship parts flying into place (`PartAssembler`). Only its `Scripts` folder is in, at `Assets/Artificer/Scripts`; the demo is left out
   because it has a `CameraShake` class that clashes with ours. It needs Unity's Splines package (in the manifest). To install it again: `download_package`, then `import_asset` for each file
   of its `Scripts` folder with `--target_folder Assets` (it adds the pack's own folders below that).
+- **Beautify 3, Umbra Soft Shadows, Radiant Global Illumination (Kronnect), 2026-12-25:** the picture effects (MENUS.md). In `Assets/ThirdParty/Kronnect/` (`Beautify`, `UmbraSoftShadows`, `RadiantGI`): only
+  each pack's URP part with its `.meta` files, no demos. A fresh clone needs all three to compile. Versions: 30.2.1, 10.0.6, 32.3.1.
+- **Looked at and left out:** Analytical Volumetric Lighting (Akidevcat, 2026-12-25). It needs compute shaders, which WebGL 2 doesn't have.
 
 ## Problems and fixes
 - **"Not initialized":** just after the editor starts, commands answer `not_ready` ("Asset Inventory is not initialized"). Run `open_window`,

@@ -20,7 +20,7 @@ public sealed class MapRenderer
 
     public MapRenderer(Transform parent)
     {
-        cameraObject = new GameObject("Map Camera");
+        cameraObject = new GameObject("Map Camera") { layer = Layer }; // off the default layer: PictureEffects leaves it out
         cameraObject.transform.SetParent(parent, false);
         Camera = cameraObject.AddComponent<Camera>();
         Camera.clearFlags = CameraClearFlags.SolidColor;

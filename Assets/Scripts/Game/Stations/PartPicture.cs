@@ -11,7 +11,7 @@ using UnityEngine.Rendering.Universal;
 public sealed class PartPicture
 {
     /// <summary>A layer nothing else uses (the map has 31).</summary>
-    const int Layer = 30;
+    public const int Layer = 30;
     const int Pixels = 320;
     const float FieldOfView = 25f, Margin = 1.08f;
     static readonly Vector3 Stage = new Vector3(0f, -5000f, 0f);
@@ -63,7 +63,7 @@ public sealed class PartPicture
     {
         if (camera == null)
         {
-            var go = new GameObject("Part picture camera");
+            var go = new GameObject("Part picture camera") { layer = Layer }; // off the default layer: PictureEffects leaves it out
             go.transform.SetParent(parent, false);
             camera = go.AddComponent<Camera>();
             camera.enabled = false;
