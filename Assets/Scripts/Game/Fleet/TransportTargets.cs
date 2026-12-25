@@ -19,11 +19,14 @@ public static class TransportTargets
         return there;
     }
 
-    /// <summary>Fills Into and Names with where the flown ship's Transport bay may send to.</summary>
+    /// <summary>Fills Into and Names with where the flown ship's cargo may be sent: not to a ship that shares its hold (the cargo is there already).</summary>
     public static void Ordered(FleetManager fleet, List<UnloadTarget> into, List<string> names)
     {
         into.Clear(); names.Clear();
-        if (fleet != null) fleet.ManualTargets(into, names);
+        if (fleet == null) return;
+        fleet.ManualTargets(into, names);
+        for (int i = into.Count - 1; i >= 0; i--)
+            if (into[i].Kind == UnloadKind.Vessel && TransportBays.SharesFlownHold(fleet, into[i].VesselId)) { into.RemoveAt(i); names.RemoveAt(i); }
     }
 
     /// <summary>Adds the Trade stations and the Celestial Engine to a list of ships, in the order every list has. From: where the cargo starts.</summary>
@@ -79,6 +82,10 @@ public static class TransportTargets
             default: return false;
         }
     }
+
+    /// <summary>Whether the flown ship's cargo can still be sent to this target: it is valid, and not a ship that has come to share the hold.</summary>
+    public static bool Offered(FleetManager fleet, UnloadTarget t) =>
+        Valid(fleet, t) && (t.Kind != UnloadKind.Vessel || !TransportBays.SharesFlownHold(fleet, t.VesselId));
 
     /// <summary>"Trade Station (sell)" or "Celestial Engine (vault)" with the brackets dim, or the ship's name.</summary>
     public static string Name(FleetManager fleet, UnloadTarget t) =>

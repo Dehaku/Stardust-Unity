@@ -56,7 +56,7 @@ public enum FirstHourGoal
     Anchor,
     /// <summary>Target jobs accepted at quest stations since the goal began.</summary>
     AcceptJob,
-    /// <summary>A blueprint bought since the goal began.</summary>
+    /// <summary>The Electrolysis blueprint is owned.</summary>
     BuyBlueprint,
     /// <summary>The flown ship is within Target km of the home planet's surface.</summary>
     VisitHome,
@@ -72,6 +72,12 @@ public enum FirstHourGoal
     BuildGift,
     /// <summary>Every flight control on the checklist (FlightControl) was used once.</summary>
     Controls,
+    /// <summary>An Electrolysis stands built on a ship.</summary>
+    BuildElectrolysis,
+    /// <summary>A Sensor Array's scan pulse for Silicon went out.</summary>
+    ScanSilicon,
+    /// <summary>Target Mass of Oxygen is in the ships' holds, or was at once.</summary>
+    GetOxygen,
 }
 
 /// <summary>The flight controls the checklist asks for, as bits.</summary>
@@ -103,7 +109,7 @@ public sealed class Goal
     }
 
     /// <summary>The goal counts something up to Target (a progress bar), rather than waiting for a state.</summary>
-    public bool Counts => Kind == FirstHourGoal.Grind || Kind == FirstHourGoal.Harvest || Kind == FirstHourGoal.Sell || Kind == FirstHourGoal.AcceptJob || CountsNow;
+    public bool Counts => Kind == FirstHourGoal.Grind || Kind == FirstHourGoal.Harvest || Kind == FirstHourGoal.Sell || Kind == FirstHourGoal.AcceptJob || Kind == FirstHourGoal.GetOxygen || CountsNow;
     /// <summary>What it counts is how things are now (FirstHour.Now), not a running total.</summary>
     public bool CountsNow => Kind == FirstHourGoal.SurveyCamp || Kind == FirstHourGoal.BuyMachines || Kind == FirstHourGoal.BuildMachines || Kind == FirstHourGoal.MakePart || Kind == FirstHourGoal.BuildGift || Kind == FirstHourGoal.Controls;
 }
@@ -132,8 +138,10 @@ public struct FirstHourFacts
     public int MachinesOwned, MachinesBuilt;
     /// <summary>How many Sensor Arrays and Drills stand built on the player's ships.</summary>
     public int SensorsBuilt, DrillsBuilt;
-    /// <summary>Blueprint tiers owned, summed over every part (buying one raises it).</summary>
-    public int BlueprintTiers;
+    /// <summary>The Electrolysis blueprint is owned, one stands built, a scan pulse for Silicon went out.</summary>
+    public bool ElectrolysisKnown, ElectrolysisBuilt, SiliconScanned;
+    /// <summary>Oxygen in the holds of the ships near enough to be simulated.</summary>
+    public double OxygenHeld;
     /// <summary>From the flown ship to the home planet's surface in km; negative when not known.</summary>
     public double HomePlanetKm;
     /// <summary>The Survey camp stands, and the Mass handed over for it so far.</summary>
@@ -144,9 +152,11 @@ public struct FirstHourFacts
 /// <summary>The First Hour's goals for each start.</summary>
 public static class FirstHourPlan
 {
-    public const string ChapterHome = "Bring it home", ChapterMachines = "Let the machines work", ChapterCraft = "Make your own", ChapterStar = "Our star is dying";
+    public const string ChapterHome = "Bring it home", ChapterMachines = "Let the machines work", ChapterCraft = "Make your own", ChapterGlass = "What glass is made of", ChapterStar = "Our star is dying";
 
     static readonly double SurveyMass = EngineRules.Of(EngineSection.SurveyCamp).Mass;
+    /// <summary>Oxygen enough for the Survey camp's Glass, with a little over.</summary>
+    public const double OxygenTarget = 35;
 
     /// <summary>The goals from the first job on: the same for every start.</summary>
     static Goal[] Tail() => new[]
@@ -154,19 +164,25 @@ public static class FirstHourPlan
         new Goal(ChapterMachines, FirstHourGoal.AcceptJob, 1, 200, "Take a job at a quest station",
             "Fly to the marked quest station, press {Interact} there, and Accept a job. Clearing nearby bodies is an easy first one."),
         new Goal(ChapterCraft, FirstHourGoal.BuyMachines, 3, 200, "Buy a Factory, a Fabricator and an Assembler",
-            "Fly to the marked trade station and press {Interact}. The three are at the top of the Parts tab."),
+            "Fly to the marked trade station and press {Interact}. The three are at the top of the 'Parts' tab in the Operations menu."),
         new Goal(ChapterCraft, FirstHourGoal.BuildMachines, 3, 200, "Build the three machines on your ship",
             "Press {BuildMode} to build. Pick each machine from the catalog and place it anywhere on the ship you fly."),
         new Goal(ChapterCraft, FirstHourGoal.MakePart, 2, 400, "Craft a Sensor Array and a Drill",
-            "The council's materials are in your hold. Open Operations ({Crafting}) and order one of each in the Parts tab: the machines do the rest."),
+            "The council's materials are in your hold. Order one of each in the 'Parts' tab of the Operations menu ({Arrange}): your machines do the rest."),
         new Goal(ChapterCraft, FirstHourGoal.BuildGift, 2, 200, "Build the Sensor Array and the Drill",
             "Press {BuildMode}. The Sensor Array goes well on top of the ship, and the Drill at the front, facing ahead."),
-        new Goal(ChapterCraft, FirstHourGoal.BuyBlueprint, 0, 300, "Buy a blueprint at a quest station",
-            "Now that you can make parts, a blueprint teaches your Factory a new one. Fly to the marked quest station and press {Interact}."),
+        new Goal(ChapterGlass, FirstHourGoal.BuyBlueprint, 0, 300, "Buy the Electrolysis blueprint",
+            "The engine will need glass, and glass needs oxygen. An Electrolysis makes it. Fly to the marked quest station, press {Interact} and buy its blueprint: it teaches your Factory the part."),
+        new Goal(ChapterGlass, FirstHourGoal.BuildElectrolysis, 0, 200, "Build an Electrolysis",
+            "Order an Electrolysis in the 'Parts' tab of the Operations menu ({Arrange}), then place it on your ship. A trade station sells them too."),
+        new Goal(ChapterGlass, FirstHourGoal.ScanSilicon, 0, 200, "Scan for Silicon",
+            "Glass is made of Silicon, Oxygen and Calcium. Scan for Silicon in the 'Scan' tab of the Operations menu ({Arrange}): the bodies that hold it answer with a green pulse."),
+        new Goal(ChapterGlass, FirstHourGoal.GetOxygen, OxygenTarget, 300, "Get Oxygen from Water ice",
+            "Drill or grind some Water ice: your Electrolysis splits it into Oxygen by itself. Scan for Water ice to find a body with it, or hunt a comet, which is mostly ice."),
         new Goal(ChapterStar, FirstHourGoal.VisitHome, 2, 500, "Visit the home planet",
-            "Our star is dying, and this world needs a new one. Open the map ({Map}) and fly to the home planet."),
+            "Our star is dying, and this world needs a new one. Open the map ({Map}): it opens on the home planet. Press Align there, then fly to it."),
         new Goal(ChapterStar, FirstHourGoal.SurveyCamp, SurveyMass, 1000, "Build the Survey camp",
-            "Order 300 Steel and 100 Glass in Operations ({Crafting}), Make tab, then dock at the engine site on the home planet and hand them over. It is the first piece of the Celestial Engine."),
+            "Order 300 Steel and 100 Glass in the 'Make' tab of the Operations menu ({Arrange}), then dock at the engine site on the home planet and hand them over. It is the first piece of the Celestial Engine."),
     };
 
     static Goal[] With(params Goal[] first)
@@ -223,8 +239,9 @@ public sealed class FirstHourData
 {
     /// <summary>2 (2026-12-24): the Factory goal came in after the blueprint goal, so later steps moved up by one (FirstHour.StepOf).
     /// 3 (2026-12-25): the goals after the first job were made anew (machines, the council's gift, then the blueprint).
-    /// 4 (2026-12-25): the controls came in after the undocking.</summary>
-    public const int Current = 4;
+    /// 4 (2026-12-25): the controls came in after the undocking.
+    /// 5 (2026-12-25): the Electrolysis, the Silicon scan and the Oxygen came in between the blueprint and the home planet.</summary>
+    public const int Current = 5;
     public int version = Current;
     public bool active;
     public int start;
@@ -233,8 +250,6 @@ public sealed class FirstHourData
     public bool introShown;
     /// <summary>How far the current goal has counted (Mass, credits, jobs).</summary>
     public double progress;
-    /// <summary>Blueprint tiers owned when the current goal began (-1: not yet read).</summary>
-    public int blueprintBase = -1;
     /// <summary>What the craft goal has seen made: 1 the Sensor Array, 2 the Drill.</summary>
     public int made;
     /// <summary>The flight controls used so far (FlightControl), for the controls goal.</summary>
@@ -266,7 +281,7 @@ public sealed class FirstHour
     public string Rock { get; set; }
     /// <summary>How far the current goal has counted.</summary>
     public double Counted { get; private set; }
-    int blueprintBase = -1, made, sensorBase = -1, drillBase = -1;
+    int made, sensorBase = -1, drillBase = -1;
     /// <summary>The flight controls the controls goal has seen used.</summary>
     public FlightControl Tried { get; private set; }
     /// <summary>The council's gift (CouncilGift) has been handed over.</summary>
@@ -294,7 +309,6 @@ public sealed class FirstHour
         f.Hidden = d.hidden;
         f.IntroShown = d.introShown;
         f.Counted = d.progress > 0 && !double.IsNaN(d.progress) ? d.progress : 0;
-        f.blueprintBase = d.blueprintBase;
         f.made = d.made & 3;
         f.Tried = (FlightControl)d.tried & FlightControl.All;
         f.sensorBase = d.sensorBase;
@@ -306,14 +320,21 @@ public sealed class FirstHour
     }
 
     /// <summary>
-    /// The saved step in today's list. The controls goal came in with version 4: a game past the undocking goes on where it was, without it. Up to the first
+    /// The saved step in today's list. Version 5 put three goals after the blueprint: a game past it goes on where it was, without them. The controls goal came in with version 4: a game past the undocking goes on where it was, without it. Up to the first
     /// job every version has the same goals otherwise. Version 2 went on with blueprint, Factory part, home planet and
     /// Survey camp, and version 1 the same without the Factory part. A game that was at one of the first two starts the crafting goals from their beginning
     /// (what it already has completes at once), and the last two are where they were.
     /// </summary>
     static int StepOf(FirstHourData d, IReadOnlyList<Goal> goals)
     {
-        if (d.version >= 4) return d.step;
+        if (d.version >= 5) return d.step;
+        int step = d.version == 4 ? d.step : StepOf4(d, goals), blueprint = IndexOf(goals, FirstHourGoal.BuyBlueprint);
+        return step > blueprint ? step + IndexOf(goals, FirstHourGoal.VisitHome) - blueprint - 1 : step;
+    }
+
+    /// <summary>The step of a save from before version 4 in version 4's list, whose last goals were the blueprint, the home planet and the Survey camp.</summary>
+    static int StepOf4(FirstHourData d, IReadOnlyList<Goal> goals)
+    {
         int controls = IndexOf(goals, FirstHourGoal.Controls), later = controls < goals.Count ? 1 : 0; // the (Almost) Nothing start has no such goal
         int moved = d.step >= controls ? d.step + later : d.step;
         if (d.version == 3) return moved;
@@ -321,7 +342,7 @@ public sealed class FirstHour
         if (d.step <= job) return moved;
         int past = d.step - job;                       // 1 blueprint, 2 Factory part, 3 home, 4 Survey camp, 5 done
         if (d.version < 2 && past >= 2) past++;
-        return past <= 2 ? job + later + 1 : past == 3 ? IndexOf(goals, FirstHourGoal.VisitHome) : past == 4 ? IndexOf(goals, FirstHourGoal.SurveyCamp) : goals.Count;
+        return past <= 2 ? job + later + 1 : IndexOf(goals, FirstHourGoal.BuyBlueprint) + Math.Min(past, 5) - 2;
     }
 
     static int IndexOf(IReadOnlyList<Goal> goals, FirstHourGoal kind)
@@ -339,7 +360,7 @@ public sealed class FirstHour
 
     public FirstHourData ToData() => new FirstHourData
     {
-        active = true, start = (int)Start, step = Step, hidden = Hidden, introShown = IntroShown, progress = Counted, blueprintBase = blueprintBase,
+        active = true, start = (int)Start, step = Step, hidden = Hidden, introShown = IntroShown, progress = Counted,
         made = made, tried = (int)Tried, sensorBase = sensorBase, drillBase = drillBase, gift = GiftGiven, paid = Paid, rock = Rock,
     };
 
@@ -400,7 +421,6 @@ public sealed class FirstHour
         while (!Done)
         {
             Goal g = Current;
-            if (g.Kind == FirstHourGoal.BuyBlueprint && blueprintBase < 0) blueprintBase = f.BlueprintTiers;
             if (g.Kind == FirstHourGoal.MakePart || g.Kind == FirstHourGoal.BuildGift)
             {
                 if (sensorBase < 0) sensorBase = Math.Max(0, f.SensorsBuilt); // kept from the craft goal to the building one: either can be built before the other is made
@@ -410,13 +430,13 @@ public sealed class FirstHour
             if (g.Kind == FirstHourGoal.MakePart) made |= (f.SensorMade ? 1 : 0) | (f.DrillMade ? 2 : 0);
             // The counters of this update count toward the goal that was current when they happened: only the first goal checked gets them.
             if (first) Counted += Delta(g.Kind, f);
+            if (g.Kind == FirstHourGoal.GetOxygen && f.OxygenHeld > Counted) Counted = f.OxygenHeld; // the most there was: glass being made meanwhile takes none away
             first = false;
             if (!Met(g, f)) break;
             completed?.Add(g);
             Paid += g.Reward;
             Step++;
             Counted = 0;
-            blueprintBase = -1;
             n++;
         }
         return n;
@@ -442,7 +462,9 @@ public sealed class FirstHour
         FirstHourGoal.ClampAtGrinder => f.RockAtGrinder || f.GrinderHolding || f.MassGroundDelta > 0.0,
         FirstHourGoal.FetchOrder => f.AnyFetchOrder,
         FirstHourGoal.Anchor => f.AnyAnchored,
-        FirstHourGoal.BuyBlueprint => blueprintBase >= 0 && f.BlueprintTiers > blueprintBase,
+        FirstHourGoal.BuyBlueprint => f.ElectrolysisKnown,
+        FirstHourGoal.BuildElectrolysis => f.ElectrolysisBuilt,
+        FirstHourGoal.ScanSilicon => f.SiliconScanned,
         FirstHourGoal.VisitHome => f.HomePlanetKm >= 0 && f.HomePlanetKm <= g.Target,
         FirstHourGoal.SurveyCamp => f.SurveyDone,
         FirstHourGoal.BuyMachines => Now(g.Kind, f) >= g.Target,
@@ -459,6 +481,5 @@ public sealed class FirstHour
         if (Done) return;
         Step++;
         Counted = 0;
-        blueprintBase = -1;
     }
 }

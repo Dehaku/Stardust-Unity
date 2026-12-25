@@ -4,7 +4,8 @@ using UnityEngine;
 /// <summary>
 /// The Sensor Array's reading (SensorRules): the counted body under the aim within the sensor's range, on whichever ship the player flies.
 /// Aim is the Towing Tether's rule: the camera's centre when orbiting, the sensor part's forward (the ship's) otherwise. It keeps only the
-/// AsteroidBody and a distance (a number), never a world position, so an origin shift changes nothing. Scans about 10 times a second.
+/// AsteroidBody, distances and points local to the body, never a world position, so an origin shift changes nothing. Looks about 10 times a second.
+/// With nothing under the aim it reads the body the Towing tether holds. While the player flies the ship, a beam (SensorBeam) runs from the dish to the point it reads.
 /// It draws 10 kW while a body is being read (under the reticle or on the tether). GameHud asks Why() before it prints Mass, value, the makeup
 /// table and the quest line: null means the ship can read the body.
 /// </summary>
@@ -27,12 +28,29 @@ public class SensorArray : MonoBehaviour
     public AsteroidBody Target { get; private set; }
     /// <summary>Distance from the sensor to the aim point on Target, in metres.</summary>
     public float TargetDistance { get; private set; }
-    Vector3 targetLocal;
-    /// <summary>The element of the rock right under the aim on Target (TargetMatterKnown says whether it could be read).</summary>
+    /// <summary>The body the sensor reads: Target, or with nothing under the aim the body the Towing tether holds, in range (null when none). Why says whether it can.</summary>
+    public AsteroidBody Reading { get; private set; }
+    /// <summary>Distance from the sensor to the point it reads on Reading, in metres.</summary>
+    public float ReadDistance { get; private set; }
+    Vector3 readLocal, readNormal; // on Reading, in its own space
+    float depth, shownDepth;       // how far along the aim Target's rock is, past the sensor; the shown one glides between looks
+    SensorBeam beam;
+    /// <summary>The element of the rock at the point it reads (TargetMatterKnown says whether it could be read).</summary>
     public Matter TargetMatter { get; private set; }
     public bool TargetMatterKnown { get; private set; }
-    /// <summary>Where the aim hit Target, now: kept local to the body, so an origin shift cannot move it.</summary>
-    public Vector3 TargetPoint => Target != null ? Target.transform.TransformPoint(targetLocal) : Vector3.zero;
+    /// <summary>
+    /// The point the sensor reads, now, or with nothing to read the end of its reach along the aim. Worked out from this frame's aim, so it moves smoothly
+    /// with the ship between looks (nothing to shift with the origin).
+    /// </summary>
+    public Vector3 AimPoint
+    {
+        get
+        {
+            if (Reading != null && Target == null) return Reading.transform.TransformPoint(readLocal);
+            Ray ray = AimRay();
+            return ray.GetPoint(Vector3.Dot(From - ray.origin, ray.direction) + (Target != null ? shownDepth : Range));
+        }
+    }
     /// <summary>A built sensor is on the ship.</summary>
     public bool Installed => part != null && part.Built;
     public float Range => SensorRules.Range;
@@ -53,7 +71,7 @@ public class SensorArray : MonoBehaviour
     {
         part = sensor;
         emitter = view;
-        if (sensor == null) { Target = null; powered = true; }
+        if (sensor == null) { Target = Reading = null; powered = true; }
     }
 
     /// <summary>The sensor is switched Off (PartState.On): it reads nothing and draws nothing.</summary>
@@ -225,25 +243,83 @@ public class SensorArray : MonoBehaviour
     void Update()
     {
         using var profileUpdate = ProfileUpdate.Auto();
-        if (!Installed || Time.time < nextScan) return;
-        if (SwitchedOff) { Target = null; return; }
+        if (!Installed) return;
+        if (SwitchedOff) { Target = Reading = null; return; }
+        shownDepth = Mathf.Lerp(shownDepth, depth, 1f - Mathf.Exp(-20f * Time.deltaTime));
+        if (Time.time < nextScan) return;
         nextScan = Time.time + ScanInterval;
-        Target = null;
+        AsteroidBody before = Target;
+        Target = Reading = null;
         TargetMatterKnown = false;
+        if (!LookAlongAim()) LookAtHeld();
+        if (Target != before) shownDepth = depth;
+    }
+
+    /// <summary>The aim: the camera's centre when orbiting, the sensor part's forward (the ship's) otherwise.</summary>
+    Ray AimRay()
+    {
         Camera cam = Camera.main;
+        if (orbit != null && orbit.Active && cam != null) return new Ray(cam.transform.position, cam.transform.forward);
+        return new Ray(From, emitter != null ? emitter.forward : transform.forward);
+    }
+
+    bool LookAlongAim()
+    {
         Vector3 from = From;
-        Ray ray;
-        float lead = 0f;
-        if (orbit != null && orbit.Active && cam != null) { ray = new Ray(cam.transform.position, cam.transform.forward); lead = Vector3.Distance(ray.origin, from); }
-        else ray = new Ray(from, emitter != null ? emitter.forward : transform.forward);
-        if (!BodyRaycast.Raycast(ray, Range + lead, shipBody, out BodyHit hit) || hit.body == null) return;
+        Ray ray = AimRay();
+        if (!BodyRaycast.Raycast(ray, Range + Vector3.Distance(ray.origin, from), shipBody, out BodyHit hit) || hit.body == null) return false;
         float distance = Vector3.Distance(from, hit.point);
-        if (distance > Range) return;
+        if (distance > Range) return false;
         Target = hit.body;
         TargetDistance = distance;
-        targetLocal = hit.body.transform.InverseTransformPoint(hit.point);
-        // What the aim is on: the rock just inside the surface (half a voxel in along the ray).
-        TargetMatterKnown = BodyRefill.MatterAt(hit.body, hit.point + ray.direction * (0.5f * BodyRefill.SpacingOf(hit.body)), out Matter m);
+        depth = Vector3.Dot(hit.point - from, ray.direction);
+        Read(hit.body, hit.point, hit.normal, ray.direction, distance);
+        return true;
+    }
+
+    /// <summary>Nothing under the aim: the body on the Towing tether, at its rock nearest the line to its middle.</summary>
+    void LookAtHeld()
+    {
+        AsteroidBody held = tether != null && tether.Latched ? tether.LatchedBody : null;
+        if (held == null) return;
+        Rigidbody rb = held.GetComponent<Rigidbody>();
+        Vector3 from = From, to = (rb != null ? rb.worldCenterOfMass : held.transform.position) - from;
+        float reach = to.magnitude;
+        if (reach < 0.01f) return;
+        var ray = new Ray(from, to / reach);
+        if (BodyRaycast.RaycastBody(held, ray, reach, out float d)) reach = d; // else a rock with a hole there: its middle
+        if (reach <= Range) Read(held, ray.GetPoint(reach), -ray.direction, ray.direction, reach);
+    }
+
+    void Read(AsteroidBody body, Vector3 point, Vector3 normal, Vector3 along, float distance)
+    {
+        Reading = body;
+        ReadDistance = distance;
+        readLocal = body.transform.InverseTransformPoint(point);
+        readNormal = body.transform.InverseTransformDirection(normal);
+        // What it is on: the rock just inside the surface (half a voxel in along the ray).
+        TargetMatterKnown = BodyRefill.MatterAt(body, point + along * (0.5f * BodyRefill.SpacingOf(body)), out Matter m);
         TargetMatter = m;
     }
+
+    // ------------------------------------------------------------------ the beam
+
+    /// <summary>The front of the dish in the part's own space: its feed (the new look's dish sits a little off the middle).</summary>
+    static Vector3 Dish => PartLooks.Original ? new Vector3(0f, 0f, 0.48f) : new Vector3(-0.1f, -0.1f, 0.47f);
+
+    /// <summary>The beam shows it reads a body, on the ship the player flies (not while building).</summary>
+    void LateUpdate()
+    {
+        if (ship == null || !ship.IsPiloted || Reading == null || emitter == null || (assembly != null && assembly.Building) || Why(Reading, ReadDistance) != null)
+        {
+            beam?.Hide();
+            return;
+        }
+        if (beam == null) beam = new SensorBeam(transform, tether != null ? tether.BeamMaterial : null);
+        Vector3 normal = Reading.transform.TransformDirection(readNormal);
+        beam.Draw(emitter.TransformPoint(Dish), AimPoint, normal.sqrMagnitude > 1e-4f ? normal.normalized : -transform.forward);
+    }
+
+    void OnDisable() => beam?.Hide();
+    void OnDestroy() => beam?.Destroy();
 }

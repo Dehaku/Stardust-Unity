@@ -23,6 +23,12 @@ public static class HudStripRules
         return StripLevel.Ok;
     }
 
+    /// <summary>Whether to warn of low power: 0 not, 1 low (draining and under a quarter), 2 nearly flat. Each step up warns once.</summary>
+    public static int PowerWarning(float net, float charge) => charge < 0.05f ? 2 : charge < 0.25f && net < -0.5f ? 1 : 0;
+
+    /// <summary>The warning kept from the last look: it steps up at once, and goes back to 0 only once the charge is well up again, so a wavering charge doesn't warn over and over.</summary>
+    public static int PowerWarningAfter(int was, float net, float charge) => charge >= 0.3f ? 0 : System.Math.Max(was, PowerWarning(net, charge));
+
     /// <summary>How many of Total lines are drawn (at most Max).</summary>
     public static int TrackerShown(int total, int max = MaxTrackerLines) => total < 0 ? 0 : total > max ? max : total;
 

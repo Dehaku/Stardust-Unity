@@ -78,6 +78,7 @@ public sealed partial class MapScreen
         BuildFieldPanel(bar);
         BuildGizmo();
         BuildHoverCard();
+        BuildGoal();
         BuildMenu();
     }
 
@@ -128,6 +129,7 @@ public sealed partial class MapScreen
 
         alignButton = Ui.Button(panel, "Align · T", UiButton.Primary, ToggleAlign, 21f);
         ((RectTransform)alignButton.transform).TopLeft(16f, 300f, 160f, 46f);
+        GuideTag.Set(alignButton, FirstHourGuide.MapAlignKey);
         warpButton = Ui.Button(panel, "Warp", UiButton.Primary, WarpToSelection, 18f);
         ((RectTransform)warpButton.transform).TopLeft(184f, 300f, 160f, 46f);
         TMP_Text warpLabelInit = Ui.LabelOf(warpButton);
@@ -518,6 +520,7 @@ public sealed partial class MapScreen
         uiScale = Mathf.Max(0.01f, canvas.scaleFactor);
         labelsUsed = 0; pinsUsed = 0;
         RefreshFilterUi();
+        RefreshGoal();
         placedAt.Clear();
 
         // Ship, stations: labels on screen, pins off it.

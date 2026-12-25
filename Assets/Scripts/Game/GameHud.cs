@@ -8,7 +8,7 @@ using UnityEngine.UI;
 
 /// <summary>
 /// The game's HUD (uGUI + TextMeshPro): a marker and edge pointer for each station (own colour and label), dock, sale and delivery prompts,
-/// the tractor's target readout and a storage-full warning. Credits, the hold, power, fuel, heat, speed and rank are the HUD strip's
+/// the tether's target readout, the Sensor Array's scan (GameHud.Sensor.cs) and a storage-full warning. Credits, the hold, power, fuel, heat, speed and rank are the HUD strip's
 /// (HudStrip, filled in by GameHud.Strip.cs, with the job tracker and the toasts for notices and receipts); the old panels for them stay in the
 /// scene but are switched off (RetirePanels). In build mode it also shows the part palette,
 /// the ship's stats (Mass, acceleration each way, turning), what the build ghost's colour means and the build keys. The scene builder makes the canvas and
@@ -64,6 +64,7 @@ public partial class GameHud : MonoBehaviour
         if (controlsHint != null) controlsHint.gameObject.SetActive(false);
         RetirePanels();
         Restyle();
+        MakeSensorReadout();
         MakeStatsWindow();
     }
 
@@ -660,7 +661,7 @@ public partial class GameHud : MonoBehaviour
 
     // The readout's key hints, with the keys the player bound; made again only when the bindings change.
     int tetherKeysVersion = -1;
-    string latchedKeys, latchKey;
+    string latchedKeys, latchKey, latchHint;
 
     void RefreshTetherKeys()
     {
@@ -668,7 +669,8 @@ public partial class GameHud : MonoBehaviour
         tetherKeysVersion = KeyBindings.Version;
         string tractor = KeyBindings.KeyText("Ship", "Tractor", "F");
         latchedKeys = WithKeys("\n[" + ReelKey("positive", "R") + "] reel in    [" + ReelKey("negative", "G") + "] reel out    [" + tractor + "] let go", Ui.HexAccent);
-        latchKey = WithKeys("    [" + tractor + "] latch on", Ui.HexAccent);
+        latchHint = WithKeys("[" + tractor + "] latch on", Ui.HexAccent);
+        latchKey = "    " + latchHint;
     }
 
     /// <summary>The key of one direction of the Reel axis (positive winds the tether in).</summary>
@@ -679,114 +681,92 @@ public partial class GameHud : MonoBehaviour
         return fallback;
     }
 
+    /// <summary>
+    /// The aim marks: the Sensor Array's with its scan card (UpdateScan), and the Towing tether's. With a sensor to read bodies the tether's is a target
+    /// point: its key, or its cable while it is latched. Without one it says what it can of the body itself.
+    /// </summary>
     void UpdateTractor()
     {
         if (targetRoot == null) return;
         TowingTether beam = ship.Tether;
+        TractorGrip grip = ship.Beam;
         SensorArray sensor = ship.Sensor;
         Camera cam = Camera.main;
-        bool tetherOn = beam != null && beam.Installed && (beam.Latched || !beam.BeamHasKey), // a Tractor beam marks its own aim (TractorReadout)
-            sensorOn = sensor != null && sensor.Installed;
-        if ((!tetherOn && !sensorOn) || cam == null || canvas == null || (build != null && build.Active)) { targetRoot.gameObject.SetActive(false); return; }
+        bool tetherOn = beam != null && beam.Installed && (beam.Latched || !beam.BeamHasKey),
+            gripAims = !tetherOn && grip != null && grip.Installed && grip.HasAim, // a Tractor beam: its point only, TractorReadout has its words
+            scans = sensor != null && sensor.Installed && !sensor.SwitchedOff;
+        if (cam == null || canvas == null || (build != null && build.Active)) { HideScan(); HideTarget(); return; }
 
-        // The body: on the tether, else under the tether's aim, else under the Sensor Array's.
-        AsteroidBody body = tetherOn ? (beam.Latched ? beam.LatchedBody : beam.Target) : null;
-        bool latched = tetherOn && beam.Latched;
-        bool bySensor = false;
-        if (body == null && sensorOn && sensor.Target != null) { body = sensor.Target; bySensor = true; }
-        float aimRange = tetherOn ? beam.Range : SensorRules.Range;
-        Vector3 aim;
-        if (body != null) aim = latched ? body.transform.position : bySensor ? sensor.TargetPoint : beam.TargetPoint;
-        else if (orbit != null && orbit.Active) aim = cam.transform.position + cam.transform.forward * aimRange;
-        else aim = (tetherOn ? beam.EmitterPosition : ship.transform.position) + (tetherOn ? beam.AimForward : ship.transform.forward) * aimRange;
-
-        Vector3 view = cam.WorldToScreenPoint(aim);
-        if (view.z <= 0f) { targetRoot.gameObject.SetActive(false); return; }
-        targetRoot.gameObject.SetActive(true);
-        float m = markerMargin, scaleFactor = Mathf.Max(0.01f, canvas.scaleFactor);
-        Vector2 screen = new Vector2(Mathf.Clamp(view.x, m, Screen.width - 580f * scaleFactor), Mathf.Clamp(view.y, m, Screen.height - m));
-        targetRoot.anchoredPosition = screen / scaleFactor;
-
-        if (reticleText != null)
+        bool scanOn = UpdateScan(scans ? sensor : null, cam, out bool scanMarked, out Vector2 scanAt);
+        if (!tetherOn && !gripAims)
         {
-            reticleText.color = latched ? Color.Lerp(good, alert, beam.Tension) : body != null ? accent : new Color(1f, 1f, 1f, 0.45f);
-            string mark = latched ? "<b>( + )</b>" : body != null ? "<b>[ + ]</b>" : "+";
+            HideTarget();
+            if (scanOn) LayCards(true, scanMarked, scanAt, false, false, default);
+            return;
+        }
+
+        bool latched = tetherOn && beam.Latched;
+        AsteroidBody body = !tetherOn ? null : latched ? beam.LatchedBody : beam.Target;
+        Vector3 aim;
+        if (gripAims) aim = grip.AimPoint;
+        else if (body != null) aim = latched ? body.transform.position : beam.TargetPoint;
+        else if (orbit != null && orbit.Active) aim = cam.transform.position + cam.transform.forward * beam.Range;
+        else aim = beam.EmitterPosition + beam.AimForward * beam.Range;
+        bool marked = PlaceMark(targetRoot, aim, cam, out Vector2 at);
+
+        if (marked && reticleText != null)
+        {
+            bool aimed = body != null || gripAims;
+            reticleText.color = latched ? Color.Lerp(good, alert, beam.Tension) : aimed ? accent : new Color(1f, 1f, 1f, 0.45f);
+            string mark = latched ? "<b>( + )</b>" : aimed ? "<b>[ + ]</b>" : "+";
             if (reticleText.text != mark) reticleText.text = mark;
         }
-        if (targetText == null) return;
         // Not while a receipt is up (it sits in the middle of the screen, where the reticle usually is).
-        if (body == null || receiptVisible) { targetText.gameObject.SetActive(false); LayTarget(); return; }
-        targetText.gameObject.SetActive(true);
-        // The readout hangs down from the reticle's height: near the bottom of the screen it's lifted so it stays on screen.
-        float lift = Mathf.Max(0f, (TargetBoxHeight * scaleFactor - screen.y) / scaleFactor);
-        targetText.rectTransform.anchoredPosition = new Vector2(62f, 24f + lift);
-        LayTarget();
+        bool words = marked && targetText != null && body != null && !receiptVisible;
+        if (targetText != null)
+        {
+            bool fresh = words && !targetText.gameObject.activeSelf;
+            if (targetText.gameObject.activeSelf != words) targetText.gameObject.SetActive(words);
+            if (targetCard != null && targetCard.gameObject.activeSelf != words) targetCard.gameObject.SetActive(words);
+            // The text changes slowly: a few times a second is plenty.
+            if (words && (fresh || Time.unscaledTime - shownTextStamp >= 0.1f))
+            {
+                shownTextStamp = Time.unscaledTime;
+                WriteTether(beam, body, latched, scans ? null : sensor != null ? sensor.Why(body, 0f) ?? SensorRules.Unknown : SensorRules.Unknown);
+                Put(targetText, sb);
+                bool hint = scans && !latched; // the key alone: a card just as wide
+                targetSize = new Vector2((hint ? Mathf.Min(targetText.preferredWidth, TargetWidth) : TargetWidth) + 2f * CardPadX, targetText.preferredHeight + 2f * CardPadY);
+            }
+        }
+        if (!words) targetSide = CardSide.None;
+        if (scanOn || words) LayCards(scanOn, scanMarked, scanAt, words, marked, at);
+    }
 
-        // The text changes slowly: a few times a second is plenty.
-        if (Time.unscaledTime - shownTextStamp < 0.1f) return;
-        shownTextStamp = Time.unscaledTime;
+    void HideTarget()
+    {
+        if (targetRoot.gameObject.activeSelf) targetRoot.gameObject.SetActive(false);
+        targetSide = CardSide.None;
+    }
+
+    /// <summary>The tether's words, into sb. NoSensor: why the ship can't read the body, with no Sensor Array at work (null: the scan card tells about the body).</summary>
+    void WriteTether(TowingTether beam, AsteroidBody body, bool latched, string noSensor)
+    {
         RefreshTetherKeys();
-        // Mass, value and makeup need a Sensor Array that can read this body; sensorWhy says why not.
-        string sensorWhy = SensorWhy(sensor, body, latched ? beam.Distance : bySensor ? sensor.TargetDistance : tetherOn ? Vector3.Distance(beam.EmitterPosition, beam.TargetPoint) : 0f);
-        bool known = sensorWhy == null;
-        bool ready = known && BodyLedger.Read(body, targetContents);
-        sb.Clear();
         const string dim = "<color=#" + Ui.HexDim + ">";
-        sb.Append("<size=122%><b>").Append(body.name).Append("</b></size>");
+        sb.Clear();
+        if (noSensor == null && !latched) { sb.Append(latchHint); return; }
+        if (noSensor != null) sb.Append("<size=122%><b>").Append(body.name).Append("</b></size>");
+        else sb.Append("<size=78%><cspace=0.12em>").Append(dim).Append("TOWING TETHER</color></cspace></size>");
         if (latched) sb.Append("   <size=88%><color=#").Append(Hex(good)).Append(">LATCHED</color></size>");
-        sb.Append('\n');
-        if (!known) sb.Append(dim).Append(sensorWhy).Append("</color>");
-        else if (!body.HasComposition) sb.Append(dim).Append("Scanning...</color>");
-        else sb.Append(targetContents.TotalMass.ToString("N0", Culture)).Append(" Mass   <color=#").Append(Hex(good)).Append(">~")
-               .Append(System.Math.Round((double)targetContents.Value).ToString("N0", Culture)).Append(" cr</color>").Append(ready ? "" : "   " + dim + "counting again</color>");
+        if (noSensor != null) sb.Append('\n').Append(dim).Append(noSensor).Append("</color>");
         if (latched)
         {
             sb.Append('\n').Append(dim).Append("Cable</color> ").Append(beam.TetherLength.ToString("0", Culture)).Append(" m<pos=34%>").Append(dim).Append("Distance</color> ").Append(beam.Distance.ToString("0", Culture))
               .Append(" m<pos=74%>").Append(dim).Append("Pull</color> ").Append(Mathf.RoundToInt(beam.Tension * 100f)).Append('%');
             sb.Append(beam.Held >= 0.5f ? "\n(held to the tow)" : "").Append(latchedKeys);
         }
-        else
-        {
-            float shown = bySensor ? sensor.TargetDistance : tetherOn ? Vector3.Distance(beam.EmitterPosition, beam.TargetPoint) : 0f;
-            sb.Append('\n').Append(dim).Append("Distance</color> ").Append(shown.ToString("0", Culture)).Append(" m");
-            // What the sensor's aim is on (a reticle for the other tools): the element of the rock under it.
-            if (known && sensorOn && sensor.Target == body && sensor.TargetMatterKnown)
-                sb.Append("   ").Append(dim).Append("Aim on</color> <color=#").Append(Hex(AsteroidOres.UiColor(sensor.TargetMatter))).Append("><b>").Append(MatterInfo.DisplayName(sensor.TargetMatter)).Append("</b></color>");
-            sb.Append(tetherOn ? latchKey : "");
-        }
-
-        // What it's made of: one compact table, the biggest kinds first.
-        if (known && body.HasComposition && targetContents.TotalMass > 0f)
-        {
-            targetContents.Lines(bodyLines);
-            bodyLines.Sort((a, b) => b.Value.CompareTo(a.Value));
-            float total = targetContents.TotalMass;
-            sb.Append("\n<size=92%>").Append(dim).Append("Matter<pos=50%>Mass<pos=78%>Share</color>");
-            int rows = Mathf.Min(5, bodyLines.Count);
-            for (int i = 0; i < rows; i++)
-            {
-                KeyValuePair<Matter, float> line = bodyLines[i];
-                sb.Append("\n<color=#").Append(Hex(AsteroidOres.UiColor(line.Key))).Append('>').Append(MatterInfo.DisplayName(line.Key)).Append("</color><pos=50%>")
-                  .Append(line.Value.ToString(line.Value < 10f ? "0.00" : "0.0", Culture)).Append("<pos=78%>").Append((line.Value / total * 100f).ToString("0.0", Culture)).Append('%');
-            }
-            if (bodyLines.Count > rows) sb.Append("\n").Append(dim).Append("+ ").Append(bodyLines.Count - rows).Append(" more</color>");
-            sb.Append("\n<b>Total</b><pos=50%><b>").Append(total.ToString("0.0", Culture)).Append("</b></size>");
-        }
-
-        // Does it meet the quest?
-        QuestStation quest = QuestStation.Active;
-        if (known && quest != null && quest.Request != null && body.HasComposition)
-        {
-            string why = quest.Request.WhyNot(targetContents);
-            if (why == null) sb.Append("\n<color=#").Append(Hex(questColor)).Append(">Meets the quest: ").Append(Economy.QuestPayout(targetContents).ToString("N0", Culture)).Append(" cr</color>");
-        }
-        Put(targetText, sb);
-        LayTarget();
+        else sb.Append('\n').Append(dim).Append("Distance</color> ").Append(Vector3.Distance(beam.EmitterPosition, beam.TargetPoint).ToString("0", Culture)).Append(" m").Append(latchKey);
     }
-
-    /// <summary>Why the ship can't read this body (SensorRules texts), or null when it can.</summary>
-    static string SensorWhy(SensorArray sensor, AsteroidBody body, float distance) =>
-        sensor == null ? SensorRules.Unknown : sensor.Why(body, distance);
 
     string promptShown, promptSubShown;
     bool promptMoved, promptTitleOn, promptDetailOn;

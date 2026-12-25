@@ -63,9 +63,10 @@ public static class TransportPlanner
         if (!hasBay) plan.Why = "This ship has no Transport bay";
         else if (!hasTarget) plan.Why = "Choose a vessel or station to send to";
         else if (!(cargoUsed > 0.01f)) plan.Why = "The hold is empty";
-        else if (capacityKJ < plan.CostKJ) plan.Why = $"Too far for the batteries: needs {plan.CostKJ:0} kJ, they hold {capacityKJ:0} at most";
+        else if (!(capacityKJ > 0f)) plan.Why = "No working battery to launch with: build one, or switch one on";
+        else if (capacityKJ < plan.CostKJ) plan.Why = $"Too far: needs {plan.CostKJ:0} kJ, the batteries hold {capacityKJ:0} at most. Fly closer";
         else if (cooldownLeft > 0f) { plan.Cooling = true; plan.Why = $"The bay is cooling down: {cooldownLeft:0.#} s"; }
-        else if (storedKJ < plan.CostKJ) plan.Why = $"Not enough charge: needs {plan.CostKJ:0} kJ, battery {storedKJ:0} kJ";
+        else if (storedKJ < plan.CostKJ) plan.Why = $"Not enough charge: needs {plan.CostKJ:0} kJ, battery {storedKJ:0} kJ. Let it recharge";
         plan.CanLaunch = plan.Why == null;
         return plan;
     }

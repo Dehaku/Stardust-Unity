@@ -105,7 +105,8 @@ the main menu's background scenes in VIGNETTES.md, and the First Hour goal list 
 - **The hold drawer** (`Hud/HoldDrawer*.cs`): a HOLD tab on the right edge (P) that slides out the credits, a grid of matter squares, a row
   per matter, the sale value and the Send strip.
   - In the Send strip, the wheel scrolls targets and matters;
-  - clicking a square picks its matter, and hovering one shows its name;
+  - clicking a square picks its matter, and hovering one shows its name (and, with docked ships sharing the hold, how much each ship holds);
+  - it sends with a docked ship's Transport bay when the flown ship has none ready, and names that ship (FLEET.md);
   - Organic Goo's squares swirl green and black (`GooLook`).
 - **Markers:**
   - station and fleet markers;
@@ -122,6 +123,12 @@ the main menu's background scenes in VIGNETTES.md, and the First Hour goal list 
 - **The HUD's own texts** (the user, 2026-12-25: the old plain font looked outdated): `GameHud.Look.cs` gives every text on the HUD canvas the UI font at start, so a text the scene
   builder adds needs nothing, and puts cards behind the prompt and the target readout. Build mode's stats are a window (`GameHud.BuildStats.cs`): a labelled row for each
   figure in plain words, no centre of mass numbers (the ball in the world shows it).
+- **Low power** (the user, 2026-12-25): draining under 25%, and again under 5%, the power section pulses red and orange for 5 s with LOW POWER over it (`HudStripRules.PowerWarningAfter`, `HudStrip.WarnPower`).
+- **The ASSIST chip pulses** while assist only brakes the ship from above the collision speed (`ShipFlight.AssistBraking`), to encourage switching it off to coast.
+- **Say Tab, not J, for Operations** in every hint and button. Opening Operations closes the Quest station's window, which is drawn over it.
+- **"Currently crafting 53%"** with a bar is under EACH TAKES in the Parts tab (`MakingNow`).
+- **Aim marks** (the user, 2026-12-25): the Sensor Array has its own teal diamond, beam (`Ship/SensorBeam.cs`) and scan card (`GameHud.Sensor.cs`); with one at work the Towing tether's
+  mark is only a target point with its keys. `AimCards` (pure) keeps the two cards apart and on the screen: put a new aim readout through it.
 - **The tools bar** (2026-12-23; MMO-style buttons on the strip's edge): `Hud/ToolsBar.cs` draws, `GameHud.Tools.cs` decides, `ToolsBarRules` and
   `ToolIconShapes` are pure. A new tool needs a `ToolSlot`, its shape, and its cases in `GameHud.Tools.cs`. The buttons aren't uGUI Buttons on purpose:
   a clicked one would stay selected, and Space would press it again.

@@ -7,7 +7,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 /// <summary>
-/// The Cargo tab's Transport block (the same strip as the hold drawer's: the flown ship's Transport bay, a target list with the nearest Trade station
+/// The Cargo tab's Transport block (the same strip as the hold drawer's: the Transport bays of the flown ship and the ships that share its hold, a target list with the nearest Trade station
 /// first, the quote, Send for the picked matter and Send all) and the small pop-ups the tab uses: the target list under the chip and the right-click
 /// menu on a matter row. Both are made on demand as children of the window's canvas root (over the panel, under nothing), behind a clear blocker that
 /// closes them when anything else is clicked; <see cref="CargoPopupWatch"/> closes them on the Close window key (Escape), on the wheel outside them and when the tab or the window closes.
@@ -34,35 +34,17 @@ public partial class CraftingWindow
 
     // ------------------------------------------------------------------ the bays
 
-    /// <summary>How many built Transport bays the flown ship has, and what they carry per launch.</summary>
-    static int CargoBayCount(out float load)
-    {
-        load = 0f;
-        Ship ship = Pilot.Ship;
-        if (ship == null || ship.Assembly == null || ship.Assembly.Design == null) return 0;
-        int n = 0;
-        IReadOnlyList<ShipPart> parts = ship.Assembly.Design.Parts;
-        for (int i = 0; i < parts.Count; i++)
-        {
-            ShipPart p = parts[i];
-            if (p.Kind != PartKind.TransportBay || !p.Built) continue;
-            n++;
-            load += TransportRules.LoadOf(p);
-        }
-        return n;
-    }
-
-    /// <summary>What the detail page's layout depends on besides the pick: whether there is a bay, and how wide the viewport is (the Used By text wraps to it).</summary>
+    /// <summary>What the detail page's layout depends on besides the pick: whether there is a bay (or why not), and how wide the viewport is (the Used By text wraps to it).</summary>
     int TransportSig(RectTransform content)
     {
         float w = content != null && content.parent is RectTransform vp ? vp.rect.width : 0f;
-        unchecked { return (FleetManager.Active != null ? 1 : 0) + CargoBayCount(out _) * 3 + Mathf.RoundToInt(w / 12f) * 17; }
+        unchecked { return (FleetManager.Active != null ? 1 : 0) + TransportBays.SourceFor(FleetManager.Active, Pilot.Ship).Signature * 3 + Mathf.RoundToInt(w / 12f) * 17; }
     }
 
     /// <summary>Keeps the chosen target valid: when it is gone, the nearest Trade station (else the nearest ship).</summary>
     void CargoEnsureTarget(FleetManager fleet)
     {
-        if (TransportTargets.Valid(fleet, cargoSendTo)) return;
+        if (TransportTargets.Offered(fleet, cargoSendTo)) return;
         TransportTargets.Ordered(fleet, cargoTargets, cargoTargetNames);
         cargoSendTo = TransportTargets.Default(fleet, cargoTargets);
     }
@@ -72,10 +54,8 @@ public partial class CraftingWindow
     {
         FleetManager fleet = FleetManager.Active;
         if (fleet == null) return;
-        string why;
-        if (cargoSendTo.Kind == UnloadKind.None) why = TransportTargets.Nowhere;
-        else if (fleet.Launch(fleet.Roster.PilotedId, cargoSendTo, only, out why)) { nextRefresh = 0f; return; }
         Ship ship = Pilot.Ship;
+        if (TransportBays.LaunchShared(fleet, ship, cargoSendTo, only, out string why)) { nextRefresh = 0f; return; }
         if (!string.IsNullOrEmpty(why) && ship != null && ship.Assembly != null) ship.Assembly.Announce(why);
     }
 
@@ -84,15 +64,8 @@ public partial class CraftingWindow
     {
         FleetManager fleet = FleetManager.Active;
         if (fleet == null) return;
-        int me = fleet.Roster.PilotedId;
-        if (SendAllQueue.Running(me, matter)) { SendAllQueue.Cancel(me); nextRefresh = 0f; return; }
-        if (cargoSendTo.Kind == UnloadKind.None)
-        {
-            Ship ship = Pilot.Ship;
-            if (ship != null && ship.Assembly != null) ship.Assembly.Announce(TransportTargets.Nowhere);
-            return;
-        }
-        SendAllQueue.Start(me, cargoSendTo, matter);
+        Ship ship = Pilot.Ship;
+        if (!TransportBays.ToggleSendAll(fleet, ship, cargoSendTo, matter, out string why) && why != null && ship != null && ship.Assembly != null) ship.Assembly.Announce(why);
         nextRefresh = 0f;
     }
 
@@ -102,11 +75,12 @@ public partial class CraftingWindow
         Caption(box, "TRANSPORT").rectTransform.TopBand(0f, 0f, y, 22f);
         y += 26f;
         FleetManager fleet = FleetManager.Active;
-        int bays = CargoBayCount(out _);
-        if (fleet == null || bays == 0)
+        TransportBays.Source bays = TransportBays.SourceFor(fleet, Pilot.Ship);
+        if (!bays.HasBay)
         {
-            Ui.Label(box, "Add a Transport bay (B) to send cargo from here", 15f, Ui.Faint, UiWeight.Medium).rectTransform.TopBand(0f, 0f, y, 22f);
-            return y + 34f;
+            float lines = 22f * TransportSource.Lines(bays.Why);
+            Ui.Para(box, bays.WhyText(fleet), 15f, Ui.Faint).rectTransform.TopBand(0f, 0f, y, lines);
+            return y + lines + 12f;
         }
         CargoEnsureTarget(fleet);
 
@@ -147,18 +121,19 @@ public partial class CraftingWindow
             Ship ship = Pilot.Ship;
             if (f == null || ship == null || ship.Assembly == null) return;
             CargoEnsureTarget(f);
-            int count = CargoBayCount(out float load);
-            float cooldown = TransportBays.CooldownLeft(ship.Assembly.Design, TransportBays.ReadyAt(f.Roster.PilotedId));
+            TransportBays.Source source = TransportBays.SourceFor(f, ship);
+            if (!source.HasBay) return; // the page is laid out again at once
+            float cooldown = source.Cooldown;
             string state = cooldown > 0f ? Ui.Colored("cooling " + cooldown.ToString("0.0", Ui.Culture) + " s", Ui.HexAmber) : Ui.Colored("ready", Ui.HexGood);
-            bayLine.text = (count == 1 ? "Transport bay" : count + " Transport bays") + "  ·  " + state + "  ·  " + Ui.Num(load) + " per launch";
+            bayLine.text = source.Label(f) + "  ·  " + state + "  ·  " + Ui.Num(source.Load) + " per launch";
 
             bool any = cargoSendTo.Kind != UnloadKind.None;
-            int me = f.Roster.PilotedId;
-            ManualLaunchPlan planOne = any ? f.PlanLaunch(me, cargoSendTo, (int)m) : default;
+            int queue = TransportBays.QueueShip(ship, source.ShipId, (int)m);
+            ManualLaunchPlan planOne = any ? f.PlanLaunch(source.ShipId, cargoSendTo, (int)m) : default;
             chipName.text = any ? "→ " + TransportTargets.Name(f, cargoSendTo) + Ui.Colored("  ·  " + TransportTargets.Distance(planOne.Metres), Ui.HexDim) : Ui.Colored("Nowhere to send to", Ui.HexDim);
-            string queued = SendAllQueue.Status(me, (int)m);
+            string queued = SendAllQueue.Status(queue, (int)m);
             quote.text = TransportTargets.Quote(cargoSendTo, planOne) + (queued != null ? "\n" + queued : "");
-            bool running = SendAllQueue.Running(me, (int)m);
+            bool running = SendAllQueue.Running(queue, (int)m);
             bool ok1 = any && planOne.CanLaunch, ok2 = running || ok1;
             if (ok1 != oneReady) { oneReady = ok1; Ui.Style(sendOne, ok1 ? UiButton.Primary : UiButton.Normal); }
             if (ok2 != allReady || running != wasRunning) { allReady = ok2; wasRunning = running; Ui.Style(sendAll, ok2 && !running ? UiButton.Primary : UiButton.Normal); }
@@ -213,13 +188,13 @@ public partial class CraftingWindow
     {
         FleetManager fleet = FleetManager.Active;
         if (cargoPopupRoot == null || !cargoPopupIsTargets || fleet == null) return;
-        int picked = -1;
+        int picked = -1, from = TransportBays.SourceFor(fleet, Pilot.Ship).ShipId;
         for (int i = 0; i < cargoPickRows.Count; i++)
         {
             TargetPick row = cargoPickRows[i];
             bool on = row.Target.Equals(cargoSendTo);
             if (on) picked = i;
-            ManualLaunchPlan p = fleet.PlanLaunch(fleet.Roster.PilotedId, row.Target, cargoPick);
+            ManualLaunchPlan p = fleet.PlanLaunch(from, row.Target, cargoPick);
             string soft = on ? "CFE6F0" : Ui.HexDim; // the picked row's fill is brighter: its quiet words need more contrast
             row.Name.text = row.TargetName + Ui.Colored("  ·  " + TransportTargets.Distance(p.Metres), soft);
             row.Cost.text = TransportTargets.Cost(p, soft);

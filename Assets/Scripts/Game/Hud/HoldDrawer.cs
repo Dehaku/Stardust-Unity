@@ -10,7 +10,7 @@ using UnityEngine.UI;
 /// <summary>
 /// The hold drawer: a slim "HOLD" tab on the right screen edge (with a tiny fill bar, and a dot when something came in while it was shut) that slides a
 /// panel out: the credits on top, a grid of squares (each a fixed Mass, HoldGrid) coloured by matter, a row per matter (biggest first), what it would fetch at
-/// a Trade station, the Send strip (HoldDrawer.Send: the Transport bay, launched from here), and the cargo doors' key. It reads the flown ship's storage network, as the Operations window's Cargo tab does, a few times a second,
+/// a Trade station, the Send strip (HoldDrawer.Send: the Transport bays of this ship and the ships that share its hold, launched from here), and the cargo doors' key. It reads the flown ship's storage network, as the Operations window's Cargo tab does, a few times a second,
 /// and rebuilds only when something changed. Click the tab, or press the Hold key (Hud map, P), to slide it; the choice is remembered. Clicking a matter row
 /// opens the Cargo tab with that matter picked. Made at start (no scene setup). Its canvas sits under the windows (order 14), so the map hides it like the rest of the HUD.
 /// </summary>
@@ -302,7 +302,9 @@ public partial class HoldDrawer : MonoBehaviour
                 string name = m >= 0 ? MatterInfo.DisplayName((Matter)m) : "Parts";
                 float amount = m >= 0 ? amounts[m] : Mathf.Max(0f, crafting.Storage.Used - SumOfMatter());
                 tipText.text = name + Ui.Colored("  " + Ui.Num(amount), Ui.HexDim);
-                tip.sizeDelta = new Vector2(tipText.GetPreferredValues(tipText.text).x + 14f, 24f);
+                string held = m >= 0 ? HeldBy((Matter)m) : null;
+                if (held != null) tipText.text += "\n<size=85%>" + Ui.Colored(held, Ui.HexDim) + "</size>";
+                tip.sizeDelta = new Vector2(Mathf.Min(tipText.GetPreferredValues(tipText.text).x + 14f, Width - 8f), held != null ? 42f : 24f);
                 RectTransform c = cells[index].rectTransform;
                 Vector3 top = c.TransformPoint(new Vector3(c.rect.center.x, c.rect.yMax + 4f, 0f));
                 tip.position = top;
@@ -314,6 +316,25 @@ public partial class HoldDrawer : MonoBehaviour
             }
         }
         if (clicked && index >= 0 && hasBay && layout[index] >= 0) { UiSkin.Click(); PickMatter(layout[index]); }
+    }
+
+    /// <summary>"Grinder 1 1,200 · Clamp 1 80": which ship's bays hold a matter, when docked ships share the hold (else null). Made only when the pointer reaches another square.</summary>
+    string HeldBy(Matter m)
+    {
+        ShipNet net = ship != null ? ship.Net : null;
+        if (net == null || !net.Shared) return null;
+        string text = null;
+        int named = 0, more = 0;
+        for (int i = 0; i < net.Ships.Count; i++)
+        {
+            Ship s = net.Ships[i];
+            float held = ReserveRefill.Held(net.Bays, s.Id, m);
+            if (!(held > 0.05f)) continue;
+            if (named == 3) { more++; continue; }
+            named++;
+            text = (text != null ? text + "  ·  " : "") + s.Record.Name + " " + Ui.Num(held);
+        }
+        return more > 0 ? text + "  +" + more : text;
     }
 
     float SumOfMatter()

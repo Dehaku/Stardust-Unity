@@ -89,6 +89,15 @@ public class OrbitCamera : MonoBehaviour
         zoomDistance = Mathf.Clamp(offset.magnitude / Mathf.Max(1f, pilot.Width), minDistance, maxDistance);
     }
 
+    /// <summary>Swings the orbit so the ship is in front of a direction (world axes), seen from a little above it so what is that way isn't covered by the ship.</summary>
+    public void LookToward(Vector3 way)
+    {
+        if (!active || way.sqrMagnitude < 1e-6f) return;
+        Vector3 d = way.normalized;
+        yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
+        pitch = Mathf.Clamp(-Mathf.Asin(Mathf.Clamp(d.y, -1f, 1f)) * Mathf.Rad2Deg + 12f, -85f, 85f);
+    }
+
     static readonly Unity.Profiling.ProfilerMarker ProfileUpdate = new Unity.Profiling.ProfilerMarker("Stardust.Orbit.Update");
     /// <summary>The mouse is over a HUD panel or window: the wheel leaves the camera zoom alone.</summary>
     static bool PointerOverHud() => Mouse.current != null && GameHud.PointerOverHud(Mouse.current.position.ReadValue());

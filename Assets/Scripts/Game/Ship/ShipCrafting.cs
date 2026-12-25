@@ -245,8 +245,15 @@ public class ShipCrafting : MonoBehaviour, IPartPanelSource
 
     void Update()
     {
-        if (toggle != null && player != null && player.IsPiloted && toggle.WasPressedThisFrame()) PanelOpen = !PanelOpen;
+        if (toggle != null && player != null && player.IsPiloted && toggle.WasPressedThisFrame()) Toggle();
         UpdateTabKey();
+    }
+
+    /// <summary>The key: opens or closes the window. A Quest station's window is drawn over this one, so opening closes that.</summary>
+    void Toggle()
+    {
+        PanelOpen = !PanelOpen;
+        if (PanelOpen && QuestPanel.IsOpen) QuestPanel.Close();
     }
 
     float tabDownTime;
@@ -262,7 +269,7 @@ public class ShipCrafting : MonoBehaviour, IPartPanelSource
         if (aTab.WasPressedThisFrame()) { tabDownTime = Time.unscaledTime; tabIsTap = !TypingInField(); }
         if (aTab.IsPressed() && Mouse.current != null && (Mouse.current.leftButton.isPressed || Mouse.current.rightButton.isPressed)) tabIsTap = false;
         if (!aTab.WasReleasedThisFrame()) return;
-        if (tabIsTap && Time.unscaledTime - tabDownTime < HudArrangement.TapSeconds && !HudArranger.Arranging) PanelOpen = !PanelOpen;
+        if (tabIsTap && Time.unscaledTime - tabDownTime < HudArrangement.TapSeconds && !HudArranger.Arranging) Toggle();
         tabIsTap = false;
     }
 
@@ -347,7 +354,7 @@ public class ShipCrafting : MonoBehaviour, IPartPanelSource
             return (m.Job.Breaks ? "Breaking down " : "Making ") + MatterInfo.DisplayName(m.Job.Subject);
         });
         panel.Readout("Rate", () => (MachineOf(part) is CraftingMachine m ? m.Rate : 0f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " Mass/s");
-        panel.Button("Open crafting (" + KeyBindings.KeyText("Hud", "Crafting", "J") + ")", OpenWindow, null, () => Flown != null);
+        panel.Button("Open Operations (" + KeyBindings.KeyText("Hud", "Arrange", "Tab") + ")", OpenWindow, null, () => Flown != null);
     }
 
     static readonly string[] FactoryKindNames = System.Array.ConvertAll(FactoryKinds, k => PartDef.Of(k).Name);
@@ -400,7 +407,7 @@ public class ShipCrafting : MonoBehaviour, IPartPanelSource
             return "Making " + m.PartJob.Name + " · " + Mathf.RoundToInt(m.PartProgress * 100f) + "%";
         });
         panel.Readout("Rate", () => (MachineOf(part) is CraftingMachine m ? m.Rate : 0f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " Mass/s");
-        panel.Button("Open crafting (" + KeyBindings.KeyText("Hud", "Crafting", "J") + ")", OpenWindow, null, () => Flown != null);
+        panel.Button("Open Operations (" + KeyBindings.KeyText("Hud", "Arrange", "Tab") + ")", OpenWindow, null, () => Flown != null);
     }
 
     int RecipeIndex(ShipPart part, CraftMachine kind)

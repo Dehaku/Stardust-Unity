@@ -90,6 +90,8 @@ public sealed class SendAllQueue : MonoBehaviour
         if (from == null || from.Storage == null) { Stop(fleet, e, "Send all stopped: the ship is too far away to launch"); return; }
         if (from.Storage.Amount((Matter)e.Matter) <= 0.01f) { Stop(fleet, e, "Sent all the " + MatterInfo.DisplayName((Matter)e.Matter) + (e.Launches > 0 ? " (" + e.Launches + (e.Launches == 1 ? " launch)" : " launches)") : ""), true); return; }
         if (!TransportTargets.Valid(fleet, e.Target)) { Stop(fleet, e, "Send all stopped: the target is gone"); return; }
+        Ship to = e.Target.Kind == UnloadKind.Vessel ? fleet.LiveShip(e.Target.VesselId) : null;
+        if (to != null && from.Net != null && to.Net == from.Net) { Stop(fleet, e, "Send all stopped: that ship is docked here and shares this hold now"); return; }
         ManualLaunchPlan plan = fleet.PlanLaunch(e.ShipId, e.Target, e.Matter);
         if (!plan.CanLaunch)
         {
@@ -107,6 +109,6 @@ public sealed class SendAllQueue : MonoBehaviour
         queues.Remove(e.ShipId);
         notes[e.ShipId] = Ui.Colored(line, done ? Ui.HexGood : Ui.HexAmber);
         Ship pilot = Pilot.Ship;
-        if (pilot != null && pilot.Assembly != null && fleet.Roster.Resolve(e.ShipId) == fleet.Roster.PilotedId) pilot.Assembly.Announce(line);
+        if (pilot != null && pilot.Assembly != null && TransportBays.SharesFlownHold(fleet, e.ShipId)) pilot.Assembly.Announce(line);
     }
 }

@@ -151,7 +151,7 @@ public sealed partial class MapScreen
         stations.Clear(); stationAt.Clear();
         foreach (Station s in Station.All)
         {
-            if (s == null) continue;
+            if (s == null || (s is EngineSite && FirstHourRunner.HidesEngine)) continue;
             stations.Add(s);
             stationAt.Add(WorldOrigin.ToGalactic(s.MarkerPosition));
         }
@@ -201,7 +201,7 @@ public sealed partial class MapScreen
     {
         EngineRunner engine = EngineRunner.Active;
         at = engine != null ? engine.SiteAt : default;
-        return engine != null && engine.PlanetKnown && engine.Site == null;
+        return engine != null && engine.PlanetKnown && engine.Site == null && !FirstHourRunner.HidesEngine;
     }
 
     // ------------------------------------------------------------------ generated stations

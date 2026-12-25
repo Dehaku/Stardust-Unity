@@ -68,7 +68,7 @@ public partial class CraftingWindow
         Ui.Note(region.Root, crafting.Machines.Count == 0
             ? "No crafting machines on this ship or one docked to it. Build a Fabricator, Assembler, Refinery, Electrolysis or Factory."
             : n == 0 ? "Every machine is Manual: orders wait until one is Auto."
-            : "Auto machines work the orders top first, then the stock rules (Make tab). New machines start on Auto, and so does every machine in an older save.", 60f);
+            : "Auto machines work the orders top first, then the stock rules (the 'Make' tab). New machines start on Auto, and so does every machine in an older save.", 60f);
     }
 
     /// <summary>The first part of a machine card: its block, its name, and the Manual / Auto switch.</summary>
@@ -165,7 +165,7 @@ public partial class CraftingWindow
         has = m.Job != null;
         if (m.Job == null)
         {
-            if (Breaks(m.Kind) && !crafting.Settings.MachineOn(m.Kind)) return Ui.Colored("Auto " + m.Kind + " is switched off (Make tab)", Ui.HexDim);
+            if (Breaks(m.Kind) && !crafting.Settings.MachineOn(m.Kind)) return Ui.Colored("Auto " + m.Kind + " is switched off (the 'Make' tab)", Ui.HexDim);
             return Ui.Colored("—", Ui.HexDim);
         }
         string job = (m.Job.Breaks ? "Breaking down " : "") + MatterInfo.DisplayName(m.Job.Subject);

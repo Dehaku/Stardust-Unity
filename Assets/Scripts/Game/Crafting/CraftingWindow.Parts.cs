@@ -18,6 +18,10 @@ public partial class CraftingWindow
     bool partsBlueprinted;     // the grid shows only parts with a blueprint owned (any tier)
     static readonly List<KeyValuePair<PartType, int>> heldParts = new List<KeyValuePair<PartType, int>>();
 
+    /// <summary>The docked Trade station's shop for this tab. None while the First Hour teaches ordering a part: the tab is then as it is away from a station.</summary>
+    static StationTrade PartsLedger() => FirstHourRunner.HidesShop ? null : ShopLedger();
+    static bool PartsShopOpen => !FirstHourRunner.HidesShop && Player.Active != null && Player.Active.CanBuyMatter;
+
     void BuildParts(RectTransform page)
     {
         RectTransform leftBox = Ui.Node("Owned", page).Anchors(new Vector2(0f, 0f), new Vector2(0.3f, 1f), Vector2.zero, new Vector2(-8f, 0f));
@@ -69,7 +73,7 @@ public partial class CraftingWindow
         // The detail scrolls when the window is too short for all of it.
         RectTransform detail = Ui.Scroll(Ui.Node("Body", right).Stretch(20f, 8f, 8f, 14f));
         AddRegion(Tab.Parts, detail,
-                  () => unchecked(partPick * 31 + partTier * 7 + (Player.Active != null && Player.Active.CanBuyMatter ? 1 : 0) * 2 + BlueprintSig() * 131 + BlueprintDockSig() * 8209), r => BuildPartDetail(r));
+                  () => unchecked(partPick * 31 + partTier * 7 + (PartsShopOpen ? 2 : FirstHourRunner.HidesShop ? 4 : 0) + BlueprintSig() * 131 + BlueprintDockSig() * 8209), r => BuildPartDetail(r));
 
         TopChip(Tab.Parts, () => { int n = 0; foreach (CraftingMachine m in crafting.Machines) if (m.Kind == CraftMachine.Factory) n++; return n == 0 ? "no Factory" : n + (n == 1 ? " Factory" : " Factories"); });
         TopChip(Tab.Parts, () => { int n = PartsReady(); return n + (n == 1 ? " part ready" : " parts ready"); }, () => Ui.Good);
@@ -179,7 +183,7 @@ public partial class CraftingWindow
         IReadOnlyList<PartKind> wanted = FirstHourRunner.Wanted;
         for (int i = wanted.Count - 1; i >= 0; i--) if (shown.Remove(wanted[i])) shown.Insert(0, wanted[i]);
         // At a Trade station, what it doesn't sell comes last (each group keeps its order).
-        StationTrade ledger = ShopLedger();
+        StationTrade ledger = PartsLedger();
         if (ledger != null)
         {
             foreach (PartKind kind in shown) if (SoldHere(ledger, kind)) PartCard(region, kind);
@@ -197,7 +201,7 @@ public partial class CraftingWindow
     /// <summary>Which parts the docked station sells, so the grid re-orders when the station (or its offers) changes.</summary>
     static int SoldHereSig()
     {
-        StationTrade ledger = ShopLedger();
+        StationTrade ledger = PartsLedger();
         if (ledger == null) return 0;
         unchecked
         {
@@ -249,7 +253,7 @@ public partial class CraftingWindow
         // Docked at a Trade station: what it has of the part (the lowest tier it sells), greyed out when it has none.
         region.Refresh.Add(() =>
         {
-            StationTrade ledger = ShopLedger();
+            StationTrade ledger = PartsLedger();
             string cost = PartShop.BuyPrice(kind, 1).ToString("N0", Ui.Culture) + " cr";
             if (ledger == null) { price.text = cost; price.color = Ui.Gold; return; }
             int total = 0;
@@ -308,7 +312,8 @@ public partial class CraftingWindow
         TMP_Text owned = Ui.Label(box, "", 18f, Ui.Text, UiWeight.SemiBold);
         owned.rectTransform.TopBand(80f, 0f, y - 2f, 26f);
         y += 30f;
-        bool shop = player != null && player.CanBuyMatter;
+        float shopTop = y;
+        bool shop = PartsShopOpen;
         Button buy = Ui.Button(box, "Buy T" + partTier + "  ·  " + PartShop.BuyPrice(kind, partTier).ToString("N0", Ui.Culture) + " cr",
                                shop ? UiButton.Primary : UiButton.Normal, () => player.TryBuyPart(kind, partTier), 18f);
         ((RectTransform)buy.transform).TopLeft(0f, y, 204f, 38f);
@@ -329,16 +334,22 @@ public partial class CraftingWindow
         TMP_Text scrapNote = Ui.Para(box, "", 15f, Ui.Dim);
         scrapNote.rectTransform.TopBand(0f, 0f, y, 40f);
         y += 42f;
-        Ui.Label(box, shop ? "Bought parts go into the cargo, by Mass." : "Dock at a Trade station to buy or sell parts.", 15f, Ui.Dim).rectTransform.TopBand(0f, 0f, y, 22f);
+        TMP_Text where = Ui.Label(box, shop ? "Bought parts go into the cargo, by Mass." : "Dock at a Trade station to buy or sell parts.", 15f, Ui.Dim);
+        where.rectTransform.TopBand(0f, 0f, y, 22f);
         y += 32f;
-        y = StationPanel(region, box, y);
+        if (FirstHourRunner.HidesShop)
+        {
+            foreach (Component c in new Component[] { buy, sell, scrap, stockNote, scrapNote, where }) c.gameObject.SetActive(false);
+            y = shopTop;
+        }
+        else y = StationPanel(region, box, y);
         y = PartMaking(region, box, kind, y);
         height.preferredHeight = y + 6f;
         region.Refresh.Add(() =>
         {
             int n = OwnedCount(kind, partTier);
             owned.text = n > 0 ? n + " at T" + partTier + " in the cargo" : Ui.Colored("none at T" + partTier, Ui.HexDim);
-            StationTrade ledger = shop ? ShopLedger() : null;
+            StationTrade ledger = shop ? PartsLedger() : null;
             string note = PartStockNote(ledger, kind, partTier);
             bool broke = ledger != null && n > 0 && ledger.Credits < PartShop.SellValue(kind, ((TradeStation)player.Station).BuyRate, partTier);
             sell.interactable = shop && n > 0 && !broke;
@@ -388,6 +399,12 @@ public partial class CraftingWindow
         TMP_Text takes = Ui.Para(box, "", 16f, Ui.Text);
         takes.rectTransform.TopBand(110f, 0f, y - 1f, 46f);
         y += 50f;
+        // How far one is being made, once its materials are there: shown only then (or while it waits for something).
+        TMP_Text making = Ui.Label(box, "", 17f, Ui.Text, UiWeight.SemiBold);
+        making.rectTransform.TopBand(0f, 0f, y - 2f, 24f);
+        var makingBar = new Ui.Bar(box, false, false, 6f);
+        makingBar.Track.TopBand(0f, 0f, y + 23f, 6f);
+        y += 38f;
         Button minus = Ui.Button(box, "-", UiButton.Normal, () => partAmount = Mathf.Max(1, partAmount - 1), 20f);
         ((RectTransform)minus.transform).TopLeft(0f, y, 36f, 36f);
         TMP_InputField amount = Ui.Number(box, v => partAmount = Mathf.Clamp(Mathf.RoundToInt(v), 1, CraftingSettings.MaxParts), CraftingSettings.MaxParts, 19f);
@@ -413,6 +430,10 @@ public partial class CraftingWindow
         {
             Ui.SetNumber(amount, partAmount);
             takes.text = PartNeedsText(part, 1, "    ");
+            float done = MakingNow(part, out string progress);
+            making.text = progress;
+            if (makingBar.Track.gameObject.activeSelf != done >= 0f) makingBar.Track.gameObject.SetActive(done >= 0f);
+            if (done >= 0f) makingBar.Show(done, 0f, 1f, 1f, Ui.Good);
             Ui.LabelOf(order).text = "Order " + partAmount;
             PartRule rule = settings.RuleOf(part);
             Ui.LabelOf(keep).text = settings.IsOn(part) ? "Stop keeping it in stock" : "Keep " + (rule != null ? rule.Min : 1) + " – " + (rule != null ? rule.Max : 2) + " in stock";
@@ -439,7 +460,7 @@ public partial class CraftingWindow
             orderNote.anchorMin = orderNote.anchorMax = new Vector2(0.5f, 0.5f);
             orderNote.pivot = new Vector2(0.5f, 0f);
             Ui.Frame(orderNote, new Color(0.02f, 0.035f, 0.055f, 1f), new Color(Ui.Accent.r, Ui.Accent.g, Ui.Accent.b, 0.8f), false, 0.5f);
-            TMP_Text label = Ui.Label(orderNote, "Order added to the Make Tab", 17f, Ui.Text, UiWeight.SemiBold, TextAlignmentOptions.Midline);
+            TMP_Text label = Ui.Label(orderNote, "Order added: see the 'Make' tab", 17f, Ui.Text, UiWeight.SemiBold, TextAlignmentOptions.Midline);
             label.rectTransform.Stretch();
             orderNote.sizeDelta = new Vector2(label.GetPreferredValues(label.text).x + 30f, 34f);
             orderNoteGroup = orderNote.gameObject.AddComponent<CanvasGroup>();
@@ -464,6 +485,35 @@ public partial class CraftingWindow
     void HideOrderNote()
     {
         if (orderNote != null && orderNote.gameObject.activeSelf) orderNote.gameObject.SetActive(false);
+    }
+
+    /// <summary>
+    /// How far a part being made is (0 to 1), and the line that says so: what holds it up, or that an order of it waits for its materials.
+    /// -1 when no Factory works on one (the line is then empty unless one is ordered).
+    /// </summary>
+    float MakingNow(PartType part, out string line)
+    {
+        CraftingMachine at = null;
+        int factories = 0;
+        foreach (CraftingMachine m in crafting.Machines)
+        {
+            if (!m.HasPartJob || !m.PartJob.Equals(part)) continue;
+            if (m.Status == MachineStatus.Working) factories++;
+            if (at == null || (m.Status == MachineStatus.Working ? 1f + m.PartProgress : m.PartProgress) > (at.Status == MachineStatus.Working ? 1f + at.PartProgress : at.PartProgress)) at = m;
+        }
+        line = "";
+        if (at == null || at.Status == MachineStatus.NoInputs)
+        {
+            bool ordered = at != null;
+            foreach (CraftOrder o in crafting.Settings.Orders) if (o.IsPart && o.Part.Equals(part)) ordered = true;
+            if (ordered) line = Ui.Colored("Ordered  ·  ", Ui.HexAmber) + Ui.Colored("waits for its materials, or its turn", Ui.HexDim);
+            return -1f;
+        }
+        string why = at.Status == MachineStatus.NoPower ? "no power" : at.Status == MachineStatus.TooHot ? "too hot" : at.Status == MachineStatus.StorageFull ? "the cargo is full"
+                   : at.Status == MachineStatus.NoBlueprint ? "no blueprint" : null;
+        line = Ui.Colored("Currently crafting  ", why == null ? Ui.HexGood : Ui.HexAmber) + Mathf.FloorToInt(at.PartProgress * 100f) + "%"
+             + (why != null ? Ui.Colored("  ·  waits: " + why, Ui.HexAmber) : factories > 1 ? Ui.Colored("  ·  " + factories + " Factories", Ui.HexDim) : "");
+        return at.PartProgress;
     }
 
     /// <summary>Who would make a part: the Factories, or why none can.</summary>

@@ -136,13 +136,15 @@ positions follow FLOATING-ORIGIN.md.
   - a part load pays its share of a full launch, at least 1%.
 - **Load and cooldown:**
   - one tier 1 bay carries 100 Mass (2,835 at tier 2);
-  - every ready bay launches together (`TransportBays`);
+  - every ready bay of one ship launches together (`TransportBays`);
   - 5 s cooldown each.
 - **Manual launches:**
   - from the Fleet menu's Transport tab, the hold drawer's Send strip, or the Operations window's Cargo tab;
   - the targets list the Celestial Engine first (2026-12-23, `UnloadKind.Engine`, `EngineDropOff`: into the vault, the rest handed over for pay), then the
     nearest Trade station, which stays the default pick (`TransportTargets.AddPlaces`);
   - `SendAllQueue` runs "Send all", one queue per ship, and isn't saved.
+- **Docked ships send with each other's bays** (2026-12-25, `TransportBays.SourceFor`): the hold drawer and the Cargo tab launch from any ship on the flown ship's crossfeed
+  network, its own bays first (`TransportSource.Pick`). Matter and charge come from that network; with no bay, `TransportSource.WhyNone` says why, and names a ship of the fleet that has one. Harvest launches use only their own ship's bays.
 - **The Harvest threshold** (`TransportPlanner`) is 1 up to the load, 100 by default.
 
 ## The Fleet menu (U) and the Ship catalog

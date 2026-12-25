@@ -23,6 +23,44 @@ public sealed partial class FirstHourRunner
     /// <summary>The parts the current goal is about, shown first in the Parts tab and the build catalog; empty for none.</summary>
     public static IReadOnlyList<PartKind> Wanted { get; private set; } = Array.Empty<PartKind>();
 
+    /// <summary>The First Hour of the game being played while it goes on; null with none, once it is done, or while the player has hidden it.</summary>
+    static FirstHour Going
+    {
+        get
+        {
+            FirstHour fh = Player.Active != null && Player.Active.State != null ? Player.Active.State.FirstHour : null;
+            return fh == null || fh.Done || fh.Hidden ? null : fh;
+        }
+    }
+    static bool On(FirstHourGoal goal) => Going?.Current.Kind == goal;
+
+    /// <summary>The Parts tab pays no heed to a Trade station: the goal is to order parts, and a shop would hide that.</summary>
+    public static bool HidesShop => On(FirstHourGoal.MakePart);
+    /// <summary>The blueprint the goal is to buy: first in a Quest station's list, and picked.</summary>
+    public static PartKind? WantedBlueprint => On(FirstHourGoal.BuyBlueprint) ? PartKind.Electrolysis : (PartKind?)null;
+    /// <summary>What the goal is to scan for: the Scan tab picks it.</summary>
+    public static Matter? WantedScan => Going is FirstHour fh ? FirstHourGuide.ScanFor(fh.Current.Kind) : null;
+    /// <summary>The Celestial Engine's marker stays off until the home planet was visited: before that it says nothing to the player.</summary>
+    public static bool HidesEngine => Going is FirstHour fh && !fh.Passed(FirstHourGoal.VisitHome);
+    /// <summary>Hard hits break no parts of the player's ships while the First Hour goes on.</summary>
+    public static bool ProtectsShips => Going != null;
+    /// <summary>The title and hint for the map's own banner (the tracker is hidden there), or null for no First Hour.</summary>
+    public static bool MapLines(out string title, out string hint)
+    {
+        FirstHour fh = Going;
+        title = fh?.Current.Title;
+        hint = fh != null ? HintFor(fh) ?? fh.Current.Hint : null;
+        return fh != null;
+    }
+    /// <summary>The home planet, while it is what the goal is about: the map opens on it.</summary>
+    public static bool MapHome(out GeneratedAsteroid planet)
+    {
+        planet = default;
+        if (instance == null || !On(FirstHourGoal.VisitHome) || !instance.FindHome()) return false;
+        planet = instance.home;
+        return true;
+    }
+
     static FirstHour guideFor;
     static GuideStep step;
 
@@ -41,6 +79,10 @@ public sealed partial class FirstHourRunner
     readonly HashSet<Matter> ordered = new HashSet<Matter>();
     AsteroidBody rock;
     RectTransform glowing;
+    // The line shows by itself for a moment when another control starts glowing (a menu was opened, or the next thing to press in it).
+    const float FlashSeconds = 1.5f, FlashFade = 0.6f, FlashAgain = 1.5f;
+    string glowingKey;
+    float flashFrom = -100f, glowGoneAt = -100f;
     int guideStep = -1;
     float seenAt = -1f;
     bool giftUp;
@@ -57,6 +99,8 @@ public sealed partial class FirstHourRunner
         grinderFull = false;
         rock = null;
         glowing = null;
+        glowingKey = null;
+        flashFrom = glowGoneAt = -100f;
         ordered.Clear();
         FleetMarkers.BlinkId = 0;
         marker.Pointer = null;
@@ -70,7 +114,17 @@ public sealed partial class FirstHourRunner
         marker.Pointer = null;
         if (strip == null || fh.Done || fh.Hidden || guideFor != fh) return;
         if (fh.Step != guideStep) { guideStep = fh.Step; seenAt = -1f; ordered.Clear(); }
-        if (strip.FirstHourHovered)
+        bool hovered = strip.FirstHourHovered;
+        float flash = now - flashFrom;
+        if (!hovered && flash < FlashSeconds + FlashFade && glowing != null && glowing.gameObject.activeInHierarchy)
+        {
+            RectTransform from = MapScreen.IsOpen ? MapScreen.GuideRect : strip.FirstHourRect;
+            Vector2 at = GuideTag.Centre(glowing);
+            if (from != null && from.gameObject.activeInHierarchy) marker.Pointer = (EdgeToward(from, at), at);
+            marker.PointerAlpha = Mathf.Clamp01((FlashSeconds + FlashFade - flash) / FlashFade);
+        }
+        else marker.PointerAlpha = 1f;
+        if (hovered)
         {
             seenAt = now;
             Vector2? to = glowing != null && glowing.gameObject.activeInHierarchy ? GuideTag.Centre(glowing) : marker.DrawnAt ?? FleetMarkers.BlinkAt;
@@ -90,6 +144,8 @@ public sealed partial class FirstHourRunner
         return centre + d * Mathf.Min(1f, k);
     }
 
+    static readonly PartKind[] electrolysis = { PartKind.Electrolysis };
+
     void Guide(Player player, PlayerState state, FirstHour fh, FleetManager fleet, Ship flown, in FirstHourFacts facts)
     {
         Goal g = fh.Current;
@@ -102,9 +158,21 @@ public sealed partial class FirstHourRunner
         guideFor = fh;
         step = FirstHourGuide.For(g, now);
         Wanted = g.Kind == FirstHourGoal.BuyMachines || g.Kind == FirstHourGoal.BuildMachines ? CouncilGift.Machines
-               : g.Kind == FirstHourGoal.MakePart || g.Kind == FirstHourGoal.BuildGift ? CouncilGift.Parts : Array.Empty<PartKind>();
-        glowing = GuideTag.Find(step.Glow);
+               : g.Kind == FirstHourGoal.MakePart || g.Kind == FirstHourGoal.BuildGift ? CouncilGift.Parts
+               : g.Kind == FirstHourGoal.BuildElectrolysis ? electrolysis : Array.Empty<PartKind>();
+        glowing = GuideTag.Find(step.Glow, out string key);
         if (glowing != null) UiPulse.Keep(glowing, Glow);
+        float at = Time.unscaledTime;
+        if (key == null) { if (glowingKey != null && at - glowGoneAt > FlashAgain) glowingKey = null; } // a list made again is without it for a moment: no new flash for that
+        else
+        {
+            glowGoneAt = at;
+            if (!StoryCard.IsOpen) // behind a card it would go by unseen
+            {
+                if (key != glowingKey) flashFrom = at;
+                glowingKey = key;
+            }
+        }
         FleetMarkers.BlinkId = step.BlinkGrinder ? now.GrinderId : 0;
         DrawMark(fh, fleet, flown, now);
     }
@@ -137,14 +205,43 @@ public sealed partial class FirstHourRunner
             AtTradeStation = player.CanBuyMatter,
             AtQuestStation = docked && player.Station is QuestStation,
             Building = flown.Build != null && flown.Build.Active,
+            SharesGrinder = grinder != null && TransportBays.SharesFlownHold(fleet, grinder.Id),
+            OpsTab = CraftingWindow.TabShown,
+            Scanning = Charging(),
+            HasIce = facts.ElectrolysisBuilt && InHolds(Matter.WaterIce) > 0.5,
+            MapOpen = MapScreen.IsOpen,
+            Aligning = flown.TryGetComponent(out ShipAlign align) && align.IsActive,
         };
         s.GrinderFull = g.Kind == FirstHourGoal.Grind && WatchHold(grinderShip);
         if (g.Kind == FirstHourGoal.Undock) FindClampArm(fleet, roster, clamp, ref s);
         s.Want = WantedPart(g.Kind, fh, fleet);
         s.WantInHand = s.Building && s.Want == flown.Build.Selected;
+        if (g.Kind == FirstHourGoal.BuildElectrolysis)
+        {
+            s.PartHeld = InAHold(PartKind.Electrolysis);
+            s.PartOrdered = Ordered(roster, PartKind.Electrolysis);
+            s.PartStuck = s.PartOrdered && Idle();
+        }
         if (g.Kind == FirstHourGoal.MakePart && !fh.GiftGiven) s.RoomNeeded = Mathf.Max(0f, CouncilGift.Mass() - GiftHold(flown).Free);
         if (g.Kind == FirstHourGoal.SurveyCamp) s.Order = NextSurveyOrder(state, roster);
         return s;
+    }
+
+    const float StuckAfter = 6f;
+    float workedAt = -100f;
+
+    /// <summary>No Fabricator, Assembler or Factory has worked for a few seconds: what is ordered waits for something.</summary>
+    bool Idle()
+    {
+        float now = Time.time;
+        if (workedAt < 0f || workedAt > now) workedAt = now;
+        List<Ship> all = Ship.All;
+        for (int i = 0; i < all.Count; i++)
+        {
+            if (all[i] == null || !all[i].isActiveAndEnabled || !all[i].TryGetComponent(out ShipCrafting c)) continue;
+            foreach (CraftingMachine m in c.Machines) if (m.Status == MachineStatus.Working && m.ForOrder >= 0) { workedAt = now; return false; }
+        }
+        return now - workedAt > StuckAfter;
     }
 
     /// <summary>Whether the grinder's hold is full. When it fills up a notice says so and the objective glows again: the player may be away flying a Clamp ship.</summary>
@@ -178,6 +275,7 @@ public sealed partial class FirstHourRunner
                 if (OnShips(fleet, PartKind.SensorArray, true) <= fh.SensorBase) return PartKind.SensorArray;
                 if (OnShips(fleet, PartKind.Drill, true) <= fh.DrillBase) return PartKind.Drill;
                 return null;
+            case FirstHourGoal.BuildElectrolysis: return OnShips(fleet, PartKind.Electrolysis, true) == 0 ? PartKind.Electrolysis : (PartKind?)null;
             default: return null;
         }
     }

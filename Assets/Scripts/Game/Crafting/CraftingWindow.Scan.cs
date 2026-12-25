@@ -53,7 +53,9 @@ public partial class CraftingWindow
             if (MatterInfo.Group(m) == MatterGroup.Natural || AsteroidFamily.InBodies(m)) { kinds.Add(m); names.Add(MatterInfo.DisplayName(m)); }
         }
         Caption(body, "MATTER").rectTransform.TopLeft(20f, 14f, 200f, 22f);
-        Dropdown(body, 20f, 40f, 320f, 40f, names, scanPick >= 0 ? kinds.IndexOf((Matter)scanPick) : -1, i => scanPick = i >= 0 && i < kinds.Count ? (int)kinds[i] : -1, "pick a matter...");
+        SearchDropdown matter = Dropdown(body, 20f, 40f, 320f, 40f, names, scanPick >= 0 ? kinds.IndexOf((Matter)scanPick) : -1, PickScan, "pick a matter...");
+        void PickScan(int i) => scanPick = i >= 0 && i < kinds.Count ? (int)kinds[i] : -1;
+        Matter? advised = null; // what the First Hour asks to scan for is picked once; the player can pick anything else after
         Button scan = Ui.Button(body, "Scan", UiButton.Primary, () =>
         {
             SensorArray s = Sensor;
@@ -64,6 +66,7 @@ public partial class CraftingWindow
             if (why != null && Player.Active != null) Player.Active.Say(why);
         }, 20f);
         ((RectTransform)scan.transform).TopLeft(352f, 40f, 160f, 40f);
+        GuideTag.Set(scan, FirstHourGuide.ScanKey);
 
         Caption(body, "CHARGE").rectTransform.TopBand(20f, 20f, 100f, 22f);
         var bar = new Ui.Bar(body, false, false, 10f);
@@ -84,6 +87,11 @@ public partial class CraftingWindow
 
         tabRefresh[(int)Tab.Scan].Add(() =>
         {
+            if (advised != FirstHourRunner.WantedScan)
+            {
+                advised = FirstHourRunner.WantedScan;
+                if (advised is Matter m) { PickScan(kinds.IndexOf(m)); matter.Set(names, kinds.IndexOf(m), PickScan, "pick a matter..."); }
+            }
             SensorArray s = Sensor;
             bool installed = s != null && s.Installed;
             Ui.LabelOf(scan).text = s != null && s.Scanning ? "Cancel" : "Scan";

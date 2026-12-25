@@ -57,7 +57,10 @@ public sealed class Waypoint
     }
 
     /// <summary>On, and its marker is wanted: not when the player's own waypoint stands on the same thing (that one is drawn, this one is only listed).</summary>
-    public bool Drawable => On && Waypoints.OwnOn(this, true) == null;
+    public bool Drawable => On && !KeptOff && Waypoints.OwnOn(this, true) == null;
+
+    /// <summary>The Celestial Engine's marker early in the First Hour: off, whatever its switch says.</summary>
+    public bool KeptOff => Key.Kind == WaypointKind.Station && Thing is EngineSite && FirstHourRunner.HidesEngine;
 
     /// <summary>The place of the thing itself: a field's middle, where the HUD's marker is on its nearest part.</summary>
     public GalacticPosition ThingAt => Thing is GalaxyField field ? field.Centre : At;
@@ -254,7 +257,7 @@ public static class Waypoints
             for (int i = 0; i < source.Count; i++)
             {
                 Waypoint w = source[i];
-                live.Add(new WaypointRow { Key = w.Key, Name = w.ListName ?? w.Name, Distance = w.DistanceFrom(from), On = w.On });
+                live.Add(new WaypointRow { Key = w.Key, Name = w.ListName ?? w.Name, Distance = w.DistanceFrom(from), On = w.On && !w.KeptOff });
             }
         }
         WaypointList.Build(live, Book, into);

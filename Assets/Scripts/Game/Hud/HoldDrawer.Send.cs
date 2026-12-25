@@ -4,12 +4,12 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// The hold drawer's Send strip, under the matter rows. When the flown ship has a Transport bay it says whether the bays are ready and how much one
+/// The hold drawer's Send strip, under the matter rows. When the flown ship, or a ship docked with it that shares its hold (TransportBays.SourceFor), has a Transport bay it says whether the bays are ready and how much one
 /// launch carries, has a target chip that opens a list of every place to send to (TransportTargets: the Celestial Engine, the nearest Trade station, then the rest;
 /// each with its distance, and the launch's cost or why a drone can't go there; the mouse wheel scrolls it), says what the launch would fetch or
 /// cost (or why it can't go), and has Send. Clicking a matter's squares in the grid picks that matter alone (its squares stay bright, the rest dim;
 /// "All" puts it back); hovering a matter row shows a send button that launches that matter at once. Launches go through FleetManager.Launch, as the
-/// Fleet menu's Transport tab does, so the bays' cooldowns are shared. A ship with no bay gets one dim line saying how to get one.
+/// Fleet menu's Transport tab does, so the bays' cooldowns are shared. With no bay to use, dim lines say why and what to do.
 /// </summary>
 public partial class HoldDrawer
 {
@@ -32,20 +32,23 @@ public partial class HoldDrawer
     readonly List<string> targetNames = new List<string>();
     UnloadTarget sendTo = UnloadTarget.None;
     bool listOpen, hasBay, fleetUp, sendReady;
-    int bayCount, shownTargets = -1, pickedRow = -2, listScroll;
+    int shownTargets = -1, pickedRow = -2, listScroll;
     /// <summary>The matter picked by clicking its squares (only it is sent), or -1 for none (nothing is sent until one is picked).</summary>
     int sendOnly = -1;
-    float bayLoad;
+    /// <summary>Whose Transport bays send (the flown ship's, or a docked ship's), or why none can.</summary>
+    TransportBays.Source source;
     Row hovered;
 
     void BuildSend()
     {
         sendBox = Ui.Node("Send", panel);
         Ui.Flat(Ui.Node("Divider", sendBox).TopBand(0f, 0f, 0f, 1f), new Color(1f, 1f, 1f, 0.1f));
-        noBay = Ui.Label(sendBox, "Add a Transport bay (B) to send cargo from here", 13f, Ui.Faint, UiWeight.Medium);
+        noBay = Ui.Para(sendBox, "", 13f, Ui.Faint);
         noBay.rectTransform.TopBand(0f, 0f, 8f, SendLine);
         bayLine = Ui.Label(sendBox, "", 14f, Ui.Dim, UiWeight.Medium);
         bayLine.rectTransform.TopBand(0f, 0f, 8f, SendLine);
+        bayLine.enableAutoSizing = true; // a docked ship's name makes the line long
+        bayLine.fontSizeMin = 11f; bayLine.fontSizeMax = 14f;
 
         chip = Ui.Button(sendBox, "", UiButton.Normal, ToggleList, 15f);
         ((RectTransform)chip.transform).TopBand(0f, 0f, 32f, ChipHeight);
@@ -115,23 +118,11 @@ public partial class HoldDrawer
     {
         FleetManager fleet = FleetManager.Active;
         fleetUp = fleet != null;
-        bayCount = 0;
-        bayLoad = 0f;
-        if (ship != null && ship.Assembly != null && ship.Assembly.Design != null)
-        {
-            IReadOnlyList<ShipPart> parts = ship.Assembly.Design.Parts;
-            for (int i = 0; i < parts.Count; i++)
-            {
-                ShipPart p = parts[i];
-                if (p.Kind != PartKind.TransportBay || !p.Built) continue;
-                bayCount++;
-                bayLoad += TransportRules.LoadOf(p);
-            }
-        }
-        hasBay = fleetUp && bayCount > 0;
+        source = TransportBays.SourceFor(fleet, ship);
+        hasBay = source.HasBay;
         if (sendOnly >= 0 && !(amounts[sendOnly] > 0.05f)) sendOnly = -1; // it's all gone: back to none
-        if (!hasBay) { listOpen = false; sendOnly = -1; return fleetUp ? 1 : 0; }
-        bool valid = TransportTargets.Valid(fleet, sendTo);
+        if (!hasBay) { listOpen = false; sendOnly = -1; return fleetUp ? -source.Signature : 0; }
+        bool valid = TransportTargets.Offered(fleet, sendTo);
         if (listOpen || !valid) TransportTargets.Ordered(fleet, targets, targetNames);
         if (!valid) sendTo = TransportTargets.Default(fleet, targets);
         ClampListScroll();
@@ -145,9 +136,11 @@ public partial class HoldDrawer
     float SendHeight()
     {
         if (sendBox == null || !fleetUp) return 0f;
-        if (!hasBay) return 8f + SendLine + 2f;
+        if (!hasBay) return 8f + NoBayHeight + 2f;
         return 64f + ListHeight() + QuoteHeight + 4f + SendButtonHeight + 4f;
     }
+
+    float NoBayHeight => SendLine + 16f * (TransportSource.Lines(source.Why) - 1);
 
     float ListHeight() => listOpen ? Mathf.Max(1, Mathf.Min(targets.Count, VisibleTargets)) * ListRowHeight + 6f : 0f;
 
@@ -165,7 +158,12 @@ public partial class HoldDrawer
         sendAll.gameObject.SetActive(hasBay);
         sendAllMatter.gameObject.SetActive(hasBay && sendOnly >= 0);
         listBox.gameObject.SetActive(hasBay && listOpen);
-        if (!hasBay) return;
+        if (!hasBay)
+        {
+            noBay.text = source.WhyText(FleetManager.Active);
+            noBay.rectTransform.TopBand(0f, 0f, 8f, NoBayHeight);
+            return;
+        }
 
         float y = 64f;
         float list = ListHeight();
@@ -219,19 +217,19 @@ public partial class HoldDrawer
     {
         if (!hasBay || sendBox == null || !sendBox.gameObject.activeInHierarchy) return;
         FleetManager fleet = FleetManager.Active;
-        int me = fleet.Roster.PilotedId;
+        int from = source.ShipId;
 
-        float cooldown = TransportBays.CooldownLeft(ship.Assembly.Design, TransportBays.ReadyAt(me));
-        string bays = bayCount == 1 ? "Transport bay" : bayCount + " Transport bays";
+        float cooldown = source.Cooldown;
         string state = cooldown > 0f ? Ui.Colored("cooling " + cooldown.ToString("0.0", Ui.Culture) + " s", Ui.HexAmber) : Ui.Colored("ready", Ui.HexGood);
-        bayLine.text = bays + "  ·  " + state + "  ·  " + Ui.Num(bayLoad) + " per launch";
+        bayLine.text = source.Label(fleet) + "  ·  " + state + "  ·  " + Ui.Num(source.Load) + (source.Flown ? " per launch" : "");
 
         bool any = sendTo.Kind != UnloadKind.None;
-        ManualLaunchPlan plan = any ? fleet.PlanLaunch(me, sendTo, sendOnly) : default;
+        ManualLaunchPlan plan = any ? fleet.PlanLaunch(from, sendTo, sendOnly) : default;
         bool isPicked = sendOnly >= 0;
-        bool running = isPicked && SendAllQueue.Running(me, sendOnly);
+        int queue = isPicked ? TransportBays.QueueShip(ship, from, sendOnly) : from;
+        bool running = isPicked && SendAllQueue.Running(queue, sendOnly);
         chipName.text = any ? "→ " + TransportTargets.Name(fleet, sendTo) + Ui.Colored("  ·  " + TransportTargets.Distance(plan.Metres), Ui.HexDim) : Ui.Colored("Nowhere to send to", Ui.HexDim);
-        string queued = isPicked ? SendAllQueue.Status(me, sendOnly) : null;
+        string queued = isPicked ? SendAllQueue.Status(queue, sendOnly) : null;
         quote.text = (isPicked ? TransportTargets.Quote(sendTo, plan) : Ui.Colored("Click a matter's squares to pick what to send", Ui.HexDim)) + (queued != null ? "\n" + queued : "");
 
         bool ready = isPicked && plan.CanLaunch;
@@ -254,7 +252,7 @@ public partial class HoldDrawer
             TargetRow row = targetRows[i];
             UnloadTarget t = targets[at];
             if (t.Equals(sendTo)) picked = i;
-            ManualLaunchPlan p = fleet.PlanLaunch(me, t, sendOnly);
+            ManualLaunchPlan p = fleet.PlanLaunch(from, t, sendOnly);
             string soft = t.Equals(sendTo) ? PickedSoft : Ui.HexDim; // the picked row's fill is brighter: its quiet words need more contrast
             row.Name.text = targetNames[at] + Ui.Colored("  ·  " + TransportTargets.Distance(p.Metres), soft);
             row.Cost.text = TransportTargets.Cost(p, soft);
@@ -305,10 +303,7 @@ public partial class HoldDrawer
     {
         FleetManager fleet = FleetManager.Active;
         if (fleet == null || sendOnly < 0) return;
-        int me = fleet.Roster.PilotedId;
-        if (SendAllQueue.Running(me, sendOnly)) { SendAllQueue.Cancel(me); nextPoll = 0f; return; }
-        if (sendTo.Kind == UnloadKind.None) { if (ship != null && ship.Assembly != null) ship.Assembly.Announce(TransportTargets.Nowhere); return; }
-        SendAllQueue.Start(me, sendTo, sendOnly);
+        if (!TransportBays.ToggleSendAll(fleet, ship, sendTo, sendOnly, out string why) && why != null && ship != null && ship.Assembly != null) ship.Assembly.Announce(why);
         nextPoll = 0f;
     }
 
@@ -317,9 +312,7 @@ public partial class HoldDrawer
     {
         FleetManager fleet = FleetManager.Active;
         if (fleet == null || only < 0) return;
-        string why;
-        if (sendTo.Kind == UnloadKind.None) why = TransportTargets.Nowhere;
-        else if (fleet.Launch(fleet.Roster.PilotedId, sendTo, only, out why)) { nextPoll = 0f; return; }
+        if (TransportBays.LaunchShared(fleet, ship, sendTo, only, out string why)) { nextPoll = 0f; return; }
         if (!string.IsNullOrEmpty(why) && ship != null && ship.Assembly != null) ship.Assembly.Announce(why);
     }
 

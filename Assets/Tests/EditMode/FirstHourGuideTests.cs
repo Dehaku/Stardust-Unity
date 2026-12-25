@@ -15,10 +15,10 @@ public class FirstHourGuideTests
 
     [Test] public void EveryGoalOfEveryStartHasAHintWithKnownKeys()
     {
-        var actions = new HashSet<string> { "Clamp", "Fleet", "Hold", "Crafting", "BuildMode", "Map", "Interact", "Fire", "Move", "Vertical", "Roll", "LookAround", "LookHold" };
+        var actions = new HashSet<string> { "Clamp", "Fleet", "Hold", "Arrange", "BuildMode", "Map", "Interact", "Fire", "Move", "Vertical", "Roll", "LookAround", "LookHold" };
         foreach (StartKind start in new[] { StartKind.Standard, StartKind.Nothing, StartKind.Fleet })
             foreach (Goal g in FirstHourPlan.For(start))
-                foreach (GuideState s in new[] { default, Standard(), new GuideState { GrinderId = 2, FlyingClamp = true, FlyingGrinder = true, Building = true, AtTradeStation = true, Want = PartKind.Drill, Order = Matter.Glass, RoomNeeded = 3.2f } })
+                foreach (GuideState s in new[] { default, Standard(), new GuideState { OpsTab = "Make", Want = PartKind.Electrolysis, PartHeld = true, Order = Matter.Steel }, new GuideState { Want = PartKind.Electrolysis, PartOrdered = true, PartStuck = true, MapOpen = true, HasIce = true }, new GuideState { GrinderId = 2, FlyingClamp = true, FlyingGrinder = true, Building = true, AtTradeStation = true, Want = PartKind.Drill, Order = Matter.Glass, RoomNeeded = 3.2f } })
                 {
                     GuideStep step = FirstHourGuide.For(g, s);
                     Assert.IsNotEmpty(step.Hint, g.Title);
@@ -146,5 +146,74 @@ public class FirstHourGuideTests
             foreach (StockOffer o in TradeRules.Generate(0, "home")) if (o.Kind == StockKind.Part && o.Part == k && o.Tier == 1 && o.Lock < 0) sold = true;
             Assert.IsTrue(sold, k.ToString());
         }
+    }
+
+    [Test] public void AMenusTabIsNamedInFullAndTheWayToItSaid()
+    {
+        var s = Standard(); s.Want = PartKind.Drill;
+        StringAssert.Contains("{Arrange}", FirstHourGuide.For(Of(FirstHourGoal.MakePart), s).Hint);
+        StringAssert.Contains("switch to its 'Parts' tab", FirstHourGuide.For(Of(FirstHourGoal.MakePart), s).Hint);
+        s.OpsTab = "Make";
+        StringAssert.Contains("Switch to the 'Parts' tab at the top of the Operations menu", FirstHourGuide.For(Of(FirstHourGoal.MakePart), s).Hint);
+        s.OpsTab = "Parts";
+        StringAssert.StartsWith("Pick the", FirstHourGuide.For(Of(FirstHourGoal.MakePart), s).Hint);
+        foreach (StartKind start in new[] { StartKind.Standard, StartKind.Nothing })
+            foreach (Goal g in FirstHourPlan.For(start))
+                foreach (string tab in new[] { "Make", "Parts", "Scan" }) StringAssert.DoesNotContain(" " + tab + " tab", g.Hint);
+    }
+
+    [Test] public void TheElectrolysisIsOrderedOrBoughtThenPlaced()
+    {
+        Goal g = Of(FirstHourGoal.BuildElectrolysis);
+        var s = Standard(); s.Want = PartKind.Electrolysis;
+        Assert.AreEqual(FirstHourGuide.PartOrderKey(PartKind.Electrolysis), FirstHourGuide.For(g, s).Glow[0]);
+        s.PartOrdered = true;
+        Assert.AreEqual(GuideMark.None, FirstHourGuide.For(g, s).Mark);
+        s.PartStuck = true;
+        Assert.AreEqual(GuideMark.TradeStation, FirstHourGuide.For(g, s).Mark, "no Titanium: buy it");
+        s.AtTradeStation = true;
+        Assert.AreEqual(FirstHourGuide.PartBuyKey(PartKind.Electrolysis), FirstHourGuide.For(g, s).Glow[0]);
+        s.PartHeld = true;
+        StringAssert.Contains("{BuildMode}", FirstHourGuide.For(g, s).Hint);
+        s.Building = true;
+        Assert.AreEqual(FirstHourGuide.BuildTileKey(PartKind.Electrolysis), FirstHourGuide.For(g, s).Glow[0]);
+        s.Want = null;
+        StringAssert.Contains("finishing", FirstHourGuide.For(g, s).Hint);
+    }
+
+    [Test] public void WhatToScanForFollowsTheGoal()
+    {
+        Assert.AreEqual(Matter.Silicon, FirstHourGuide.ScanFor(FirstHourGoal.ScanSilicon));
+        Assert.AreEqual(Matter.WaterIce, FirstHourGuide.ScanFor(FirstHourGoal.GetOxygen));
+        Assert.IsNull(FirstHourGuide.ScanFor(FirstHourGoal.VisitHome));
+        Assert.IsTrue(ScanRules.Scannable(Matter.Silicon) && ScanRules.Scannable(Matter.WaterIce));
+        Assert.AreEqual(FirstHourGuide.ScanKey, FirstHourGuide.For(Of(FirstHourGoal.ScanSilicon), Standard()).Glow[0]);
+        var s = Standard(); s.Scanning = true;
+        Assert.IsEmpty(FirstHourGuide.For(Of(FirstHourGoal.ScanSilicon), s).Glow);
+    }
+
+    [Test] public void TheOpenMapPointsAtAlign()
+    {
+        var s = Standard(); s.MapOpen = true;
+        GuideStep step = FirstHourGuide.For(Of(FirstHourGoal.VisitHome), s);
+        CollectionAssert.AreEqual(new[] { FirstHourGuide.MapAlignKey }, step.Glow);
+        StringAssert.Contains("Align", step.Hint);
+    }
+
+    [Test] public void OreIsSoldFromAnyShipThatSharesTheGrindersHold()
+    {
+        var s = Standard(); s.SharesGrinder = true;
+        CollectionAssert.Contains(FirstHourGuide.For(Of(FirstHourGoal.Sell), s).Glow, FirstHourGuide.HoldTabKey);
+    }
+
+    [Test] public void LowPowerWarnsOnceOnTheWayDown()
+    {
+        Assert.AreEqual(0, HudStripRules.PowerWarningAfter(0, 50f, 0.2f), "charging up again");
+        Assert.AreEqual(0, HudStripRules.PowerWarningAfter(0, -50f, 0.5f));
+        Assert.AreEqual(1, HudStripRules.PowerWarningAfter(0, -50f, 0.24f));
+        Assert.AreEqual(1, HudStripRules.PowerWarningAfter(1, 50f, 0.26f), "it wavers: no second warning");
+        Assert.AreEqual(2, HudStripRules.PowerWarningAfter(1, -50f, 0.02f));
+        Assert.AreEqual(2, HudStripRules.PowerWarningAfter(2, 50f, 0.1f));
+        Assert.AreEqual(0, HudStripRules.PowerWarningAfter(2, 50f, 0.31f));
     }
 }

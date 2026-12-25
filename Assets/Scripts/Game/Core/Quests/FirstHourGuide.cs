@@ -21,6 +21,8 @@ public enum GuideMark
 public struct GuideState
 {
     public bool FlyingClamp, FlyingGrinder, HoldingRock;
+    /// <summary>The flown ship is docked to Grinder 1 and shares its hold: the ore can be sold from here too.</summary>
+    public bool SharesGrinder;
     /// <summary>Grinder 1's hold has no room left, so it has stopped.</summary>
     public bool GrinderFull;
     /// <summary>Grinder 1 can be anchored now (or its panel will say why not).</summary>
@@ -43,6 +45,17 @@ public struct GuideState
     public float RoomNeeded;
     /// <summary>The next material to order for the Survey camp; null once both are ordered.</summary>
     public Matter? Order;
+    /// <summary>The Operations menu's tab that is showing ("Parts"); null while the menu is closed.</summary>
+    public string OpsTab;
+    /// <summary>The part of the goal waits in a hold; or it is ordered; or it is ordered but no machine has worked for a while.</summary>
+    public bool PartHeld, PartOrdered, PartStuck;
+    /// <summary>A Sensor Array is charging a scan.</summary>
+    public bool Scanning;
+    /// <summary>There is Water ice in a hold.</summary>
+    public bool HasIce;
+    public bool MapOpen;
+    /// <summary>The flown ship is turning to something, or holds its nose on it (Align).</summary>
+    public bool Aligning;
 }
 
 /// <summary>One moment of guiding: the hint, what is marked, and which controls glow (the first that shows).</summary>
@@ -77,7 +90,19 @@ public static class FirstHourGuide
     public static string MatterCardKey(Matter matter) => "ops:matter:" + matter;
     public static string MatterOrderKey(Matter matter) => "ops:makeorder:" + matter;
     public static string BuildTileKey(PartKind kind) => "build:tile:" + kind;
-    public const string EasyJobKey = "quest:accept:easy", JobKey = "quest:accept", BlueprintBuyKey = "quest:blueprint:buy", BlueprintsKey = "quest:blueprints";
+    public const string EasyJobKey = "quest:accept:easy", JobKey = "quest:accept", BlueprintsKey = "quest:blueprints";
+    public static string BlueprintBuyKey(PartKind kind) => "quest:blueprint:buy:" + kind;
+    public static string BlueprintRowKey(PartKind kind) => "quest:blueprint:row:" + kind;
+    public const string ScanKey = "ops:scan", MapAlignKey = "map:align";
+
+    /// <summary>What to scan for now (null: nothing in particular): the Scan tab picks it by itself.</summary>
+    public static Matter? ScanFor(FirstHourGoal goal) => goal == FirstHourGoal.ScanSilicon ? Matter.Silicon : goal == FirstHourGoal.GetOxygen ? Matter.WaterIce : (Matter?)null;
+
+    /// <summary>What to do in a tab of the Operations menu, with the way there first when it isn't open on that tab.</summary>
+    static string InTab(string tab, in GuideState s, string todo) =>
+        s.OpsTab == tab ? todo
+        : s.OpsTab != null ? "Switch to the '" + tab + "' tab at the top of the Operations menu. " + todo
+        : "Press {Arrange} for the Operations menu and switch to its '" + tab + "' tab. " + todo;
 
     static readonly string[] none = new string[0];
 
@@ -112,7 +137,7 @@ public static class FirstHourGuide
                 if (s.GrinderFull)
                 {
                     const string full = "Grinder 1's hold is full, so it has stopped. ";
-                    if (!s.FlyingGrinder)
+                    if (!s.FlyingGrinder && !s.SharesGrinder)
                     {
                         step = TakeControls(step, "Grinder 1", s.GrinderId, GuideMark.GrinderShip, "Then sell some ore to make room.");
                         step.Hint = full + step.Hint;
@@ -127,7 +152,7 @@ public static class FirstHourGuide
 
             case FirstHourGoal.Sell:
                 if (s.GrinderId == 0) { step.Mark = GuideMark.TradeStation; break; } // the (Almost) Nothing start flies its ore there
-                if (!s.FlyingGrinder) return TakeControls(step, "Grinder 1", s.GrinderId, GuideMark.GrinderShip, "The ore is in its hold, and its Transport bay can send it.");
+                if (!s.FlyingGrinder && !s.SharesGrinder) return TakeControls(step, "Grinder 1", s.GrinderId, GuideMark.GrinderShip, "The ore is in its hold, and its Transport bay can send it.");
                 step.Glow = new[] { HoldSendKey, HoldSquaresKey, HoldTabKey };
                 break;
 
@@ -154,43 +179,88 @@ public static class FirstHourGuide
                 if (!s.AtTradeStation) { step.Mark = GuideMark.TradeStation; break; }
                 if (s.Want is PartKind buy)
                 {
-                    step.Hint = "In the Parts tab, pick the " + PartDef.Of(buy).Name + " and press Buy. If your credits or your hold run short, sell some ore first.";
+                    step.Hint = InTab("Parts", s, "Pick the " + PartDef.Of(buy).Name + " and press Buy. If your credits or your hold run short, sell some ore first.");
                     step.Glow = new[] { PartBuyKey(buy), PartCardKey(buy), OpsTabKey("Parts") };
                 }
                 break;
 
             case FirstHourGoal.BuildMachines:
             case FirstHourGoal.BuildGift:
-                if (s.Building && s.Want is PartKind place)
-                {
-                    step.Hint = !s.WantInHand ? "Pick the " + PartDef.Of(place).Name + " in the catalog."
-                        : place == PartKind.SensorArray ? "Point at the top of your ship and click to place the Sensor Array."
-                        : place == PartKind.Drill ? "Point at the front of your ship and click to place the Drill, facing ahead."
-                        : "Point at a free side of your ship and click to place the " + PartDef.Of(place).Name + ".";
-                    if (!s.WantInHand) step.Glow = new[] { BuildTileKey(place) };
-                }
+                if (s.Building && s.Want is PartKind place) step = Place(step, place, s.WantInHand);
                 else if (s.Want == null) step.Hint = "Your builder drones are finishing them. Stay close until they are done.";
                 break;
 
             case FirstHourGoal.MakePart:
                 if (s.RoomNeeded > 0f) { step.Hint = "The council has materials for you. Make " + System.Math.Ceiling(s.RoomNeeded) + " Mass of room in your hold: sell or send some cargo."; break; }
-                if (s.Want is PartKind order) step.Glow = new[] { PartOrderKey(order), PartCardKey(order), OpsTabKey("Parts") };
-                else step.Hint = "Both are ordered. Watch them being made in Operations ({Crafting}), Make tab.";
+                if (s.Want is PartKind order)
+                {
+                    step.Hint = InTab("Parts", s, "Pick the " + PartDef.Of(order).Name + " and press Order. The council gave you all it takes, and your machines do the rest.");
+                    step.Glow = new[] { PartOrderKey(order), PartCardKey(order), OpsTabKey("Parts") };
+                }
+                else step.Hint = "Both are ordered. " + InTab("Make", s, "Your machines make the materials first, then the parts.");
                 break;
 
             case FirstHourGoal.BuyBlueprint:
                 step.Mark = GuideMark.QuestStation;
-                step.Glow = new[] { BlueprintBuyKey, BlueprintsKey };
+                if (s.AtQuestStation) step.Hint = "Press {Interact}, pick the Electrolysis in the station's blueprint list and press Buy. If your credits run short, sell some ore first.";
+                step.Glow = new[] { BlueprintBuyKey(PartKind.Electrolysis), BlueprintRowKey(PartKind.Electrolysis), BlueprintsKey };
+                break;
+
+            case FirstHourGoal.BuildElectrolysis:
+                if (!(s.Want is PartKind own)) { step.Hint = "Your builder drones are finishing it. Stay close until they are done."; break; }
+                if (s.PartHeld)
+                {
+                    step.Hint = "The " + PartDef.Of(own).Name + " is in your hold. Press {BuildMode} to build, and place it anywhere on the ship you fly.";
+                    if (s.Building) step = Place(step, own, s.WantInHand);
+                }
+                else if (s.AtTradeStation)
+                {
+                    step.Hint = InTab("Parts", s, "Pick the " + PartDef.Of(own).Name + " and press Buy, or Order one from your own Factory.");
+                    step.Glow = new[] { PartBuyKey(own), PartCardKey(own), OpsTabKey("Parts") };
+                }
+                else if (s.PartStuck)
+                {
+                    step.Hint = "Your Factory waits for materials: it takes Copper, Titanium and a little Aluminum. Mine some, or buy a finished one at the marked trade station.";
+                    step.Mark = GuideMark.TradeStation;
+                }
+                else if (s.PartOrdered) step.Hint = "It is ordered. " + InTab("Make", s, "Your machines make the materials first, then the part.");
+                else
+                {
+                    step.Hint = InTab("Parts", s, "Pick the " + PartDef.Of(own).Name + " and press Order: you have its blueprint now.");
+                    step.Glow = new[] { PartOrderKey(own), PartCardKey(own), OpsTabKey("Parts") };
+                }
+                break;
+
+            case FirstHourGoal.ScanSilicon:
+                if (s.Scanning) { step.Hint = "The Sensor Array is charging the scan. It takes 10 seconds, or longer when power is short."; break; }
+                step.Hint = "Glass is made of Silicon, Oxygen and Calcium. " + InTab("Scan", s, "Silicon is picked for you: press Scan. The bodies that hold it answer with a green pulse.");
+                step.Glow = new[] { ScanKey, OpsTabKey("Scan") };
+                break;
+
+            case FirstHourGoal.GetOxygen:
+                if (s.HasIce) { step.Hint = "Your Electrolysis is splitting the Water ice into Oxygen. Keep it powered, and bring more ice if this runs out."; break; }
+                if (s.Scanning) { step.Hint = "The Sensor Array is charging the scan. Bodies with Water ice will answer with a green pulse: drill or grind one."; break; }
+                if (s.OpsTab == "Scan")
+                {
+                    step.Hint = "Water ice is picked for you: press Scan, then drill or grind a body that answers with a green pulse.";
+                    step.Glow = new[] { ScanKey };
+                }
                 break;
 
             case FirstHourGoal.VisitHome:
                 step.Mark = GuideMark.HomePlanet;
+                if (s.MapOpen)
+                {
+                    step.Hint = "This is the home planet. Press Align: the map closes and your ship turns to face it. Then fly there.";
+                    step.Glow = new[] { MapAlignKey };
+                }
+                else if (s.Aligning) step.Hint = "Your ship turns to face the home planet. Then fly ahead, or warp if you have a Warp Drive, and slow down before you arrive.";
                 break;
 
             case FirstHourGoal.SurveyCamp:
                 if (s.Order is Matter make)
                 {
-                    step.Hint = "Open Operations ({Crafting}), Make tab, pick " + MatterInfo.DisplayName(make) + " and order " + SurveyNeed(make).ToString("0") + ". Your machines make it from raw ore.";
+                    step.Hint = InTab("Make", s, "Pick " + MatterInfo.DisplayName(make) + " and order " + SurveyNeed(make).ToString("0") + ". Your machines make it from " + (make == Matter.Glass ? "Silicon, Oxygen and Calcium." : "Iron and Carbon."));
                     step.Glow = new[] { MatterOrderKey(make), MatterCardKey(make), OpsTabKey("Make") };
                     break;
                 }
@@ -198,6 +268,18 @@ public static class FirstHourGuide
                 step.Hint = "When the Steel and Glass are made, dock at the engine site on the home planet and hand them over. It is the first piece of the Celestial Engine.";
                 break;
         }
+        return step;
+    }
+
+    /// <summary>In build mode: pick the part, then where it goes.</summary>
+    static GuideStep Place(GuideStep step, PartKind part, bool inHand)
+    {
+        string name = PartDef.Of(part).Name;
+        step.Hint = !inHand ? "Pick the " + name + " in the catalog."
+            : part == PartKind.SensorArray ? "Point at the top of your ship and click to place the Sensor Array."
+            : part == PartKind.Drill ? "Point at the front of your ship and click to place the Drill, facing ahead."
+            : "Point at a free side of your ship and click to place the " + name + ".";
+        if (!inHand) step.Glow = new[] { BuildTileKey(part) };
         return step;
     }
 

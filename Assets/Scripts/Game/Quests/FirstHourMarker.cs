@@ -58,6 +58,9 @@ public sealed class FirstHourMarker : MonoBehaviour
     /// <summary>A line is drawn from here to there this frame (screen pixels): from the objective under the pointer to what it is about. Null: none.</summary>
     public (Vector2 from, Vector2 to)? Pointer { get; set; }
 
+    /// <summary>How strong the line is drawn, 0 to 1.</summary>
+    public float PointerAlpha { get; set; } = 1f;
+
     RectTransform canvasRect, root, square, pin, line, lineHead;
     Image[] lineImages;
     TMP_Text label;
@@ -147,7 +150,7 @@ public sealed class FirstHourMarker : MonoBehaviour
         line.sizeDelta = new Vector2(Mathf.Max(0f, (end - from).magnitude - 10f), 3f);
         lineHead.position = end;
         lineHead.localRotation = Quaternion.Euler(0f, 0f, angle - 90f);
-        float alpha = 0.55f + 0.45f * Mathf.Sin(Time.unscaledTime * 7f);
+        float alpha = (0.55f + 0.45f * Mathf.Sin(Time.unscaledTime * 7f)) * PointerAlpha;
         foreach (Image i in lineImages) i.canvasRenderer.SetAlpha(alpha);
     }
 

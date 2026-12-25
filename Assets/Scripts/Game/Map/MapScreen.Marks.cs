@@ -212,7 +212,8 @@ public sealed partial class MapScreen
             Vector3 at = Rel(w.ThingAt);
             Color32 colour = Px(w.Colour, 0.95f);
             if (there || pick.Kind == MapPickKind.Body) sprites.Sprite(at, there ? MarkerReach(pick) + 4f : 7f, MapBatch.SpriteRing, 0f, 0f, colour);
-            else if (w.Key.Kind == WaypointKind.Job || w.Key.Kind == WaypointKind.FirstHour) sprites.Sprite(at, 4.5f, MapBatch.SpriteSquare, 0f, 0f, colour);
+            else if (w.Key.Kind == WaypointKind.FirstHour) sprites.Sprite(at, 13f + 4f * Mathf.Sin(Time.unscaledTime * 5f), MapBatch.SpriteRing, 0f, 0f, colour); // it breathes: the one to look at
+            else if (w.Key.Kind == WaypointKind.Job) sprites.Sprite(at, 4.5f, MapBatch.SpriteSquare, 0f, 0f, colour);
             else sprites.Sprite(at, 6f, MapBatch.SpriteDiamond, 0f, 0f, colour);
         }
     }

@@ -59,7 +59,7 @@ public sealed partial class QuestPanel
         int sig;
         unchecked
         {
-            sig = (shownPoints * 31 + shop.UnlockedSlots) * 2 + (player.Creative ? 1 : 0);
+            sig = ((shownPoints * 31 + shop.UnlockedSlots) * 2 + (player.Creative ? 1 : 0)) * 31 + (FirstHourRunner.WantedBlueprint.HasValue ? 1 : 0);
             for (int i = 0; i < shop.Offers.Count; i++) sig = sig * 31 + (state.Blueprints.Has(shop.Offers[i].Part, shop.Offers[i].Tier) ? 1 : 0);
         }
         if (sig != shopSig)
@@ -67,7 +67,10 @@ public sealed partial class QuestPanel
             shopSig = sig;
             Empty(shopList);
             shopRows.Clear();
-            for (int i = 0; i < shop.Offers.Count; i++) shopRows.Add(MakeShopRow(player, state, shop, shop.Offers[i]));
+            // What the First Hour's goal is about comes first.
+            foreach (bool wanted in new[] { true, false })
+                for (int i = 0; i < shop.Offers.Count; i++)
+                    if (IsWanted(shop.Offers[i]) == wanted) shopRows.Add(MakeShopRow(player, state, shop, shop.Offers[i]));
         }
         if (picked == null) picked = FirstPick(player, state, shop);
         for (int i = 0; i < shopRows.Count; i++)
@@ -97,6 +100,7 @@ public sealed partial class QuestPanel
         colors.highlightedColor = new Color(1.3f, 1.3f, 1.3f); colors.selectedColor = Color.white;
         button.colors = colors;
         button.onClick.AddListener(() => { UiSkin.Click(); Pick(part); LetGo(); });
+        if (offer.Tier == 1) GuideTag.Set(button, FirstHourGuide.BlueprintRowKey(offer.Part));
 
         TMP_Text name = Ui.Label(row, part.Name, 17f, owned ? Ui.Faint : open ? Ui.Text : Ui.Dim, UiWeight.Bold);
         r.Name = name.rectTransform;
@@ -128,9 +132,12 @@ public sealed partial class QuestPanel
 
     static string PointsText(int n) => n + (n == 1 ? " point" : " points");
 
-    /// <summary>What to show first: the target when it is sold here, else the dearest that can be bought now, else the cheapest open one, else the first locked one.</summary>
+    static bool IsWanted(StockOffer o) => o.Tier == 1 && o.Part == FirstHourRunner.WantedBlueprint;
+
+    /// <summary>What to show first: the First Hour's, else the target when it is sold here, else the dearest that can be bought now, else the cheapest open one, else the first locked one.</summary>
     static PartType? FirstPick(Player player, PlayerState state, StationTrade shop)
     {
+        foreach (StockOffer o in shop.Offers) if (IsWanted(o)) return new PartType(o.Part, o.Tier);
         PartType? best = null, cheapest = null, locked = null;
         int bestPrice = 0, lowPrice = int.MaxValue;
         foreach (StockOffer o in shop.Offers)
@@ -187,7 +194,6 @@ public sealed partial class QuestPanel
         status = Ui.Label(column, "", 16f, Ui.Dim, UiWeight.SemiBold);
         status.rectTransform.BottomBand(Inset, Inset, 51f, 24f);
         buy = Act(column, "Buy", UiButton.Primary, ClickBuy, 18f);
-        GuideTag.Set(buy, FirstHourGuide.BlueprintBuyKey);
         ((RectTransform)buy.transform).Anchors(Vector2.zero, Vector2.zero, new Vector2(Inset, 12f), new Vector2(Inset + 168f, 46f));
         sureBuy = new ConfirmClick(buy, "Buy", Buy, null, 0f);
         target = Act(column, "Set as target", UiButton.Normal, () => { if (picked is PartType part) QuestDesk.ToggleTarget(stationKey, part); }, 17f);
@@ -225,6 +231,7 @@ public sealed partial class QuestPanel
         {
             detailSig = sig;
             Describe(part, offer, cost, full);
+            GuideTag.Set(buy, part.Tier == 1 ? FirstHourGuide.BlueprintBuyKey(part.Kind) : null); // it glows only while it buys the right one
         }
         if (pictured != part || !picture.Ready) TakePicture(player, part);
 

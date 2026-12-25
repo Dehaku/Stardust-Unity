@@ -167,7 +167,7 @@ public class TransportDrones : MonoBehaviour
                 SoldCredits += receipt.TotalCredits;
                 Note($"{NameOf(d.FromId)}'s drone sold {receipt.TotalMass:0.#} Mass at {dest.StationName} for {receipt.TotalCredits:N0} cr");
                 Debug.Log($"[Stardust] A drone sold {receipt.TotalMass:0.#} Mass at {dest.StationName} for {receipt.TotalCredits} credits.");
-                if (fleet != null && fleet.Roster.Resolve(d.FromId) == fleet.Roster.PilotedId) p.Say($"Transport drone sold {receipt.TotalMass:0.#} Mass at {dest.StationName} for {receipt.TotalCredits:N0} cr");
+                if (TransportBays.SharesFlownHold(fleet, d.FromId)) p.Say($"Transport drone sold {receipt.TotalMass:0.#} Mass at {dest.StationName} for {receipt.TotalCredits:N0} cr");
             }
             if (receipt.PoolShort && d.Mass > 0.01f)
             {
@@ -204,7 +204,7 @@ public class TransportDrones : MonoBehaviour
         {
             string did = EngineDropOff.Describe(drop);
             Note($"{sender}'s drone {did} at the {EngineDropOff.SiteName}");
-            if (fleet != null && fleet.Roster.Resolve(d.FromId) == fleet.Roster.PilotedId) p.Say($"Transport drone {did}");
+            if (TransportBays.SharesFlownHold(fleet, d.FromId)) p.Say($"Transport drone {did}");
             if (drop.ContractFilled) p.Say("Council contract filled by a Transport drone");
         }
         if (d.Mass < 0.01f) return true;

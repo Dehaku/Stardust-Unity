@@ -196,7 +196,7 @@ public sealed partial class MapScreen
         string why = WaypointMenu.WhyNotAlign(ship) ?? (PickAt(pick, out _) ? null : "It is gone");
         if (why != null) { Say(why); return; }
         PickAt(pick, out GalacticPosition at);
-        ShipAlign.For(ship).Begin(at);
+        AlignAndLook(ship, ShipAlign.For(ship), at);
     }
 
     /// <summary>Cuts a loaded moon or planet in two through its middle, on a plane that holds the line from the home planet.</summary>

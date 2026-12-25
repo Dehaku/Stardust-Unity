@@ -22,7 +22,6 @@ public sealed partial class FirstHourRunner : MonoBehaviour
         "It starts small. A grinder, two clamp ships to feed it, a tug to move them, a field of rocks, and a trade station in sight. Turn rock into credits, credits into ships, and ships into the engine that saves us.";
 
     static FirstHourRunner instance;
-    static readonly PartKind[] partKinds = (PartKind[])Enum.GetValues(typeof(PartKind));
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics() { instance = null; ForgetGuide(); }
@@ -167,7 +166,10 @@ public sealed partial class FirstHourRunner : MonoBehaviour
             JobsTakenDelta = jobs - lastJobs,
             SensorMade = sensors > lastSensors,
             DrillMade = drills > lastDrills,
-            BlueprintTiers = BlueprintTiers(state),
+            ElectrolysisKnown = state.Blueprints.Top(PartKind.Electrolysis) > 0 || Player.Active.Creative,
+            ElectrolysisBuilt = OnShips(fleet, PartKind.Electrolysis, false) > 0,
+            SiliconScanned = ScannedFor(Matter.Silicon),
+            OxygenHeld = InHolds(Matter.Oxygen),
             HomePlanetKm = HomeKm(flown),
             SurveyDone = engine != null && engine.Done(EngineSection.SurveyCamp),
             SurveyGiven = SurveyGiven(engine),
@@ -227,11 +229,33 @@ public sealed partial class FirstHourRunner : MonoBehaviour
         return sum;
     }
 
-    static int BlueprintTiers(PlayerState state)
+    /// <summary>Any ship's Sensor Array sent its last scan pulse out for this.</summary>
+    static bool ScannedFor(Matter matter)
     {
-        int sum = 0;
-        foreach (PartKind k in partKinds) sum += state.Blueprints.Top(k);
-        return sum;
+        List<Ship> all = Ship.All;
+        for (int i = 0; i < all.Count; i++)
+        {
+            SensorArray s = all[i] != null && all[i].isActiveAndEnabled ? all[i].Sensor : null;
+            if (s != null && s.HasScanned && s.LastScan.Matter == matter) return true;
+        }
+        return false;
+    }
+
+    static bool Charging()
+    {
+        List<Ship> all = Ship.All;
+        for (int i = 0; i < all.Count; i++) if (all[i] != null && all[i].isActiveAndEnabled && all[i].Sensor != null && all[i].Sensor.Scanning) return true;
+        return false;
+    }
+
+    /// <summary>How much of a matter the ships near enough to be simulated hold; docked ships that share one hold are one (the most any hold has).</summary>
+    static double InHolds(Matter matter)
+    {
+        double most = 0.0;
+        List<Ship> all = Ship.All;
+        for (int i = 0; i < all.Count; i++)
+            if (all[i] != null && all[i].isActiveAndEnabled && all[i].Hold != null) most = Math.Max(most, all[i].Hold.Amount(matter));
+        return most;
     }
 
     static bool AnyFetchOrder(FleetRoster roster)

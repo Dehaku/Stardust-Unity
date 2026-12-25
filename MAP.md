@@ -42,6 +42,8 @@ data sweeps, its warp button, or anything it draws. Positions on the map follow 
   too; Rename (an automatic one gets a named copy and keeps working). They hold a galactic position and don't follow things that move.
 - **The panel on the right** has the selected thing, Align, Warp, the toggles, the scan range and a mass filter (a two-knob slider).
   A selected star also gets a scoop card (`ScoopTable`).
+- **Align closes the map** (the user, 2026-12-25): from the panel, T or the menu, the ship starts turning, the map closes and the camera looks ahead with the ship (`AlignAndLook`).
+- **The First Hour's banner** (`MapScreen.Goal.cs`) shows the goal and hint at the top. For the home planet goal the map opens on that planet, selected (FIRSTHOUR.md).
 - **The right-click menu** (`MapScreen.Menu.cs`, 2026-12-22): a tap of the right button on a thing: Align, Warp, Centre the map here, and what the
   Celestial Engine's sections add (`MenuExtras`: Scan matter, and the Planet laser on a loaded moon or planet). Holding the button still orbits.
   One list, `MapScreen.OptionsOf`, feeds this menu and the one a right-click on a body opens in flight (`WaypointMenu`, 2026-12-24): add options there. What needs

@@ -125,16 +125,5 @@ public partial class GameHud
         if (promptEdge != null) promptEdge.color = new Color(color.r, color.g, color.b, 0.45f);
     }
 
-    const float TargetWidth = 380f;
-
-    /// <summary>The target readout's card fits its text.</summary>
-    void LayTarget()
-    {
-        if (targetCard == null) return;
-        bool on = targetText.gameObject.activeSelf && targetText.text.Length > 0;
-        if (targetCard.gameObject.activeSelf != on) targetCard.gameObject.SetActive(on);
-        if (!on) return;
-        targetCard.anchoredPosition = targetText.rectTransform.anchoredPosition + new Vector2(-16f, 12f);
-        targetCard.sizeDelta = new Vector2(TargetWidth + 32f, targetText.preferredHeight + 24f);
-    }
+    const float TargetWidth = 380f; // the target readout's and the scan's text (their cards: LayCards)
 }

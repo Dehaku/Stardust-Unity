@@ -47,6 +47,14 @@ selling, Fetch, anchoring, jobs, blueprints).
 - **The controls, once** (2026-12-25): right after the undocking, a short checklist of the flight keys, the camera button and the steering button. Only here; keep it light.
 - **One marker for ships docked together** (2026-12-25), so nothing covers the blinking one (FLEET.md).
 - **A full grinder is said** (2026-12-25): during the grinding goals the hint, the glow and a notice send the player to sell its ore.
+- **Three goals for glass** (2026-12-25), after the blueprint: build an Electrolysis, scan for Silicon, get Oxygen from Water ice (a scan, or a comet). The blueprint to buy is the
+  Electrolysis: first in the station's list and picked.
+- **The Parts tab ignores Trade stations during the craft goal only** (`FirstHourRunner.HidesShop`): a shop there hides the ordering it teaches.
+- **Name a menu and its tab in full:** "switch to the 'Make' tab in the Operations menu", never "Make tab" (it reads as "make a tab"). Operations is opened with Tab (`{Arrange}`), not J.
+- **The line to a control shows by itself** for about 1.5 s when another control starts to glow, then fades.
+- **The map guides too:** for the home planet goal it opens on the planet, a banner has the goal and hint, and Align glows. The Celestial Engine's marker is kept off (HUD and map) until that
+  goal is done, then it comes on and can be switched as any other (`HidesEngine`).
+- **Hard hits break no parts during the First Hour** (`ProtectsShips`); a notice says what would have happened. Not while the player has it hidden.
 - **The last goal always guides to ordering the Steel and Glass,** even when they are in the hold.
 
 ## Decided by Claude (2026-12-22), open to change
@@ -76,7 +84,7 @@ These were my calls, made while the user was away. Change any of them freely.
 - A game started any other way (Play pressed in the editor, a ship reset) keeps the old six ships and has no First Hour.
 
 ## The goals
-Standard and Fleet (17 goals, 4,200 credits in all):
+Standard and Fleet (20 goals, 5,100 credits in all):
 
 | # | Chapter | Goal | Reward |
 |---|---|---|---|
@@ -85,7 +93,7 @@ Standard and Fleet (17 goals, 4,200 credits in all):
 | 3 | | Grab a small rock with Clamp 1 (any rock) | 100 |
 | 4 | | Bring the rock to Grinder 1 (within 45 m; no docking) | 150 |
 | 5 | | Feed the rock into Grinder 1 (200 Mass ground) | 200 |
-| 6 | | Sell the ore from Grinder 1 (fly it, HOLD tab, pick an ore, Send) | 200 |
+| 6 | | Sell the ore from Grinder 1 (from it, or a ship docked to it: HOLD tab, pick an ore, Send) | 200 |
 | 7 | Let the machines work | Order a Clamp ship to Fetch rocks | 150 |
 | 8 | | Anchor Grinder 1 (no need to undock the Tug while Grinder 1 is the one flown) | 100 |
 | 9 | | Grind 2,000 Mass | 400 |
@@ -94,11 +102,14 @@ Standard and Fleet (17 goals, 4,200 credits in all):
 | 12 | | Build the three machines | 200 |
 | 13 | | Craft a Sensor Array and a Drill (the council's gift) | 400 |
 | 14 | | Build the Sensor Array and the Drill | 200 |
-| 15 | | Buy a blueprint at a quest station | 300 |
-| 16 | Our star is dying | Visit the home planet (within 2 km of its surface) | 500 |
-| 17 | | Build the Survey camp (300 Steel and 100 Glass, handed over at the engine site) | 1000 |
+| 15 | What glass is made of | Buy the Electrolysis blueprint | 300 |
+| 16 | | Build an Electrolysis (made, or bought at a Trade station) | 200 |
+| 17 | | Scan for Silicon | 200 |
+| 18 | | Get Oxygen from Water ice (35 Mass, enough for the camp's Glass) | 300 |
+| 19 | Our star is dying | Visit the home planet (within 2 km of its surface) | 500 |
+| 20 | | Build the Survey camp (300 Steel and 100 Glass, handed over at the engine site) | 1000 |
 
-(Almost) Nothing has 11 goals: drill 100 Mass (50), sell your ore at the trade station (150), drill 1,000 Mass (300), then the same goals from 10 on.
+(Almost) Nothing has 14 goals: drill 100 Mass (50), sell your ore at the trade station (150), drill 1,000 Mass (300), then the same goals from 10 on.
 
 ## How it works
 - **Rules** (Stardust.Core, no UnityEngine): `Core/Quests/FirstHour.cs`, tested in `Tests/EditMode/FirstHourTests.cs` and
@@ -106,7 +117,7 @@ Standard and Fleet (17 goals, 4,200 credits in all):
   - `FirstHourPlan.For(start)` gives the goals.
   - `FirstHour.Advance(facts, completed)` moves on and adds the rewards paid. Several "state" goals (undocked, latched) can complete in one
     call. Amounts such as Mass ground count only from when their goal began.
-  - `FirstHourData.version` is 4: `StepOf` puts an older save at the same goal (without the controls goal when it was past the undocking), or at the machines goal when it was at the blueprint or Factory goal. Raise the version when a goal is put in or taken out.
+  - `FirstHourData.version` is 5: `StepOf` puts an older save at the same goal (without the controls goal when it was past the undocking, and without the three glass goals when it was past the blueprint), or at the machines goal when it was at the blueprint or Factory goal. Raise the version when a goal is put in or taken out.
   - `FirstHourGuide` (Core, tested in `FirstHourGuideTests.cs`): for a goal and how things stand (`GuideState`), the hint, the mark and the keys of the
     controls to light up, from the last thing to press back to the first. Change what the player is told here.
   - `CouncilGift` (Core): the gift's elements, worked out from the recipes plus a quarter.
@@ -126,7 +137,7 @@ Standard and Fleet (17 goals, 4,200 credits in all):
     - the controls: the ship's own key map every frame (`WatchControls`), so rebound keys count; the mouse buttons must be held 0.35 s;
     - Fetch: `OrderKind.FetchForGrinder`;
     - anchoring: `Anchor.Anchored`;
-    - blueprints: the sum of `Blueprints.Top`;
+    - blueprints: `Blueprints.Top(Electrolysis)`; the scan: any `Ship.Sensor.LastScan`; Oxygen: the most any hold has had since the goal began;
     - grinding, harvesting and selling: the totals `HarvestLog.TotalGround`, `TotalHarvested` and `CargoSale.TotalCredits`;
     - jobs: `JobLog.AcceptedCount`; parts made: `JobLog.MadeOf(kind)`; machines, sensors and drills: the parts of every ship's design, and the holds; the Survey camp: `StationBook.Engine`;
     - the home planet: the cell (0,0,0) body in the home planet's Mass range.
@@ -136,6 +147,7 @@ Standard and Fleet (17 goals, 4,200 credits in all):
   - **In the world:** `FirstHourMarker` marks a body (`MarkBody`), a place (`MarkPlace`) or something on a ship (`MarkOn`, a transform read every frame).
     `FleetMarkers.BlinkId` makes a ship's own marker blink.
   - **The line** from the objective while the pointer is over it: `FirstHourMarker.Pointer`, on its own canvas over the windows.
+  - **On the map** the line starts at the banner (`MapScreen.Goal.cs`), and `GuideState.MapOpen` changes the hint. `OpsTab` says which Operations tab shows, so a hint only says the way there when it is needed (`InTab`).
   - **`Wanted`:** the parts a goal is about come first in the Parts tab and the build catalog.
 - **The rest of the UI:**
   - `FirstHourTracker`: the two HUD lines; hints show `{Action}` as the player's bound key;

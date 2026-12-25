@@ -588,7 +588,7 @@ public class BuildCatalog : MonoBehaviour
               .Append(MatterInfo.DisplayName(rp.Matter)).Append("</color> ")
               .Append(Ui.Colored(Ui.Num(have) + "/" + Ui.Num(need), have >= need - 0.001f ? Ui.HexGood : Ui.HexAmber));
         }
-        if (!ShipCrafting.CanBuild(part)) sb.Append('\n').Append(Ui.Colored("Needs the T" + part.Tier + " blueprint, from a Quest station (Jobs tab, " + KeyBindings.KeyText("Hud", "Crafting", "J") + ").", Ui.HexAmber));
+        if (!ShipCrafting.CanBuild(part)) sb.Append('\n').Append(Ui.Colored("Needs the T" + part.Tier + " blueprint, from a Quest station (Jobs tab, " + KeyBindings.KeyText("Hud", "Arrange", "Tab") + ").", Ui.HexAmber));
         else if (crafting == null || !HasFactory(crafting)) sb.Append('\n').Append(Ui.Colored("No Factory on this ship or one docked to it.", Ui.HexAmber));
         return sb.ToString();
     }

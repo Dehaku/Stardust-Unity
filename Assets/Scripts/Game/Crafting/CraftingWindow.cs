@@ -62,7 +62,10 @@ public partial class CraftingWindow : MonoBehaviour
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() { PointerOver = false; Showing = false; cargoAsked = false; jobsAsked = false; askedMatter = -1; closeKey = null; }
+    static void ResetStatics() { PointerOver = false; Showing = false; TabShown = null; cargoAsked = false; jobsAsked = false; askedMatter = -1; closeKey = null; }
+
+    /// <summary>The name of the tab that is showing ("Parts"), or null while the window is closed.</summary>
+    public static string TabShown { get; private set; }
 
     static bool cargoAsked, jobsAsked;
     static int askedMatter = -1; // the matter OpenCargo was asked to pick
@@ -81,6 +84,7 @@ public partial class CraftingWindow : MonoBehaviour
     void OnDisable()
     {
         PointerOver = false;
+        TabShown = null;
         ShipControls.CraftingBlock = false;
         windowKeys?.Dispose();
         windowKeys = null;
@@ -126,6 +130,7 @@ public partial class CraftingWindow : MonoBehaviour
         }
         bool show = crafting != null && crafting.PanelOpen && crafting.Settings != null;
         if (show != open) SetOpen(show);
+        TabShown = open ? tab.ToString() : null;
         if (!open)
         {
             PointerOver = false;

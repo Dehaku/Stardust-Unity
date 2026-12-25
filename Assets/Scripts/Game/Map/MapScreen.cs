@@ -274,6 +274,7 @@ public sealed partial class MapScreen : MonoBehaviour
 
         renderer.Enabled = true;
         SetUiVisible(true);
+        ShowGoal();
     }
 
     public void Close()
@@ -372,7 +373,7 @@ public sealed partial class MapScreen : MonoBehaviour
         warp.RequestWarpTo(target, WarpStandOff(pick), track, ShownName(pick), out _);
     }
 
-    /// <summary>Align (T): turn the ship toward the selection (or stop turning when it is already doing that).</summary>
+    /// <summary>Align (T): turn the ship toward the selection and go back to it (AlignAndLook), or stop turning when it is already doing that.</summary>
     public void ToggleAlign()
     {
         Ship ship = Pilot.Ship;
@@ -380,7 +381,19 @@ public sealed partial class MapScreen : MonoBehaviour
         if (align == null) return;
         if (align.IsActive) { align.Stop(); return; }
         if (!selected.Valid || selected.Kind == MapPickKind.Ship || !PickAt(selected, out GalacticPosition target)) return;
+        AlignAndLook(ship, align, target);
+    }
+
+    /// <summary>
+    /// Turns the ship to a place. From the open map it closes the map too, and the camera looks ahead with the ship, so the player sees where it is (the user, 2026-12-25).
+    /// </summary>
+    void AlignAndLook(Ship ship, ShipAlign align, GalacticPosition target)
+    {
         align.Begin(target);
+        if (!open) return;
+        Close();
+        if (ship.Flight != null) ship.Flight.LookAhead();
+        if (ship.TryGetComponent(out OrbitCamera orbit)) orbit.LookToward(WorldOrigin.ToVector3(target - WorldOrigin.ToGalactic(ship.transform.position)));
     }
 
     void Frame()

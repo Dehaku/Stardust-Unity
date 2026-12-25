@@ -106,7 +106,7 @@ public class FirstHourTests
     }
     [Test] public void HintsNameOnlyRealActions()
     {
-        var actions = new HashSet<string> { "Dock", "Hold", "Clamp", "Tractor", "Fire", "Fleet", "Crafting", "Map", "Interact", "BuildMode", "Move", "Vertical", "Roll", "LookAround", "LookHold" };
+        var actions = new HashSet<string> { "Dock", "Hold", "Clamp", "Tractor", "Fire", "Fleet", "Arrange", "Map", "Interact", "BuildMode", "Move", "Vertical", "Roll", "LookAround", "LookHold" };
         foreach (StartKind k in new[] { StartKind.Standard, StartKind.Nothing })
             foreach (Goal g in FirstHourPlan.For(k))
                 for (int open = g.Hint.IndexOf('{'); open >= 0; open = g.Hint.IndexOf('{', open + 1))
@@ -233,39 +233,65 @@ public class FirstHourTests
     }
 
     // ---- blueprint
-    [Test] public void BlueprintNeedsTiersAboveBaseline()
+    [Test] public void TheElectrolysisBlueprintIsTheOneToBuy()
     {
         var h = AtStep(14);
-        var f = Idle(); f.BlueprintTiers = 5;
-        Assert.AreEqual(0, Adv(h, f));   // baseline read now
-        Assert.AreEqual(0, Adv(h, f));   // same tiers: no
-        f.BlueprintTiers = 4;
-        Assert.AreEqual(0, Adv(h, f));   // fewer: no
-        f.BlueprintTiers = 6;
-        Assert.AreEqual(1, Adv(h, f));
-        Assert.AreEqual(15, h.Step);
-    }
-    [Test] public void BlueprintBaselineIsReadWhenGoalBecomesCurrent()
-    {
-        // The building goal completes with tiers 3 in the same call that makes the blueprint goal current: baseline 3, not completed by that call.
-        var h = AtStep(13);
-        Adv(h, Idle());
-        var f = Idle(); f.SensorsBuilt = f.DrillsBuilt = 1; f.BlueprintTiers = 3;
-        Assert.AreEqual(1, Adv(h, f));
         Assert.AreEqual(FirstHourGoal.BuyBlueprint, h.Current.Kind);
+        var f = Idle();
         Assert.AreEqual(0, Adv(h, f));
-        f.BlueprintTiers = 4;
+        f.ElectrolysisKnown = true;
+        Assert.AreEqual(1, Adv(h, f));
+        Assert.AreEqual(FirstHourGoal.BuildElectrolysis, h.Current.Kind);
+        f.ElectrolysisBuilt = true;
+        Assert.AreEqual(1, Adv(h, f));
+        Assert.AreEqual(FirstHourGoal.ScanSilicon, h.Current.Kind);
+        f.SiliconScanned = true;
+        Assert.AreEqual(1, Adv(h, f));
+        Assert.AreEqual(FirstHourGoal.GetOxygen, h.Current.Kind);
+        f.OxygenHeld = FirstHourPlan.OxygenTarget;
+        Assert.AreEqual(1, Adv(h, f));
+        Assert.AreEqual(FirstHourGoal.VisitHome, h.Current.Kind);
+    }
+    [Test] public void OxygenUsedForGlassMeanwhileIsNotLostFromTheCount()
+    {
+        var h = AtStep(17);
+        var f = Idle(); f.OxygenHeld = 20;
+        Assert.AreEqual(0, Adv(h, f));
+        f.OxygenHeld = 3;
+        Assert.AreEqual(0, Adv(h, f));
+        Assert.AreEqual("20 / 35", h.ProgressText(f, System.Globalization.CultureInfo.InvariantCulture));
+        h = FirstHour.FromData(h.ToData());
+        Assert.AreEqual(20, h.Counted, 1e-9);
+        f.OxygenHeld = 35;
         Assert.AreEqual(1, Adv(h, f));
     }
-    [Test] public void BlueprintBaselineSurvivesSaveRoundTrip()
+    [Test] public void TheOxygenIsEnoughForTheSurveyCampsGlass()
     {
-        var h = AtStep(14);
-        var f = Idle(); f.BlueprintTiers = 7;
-        Adv(h, f);
-        var h2 = FirstHour.FromData(h.ToData());
-        Assert.AreEqual(0, Adv(h2, f));
-        f.BlueprintTiers = 8;
-        Assert.AreEqual(1, Adv(h2, f));
+        Recipe glass = Recipes.For(Matter.Glass);
+        double oxygen = 0;
+        foreach (RecipePart p in glass.Parts) if (p.Matter == Matter.Oxygen) oxygen = FirstHourGuide.SurveyNeed(Matter.Glass) * p.Share / glass.TotalShare;
+        Assert.Greater(oxygen, 0);
+        Assert.GreaterOrEqual(FirstHourPlan.OxygenTarget, oxygen);
+    }
+    [Test] public void TheHomeQuestStationSellsTheElectrolysisBlueprintFromTheStart()
+    {
+        bool sold = false;
+        foreach (StockOffer o in BlueprintStock.Generate(0, "home")) if (o.Part == PartKind.Electrolysis && o.Tier == 1 && o.Lock < 0) sold = true;
+        Assert.IsTrue(sold);
+    }
+    [Test] public void SavesFromBeforeTheGlassGoalsGoOnWhereTheyWere()
+    {
+        FirstHour Old(int version, int step, StartKind kind = StartKind.Standard) => FirstHour.FromData(new FirstHourData { version = version, active = true, start = (int)kind, step = step });
+        for (int i = 0; i <= 14; i++) Assert.AreEqual(i, Old(4, i).Step);
+        Assert.AreEqual(FirstHourGoal.VisitHome, Old(4, 15).Current.Kind);
+        Assert.AreEqual(FirstHourGoal.SurveyCamp, Old(4, 16).Current.Kind);
+        Assert.IsTrue(Old(4, 17).Done);
+        Assert.AreEqual(FirstHourGoal.BuyBlueprint, Old(4, 8, StartKind.Nothing).Current.Kind);
+        Assert.AreEqual(FirstHourGoal.VisitHome, Old(4, 9, StartKind.Nothing).Current.Kind);
+        Assert.AreEqual(FirstHourGoal.BuyBlueprint, Old(3, 13).Current.Kind);
+        Assert.AreEqual(FirstHourGoal.VisitHome, Old(3, 14).Current.Kind);
+        Assert.IsTrue(Old(3, 13, StartKind.Nothing).Done);
+        Assert.AreEqual(FirstHourGoal.VisitHome, FirstHour.FromData(Old(4, 15).ToData()).Current.Kind);
     }
 
     // ---- home and credits
@@ -384,7 +410,7 @@ public class FirstHourTests
         Assert.AreEqual(FirstHourGoal.FetchOrder, Old(5).Current.Kind);
         Assert.AreEqual(FirstHourGoal.SurveyCamp, Old(15, StartKind.Fleet).Current.Kind);
         Assert.IsTrue(Old(16).Done);
-        for (int i = 0; i <= 11; i++) Assert.AreEqual(i, Old(i, StartKind.Nothing).Step); // it has no such goal
+        for (int i = 0; i <= 8; i++) Assert.AreEqual(i, Old(i, StartKind.Nothing).Step); // it has no such goal
         Assert.AreEqual(FirstHourGoal.BuyMachines, FirstHour.FromData(new FirstHourData { version = 2, active = true, start = 1, step = 4 }).Current.Kind);
     }
     [Test] public void TheControlsAreTickedOffOneByOneInAnyOrder()
@@ -411,7 +437,7 @@ public class FirstHourTests
     }
     [Test] public void VisitHomeNegativeDistanceNeverCompletes()
     {
-        var h = AtStep(15);
+        var h = AtStep(18);
         var f = Idle(); f.HomePlanetKm = -1;
         Assert.AreEqual(0, Adv(h, f));
         f.HomePlanetKm = -0.001;
@@ -419,12 +445,12 @@ public class FirstHourTests
     }
     [Test] public void VisitHomeCompletesWithinTarget()
     {
-        var h = AtStep(15);
+        var h = AtStep(18);
         var f = Idle(); f.HomePlanetKm = 2.5;
         Assert.AreEqual(0, Adv(h, f));
         f.HomePlanetKm = 2;
         Assert.AreEqual(1, Adv(h, f));
-        var h2 = AtStep(15);
+        var h2 = AtStep(18);
         f.HomePlanetKm = 0;
         Assert.AreEqual(1, Adv(h2, f));
     }
@@ -438,8 +464,8 @@ public class FirstHourTests
         }
         // The hint names what the camp takes: it must follow the rules.
         foreach (EngineNeed n in EngineRules.Of(EngineSection.SurveyCamp).Needs)
-            StringAssert.Contains(n.Mass.ToString("0") + " " + n.Name, FirstHourPlan.For(StartKind.Standard)[16].Hint);
-        var h = AtStep(16);
+            StringAssert.Contains(n.Mass.ToString("0") + " " + n.Name, FirstHourPlan.For(StartKind.Standard)[19].Hint);
+        var h = AtStep(19);
         var f = Idle(); f.SurveyGiven = 200;
         Assert.AreEqual(0, Adv(h, f));
         Assert.AreEqual(0.5, h.Fraction(f), 1e-9);
@@ -485,15 +511,6 @@ public class FirstHourTests
         Assert.IsTrue(h.Done);
         h.Skip();
         Assert.AreEqual(h.Count, h.Step);
-    }
-    [Test] public void SkipResetsBlueprintBaseline()
-    {
-        var h = AtStep(14);
-        var f = Idle(); f.BlueprintTiers = 3;
-        Adv(h, f);
-        h.Skip();
-        Assert.AreEqual(15, h.Step);
-        Assert.AreEqual(-1, h.ToData().blueprintBase);
     }
 
     // ---- save

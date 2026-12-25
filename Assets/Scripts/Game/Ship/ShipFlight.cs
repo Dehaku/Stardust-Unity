@@ -83,6 +83,8 @@ public class ShipFlight : MonoBehaviour
     public bool FlightAssist => flightAssist;
     /// <summary>The Z key (and the HUD strip's assist chip): flight assist on or off.</summary>
     public void ToggleAssist() => flightAssist = !flightAssist;
+    /// <summary>Flight assist is on and does nothing but brake: the player gives no thrust and no brake, and nothing else flies the ship.</summary>
+    public bool AssistBraking => flightAssist && !AssistPaused && inputEnabled && Commander == null && LendKeys == null && !brake && moveInput.sqrMagnitude < 1e-4f && ThrustDelivered > 0.01f;
     /// <summary>Docking arms are pulling this ship in: flight assist holds off so it doesn't fight them, and comes back (if it was on) once docked.</summary>
     public bool AssistPaused { get; private set; }
     /// <summary>
@@ -99,6 +101,8 @@ public class ShipFlight : MonoBehaviour
 
     /// <summary>The chase camera goes to where it wants to be at the next frame instead of gliding there (the ship was put somewhere else).</summary>
     public void SnapCamera() => snapCamera = true;
+    /// <summary>The chase camera looks ahead along the ship again (what a middle-drag turned is undone).</summary>
+    public void LookAhead() => orbitYaw = orbitPitch = 0f;
     /// <summary>A size to frame the ship by, in metres: the grinder's width or most of the ship's length, whichever is more.</summary>
     public float Width => Mathf.Max(grinder != null ? grinder.Width : 5f, assembly != null && assembly.Stats != null ? assembly.Extent * 0.8f : 0f);
     /// <summary>The ship's centre of mass in the world (smoothed with the rendering, unlike the Rigidbody's).</summary>

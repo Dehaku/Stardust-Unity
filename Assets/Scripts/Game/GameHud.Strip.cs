@@ -104,6 +104,19 @@ public partial class GameHud
         HudStrip.Put(strip.HoldText, stripSb.ToString());
     }
 
+    /// <summary>How bad the last low power warning was (HudStripRules.PowerWarning), and the ship it was for.</summary>
+    int powerWarned;
+    Ship powerWarnedFor;
+    const float PowerAlarmSeconds = 5f;
+
+    void WarnLowPower(float net)
+    {
+        int was = powerWarnedFor == ship ? powerWarned : 0;
+        powerWarnedFor = ship;
+        powerWarned = power.Capacity > 0f ? HudStripRules.PowerWarningAfter(was, net, power.Fraction) : 0; // a ship with no battery has none to warn of
+        if (powerWarned > was) strip.WarnPower(powerWarned >= 2 ? "VERY LOW POWER" : "LOW POWER", PowerAlarmSeconds);
+    }
+
     void StripPower()
     {
         ShipAssembly assembly = ship.Assembly;
@@ -112,6 +125,7 @@ public partial class GameHud
         if (!show) return;
         float net = power.Generation - power.Consumption;
         StripLevel level = HudStripRules.PowerLevel(net, power.Fraction);
+        WarnLowPower(net);
         int short_ = 0;
         foreach (PowerUser user in PowerUsers) if (power.StateOf(user) == PowerState.Short) short_++;
         stripSb.Clear();
@@ -231,6 +245,8 @@ public partial class GameHud
         {
             if (flight.FlightAssist) strip.AssistChip.Set("ASSIST ON", good); else strip.AssistChip.Set("ASSIST OFF", DimText);
             strip.AssistChip.Clickable = true;
+            // Assist brakes a ship that could coast: the chip blinks, so the player tries it off.
+            if (tooFast && flight.AssistBraking) UiPulse.Keep((RectTransform)strip.AssistChip.Root.transform, Yellow);
         }
 
         if (building) strip.ModeChip.Set("BUILD MODE", accent);

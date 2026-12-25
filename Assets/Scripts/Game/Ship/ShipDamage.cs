@@ -68,6 +68,7 @@ public class ShipDamage : MonoBehaviour
             if (owner != null && part != null && ShipDamageRules.CanBeDestroyed(part.Kind) && !hit.Contains((owner, part))) hit.Add((owner, part));
         }
         if (hit.Count == 0) return;
+        if (FirstHourRunner.ProtectsShips) { SaySpared(collision.relativeVelocity.magnitude); return; }
 
         Vector3 velocity = other != null ? other.linearVelocity : Vector3.zero;
         foreach ((ShipAssembly owner, ShipPart part) in hit)
@@ -85,6 +86,19 @@ public class ShipDamage : MonoBehaviour
     {
         HarvestRunner runner = ship.GetComponent<HarvestRunner>();
         return ShipDamageRules.TakesCollisionDamage(runner != null && runner.IsHarvesting, true);
+    }
+
+    static float sparedSaid = -100f;
+
+    /// <summary>In the First Hour no hit breaks a part (the user, 2026-12-25): it says what would have happened instead, not more than every few seconds.</summary>
+    void SaySpared(float speed)
+    {
+        float now = Time.unscaledTime;
+        if (now >= sparedSaid && now - sparedSaid < 6f) return;
+        sparedSaid = now;
+        if (HudStrip.Instance == null) return;
+        HudStrip.Instance.Toast("HARD HIT  ·  " + speed.ToString("0.0", Ui.Culture) + " m/s",
+                                "Hits over " + destroySpeed.ToString("0.#", Ui.Culture) + " m/s break ship parts. Your ships are protected during the First Hour.", Ui.Amber, 6f);
     }
 
     float nextCrash;

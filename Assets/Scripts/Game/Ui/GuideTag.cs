@@ -27,14 +27,18 @@ public sealed class GuideTag : MonoBehaviour
     void OnDisable() => all.Remove(this);
 
     /// <summary>The first of these keys whose control can be seen and used now, or null. Null keys are skipped.</summary>
-    public static RectTransform Find(string[] keys)
+    public static RectTransform Find(string[] keys) => Find(keys, out _);
+
+    /// <summary>The same, saying which of the keys it was.</summary>
+    public static RectTransform Find(string[] keys, out string key)
     {
+        key = null;
         if (keys == null) return null;
         foreach (string k in keys)
         {
             if (k == null) continue;
             for (int i = 0; i < all.Count; i++)
-                if (all[i].key == k && all[i].Usable()) return (RectTransform)all[i].transform;
+                if (all[i].key == k && all[i].Usable()) { key = k; return (RectTransform)all[i].transform; }
         }
         return null;
     }

@@ -8,6 +8,10 @@
 - First Hour: the Council gives you the elements and blueprints for a Sensor and a Drill, then walks you through ordering and building both
 - First Hour: a short controls checklist right after the undocking: the flight keys, the camera button and the steering button
 - First Hour: when Grinder 1 is full the goal says so, and shows where to sell the ore
+- First Hour: three new goals for glass: build an Electrolysis, scan for Silicon, and get Oxygen from Water ice
+- First Hour: a line points at the next button by itself for a moment, and hints name the menu and tab to open
+- First Hour: the map opens on the home planet and shows your goal, and the Celestial Engine's marker waits until you have been there
+- First Hour: hard hits break no parts. A notice tells you when one would have
 - First Hour: job chains and craft orders wait until you have made a part, and the last goal asks for Steel and Glass
 - New games start with a second Clamp ship on the other side of the grinder, to fly while the first one fetches. Either one counts for the goals
 - Right-click an asteroid, moon, planet, gas giant, comet or star in flight for the map's menu: Align, Warp, Centre the map here, Scan matter
@@ -20,6 +24,12 @@
 - The Celestial Engine's ring of buildings is half as wide, with the same grinder hole, and its window opens on Project the first time
 - Creative mode's key is now End and works anywhere (rebind it again if you had changed it)
 - Clicking a matter in the hold drawer picks it on the Cargo tab
+- Map: Align closes the map and looks ahead with your ship
+- Docked ships can send cargo with each other's Transport bays, and the hold says why when nothing can be sent
+- The Sensor Array has its own aim mark, a scan beam and a scan card. The Towing tether's mark is just a target point
+- The Parts tab shows how far a part you ordered is made
+- The power bar flashes with a LOW POWER warning when the batteries run low
+- The ASSIST chip blinks while assist only slows you down from a speed you could coast at
 - Ordering a part says so and lights up the Make tab
 - A Clamp ship can fetch rocks for the grinder you are flying
 - Fetching ships wait while you, or a rock you hold, are in front of the grinder, and move aside if they were on their way in

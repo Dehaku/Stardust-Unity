@@ -345,6 +345,51 @@ public sealed class HudStrip : MonoBehaviour
         }
     }
 
+    // ---- the low power warning
+
+    static readonly Color WarnRed = new Color(1f, 0.25f, 0.18f), WarnOrange = new Color(1f, 0.62f, 0.15f);
+    RectTransform powerAlarm;
+    Image powerWash;
+    TMP_Text powerAlarmText;
+    float alarmUntil;
+
+    /// <summary>The power section pulses red and orange for this long, with the words floating beside the bar (over it when the bar is at the bottom).</summary>
+    public void WarnPower(string words, float seconds)
+    {
+        if (powerAlarm == null)
+        {
+            RectTransform wash = Ui.Node("Low power wash", PowerSection.transform).Stretch(2f, 3f, 2f, 3f);
+            wash.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            powerWash = Ui.Flat(wash, WarnRed);
+            wash.SetAsFirstSibling();
+            powerAlarm = Ui.Node("Low power", PowerSection.transform);
+            powerAlarm.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            Ui.Frame(powerAlarm, new Color(0.16f, 0.03f, 0.02f, 0.94f), WarnOrange, false, 0.5f);
+            powerAlarmText = Ui.Label(powerAlarm, "", 19f, Color.white, UiWeight.Bold, TextAlignmentOptions.Midline);
+            powerAlarmText.characterSpacing = 4f;
+        }
+        powerAlarmText.text = words;
+        powerAlarm.sizeDelta = new Vector2(powerAlarmText.GetPreferredValues(words).x + 34f, 32f);
+        alarmUntil = Time.unscaledTime + seconds;
+        powerAlarm.gameObject.SetActive(true);
+        powerWash.gameObject.SetActive(true);
+    }
+
+    void TickPowerAlarm()
+    {
+        if (powerAlarm == null || !powerAlarm.gameObject.activeSelf) return;
+        float left = alarmUntil - Time.unscaledTime;
+        if (left <= 0f) { powerAlarm.gameObject.SetActive(false); powerWash.gameObject.SetActive(false); return; }
+        float wave = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 9f), fade = Mathf.Clamp01(left / 0.5f);
+        Color c = Color.Lerp(WarnRed, WarnOrange, wave);
+        powerWash.color = new Color(c.r, c.g, c.b, (0.16f + 0.26f * wave) * fade);
+        powerAlarmText.color = new Color(c.r, Mathf.Lerp(c.g, 1f, 0.35f), Mathf.Lerp(c.b, 1f, 0.35f), fade);
+        bool b = placedAtBottom;
+        powerAlarm.anchorMin = powerAlarm.anchorMax = new Vector2(0f, b ? 1f : 0f);
+        powerAlarm.pivot = new Vector2(0f, b ? 0f : 1f);
+        powerAlarm.anchoredPosition = new Vector2(SectionPadLeft, (b ? 1f : -1f) * (8f + 3f * wave));
+    }
+
     /// <summary>The power bar: Segments cells (one per battery), the whole bar holding this fraction of its charge, in this colour.</summary>
     public void SetBattery(int segments, float fraction, Color color)
     {
@@ -643,6 +688,7 @@ public sealed class HudStrip : MonoBehaviour
     void Update()
     {
         if (!placed || placedAtBottom != AtBottom) Place();
+        TickPowerAlarm();
         // The bar needs 1920 canvas units across: on a screen narrower than 16:9 the canvas matches the width, else the usual half and half of the HUD.
         float match = Screen.width * 9f < Screen.height * 16f ? 0f : 0.5f;
         if (!Mathf.Approximately(scaler.matchWidthOrHeight, match)) scaler.matchWidthOrHeight = match;

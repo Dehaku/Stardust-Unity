@@ -41,7 +41,7 @@ public sealed partial class SettingsMenu
             "Use the tool|Ship.Fire" },
         new[] { "WINDOWS",
             "Build mode|Ship.BuildMode",
-            "Operations window|Hud.Crafting ~or_tap Hud.Arrange",
+            "Operations window|~tap Hud.Arrange ~or Hud.Crafting",
             "Close a window|Hud.CloseWindow",
             "Fleet window|Hud.Fleet",
             "Hold drawer|Hud.Hold",
