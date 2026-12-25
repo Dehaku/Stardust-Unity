@@ -113,6 +113,8 @@ What the web page shows from its first moment to the main menu (2026-12-25; the 
   reachable from statics; Unity's unused-asset sweep (leaving Play, loading scenes) then recurses through it and can crash the editor. It
   did once (2026-12-21, MemoryCensus after an exception). Release walk state in `finally`.
 - **Never edit .cs files while the editor is in Play.** Stop Play first.
+- **Long texts are dear.** TextMesh Pro keeps 1 to 1.3 KB for every character it has ever laid out (rich-text tags count too), hidden or not, and never gives it back. Make long lists as they scroll into view
+  and destroy them on closing (`ChangelogPanel`). A window made with `Ui.MakeWindow` lets its text go 20 s after it closes (`TextMemory`); a big panel that isn't one can call `TextMemory.Closed` and `Opened` itself.
 
 ## 5. Performance check, step by step
 
@@ -294,7 +296,9 @@ What the web page shows from its first moment to the main menu (2026-12-25; the 
 - **2026-12-24, a new game played for about two hours in the web build, then a belt flight** (user's log and panels): no crash, no errors, no leak of destroyed objects.
   - Heap 1024 to 1363 MB, 1510 after the belt (limit 4096). Managed memory held: 60 MB to 185-220.
   - Near home 16.9 ms average, 26 p99. In the belt 24.5 average, 51 p99, with 8,894 of 12,644 stand-ins drawn.
-  - TextMesh Pro is the next thing to shrink: `m_textInfo` 28 to 66 MB and `m_internalCharacterInfo` 0.7 to 17 MB, for 3,322 texts.
+  - TextMesh Pro was the next thing to shrink (done, see 2026-12-25): `m_textInfo` 28 to 66 MB and `m_internalCharacterInfo` 0.7 to 17 MB, for 3,322 texts.
   - Longest frames: 2.4 and 2.1 s (physics steps and garbage collection, one beside an F4), 1.7 s (bodies generating). Repeated saves in a new game's first minute took 0.6 to 0.9 s; the player is now
     saved once a frame at most. Not measured in a web build since.
+- **2026-12-25, on-screen text** (editor, a new game with every main window opened once): 68 MB before, 51 of it the F1 changelog, all kept until the game closed. Now 16 MB with the windows just closed,
+  3.5 MB 20 s later. Opening them again is no slower. Not measured in a web build yet.
 - **2026-12-24, what an autosave costs** (editor): 3 ms a frame while copying. Its longest frame was 51 to 183 ms in an asteroid field, 63 to 259 beside a dug moon.

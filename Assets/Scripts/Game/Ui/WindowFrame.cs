@@ -94,8 +94,8 @@ public class WindowFrame : MonoBehaviour
         drag.putBack = putBack;
     }
 
-    void OnEnable() => open.Add(this);
-    void OnDisable() => open.Remove(this);
+    void OnEnable() { open.Add(this); TextMemory.Opened(transform); }
+    void OnDisable() { open.Remove(this); TextMemory.Closed(transform); }
 
     /// <summary>The window's contents are made by the time it first runs: the edge handles go on top of them.</summary>
     void Start() { foreach (Transform t in grips) t.SetAsLastSibling(); }

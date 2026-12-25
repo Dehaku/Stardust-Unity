@@ -46,6 +46,9 @@ F5 quicksaves in 5 slots of their own.
 - `/idbfs` is one database for every Unity game on the site, and itch.io has many games on one. Never delete or read into a folder that isn't ours, and don't take one for ours without `player.json` and `ships.json`.
 - Files live in memory and Emscripten copies them to the browser's IndexedDB later, without telling anyone when that fails. `StardustSaves.jslib` watches it: a failure is shown and retried every 20 s,
   and closing the tab asks first while something isn't stored.
+  - One kind of failure isn't one (2026-12-25): a file deleted or renamed while Emscripten copies gives `ErrnoError` 44, though every other file was stored. It said "Your game is not being saved" after most
+    autosaves. The watcher now asks for another round, and only counts it as a failure after five in a row.
+  - An autosave is put together in `/tmp/stardust-slots` (`Profiles.SlotWorkDir`), outside the copied folder, so its half-made file is never stored and seldom causes that.
 - Browsers may evict a site's data when the disk is full: the page asks for persistent storage. Private windows lose everything on closing. Export is the only real backup.
 - Two tabs overwrite each other: `index.html` lets one play and makes the second wait (Web Locks). On desktop `SaveLock` holds `in_use.lock` in the profile and refuses to open it twice.
 
@@ -55,7 +58,7 @@ F5 quicksaves in 5 slots of their own.
 - `player.json` and `ships.json` are written up to 2 s apart in normal play, so a crash just then can double or lose one small trade. Slots don't have this.
 - `_deleted` never shrinks, and on the web it is held in memory, as are the ten slots.
 - Exports from before 2026-12-24 have no checksums and are read unchecked.
-- The jslib was only run against a stand-in for the browser: check it in the next web build.
+- The jslib was run against a real build's file code and a real browser database (2026-12-25: 20 false warnings in 40 rounds before, none after; no file lost either way), but not yet inside the game.
 - The fixed folder's code only ran in the editor: check it there too. (A real build was seen keeping such a folder when opened from another address, 2026-12-25.) The one-tab guard was tried in a real build, across two addresses, and works.
 
 ## Testing it

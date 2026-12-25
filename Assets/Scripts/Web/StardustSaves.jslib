@@ -5,12 +5,13 @@
 //    a pointer to the bytes and their count (freed after the call: C# copies them). Nothing is called when the player cancels.
 //  - StardustSaves_Watch, _State and _Retry (SaveHealth.cs): what the game writes is in memory until the browser has stored it, a moment later and without a word
 //    when that fails (no room, a private window). Watch puts itself round that step (IDBFS.syncfs) and notes how it went; State says 0 all stored, 1 storing now,
-//    2 no room, 3 another failure; Retry asks for it again. While something isn't stored, closing the tab asks first. Watch also asks the browser to keep the
+//    2 no room, 3 another failure; Retry asks for it again. A file that went away between the browser's list and its copy (errno 44) is no failure: the rest is
+//    stored, and Watch asks for one more round at once (it only counts as failed after five in a row). While something isn't stored, closing the tab asks first. Watch also asks the browser to keep the
 //    saves for good: without that it may clear them when the disk runs low, or after a week without a visit (Safari).
 mergeInto(LibraryManager.library, {
   StardustSaves_Watch: function () {
     if (window.stardustSaves) return;
-    var s = window.stardustSaves = { failed: 0, storing: 0 };
+    var s = window.stardustSaves = { failed: 0, storing: 0, gone: 0 };
     try {
       if (typeof IDBFS !== 'undefined' && IDBFS.syncfs) {
         var store = IDBFS.syncfs;
@@ -20,6 +21,13 @@ mergeInto(LibraryManager.library, {
           s.storing++;
           var done = function (err) {
             if (!told) { told = true; s.storing--; }
+            if (err && err.name === 'ErrnoError' && err.errno === 44 && ++s.gone < 5) {
+              // Unity's own queue (queuePersist) goes round again when it is told to: "again" while it is storing, else a new round.
+              if (mount.idbPersistState === 'idb') mount.idbPersistState = 'again';
+              else if (mount.idbPersistState !== 'again') IDBFS.queuePersist(mount);
+              return callback(err);
+            }
+            s.gone = 0;
             if (err) {
               s.failed = err.name === 'QuotaExceededError' ? 2 : 3;
               console.warn('[Stardust] The browser could not store the saves: ' + (err.name || '') + ' ' + (err.message || err));

@@ -58,6 +58,8 @@
 - Web: the game fills the browser window
 - Web: if the game can't run in your browser or on that page, it says why and what to do
 - The debug options (the sun's stage and clock, spawning a ship from the catalog) only show in Creative mode. Turning Creative off puts the sun's clock back to normal
+- Web: no more false "Your game is not being saved" after an autosave
+- Uses less memory: closed windows and this changelog let go of their text
 
 # 0.19.0 | 2026-12-24
 - Autosaves: every 5 minutes into 5 slots, the oldest replaced first. Settings > General sets how often, or turns them off

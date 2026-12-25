@@ -53,6 +53,25 @@ public class SaveSlotsTests
     }
 
     [Test]
+    public void ASlotCanBePutTogetherInAFolderOfItsOwn() // a web build: the browser copies the save folder while a slot is being written
+    {
+        string work = Path.Combine(root, "work", "slots");
+        slots = new SaveSlots(profiles, new Json(), work);
+        string id = MakeGame("MainGame", 700);
+        for (int round = 0; round < SaveSlots.PerKind + 1; round++) // the last one takes a slot that is filled
+        {
+            SetGame(id, 700 + round);
+            SaveSlots.Writer writer = slots.Begin(SlotKind.Auto, id, "1.0", Now.AddMinutes(round));
+            while (!writer.Step())
+                if (Directory.Exists(slots.Dir)) Assert.IsEmpty(Directory.GetFiles(slots.Dir, "*.tmp"));
+            Assert.IsEmpty(Directory.GetFiles(work));
+        }
+        List<SaveSlotEntry> list = slots.List();
+        Assert.AreEqual(SaveSlots.PerKind, list.Count);
+        Assert.AreEqual(705, list[0].Data.credits);
+    }
+
+    [Test]
     public void AProfileKeepsItsNameWhenItsSummaryCantBeRead()
     {
         string id = profiles.Create("Long haul", Now);

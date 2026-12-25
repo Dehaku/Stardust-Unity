@@ -45,7 +45,15 @@ public static class Profiles
     public static SaveProfiles Store => store ?? (store = new SaveProfiles(SaveRoot.Path, new UnityJson()));
 
     /// <summary>The autosave and quicksave slots.</summary>
-    public static SaveSlots Slots => slots ?? (slots = new SaveSlots(Store, new UnityJson()));
+    public static SaveSlots Slots => slots ?? (slots = new SaveSlots(Store, new UnityJson(), SlotWorkDir));
+
+    /// <summary>Where a slot is put together: on the web, out of the folder the browser stores (SaveSlots says why).</summary>
+    static string SlotWorkDir =>
+#if UNITY_WEBGL && !UNITY_EDITOR
+        "/tmp/stardust-slots";
+#else
+        null;
+#endif
 
     /// <summary>
     /// The game being played is marked as in use while it is (SaveLock), so a second copy of the game doesn't play it too. Not on the web, where the page itself sees to

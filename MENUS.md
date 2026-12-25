@@ -134,6 +134,7 @@ the main menu's background scenes in VIGNETTES.md, and the First Hour goal list 
   a clicked one would stay selected, and Space would press it again.
 - **Other panels:**
   - F1 is the changelog and the message history (`ChangelogPanel`, two tabs; 2026-12-22):
+    - the text is made as you scroll and dropped on closing, or it holds 51 MB (2026-12-25), so it always opens at the top;
     - lines added since the player last played are marked NEW (`Prefs`, `Stardust.ChangelogSeen`);
     - Messages keeps the last 50 in memory, for one game at a time (`MessageLog`). It is fed by the toasts, `ShipAssembly.Announce`, the
       hyperdrive and the centre warnings; a new way of showing a short message records there too;

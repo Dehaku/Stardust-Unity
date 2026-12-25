@@ -37,8 +37,13 @@ public sealed class SaveSlots
 
     readonly SaveProfiles profiles;
     readonly ISaveJson json;
+    readonly string workDir;
 
-    public SaveSlots(SaveProfiles profiles, ISaveJson json) { this.profiles = profiles; this.json = json; }
+    /// <summary>
+    /// WorkDir: where a slot is written before it is swapped in (null: beside the slots). A web build gives a folder outside the one the browser stores: the
+    /// browser copies that one whenever a file in it changes, and found the half-written file gone when it got to it ("could not store the saves", 2026-12-25).
+    /// </summary>
+    public SaveSlots(SaveProfiles profiles, ISaveJson json, string workDir = null) { this.profiles = profiles; this.json = json; this.workDir = workDir; }
 
     public string Dir => Path.Combine(profiles.ProfilesDir, FolderName);
     public string PathOf(SlotKind kind, int number) => Path.Combine(Dir, (kind == SlotKind.Auto ? "autosave-" : "quicksave-") + number + SaveArchive.Extension);
@@ -162,7 +167,7 @@ public sealed class SaveSlots
             this.slots = slots; this.manifest = manifest;
             Kind = kind; Number = number;
             path = slots.PathOf(kind, number);
-            temp = path + ".tmp";
+            temp = (slots.workDir == null ? path : Path.Combine(slots.workDir, Path.GetFileName(path))) + ".tmp";
             foreach (string f in SaveArchive.TopFiles)
             {
                 string p = Path.Combine(folder, f);
@@ -185,6 +190,7 @@ public sealed class SaveSlots
             if (packer == null && check == null)
             {
                 Directory.CreateDirectory(slots.Dir);
+                if (slots.workDir != null) Directory.CreateDirectory(slots.workDir);
                 file = new FileStream(temp, FileMode.Create, FileAccess.ReadWrite, FileShare.None);
                 packer = new SaveArchive.Packer(file);
                 return false;
@@ -216,7 +222,8 @@ public sealed class SaveSlots
             if (!checker.Step()) return false;
             Bytes = check.Length;
             CloseCheck();
-            SafeFile.SwapIn(temp, path, null);
+            if (slots.workDir == null) SafeFile.SwapIn(temp, path, null);
+            else { File.Copy(temp, path, true); SafeFile.TryDelete(temp); } // another file system: a file can't be moved between the two
             return Done = true;
         }
 
