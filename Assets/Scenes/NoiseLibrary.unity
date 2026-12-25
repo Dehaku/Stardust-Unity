@@ -119,7 +119,7 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
---- !u!1 &911046448
+--- !u!1 &1906104360
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -127,8 +127,8 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 911046450}
-  - component: {fileID: 911046449}
+  - component: {fileID: 1906104362}
+  - component: {fileID: 1906104361}
   m_Layer: 0
   m_Name: Noise Library
   m_TagString: Untagged
@@ -136,19 +136,131 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &911046449
+--- !u!114 &1906104361
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 911046448}
+  m_GameObject: {fileID: 1906104360}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 17e3b9d0ce5ade841a59eb35214a59de, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::NoiseLibrary
   shelves:
+  - Kind: 7
+    Name: Transport drone launch
+    Hint: 'A Transport bay launching a drone: launches, engine starts, fly-bys and bursts of steam from the owned packs. The sound starts at the bay and flies off with the drone.'
+    Options:
+    - Label: Robot launch, clean
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_robotic_launch_clean.wav"
+      Clip: {fileID: 8300000, guid: 8ef86363d0aca479dbab67efeba54756, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Robot launch, long tail
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_robotic_launch_tail.wav"
+      Clip: {fileID: 8300000, guid: ce3eebd67d9254acb887828ffe83f762, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Energy launch
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_energy_particle_launch_01.wav"
+      Clip: {fileID: 8300000, guid: 7ea1b3ae2613249fbacb6e65a17d4bee, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Energy launch, short
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_energy_particle_launch_03.wav"
+      Clip: {fileID: 8300000, guid: 067b1bc02673c41a5bb347c9f0e23113, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Small engine start
+      Source: "Sci-Fi Effects (FORGE3D) \xB7 engine_start_004.wav"
+      Clip: {fileID: 8300000, guid: 4b59be24db8602b4c9602336d01cb7d4, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Small engine start, quicker
+      Source: "Sci-Fi Effects (FORGE3D) \xB7 engine_start_005.wav"
+      Clip: {fileID: 8300000, guid: cd0ce80fac1bdbc4f9a0f990a2dcae20, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Engine fly-by
+      Source: "Sci-Fi Effects (FORGE3D) \xB7 engine_flyby_001.wav"
+      Clip: {fileID: 8300000, guid: 1e83804c3dabf3349b8ea8394cd8e05a, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Engine fly-by, longer
+      Source: "Sci-Fi Effects (FORGE3D) \xB7 engine_flyby_003.wav"
+      Clip: {fileID: 8300000, guid: ae828d3eca16be141bf18777d24be1ef, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Missile launch
+      Source: "Space Combat Kit \xB7 MissileLaunch.wav"
+      Clip: {fileID: 8300000, guid: 9db05cc1184587c4da23c3d5ef7fd023, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Blow-torch boost
+      Source: "Karts Multiplayer (Photon Fusion) \xB7 BoostSFXBlowTorch.wav"
+      Clip: {fileID: 8300000, guid: 3a1c346d9d4a7c540b9ea7147b88b277, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Steam burst
+      Source: "Industrial Sound FX \xB7 Steam_Burst_Release_v1.wav"
+      Clip: {fileID: 8300000, guid: 796da1056e091114993134f6b95177d0, type: 3}
+      Procedural: 
+      Layer: {fileID: 0}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
+    - Label: Airlock, then an energy launch
+      Source: "Sci-Fi Game Sound Effects \xB7 scifi_mechanism_airlock_01.wav + scifi_energy_particle_launch_04.wav"
+      Clip: {fileID: 8300000, guid: 41fd6062fe9bc4a1ba6f653eafa86522, type: 3}
+      Procedural: 
+      Layer: {fileID: 8300000, guid: 97fb673ab600046e8814af60083e04de, type: 3}
+      LayerProcedural: 
+      Reference: 0
+      Silent: 0
+      Gain: 1
   - Kind: 5
     Name: Fusion converter
     Hint: 'The Fusion converter running: plasma, energy and engine loops from the owned packs. The Power slider plays it the way the game would, from a trickle to a full gigawatt.'
@@ -665,13 +777,13 @@ MonoBehaviour:
       Silent: 0
       Gain: 1
   laserHum: {fileID: 8300000, guid: 008e8ed75c5054c43b28f0f0c9b3eccc, type: 3}
---- !u!4 &911046450
+--- !u!4 &1906104362
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 911046448}
+  m_GameObject: {fileID: 1906104360}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
@@ -680,7 +792,7 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &1613993917
+--- !u!1 &1921518403
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -688,9 +800,9 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 1613993920}
-  - component: {fileID: 1613993919}
-  - component: {fileID: 1613993918}
+  - component: {fileID: 1921518406}
+  - component: {fileID: 1921518405}
+  - component: {fileID: 1921518404}
   m_Layer: 0
   m_Name: Camera
   m_TagString: MainCamera
@@ -698,21 +810,21 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!81 &1613993918
+--- !u!81 &1921518404
 AudioListener:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1613993917}
+  m_GameObject: {fileID: 1921518403}
   m_Enabled: 1
---- !u!20 &1613993919
+--- !u!20 &1921518405
 Camera:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1613993917}
+  m_GameObject: {fileID: 1921518403}
   m_Enabled: 1
   serializedVersion: 2
   m_ClearFlags: 2
@@ -757,13 +869,13 @@ Camera:
   m_OcclusionCulling: 1
   m_StereoConvergence: 10
   m_StereoSeparation: 0.022
---- !u!4 &1613993920
+--- !u!4 &1921518406
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1613993917}
+  m_GameObject: {fileID: 1921518403}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
@@ -776,5 +888,5 @@ Transform:
 SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
-  - {fileID: 1613993920}
-  - {fileID: 911046450}
+  - {fileID: 1921518406}
+  - {fileID: 1906104362}
