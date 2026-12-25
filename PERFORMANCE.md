@@ -72,6 +72,18 @@ How memory behaves there:
 - A hidden or unfocused tab is throttled by the browser to about one frame a second: the minute lines then show many ~1 s hitches tagged
   `5 physics steps`. That is the browser, not the game.
 
+### 3.1 The loading screen
+What the web page shows from its first moment to the main menu (2026-12-25; the user wanted a real download counter and as many named stages as reasonable). `Assets/WebGLTemplates/Stardust/TemplateData/loading.js`.
+- **It draws in a worker.** Starting the engine freezes the page for seconds in one go (3.4 s, then 0.9 s, on the user's PC), and nothing on a frozen page changes, a CSS animation at best. A worker with
+  its own canvas goes on, and gets the page's messages during the freeze. Never move the text back to ordinary page elements.
+- **Download:** the browser counts unpacked bytes, and Unity's loader guesses the unpacked size (data 116 MB for a real 92, code 22 for 54), so its own bar crawls and jumps. `Editor/WebBuildSizes.cs`
+  writes both real sizes into `index.html` after each build. The code file goes past Unity's loader, so it is counted on a copy of the stream (no slower at 10 MB/s; about 1 s slower on a first visit from this same PC).
+- **Stages** come from three places: lines the engine writes in the console (`STAGES`; one that reads differently after an engine upgrade is just not shown), calls counted on the way to the graphics card and
+  the sound system (textures, models, sounds, shaders), and the game: `LoadingStage.Say("...")` right before the work. The main menu calls `LoadingStage.Ready()`; 20 s after the engine is up the screen goes anyway.
+- When it closes it logs one line, `[Stardust] Start-up: 9.0 s. Downloading the game 6.3, ...`: the first thing to read about a slow start. It says nothing about time before the page's script runs.
+- The page also checks for what the game can't run without (WebGL 2, a secure address, the two headers) and says so in place of the bar.
+- To try the page without a build: fill in the template's `{{{ }}}` by hand into the built `index.html`, and copy `TemplateData`.
+
 ## 4. Rules for code (performance)
 
 - **No big managed garbage, ever (web).** On the web a managed block of about 1 MB or more is almost never freed once dropped, and

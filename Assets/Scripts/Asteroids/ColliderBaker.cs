@@ -209,6 +209,7 @@ public class ColliderBaker : MonoBehaviour
     {
         InstallHooks();
         if (instance != null) return;
+        LoadingStage.Say("Setting up rocks and collisions");
         var go = new GameObject("Collider Baker");
         DontDestroyOnLoad(go);
         instance = go.AddComponent<ColliderBaker>();

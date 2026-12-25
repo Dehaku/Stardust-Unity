@@ -112,7 +112,7 @@ Finishing the engine isn't needed to gain from them. What is built says so.
   - **Small choices made while building** (change them if the user says so): the Survey camp's own 400 Mass is unpaid; three contracts at
     first; a new one 10 minutes after one is filled or turned down; Moovium blueprints come at every tier; the hold's reserves are kept back when handing over or storing; in Creative a section can
     be finished for free from its row.
-- **The dying sun** (the user, 2026-12-24: by time, one stage an hour, debug buttons in Settings, neutron stars too, no fleet "take shelter" order):
+- **The dying sun** (the user, 2026-12-24: by time, one stage an hour, debug buttons in Settings (since 2026-12-25 in Creative mode only), neutron stars too, no fleet "take shelter" order):
   - **Clock:** play time in that game (`SunClock`, saved in player.json as `sun`; older saves start at stage 0). `DyingSun.StageSeconds` is the hour; a stage's look
     comes in over 150 s. The table of stages is `DyingSun.Stages`: yellow, flickering, orange, deep orange, red giant, dying red giant, then the collapse at
     hour 6. Light for Solar generators near home goes 100, 95, 85, 70, 55, 40%, then 8%. There is no game over: the sandbox carries on round a neutron star.

@@ -32,6 +32,7 @@ public class ExchangePanel : MonoBehaviour
     static void Create()
     {
         if (FindFirstObjectByType<ExchangePanel>() != null) return;
+        LoadingStage.Say("Setting up station windows");
         var go = new GameObject("Exchange Panel");
         DontDestroyOnLoad(go);
         go.AddComponent<ExchangePanel>();

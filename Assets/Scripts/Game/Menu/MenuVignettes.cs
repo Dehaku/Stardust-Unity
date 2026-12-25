@@ -144,6 +144,7 @@ public class MenuVignettes : MonoBehaviour
             enabled = false;
             return;
         }
+        LoadingStage.Say("Setting up the scene behind the menu");
         vignettes = MakeAll();
         if (pendingForce >= 0) { onlyThis = pendingForce; pendingForce = -1; }
         rig = GetComponent<MenuCameraRig>();

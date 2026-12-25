@@ -89,6 +89,7 @@ More than one agent works in this project, sometimes at the same time.
   never name them by hand, since a build of Stardust alone has no main menu (2026-12-22). A running build shows `bee_backend` lines at the end of Editor.log.
 - The web page comes from `Assets/WebGLTemplates/Stardust/index.html`: it stops the browser acting on F1-F10 (F5 used to reload the page).
   The `.jslib` stops Ctrl shortcuts. A quick page fix can be tried on the built `index.html` without a rebuild.
+  Its loading screen (`TemplateData/loading.js`): PERFORMANCE.md 3.1. New start-up work that takes a while says so with `LoadingStage.Say`.
 - The web build is multithreaded: whatever serves it must send `Cross-Origin-Opener-Policy: same-origin` and
   `Cross-Origin-Embedder-Policy: require-corp` (the local server `SS.py` in the build folder does). C# threads still don't exist there.
 - In `.jslib` code every pointer from C# (and from `_malloc`) is unsigned: write `ptr >>> 0` before using it. The web heap goes up to 4 GB,
@@ -154,6 +155,7 @@ More than one agent works in this project, sometimes at the same time.
 - **What the three docked ships are for** (2026-12-22): the **Tug** moves ships, not bodies: it is the big engine (and the hyperdrive) for the docked group,
   strong enough to push the heavy grinder and all it has processed. The **Clamp** ship moves bodies: it goes out, takes small ones and brings them to the
   **Grinder**. New games have two Clamp ships, one on each side of the grinder (2026-12-24). Never write a goal, hint, order or note that sends the Tug after rocks.
+- **Debug options show only with Creative mode on** (2026-12-25), in every build and the editor: the sun's buttons, the Ship catalog's "spawn it built". What one leaves switched on goes back to normal with Creative off.
 - **Build mode doesn't slow the ship** (2026-12-22): it keeps its drift and spin while you build. Only flight assist, when it is on, brakes it.
 - **New-game starts and The First Hour** (2026-12-22): three starts on the New Game page (Standard, the default; (Almost) Nothing; Fleet), and a goal list for games started that way (older saves have none). **Read FIRSTHOUR.md** before changing a goal, a start, or anything a goal watches.
   Its hints, glows and marks come from `FirstHourGuide`; name a control for it with `GuideTag.Set` (2026-12-24). Goals ask what happened, never who is flown.
@@ -171,7 +173,7 @@ More than one agent works in this project, sometimes at the same time.
 - **Omni-thrusters** (2026-12-22): every one has 1/6 of the push of the normal thruster of its kind (`PartDef.OmniShare`; power, fuel and heat too) and needs no clear line
   to space. The Moovium thruster and Moovium omni-thruster come only from the Celestial Engine (`PartDef.EngineUnlock`); stations never sell them.
 - **The endgame is the Celestial Engine** (2026-12-21): "Our star is dying"; the home planet is flown to a new star. **Read ENDGAME.md** for what is decided, built and only proposed, and the megaprojects.
-- **The sun dies by play time** (2026-12-24): one stage an hour, a neutron star at hour 6, no game over, flares on every ship, no fleet order to hide. Debug buttons: Settings > General. Never keep a `Star` without
+- **The sun dies by play time** (2026-12-24): one stage an hour, a neutron star at hour 6, no game over, flares on every ship, no fleet order to hide. Debug buttons: Settings > General, in Creative mode. Never keep a `Star` without
   watching `StarLayout.Version`: the home one changes. Details: ENDGAME.md, "The dying sun".
 - **Background audio** (2026-12-21, `BackgroundAudio`): in a game, ambient beds (`Resources/Audio/Ambience`) always play quietly, each crossfading into a random
   next one over its last 8 s; a random music track (`Resources/Audio/Music`) plays every 12 minutes (Settings > General) and ducks the beds. Settings > Audio has both volumes and the history.

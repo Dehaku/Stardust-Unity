@@ -35,6 +35,7 @@ public static class SaveRoot
 
     static string OpenWeb()
     {
+        LoadingStage.Say("Opening your saves");
         try
         {
             string home = WebSaveHome.Open(WebSaveHome.Mount, WebSaveHome.FolderName, out string note);

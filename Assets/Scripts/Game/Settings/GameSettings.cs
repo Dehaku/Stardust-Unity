@@ -64,6 +64,7 @@ public static class GameSettings
     public static void Initialise()
     {
         if (Ready) return;
+        LoadingStage.Say("Loading your settings");
         var asset = Resources.Load<SettingsProvider>(ProviderResource);
         if (asset != null) Provider = UnityEngine.Object.Instantiate(asset); // a copy: what is set below never reaches the asset
         else

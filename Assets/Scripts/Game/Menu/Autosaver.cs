@@ -48,6 +48,7 @@ public sealed class Autosaver : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Create()
     {
+        LoadingStage.Say("Setting up autosaves");
         var go = new GameObject("Autosaver");
         DontDestroyOnLoad(go);
         active = go.AddComponent<Autosaver>();

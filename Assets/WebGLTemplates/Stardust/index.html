@@ -3,8 +3,8 @@
   <head>
     <meta charset="utf-8">
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-    <title>Unity Web Player | {{{ PRODUCT_NAME }}}</title>
-    <link rel="shortcut icon" href="TemplateData/favicon.ico">
+    <title>{{{ PRODUCT_NAME }}}</title>
+    <link rel="icon" type="image/svg+xml" href="TemplateData/icon.svg">
     <link rel="stylesheet" href="TemplateData/style.css">
 #if SHOW_DIAGNOSTICS
     <link rel="stylesheet" href="<<<TemplateData/diagnostics.css>>>">
@@ -18,18 +18,15 @@
     <div id="unity-container" class="unity-desktop">
       <div id="unity-fullscreen-container">
         <canvas id="unity-canvas" width="{{{ WIDTH }}}" height="{{{ HEIGHT }}}" tabindex="-1"></canvas>
-        <div id="unity-loading-container">
+        <div id="unity-loading-container" role="progressbar" aria-label="Loading the game">
           <div id="unity-loading-bar">
-            <div id="unity-logo"></div>
-            <div id="unity-progress-bar-empty">
-              <div id="unity-progress-bar-full"></div>
-            </div>
+            <div id="stardust-title">STARDUST</div>
+            <div id="stardust-loading"></div>
           </div>
         </div>
       </div>
       <div id="unity-warning"> </div>
       <div id="unity-footer">
-        <div id="unity-logo-title-footer"></div>
         <div id="unity-fullscreen-button"></div>
 #if SHOW_DIAGNOSTICS
         <img id="diagnostics-icon" src="TemplateData/webmemd-icon.png">
@@ -37,6 +34,7 @@
         <div id="unity-build-title">{{{ PRODUCT_NAME }}}</div>
       </div>
     </div>
+    <script src="TemplateData/loading.js"></script>
     <script>
       let canvas = document.querySelector("#unity-canvas");
       let fullscreenContainer = document.querySelector("#unity-fullscreen-container");
@@ -143,9 +141,11 @@
 #endif
 
       } else {
-        // Desktop style: Render the game canvas container in a window that can be maximized to fullscreen:
-        fullscreenContainer.style.width = "{{{ WIDTH }}}px";
-        fullscreenContainer.style.height = "{{{ HEIGHT }}}px";
+        // Desktop style: the game fills the page (style.css), over a thin bar with its full screen button. When the page already has the whole screen
+        // (itch.io's "Click to launch in fullscreen", F11) the bar goes away.
+        const wholeScreen = () => document.documentElement.classList.toggle('whole-screen', window.innerWidth >= screen.width && window.innerHeight >= screen.height - 1);
+        wholeScreen();
+        window.addEventListener('resize', wholeScreen);
       }
 
 #if BACKGROUND_FILENAME
@@ -154,18 +154,14 @@
 
       var script = document.createElement("script");
       script.src = loaderUrl;
+      script.onerror = () => stardustLoading.failed('The file ' + loaderUrl + ' could not be loaded.');
       script.onload = () => {
-        const loadingContainer = document.querySelector("#unity-loading-container");
-        const progressBarFull = document.querySelector("#unity-progress-bar-full");
+        // Stardust: the loading screen (TemplateData/loading.js). The sizes of the files are written here after each build (Editor/WebBuildSizes.cs).
+        const fileSizes = {};
+        stardustLoading.prepare(config, fileSizes);
 
-        createUnityInstance(canvas, config, (progress) => {
-          if (progress < 1) {
-            loadingContainer.style.display = "block";
-            progressBarFull.style.width = 100 * progress + "%";
-          } else {
-            loadingContainer.style.display = "none";
-          }
-        }).then((unityInstance) => {
+        createUnityInstance(canvas, config, () => stardustLoading.onProgress()).then((unityInstance) => {
+                stardustLoading.engineReady();
 #if SHOW_DIAGNOSTICS
                 document.getElementById("diagnostics-icon").onclick = () => {
                   unityDiagnostics.openDiagnosticsDiv(unityInstance.GetMetricsInfo);
@@ -213,15 +209,21 @@
                 };
 #endif
               }).catch((message) => {
-                alert(message);
+                console.error(message);
+                stardustLoading.failed(message);
               });
             };
 
       // One tab at a time. Every tab has its own copy of the saves in memory and stores the whole set, so a second one would put its old copy over what the first
       // has saved, and delete its new files. A second tab waits here, and starts by itself when the first is closed. (The browser lets go of the lock with the page.)
       // The name has no address in it: every upload of the game on this site uses the same saves (WebSaveHome.cs), wherever its page is.
-      const startGame = () => document.body.appendChild(script);
-      if (navigator.locks && navigator.locks.request) {
+      const startGame = () => {
+        stardustLoading.open(document.querySelector('#unity-loading-container'));
+        document.body.appendChild(script);
+      };
+      const missing = stardustLoading.missing(); // what this browser or this website lacks to run the game at all
+      if (missing) stardustLoading.problem(missing.title, missing.text);
+      else if (navigator.locks && navigator.locks.request) {
         const waiting = document.createElement('div');
         waiting.textContent = 'Stardust is already open in another tab or window. Two at once would overwrite each other\'s saves. Close the other one and this one will start.';
         waiting.style = 'position: fixed; inset: 0; display: none; align-items: center; justify-content: center; padding: 40px; text-align: center; background: #05080c; color: #cfe3ee; font: 20px sans-serif; z-index: 10;';

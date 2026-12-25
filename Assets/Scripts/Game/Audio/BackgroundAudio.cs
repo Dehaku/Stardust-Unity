@@ -150,6 +150,7 @@ public sealed class BackgroundAudio : MonoBehaviour
     static void Boot()
     {
         if (instance != null) return;
+        LoadingStage.Say("Setting up sound and music");
         var go = new GameObject("BackgroundAudio");
         DontDestroyOnLoad(go);
         instance = go.AddComponent<BackgroundAudio>();

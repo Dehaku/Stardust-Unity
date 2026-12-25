@@ -25,6 +25,7 @@ public class JobMarkers : MonoBehaviour
     static void Create()
     {
         if (FindFirstObjectByType<JobMarkers>() != null) return;
+        LoadingStage.Say("Setting up markers and jobs");
         var go = new GameObject("Job Markers");
         DontDestroyOnLoad(go);
         go.AddComponent<JobMarkers>();

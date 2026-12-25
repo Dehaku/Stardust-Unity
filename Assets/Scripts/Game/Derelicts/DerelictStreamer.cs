@@ -28,6 +28,7 @@ public class DerelictStreamer : MonoBehaviour
     static void Create()
     {
         if (FindFirstObjectByType<DerelictStreamer>() != null) return;
+        LoadingStage.Say("Setting up derelicts");
         var go = new GameObject("Derelict Streamer");
         DontDestroyOnLoad(go);
         go.AddComponent<DerelictStreamer>();

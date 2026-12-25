@@ -111,6 +111,14 @@ mergeInto(LibraryManager.library, {
     } catch (err) { give(''); }
   },
 
+  // The loading screen (TemplateData/loading.js in the web template): what the game does now, and that its menu shows. A page without one ignores both.
+  StardustWeb_Stage: function (namePtr) {
+    if (window.stardustLoading) window.stardustLoading.stage(UTF8ToString(namePtr >>> 0));
+  },
+  StardustWeb_Ready: function () {
+    if (window.stardustLoading) window.stardustLoading.ready();
+  },
+
   StardustWeb_SetSteer: function (allowed) {
     if (window.stardustWeb) window.stardustWeb.steer = !!allowed;
     if (!allowed && document.pointerLockElement === Module.canvas) document.exitPointerLock();

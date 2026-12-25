@@ -54,6 +54,7 @@ public sealed partial class SettingsMenu : MonoBehaviour
     static void Create()
     {
         if (FindAnyObjectByType<SettingsMenu>() != null) return;
+        LoadingStage.Say("Building the settings window");
         var go = new GameObject("Settings Menu");
         DontDestroyOnLoad(go);
         go.AddComponent<SettingsMenu>();

@@ -46,6 +46,7 @@ public sealed class MainMenu : MonoBehaviour
         Cursor.lockState = CursorLockMode.None;
         ShipControls.MenuBlock = false;
         EnsureEventSystem();
+        LoadingStage.Say("Building the main menu");
         Build();
         // The scenes behind the menu: the menu scene holds them (built by Stardust/Build Main Menu Scene, so their prefab references are
         // saved with it); added here only when a scene lacks them, which works in the editor alone.
@@ -57,7 +58,16 @@ public sealed class MainMenu : MonoBehaviour
         }
     }
 
-    void Start() => RefreshProfiles(true);
+    IEnumerator Start()
+    {
+        LoadingStage.Say("Reading your saved games");
+        RefreshProfiles(true);
+        yield return null;
+        LoadingStage.Say("Drawing the first picture");
+        yield return null; // the browser compiles the menu's shaders in the frame that first draws them
+        yield return new WaitForEndOfFrame();
+        LoadingStage.Ready();
+    }
 
     static void EnsureEventSystem()
     {

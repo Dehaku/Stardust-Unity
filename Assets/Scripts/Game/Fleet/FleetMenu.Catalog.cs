@@ -89,12 +89,16 @@ public partial class FleetMenu
         Button copy = Btn("Copy text", catalogDetail, "Copy as text", new Vector2(16f, -buttons), new Vector2(w, 46f), out TMP_Text copyLabel, 19f);
         copyLabel.alignment = TextAlignmentOptions.Center;
         copy.onClick.AddListener(CopyCatalogText);
+        // Only with Creative mode on (ShowSpawn): the button beside it moves up when it is hidden.
         Button spawn = Btn("Spawn built", catalogDetail, "Debug: spawn it built", new Vector2(24f + w, -buttons), new Vector2(w, 46f), out TMP_Text spawnLabel, 19f);
         spawnLabel.alignment = TextAlignmentOptions.Center;
         spawnLabel.color = Ui.Amber;
         spawn.onClick.AddListener(SpawnCatalogShip);
+        catalogSpawn = spawn.gameObject;
         Button delete = Btn("Delete", catalogDetail, "Delete from the catalog", new Vector2(32f + 2f * w, -buttons), new Vector2(w, 46f), out TMP_Text deleteLabel, 19f);
         deleteLabel.alignment = TextAlignmentOptions.Center;
+        catalogDelete = (RectTransform)delete.transform;
+        catalogStep = w + 8f;
         confirmDelete = new ConfirmClick(delete, "Delete from the catalog", DeleteArmedDesign, null, 0f);
         delete.onClick.AddListener(() =>
         {
@@ -128,10 +132,22 @@ public partial class FleetMenu
         ShowCatalogShip();
     }
 
-    RectTransform catalogTab;
+    RectTransform catalogTab, catalogDelete;
+    GameObject catalogSpawn;
+    float catalogStep;
+
+    /// <summary>Making a ship out of nothing is for Creative mode only; Delete takes the button's place otherwise.</summary>
+    void ShowSpawn()
+    {
+        bool on = Player.Active != null && Player.Active.Creative;
+        if (catalogSpawn.activeSelf == on) return;
+        catalogSpawn.SetActive(on);
+        catalogDelete.anchoredPosition += new Vector2(on ? catalogStep : -catalogStep, 0f);
+    }
 
     void UpdateCatalog(FleetManager fleet)
     {
+        ShowSpawn();
         if (ShipCatalogStore.Revision != catalogRevision) ListCatalog();
         RefreshSaveable(fleet);
         if (catalogPicked != deleteArmedFor) confirmDelete.Disarm(); // another design is picked: ask again for that one

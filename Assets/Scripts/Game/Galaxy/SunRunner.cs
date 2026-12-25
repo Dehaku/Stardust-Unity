@@ -87,6 +87,9 @@ public sealed class SunRunner : MonoBehaviour
         if (streamer == null || !streamer.Initialised || clock == null || stars == null) { if (known) Clear(); return; }
         if (stars != layout) Meet(stars, streamer);
 
+        // The debug clock's switches show in Creative mode only, so a sun left held or sped up goes back to normal with it.
+        if ((clock.Paused || AgeRate != 1f) && Player.Active != null && !Player.Active.Creative) { clock.Paused = false; AgeRate = 1f; }
+
         SunNews news = clock.Advance(Time.deltaTime, streamer.Seed, AgeRate);
         SunLook was = look;
         look = DyingSun.LookAt(clock.Age, healthy.Radius, nearest);

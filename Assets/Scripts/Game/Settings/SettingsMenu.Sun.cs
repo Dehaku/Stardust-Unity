@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>Settings > General's debug controls for the dying sun (SunClock): shown only in a game. They change the game being played, and are saved with it.</summary>
+/// <summary>Settings > General's debug controls for the dying sun (SunClock): shown only in a game with Creative mode on. They change the game being played, and are saved with it.</summary>
 public sealed partial class SettingsMenu
 {
     static void SunRows(RectTransform list, List<Action> r)
@@ -19,7 +19,7 @@ public sealed partial class SettingsMenu
             ("Flare", c => c.SendFlare(15.0)), ("Collapse", c => { c.Paused = false; SunRunner.AgeRate = 1f; c.SkipTo(DyingSun.CollapseStage); }));
         var rows = new List<GameObject>();
         for (int i = first; i < list.childCount; i++) rows.Add(list.GetChild(i).gameObject);
-        r.Add(() => { bool on = SunRunner.Known && SunRunner.Clock != null; foreach (GameObject g in rows) if (g.activeSelf != on) g.SetActive(on); });
+        r.Add(() => { bool on = SunRunner.Known && SunRunner.Clock != null && Player.Active != null && Player.Active.Creative; foreach (GameObject g in rows) if (g.activeSelf != on) g.SetActive(on); });
     }
 
     /// <summary>A row of buttons that act on the sun's clock, with a note that follows it.</summary>

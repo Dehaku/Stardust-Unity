@@ -25,7 +25,7 @@ positions follow FLOATING-ORIGIN.md.
   - you can drag ship rows to reorder them;
   - "create a new ship from your current ship": now **Build a new ship here** on a free docking arm's part panel;
   - the **Ship catalog**: save designs with their settings and orders, export and import them as text between games, and a debug button
-    that spawns one whole;
+    that spawns one whole (Creative mode only);
   - the Save a Ship dropdown starts on the flown ship.
 - **Harvest fixes (2026-12-14):**
   - a harvester picks the rock nearest **itself**, not the player, and may go off and freeze far away;

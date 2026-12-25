@@ -43,6 +43,7 @@ public class ChangelogPanel : MonoBehaviour
     static void Create()
     {
         if (FindAnyObjectByType<ChangelogPanel>() != null) return;
+        LoadingStage.Say("Reading the changelog");
         var go = new GameObject("Changelog");
         DontDestroyOnLoad(go);
         go.AddComponent<ChangelogPanel>();

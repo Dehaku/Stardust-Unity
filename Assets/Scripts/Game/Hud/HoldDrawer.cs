@@ -43,6 +43,7 @@ public partial class HoldDrawer : MonoBehaviour
     static void Create()
     {
         if (FindFirstObjectByType<HoldDrawer>() != null) return;
+        LoadingStage.Say("Setting up the ship's displays");
         var go = new GameObject("Hold Drawer");
         DontDestroyOnLoad(go);
         go.AddComponent<HoldDrawer>();
