@@ -118,9 +118,9 @@ public class ChangelogPanel : MonoBehaviour
         if (seenBefore == null && entries.Count > 0)
         {
             string key = SaveRoot.Key(SeenPref);
-            seenBefore = PlayerPrefs.GetString(key, "");
-            PlayerPrefs.SetString(key, Changelog.Snapshot(entries));
-            PlayerPrefs.Save();
+            seenBefore = Prefs.GetString(key, "");
+            Prefs.SetString(key, Changelog.Snapshot(entries));
+            Prefs.Save();
         }
         ChangelogNews news = Changelog.NewSince(entries, seenBefore);
         string dim = ColorUtility.ToHtmlStringRGB(Ui.Dim), accent = ColorUtility.ToHtmlStringRGB(Ui.Accent), amber = ColorUtility.ToHtmlStringRGB(Ui.Amber);

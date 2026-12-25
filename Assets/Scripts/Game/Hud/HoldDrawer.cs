@@ -93,7 +93,7 @@ public partial class HoldDrawer : MonoBehaviour
     void Awake()
     {
         instance = this;
-        open = PlayerPrefs.GetInt(OpenPref, 0) != 0;
+        open = Prefs.GetInt(OpenPref, 0) != 0;
         slide = open ? 1f : 0f;
         amounts = new float[MatterInfo.Count];
         Build();
@@ -363,7 +363,8 @@ public partial class HoldDrawer : MonoBehaviour
         if (open == value) return;
         open = value;
         if (!open) listOpen = false;
-        PlayerPrefs.SetInt(OpenPref, open ? 1 : 0);
+        Prefs.SetInt(OpenPref, open ? 1 : 0);
+        Prefs.Save();
         if (open) { freshDot = false; if (tabDot != null) tabDot.gameObject.SetActive(false); }
     }
 

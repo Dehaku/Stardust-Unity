@@ -34,7 +34,7 @@ data sweeps, its warp button, or anything it draws. Positions on the map follow 
   - the flown ship (with its facing arrow), fleet vessels, and the ship's trail;
   - grids, rulers, star links, a gizmo, edge pins, a hover cube and card.
 - **Active waypoints, a drawer on the left edge** (2026-12-24, closed at first, like the hold's; `MapScreen.Waypoints.cs`): a line and a switch for every HUD marker there is. A "nearest X" stays in
-  the list while off (saved in PlayerPrefs, `Stardust.Waypoint.*`); a single thing leaves it, and "Show hidden" brings those back. Clicking a line
+  the list while off (saved through `Prefs`, `Stardust.Waypoint.*`); a single thing leaves it, and "Show hidden" brings those back. Clicking a line
   selects the thing and glides there. The markers themselves: MENUS.md.
 - **Every waypoint shows on the map** (2026-12-23, `MapScreen.Marks.cs`): each switched-on one gets a mark, a name and a right-click menu; what the map
   already marks only gets the name. A new WaypointKind works by itself, and needs a case in `PickFor` only if the map can select its thing.
@@ -60,7 +60,7 @@ data sweeps, its warp button, or anything it draws. Positions on the map follow 
   - double-click to glide there, F to centre, H back to the ship.
 - **While it's open,** the game keeps running: the Ship action maps are off (`ShipControls.MapBlock`) and flight assist holds the ship.
   The map hides the overlay canvases below sort order 15, so the HUD goes with it.
-- **Remembered** in PlayerPrefs (`MapPrefs`): zoom (first open 220 km, 520 km with solar systems), scan range, links, orbits, each grid, the hover cube, each "show" filter
+- **Remembered** through `Prefs` (`MapPrefs`): zoom (first open 220 km, 520 km with solar systems), scan range, links, orbits, each grid, the hover cube, each "show" filter
   and the mass range.
 
 ## How it's built

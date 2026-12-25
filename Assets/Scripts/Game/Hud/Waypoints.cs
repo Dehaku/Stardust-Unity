@@ -118,7 +118,7 @@ public sealed class WaypointSource
 
 /// <summary>
 /// Every waypoint (HUD marker) of the game in one place: the marker scripts report theirs through a WaypointSource, the right-click menu (WaypointMenu) and the
-/// map's Active waypoints panel read them, and this knows which are switched off. "Nearest X" switches are kept in PlayerPrefs like the map's toggles; a fleet
+/// map's Active waypoints panel read them, and this knows which are switched off. "Nearest X" switches are kept in Prefs like the map's toggles; a fleet
 /// ship's is its Marker box, a job's its Show bodies and the player's own waypoints have theirs (all saved with the game); other things stay hidden until the scene changes.
 /// </summary>
 public static class Waypoints
@@ -157,7 +157,7 @@ public static class Waypoints
             loaded = true;
             IReadOnlyList<WaypointKey> nearest = WaypointRules.NearestKeys;
             for (int i = 0; i < nearest.Count; i++)
-                if (PlayerPrefs.GetInt(PrefPrefix + nearest[i].PrefName, 1) == 0) book.Set(nearest[i], false);
+                if (Prefs.GetInt(PrefPrefix + nearest[i].PrefName, 1) == 0) book.Set(nearest[i], false);
             return book;
         }
     }
@@ -203,8 +203,8 @@ public static class Waypoints
         Book.Set(key, on);
         if (key.Nearest)
         {
-            PlayerPrefs.SetInt(PrefPrefix + key.PrefName, on ? 1 : 0);
-            PlayerPrefs.Save();
+            Prefs.SetInt(PrefPrefix + key.PrefName, on ? 1 : 0);
+            Prefs.Save();
         }
         else if (key.Kind == WaypointKind.Ship)
         {

@@ -30,6 +30,7 @@
 - The Radiator shows plainly which way it faces: a square base, and bare fins with red tips pointing out
 - The Photon thruster has a square bolted mount, so it sits firmly on the ship
 - Fixed: flickering patches on the backs of the Grinder and the Cockpit, and on several other parts
+- Web: your saves and settings now stay when a new version of the game is put up. Saves from before are carried over by themselves (on the same website; use Export and Import to move them to another)
 
 # 0.19.0 | 2026-12-24
 - Autosaves: every 5 minutes into 5 slots, the oldest replaced first. Settings > General sets how often, or turns them off

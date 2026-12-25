@@ -12,7 +12,7 @@ public sealed class UnityJson : ISaveJson
 
 /// <summary>
 /// The save profile the game plays (see SaveProfiles for the folders and rules). Everything per-game goes through Folder / FilePath: player.json,
-/// ships.json, world_state.json and world_bodies/. The profile in use is remembered in PlayerPrefs ("Stardust.Profile"); the main menu picks one
+/// ships.json, world_state.json and world_bodies/. The profile in use is remembered in Prefs ("Stardust.Profile"); the main menu picks one
 /// with Select before it loads the game, and a game started straight from the scene (the editor) uses the last one, migrating an old root save
 /// into "Profile 1" the first time. It also carries what the menu hands to the new game (creative mode) and the warnings the game shows as toasts
 /// (an unreadable file that was copied aside).
@@ -106,13 +106,14 @@ public static class Profiles
             }
             else
             {
-                string wanted = PlayerPrefs.GetString(SaveRoot.Key(PrefKey), "");
+                string wanted = Prefs.GetString(SaveRoot.Key(PrefKey), "");
                 List<ProfileEntry> list = Store.List();
                 if (wanted.Length > 0 && Directory.Exists(Store.FolderOf(wanted))) current = wanted;
                 else if (list.Count > 0) current = list[0].Id;
                 else current = Store.Create("Profile 1", DateTime.UtcNow);
             }
-            PlayerPrefs.SetString(SaveRoot.Key(PrefKey), current);
+            Prefs.SetString(SaveRoot.Key(PrefKey), current);
+            Prefs.Save();
             Repair(Store.FolderOf(current)); // Play pressed in the game scene: no menu has looked
         }
         catch (Exception e)
@@ -127,8 +128,8 @@ public static class Profiles
     public static void Select(string id)
     {
         current = id;
-        PlayerPrefs.SetString(SaveRoot.Key(PrefKey), id);
-        PlayerPrefs.Save();
+        Prefs.SetString(SaveRoot.Key(PrefKey), id);
+        Prefs.Save();
         Repair(Store.FolderOf(id)); // again: a file can go bad between the list and Play
         try { Store.Touch(id, DateTime.UtcNow); } catch (Exception e) { Debug.LogWarning($"[Stardust] Couldn't update the profile: {e.Message}"); }
     }

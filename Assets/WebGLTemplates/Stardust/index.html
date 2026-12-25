@@ -112,7 +112,7 @@
       // If you would like all file writes inside Unity Application.persistentDataPath
       // directory to automatically persist so that the contents are remembered when
       // the user revisits the site the next time, uncomment the following line:
-      // Stardust: on, so saves (Application.persistentDataPath, kept in the browser's IndexedDB) survive a reload.
+      // Stardust: on, so saves (/idbfs/stardust-f36e7496, kept in the browser's IndexedDB) survive a reload. It covers all of /idbfs.
       config.autoSyncPersistentDataPath = true;
       // This autosyncing is currently not the default behavior to avoid regressing
       // existing user projects that might rely on the earlier manual
@@ -219,6 +219,7 @@
 
       // One tab at a time. Every tab has its own copy of the saves in memory and stores the whole set, so a second one would put its old copy over what the first
       // has saved, and delete its new files. A second tab waits here, and starts by itself when the first is closed. (The browser lets go of the lock with the page.)
+      // The name has no address in it: every upload of the game on this site uses the same saves (WebSaveHome.cs), wherever its page is.
       const startGame = () => document.body.appendChild(script);
       if (navigator.locks && navigator.locks.request) {
         const waiting = document.createElement('div');
@@ -228,7 +229,7 @@
         const showWaiting = setTimeout(() => { waiting.style.display = 'flex'; }, 700); // not when a reload is only waiting for the old page to go
         const ready = () => { clearTimeout(showWaiting); waiting.remove(); startGame(); };
         let started = false;
-        navigator.locks.request('stardust-saves:' + location.pathname.replace(/[^/]*$/, ''), () => {
+        navigator.locks.request('stardust-saves', () => {
           started = true;
           ready();
           return new Promise(() => {}); // held until the page goes

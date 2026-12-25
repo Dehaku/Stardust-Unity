@@ -58,7 +58,8 @@ More than one agent works in this project, sometimes at the same time.
   Nomad, an empty hold, and a trade station nearby. A "DEV SAVES" badge shows in Play while it is on.
 - Only when a test must use the real saves (for example migration): copy the whole save folder somewhere first and put exactly that copy back
   afterwards. Never restore an older backup by habit.
-- Settings and HUD preferences live in PlayerPrefs, which Dev Saves doesn't move. Put back anything a test changed there.
+- Settings and HUD preferences live in PlayerPrefs, which Dev Saves doesn't move. Put back anything a test changed there. In code use `Prefs`, never `PlayerPrefs` (2026-12-25): a web build keeps
+  them in a file in its fixed save folder, so a new upload doesn't lose them. Never rename that folder (`WebSaveHome`, SAVES.md).
 - **Statics outlive a game** (2026-12-24): `ResetStatics` methods run once per app start, not when the player leaves for the main menu and opens another
   save. A static that holds one game's state must also be cleared in `SceneFlow.ForgetLastGame`. Pressing Play in the editor hides the mistake: test by leaving
   to the menu and entering a game again, in one Play.

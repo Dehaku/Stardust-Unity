@@ -74,14 +74,14 @@ public class ShipHeat : MonoBehaviour, IShipHeat, IPartPanelSource
     /// <summary>The heat view M steps through (Off, Hot glow, Detailed, Specific), the same for every ship and kept between sessions.</summary>
     public static HeatView View
     {
-        get { if (view == null) view = HeatViews.FromSaved(PlayerPrefs.GetInt(ViewPref, (int)HeatViews.Default)); return view.Value; }
+        get { if (view == null) view = HeatViews.FromSaved(Prefs.GetInt(ViewPref, (int)HeatViews.Default)); return view.Value; }
     }
     /// <summary>Sets the heat view and saves it; each ship's looks follow within a moment.</summary>
     public static void SetView(HeatView value)
     {
         view = value;
-        PlayerPrefs.SetInt(ViewPref, (int)value);
-        PlayerPrefs.Save();
+        Prefs.SetInt(ViewPref, (int)value);
+        Prefs.Save();
     }
 
     /// <summary>Something about the heat worth telling the player (radiators switched, a part shut down or back on).</summary>

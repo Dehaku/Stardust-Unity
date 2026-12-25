@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-/// <summary>What the Operations window remembers between sessions (PlayerPrefs, like MapPrefs): the tab shown last and the cargo list's sort. Kept by name, so tabs can be added or moved.</summary>
+/// <summary>What the Operations window remembers between sessions (Prefs, like MapPrefs): the tab shown last and the cargo list's sort. Kept by name, so tabs can be added or moved.</summary>
 public static class CraftingPrefs
 {
     const string Tab = "Stardust.Operations.Tab", Sort = "Stardust.Operations.CargoSort";
@@ -13,12 +13,12 @@ public static class CraftingPrefs
     public static void SaveSort<T>(T sort) where T : struct, Enum => Save(Sort, sort.ToString());
 
     static T Load<T>(string key, T fallback) where T : struct, Enum =>
-        Enum.TryParse(PlayerPrefs.GetString(key, ""), out T value) && Enum.IsDefined(typeof(T), value) ? value : fallback;
+        Enum.TryParse(Prefs.GetString(key, ""), out T value) && Enum.IsDefined(typeof(T), value) ? value : fallback;
 
     static void Save(string key, string value)
     {
-        if (PlayerPrefs.GetString(key, "") == value) return;
-        PlayerPrefs.SetString(key, value);
-        PlayerPrefs.Save();
+        if (Prefs.GetString(key, "") == value) return;
+        Prefs.SetString(key, value);
+        Prefs.Save();
     }
 }

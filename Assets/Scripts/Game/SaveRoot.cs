@@ -4,12 +4,12 @@ using UnityEngine;
 
 /// <summary>
 /// The folder every save lives under: the profiles (each game's player, ships, world and dug bodies) and the global files (hud_layout.json,
-/// ship_catalog.json). Normally Application.persistentDataPath.
+/// ship_catalog.json). Normally Application.persistentDataPath; in a web build a folder of our own, as Unity's changes with the page's address (WebSaveHome).
 ///
 /// Dev saves (editor only, menu Stardust/Dev Saves): when on, the whole save folder is DevSaves/Live in the project folder instead, so tests
 /// and experiments never touch the real saves. DevSaves/Seed is a stored starting state that Reset copies into Live (Editor/DevSaves.cs).
 /// While it is on, a "DEV SAVES" badge shows in the corner of every scene and a console line says so at the start of Play. Player builds
-/// always use the real folder. Settings and other PlayerPrefs are not moved; the chosen profile is remembered under its own key.
+/// always use the real folder. Settings and other Prefs are not moved; the chosen profile is remembered under its own key.
 /// </summary>
 public static class SaveRoot
 {
@@ -29,9 +29,26 @@ public static class SaveRoot
     public static string DevSeed => System.IO.Path.Combine(DevFolder, "Seed");
 
     /// <summary>Where the saves are: DevSaves/Live with Dev Saves on, else the real save folder.</summary>
-    public static string Path => Dev ? DevLive : Application.persistentDataPath;
+    public static string Path => Dev ? DevLive : Application.platform == RuntimePlatform.WebGLPlayer ? web ?? (web = OpenWeb()) : Application.persistentDataPath;
 
-    /// <summary>A PlayerPrefs key that differs with Dev Saves on, for choices that belong to one save folder (the last profile played).</summary>
+    static string web;
+
+    static string OpenWeb()
+    {
+        try
+        {
+            string home = WebSaveHome.Open(WebSaveHome.Mount, WebSaveHome.FolderName, out string note);
+            Debug.Log($"[Stardust] Saves are in {home}" + (note != null ? $" ({note})." : "."));
+            return home;
+        }
+        catch (System.Exception e)
+        {
+            Debug.LogError($"[Stardust] The web save folder couldn't be made, so this visit uses the one of this address: {e}");
+            return Application.persistentDataPath;
+        }
+    }
+
+    /// <summary>A Prefs key that differs with Dev Saves on, for choices that belong to one save folder (the last profile played).</summary>
     public static string Key(string key) => Dev ? key + ".Dev" : key;
 
 #if UNITY_EDITOR

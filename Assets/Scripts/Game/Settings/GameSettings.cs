@@ -9,7 +9,7 @@ using UnityEngine.InputSystem;
 /// Graphics (quality level, render scale, anti-aliasing, shadows, frame cap, VSync, full screen), Audio (master volume), Controls (mouse feel, the key rows of
 /// KeyBindings). Each is a KAMGAM setting with one of its Connections, which reads and applies the real thing (QualitySettings, the URP asset, AudioListener, the
 /// Input Actions asset...), so they take effect without the menu being open: Boot loads and applies them before the first scene.
-/// They are saved in PlayerPrefs (a web build keeps them in the browser; Resources/Settings/StardustSettings is the SettingsProvider that names the key and the Input
+/// They are saved through Prefs (PlayerPrefs, or settings.json in a web build; Resources/Settings/StardustSettings is the SettingsProvider that names the key and the Input
 /// Actions asset). KAMGAM's own auto save waits on Task.Delay, which a single-threaded web build can't be trusted with, so saving is done here: a second after the
 /// last change, when the menu closes, when the game loses focus or is paused, and when the page is hidden.
 /// </summary>
@@ -71,6 +71,7 @@ public static class GameSettings
             Provider = ScriptableObject.CreateInstance<SettingsProvider>();
             Debug.LogWarning("[Stardust] Resources/" + ProviderResource + " is missing: the settings use a default provider, and there is no key rebinding.");
         }
+        Provider.SettingsSaver = ScriptableObject.CreateInstance<SettingsSaverPrefs>();
         Provider.AutoSave = false;                           // saved here (Task.Delay is not for a web build)
         Provider.AutoSaveOnClose = false;
         Provider.AutoSaveOnQuit = false;
@@ -180,7 +181,7 @@ public static class GameSettings
         Changed?.Invoke();
     }
 
-    /// <summary>Writes the settings to PlayerPrefs now, if anything changed since the last write.</summary>
+    /// <summary>Writes the settings to Prefs now, if anything changed since the last write.</summary>
     public static void SaveNow()
     {
         if (!Ready || saveAt < 0f) return;

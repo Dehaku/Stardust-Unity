@@ -71,12 +71,12 @@ the main menu's background scenes in VIGNETTES.md, and the First Hour goal list 
   - **Jobs:** the jobs taken, what the Quest stations nearby offer, a jobs history (accepted and finished times, promised and paid reward), and the
     blueprint finder. Quest stations and their own window (T when docked, `QuestPanel`): QUESTSTATIONS.md;
   - **Settings:** a button that opens the settings menu.
-- **Remembered:** the last tab and the cargo sort (`CraftingPrefs`), and the Fleet menu's tab and ship per game (`FleetPrefs`), in PlayerPrefs.
+- **Remembered:** the last tab and the cargo sort (`CraftingPrefs`), and the Fleet menu's tab and ship per game (`FleetPrefs`), through `Prefs`.
 - **Tab looks (2026-12-14):** tabs have borders, are evenly spaced and are aligned.
 
 ## Settings (`Game/Settings/`; Esc, or the Operations window's Settings tab)
 - **The engine:** Kamgam's Settings Generator (chosen 2026-12-19 over Ilumisoft for the web build) keeps and applies the values in
-  `GameSettings`, saved in PlayerPrefs. `SettingsMenu` draws them in the game's own uGUI.
+  `GameSettings`, saved through `Prefs` (PlayerPrefs; `settings.json` in a web build). `SettingsMenu` draws them in the game's own uGUI.
 - **Pages:**
   - **General:** HUD bar at the bottom (on by default), Original part models (off; ship parts and the engine site's buildings, PARTSTYLE.md), First Hour goals (show and skip), Music every (2-30 min), Dying sun debug buttons (`SettingsMenu.Sun.cs`, in a game only), Collect garbage early (web);
   - **Keys:** a list of every control, read from the live bindings;
@@ -124,7 +124,7 @@ the main menu's background scenes in VIGNETTES.md, and the First Hour goal list 
   a clicked one would stay selected, and Space would press it again.
 - **Other panels:**
   - F1 is the changelog and the message history (`ChangelogPanel`, two tabs; 2026-12-22):
-    - lines added since the player last played are marked NEW (PlayerPrefs `Stardust.ChangelogSeen`);
+    - lines added since the player last played are marked NEW (`Prefs`, `Stardust.ChangelogSeen`);
     - Messages keeps the last 50 in memory, for one game at a time (`MessageLog`). It is fed by the toasts, `ShipAssembly.Announce`, the
       hyperdrive and the centre warnings; a new way of showing a short message records there too;
   - F3 is the performance panel, on by default;
