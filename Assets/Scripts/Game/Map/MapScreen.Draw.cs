@@ -48,6 +48,7 @@ public sealed partial class MapScreen
         if (showGrid[2]) AddGrid(2, 1, half, spacing, GridPlaneZY);
         AddRulers(half);
         if (showLinks && showStars) AddLinks();
+        if (showOrbits) AddOrbits();
         AddHoverCube();
         AddFields();
         AddTrail();
@@ -138,6 +139,46 @@ public sealed partial class MapScreen
             double da = GalacticPosition.Distance(a.Centre, cam.Centre), db = GalacticPosition.Distance(b.Centre, cam.Centre);
             if (da > range || db > range) continue;
             lines.Line(Rel(a.Centre), Rel(b.Centre), Px(LinkColour, 0.2f * MapStyle.StarDim(da, range)), Px(LinkColour, 0.2f * MapStyle.StarDim(db, range)));
+        }
+    }
+
+    static readonly Color OrbitColour = new Color(0.55f, 0.72f, 1f), BeltColour = new Color(0.86f, 0.74f, 0.56f);
+    /// <summary>Systems whose star is within this of the map's centre show their belts clump by clump; further ones as a plain ring. The orbits of none past OrbitKm.</summary>
+    const double BeltDetailKm = 260.0, OrbitKm = 420.0;
+    const int OrbitSegments = 72;
+
+    /// <summary>The solar systems' orbits, as thin circles, and their belts. (Galaxies made before 2026-12-24 have neither.)</summary>
+    void AddOrbits()
+    {
+        AsteroidStreamer streamer = AsteroidStreamer.Active;
+        if (streamer == null || starLayout == null || !starLayout.HasSystems) return;
+        double range = scanRangeKm * 1000.0;
+        for (int i = 0; i < stars.Count; i++)
+        {
+            double d = GalacticPosition.Distance(stars[i].Centre, cam.Centre);
+            if (d > OrbitKm * 1000.0) break; // nearest first
+            SolarSystem system = SolarSystems.At(streamer.Seed, stars[i].Centre);
+            Vector3 middle = Rel(system.Centre);
+            float dim = d > range ? 0.35f : MapStyle.StarDim(d, range);
+            foreach (SystemLane lane in system.Lanes)
+            {
+                bool clumps = lane.Belt != null && d <= BeltDetailKm * 1000.0;
+                if (clumps)
+                {
+                    Color32 rock = Px(BeltColour, 0.42f * dim);
+                    foreach (FieldLobe lobe in lane.Belt.Lobes)
+                        sprites.Sprite(middle + ToKm(lobe.Offset), 1.6f, MapBatch.SpriteDot, 0.4f, 0f, rock);
+                    continue;
+                }
+                Color32 colour = lane.Belt != null ? Px(BeltColour, 0.4f * dim) : Px(OrbitColour, 0.2f * dim);
+                Vector3 last = middle + ToKm(lane.At(0.0));
+                for (int s = 1; s <= OrbitSegments; s++)
+                {
+                    Vector3 at = middle + ToKm(lane.At(s * 2.0 * System.Math.PI / OrbitSegments));
+                    lines.Line(last, at, colour);
+                    last = at;
+                }
+            }
         }
     }
 

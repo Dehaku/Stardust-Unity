@@ -81,7 +81,7 @@ public partial class GameHud
                 continue;
             }
             FieldMark mark = nearestFields[i];
-            if (mark.NamedField != mark.Field) { mark.NamedField = mark.Field; mark.Name = mark.Field.Family.Name; }
+            if (mark.NamedField != mark.Field) { mark.NamedField = mark.Field; mark.Name = mark.Field.Name; }
             Waypoint waypoint = waypoints.Add(new WaypointKey(WaypointKind.Field, i), mark.Name, FieldTint, mark.Target);
             waypoint.Radius = mark.LobeRadius;
             waypoint.Thing = mark.Field;

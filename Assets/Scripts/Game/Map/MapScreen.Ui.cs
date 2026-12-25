@@ -134,7 +134,8 @@ public sealed partial class MapScreen
         alignStatus.rectTransform.TopLeft(20f, 350f, 320f, 26f);
 
         Ui.Divider(panel, 388f);
-        AddToggle("Star links", 400f, showLinks, v => { showLinks = v; MapPrefs.SaveLinks(v); });
+        AddToggleAt("Star links", 20f, 132f, 400f, showLinks, v => { showLinks = v; MapPrefs.SaveLinks(v); });
+        AddToggleAt("Orbits", 190f, 296f, 400f, showOrbits, v => { showOrbits = v; MapPrefs.SaveOrbits(v); });
         AddToggle("Grid  x–z", 436f, showGrid[0], v => { showGrid[0] = v; MapPrefs.SaveGrid(0, v); });
         AddToggle("Grid  x–y", 472f, showGrid[1], v => { showGrid[1] = v; MapPrefs.SaveGrid(1, v); });
         AddToggle("Grid  z–y", 508f, showGrid[2], v => { showGrid[2] = v; MapPrefs.SaveGrid(2, v); });
@@ -315,7 +316,7 @@ public sealed partial class MapScreen
             case MapPickKind.Ship: return "You";
             case MapPickKind.Vessel: return pick.VesselName;
             case MapPickKind.Derelict: return pick.Wreck.Name;
-            case MapPickKind.Field: return pick.Field.Family.Name;
+            case MapPickKind.Field: return pick.Field.Name;
             case MapPickKind.Engine: return EngineSite.SiteName;
             case MapPickKind.Waypoint: { PlayerWaypoint own = pick.Way.Kind == WaypointKind.Player ? Waypoints.Own?.Find(pick.Way.Slot) : null; return own != null ? own.Name : pick.WayName; }
         }
@@ -343,7 +344,7 @@ public sealed partial class MapScreen
             case MapPickKind.Ship: return "The ship you fly";
             case MapPickKind.Vessel: return "Fleet vessel";
             case MapPickKind.Derelict: return DerelictLooted(pick.Wreck) ? "Derelict ship, looted" : "Derelict ship";
-            case MapPickKind.Field: return "Asteroid field";
+            case MapPickKind.Field: return pick.Field.IsBelt ? "Part of the sun's asteroid belt" : "Asteroid field";
             case MapPickKind.Engine: return "The site on the home planet";
             case MapPickKind.Waypoint: return WaypointRules.TypeName(pick.Way);
         }

@@ -28,6 +28,8 @@ data sweeps, its warp button, or anything it draws. Positions on the map follow 
 - **What's on it:**
   - stars, sized by their real radius (the home star changes as it dies: its card says the stage and the time to the next, ENDGAME.md);
   - every planet and moon in range as small dots;
+  - in galaxies with solar systems (AGENTS.md, 2026-12-24), every orbit as a thin circle and every belt clump by clump (a plain ring beyond 260 km), with
+    the Orbits switch (`AddOrbits`). Planet and moon dots are bigger there, as there are only a few hundred;
   - gas giants, stations (live or generated; a Quest station says its specialty, and your standing once you have docked there), and derelicts you've seen or scanned;
   - the flown ship (with its facing arrow), fleet vessels, and the ship's trail;
   - grids, rulers, star links, a gizmo, edge pins, a hover cube and card.
@@ -56,7 +58,7 @@ data sweeps, its warp button, or anything it draws. Positions on the map follow 
   - double-click to glide there, F to centre, H back to the ship.
 - **While it's open,** the game keeps running: the Ship action maps are off (`ShipControls.MapBlock`) and flight assist holds the ship.
   The map hides the overlay canvases below sort order 15, so the HUD goes with it.
-- **Remembered** in PlayerPrefs (`MapPrefs`): zoom (first open 220 km), scan range, links, each grid, the hover cube, each "show" filter
+- **Remembered** in PlayerPrefs (`MapPrefs`): zoom (first open 220 km, 520 km with solar systems), scan range, links, orbits, each grid, the hover cube, each "show" filter
   and the mass range.
 
 ## How it's built
@@ -79,6 +81,8 @@ data sweeps, its warp button, or anything it draws. Positions on the map follow 
 - **Warp:** the Warp button uses the flown ship's Warp Drive (aligns first). In Creative it always works, at once (`WarpDrive.StartFree`).
 
 ## Scan range and memory (the map caused the worst web OOMs)
+- **With solar systems** the scan range starts at 400 km (`FitScanRange`), so the whole system always shows; planets and moons are swept over all of it,
+  a system a step, since there are so few.
 - **Limits:** the scan range is 100-600 km, in 10 km steps. Planets and moons are swept within 330 km of the map centre (`BodyRangeKm`),
   a few field cells per frame (`BodySweep`, 2 cells a step, 2.5 ms budget).
 - **The 2026-12-21 OOM** came from the map. Every 30 km of travel it re-swept every planet cell within 330 km (about 58,000 cells) from

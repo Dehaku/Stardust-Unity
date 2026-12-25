@@ -3,6 +3,10 @@
 // Lines starting with // are notes for us and are not shown. Keep the top version the same as Player Settings' version.
 
 # 0.19.0 | 2026-12-24
+- New games are set in solar systems: planets round their star, moons round planets, gas giants further out, and an asteroid belt you can see from home
+- Loose asteroid fields are still scattered everywhere, and stars are further apart. Games you already have keep the galaxy they were made with
+- The map (M) shows orbits and belts, and always all of the system you are in
+- Going back to the main menu far from home and loading again no longer moves the home stations beside you
 - Fixed: a rare crash while rocks were being cut into very thin or tiny pieces
 - Fixed: scuttling a ship and flying it at the same time could leave you with no ship
 - Fixed: a ship changed while docked could stop flying properly once it undocked

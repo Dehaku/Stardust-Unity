@@ -97,6 +97,9 @@ public sealed class Star
 /// inside the cell that two stars' clear zones (Star.ClearRadius) never meet. The home cell always has a Yellow star whose surface is
 /// HomeMinSurface to HomeMaxSurface from galactic zero, so the start has a sun nearby but clear of the home area.
 ///
+/// In a galaxy with solar systems (SolarSystems.Uses) only one star cell in 27, the middle one of a system cell, can hold a star, so the nearest other
+/// is a few hundred km away; the star itself is rolled the same way.
+///
 /// An instance caches what it works out, so keep one per galaxy seed. Not thread safe.
 /// </summary>
 public sealed class StarLayout : IEnvelopeSource
@@ -121,9 +124,15 @@ public sealed class StarLayout : IEnvelopeSource
     const int Attempts = 64;
 
     readonly long seed;
+    readonly bool systems;
+    readonly List<SolarSystem> systemScratch = new List<SolarSystem>();
     readonly Dictionary<Long3, Star> cache = new Dictionary<Long3, Star>();
 
-    public StarLayout(long galaxySeed) { seed = galaxySeed; }
+    public StarLayout(long galaxySeed) { seed = galaxySeed; systems = SolarSystems.Uses(galaxySeed); }
+
+    public long Seed => seed;
+    /// <summary>This galaxy's stars are each in a solar system (SolarSystems).</summary>
+    public bool HasSystems => systems;
 
     /// <summary>
     /// The home star as it is now (DyingSun), given back in place of the one the seed makes; null: the seed's. Only for what the game shows and feels:
@@ -176,10 +185,11 @@ public sealed class StarLayout : IEnvelopeSource
         if (cache.Count >= MaxCached) cache.Clear();
     }
 
-    /// <summary>The stars in the cells around a position's (SearchCells out), nearest first.</summary>
+    /// <summary>The stars in the cells around a position's (SearchCells out; with solar systems, those of the systems around it), nearest first.</summary>
     public void Around(GalacticPosition at, List<Star> into)
     {
         into.Clear();
+        if (systems) { WithinSystems(at, SolarSystems.CellSize, into); SortFrom(at, into); return; }
         Long3 c = CellOf(at);
         for (long x = -SearchCells; x <= SearchCells; x++)
             for (long y = -SearchCells; y <= SearchCells; y++)
@@ -188,7 +198,23 @@ public sealed class StarLayout : IEnvelopeSource
                     Star s = InCell(new Long3(c.X + x, c.Y + y, c.Z + z));
                     if (s != null) into.Add(s);
                 }
-        into.Sort((a, b) => GalacticPosition.Distance(at, a.Centre).CompareTo(GalacticPosition.Distance(at, b.Centre)));
+        SortFrom(at, into);
+    }
+
+    static void SortFrom(GalacticPosition at, List<Star> stars) =>
+        stars.Sort((a, b) => GalacticPosition.Distance(at, a.Centre).CompareTo(GalacticPosition.Distance(at, b.Centre)));
+
+    /// <summary>With solar systems: adds the stars of the systems whose cell is within range of a place, in no order (into is not cleared).</summary>
+    public void WithinSystems(GalacticPosition at, double range, List<Star> into)
+    {
+        systemScratch.Clear();
+        SolarSystems.Near(seed, at, range, systemScratch);
+        foreach (SolarSystem s in systemScratch)
+        {
+            Star star = s.Star == null ? null : InCell(s.Star.Cell); // through InCell, for the home star as it is now
+            if (star != null) into.Add(star);
+        }
+        systemScratch.Clear();
     }
 
     readonly List<Star> scratch = new List<Star>();
@@ -226,6 +252,7 @@ public sealed class StarLayout : IEnvelopeSource
     /// </summary>
     public static bool IsClear(long galaxySeed, GalacticPosition centre, double reach)
     {
+        if (SolarSystems.Uses(galaxySeed)) return StarKeepOut.IsClearOfStars(galaxySeed, centre, reach);
         Long3 c = CellOf(centre);
         for (long x = -SearchCells; x <= SearchCells; x++)
             for (long y = -SearchCells; y <= SearchCells; y++)
@@ -240,9 +267,17 @@ public sealed class StarLayout : IEnvelopeSource
     /// <summary>The star in a cell, or null, worked out from the seed alone (no cache; safe from any thread).</summary>
     public static Star StarOfCell(long seed, Long3 cell)
     {
+        if (!SolarSystems.Uses(seed)) return RolledStar(seed, cell, StarChance);
+        Star star = SolarSystems.Of(seed, SolarSystems.CellOfStarCell(cell)).Star;
+        return star != null && star.Cell == cell ? star : null;
+    }
+
+    /// <summary>The star a star cell rolls with this chance of having one, whatever the galaxy (SolarSystem asks for its middle cell's).</summary>
+    internal static Star RolledStar(long seed, Long3 cell, double chance)
+    {
         bool home = cell == Long3.Zero;
         var rng = new Rng(SeedHash.Hash(seed, 0x5743A12, cell.X, cell.Y, cell.Z));
-        if (!home && !rng.Chance(StarChance)) return null;
+        if (!home && !rng.Chance(chance)) return null;
         StarKind kind = home ? StarKind.Yellow : RollKind(ref rng);
         StarKindDef def = StarKindDef.Of(kind);
         double radius = home ? rng.Range(HomeMinRadius, HomeMaxRadius) : rng.Range(def.MinRadius, def.MaxRadius);

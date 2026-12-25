@@ -14,6 +14,7 @@ public static partial class StardustSceneBuilder
         MakeSunMaterial("Assets/Resources/Sun/SunCorona.mat", "Stardust/SunCorona");
         MakeSunMaterial("Assets/Resources/Sun/SunFlare.mat", "Stardust/SunFlare");
         MakeSunMaterial("Assets/Resources/Sun/SunBeam.mat", "Stardust/SunBeam");           // a neutron star's beams
+        MakeSunMaterial("Assets/Resources/Sun/Belt.mat", "Stardust/Belt");                 // an asteroid belt from afar
         MakeSunMaterial("Assets/Resources/Sun/ShieldBubble.mat", "Stardust/ShieldBubble"); // ShipFlare, and the shell of the sun's collapse
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();

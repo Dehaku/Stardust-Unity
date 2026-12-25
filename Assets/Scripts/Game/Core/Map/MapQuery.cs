@@ -9,6 +9,8 @@ public static class MapQuery
 {
     /// <summary>Stars link to their nearest others, no further apart than this.</summary>
     public const double LinkMaxLength = 190_000.0;
+    /// <summary>The same in a galaxy with solar systems, whose stars are three times as far apart.</summary>
+    public const double SystemLinkMaxLength = 560_000.0;
     /// <summary>How many nearest stars each star links to.</summary>
     public const int LinksPerStar = 3;
 
@@ -17,6 +19,13 @@ public static class MapQuery
     {
         into.Clear();
         if (range < 0) return;
+        if (layout.HasSystems)
+        {
+            layout.WithinSystems(centre, range, into);
+            into.RemoveAll(s => GalacticPosition.Distance(s.Centre, centre) > range);
+            into.Sort((a, b) => GalacticPosition.Distance(a.Centre, centre).CompareTo(GalacticPosition.Distance(b.Centre, centre)));
+            return;
+        }
         Long3 c = StarLayout.CellOf(centre);
         long n = (long)Math.Ceiling(range / StarLayout.CellSize);
         const double half = StarLayout.CellSize * 0.5;
@@ -43,7 +52,7 @@ public static class MapQuery
     /// Replaces 'into' with undirected links: each star to its LinksPerStar nearest others no further than LinkMaxLength. Each pair appears once
     /// (a below b), as indices into stars, sorted. A star can end up with more than three links when others pick it.
     /// </summary>
-    public static void Links(IReadOnlyList<Star> stars, List<(int a, int b)> into)
+    public static void Links(IReadOnlyList<Star> stars, List<(int a, int b)> into, double maxLength = LinkMaxLength)
     {
         into.Clear();
         int count = stars.Count;
@@ -56,7 +65,7 @@ public static class MapQuery
             {
                 if (j == i) continue;
                 double d = GalacticPosition.Distance(stars[i].Centre, stars[j].Centre);
-                if (d <= LinkMaxLength) near.Add(new KeyValuePair<double, int>(d, j));
+                if (d <= maxLength) near.Add(new KeyValuePair<double, int>(d, j));
             }
             near.Sort((p, q) => p.Key != q.Key ? p.Key.CompareTo(q.Key) : p.Value.CompareTo(q.Value));
             for (int k = 0; k < near.Count && k < LinksPerStar; k++)

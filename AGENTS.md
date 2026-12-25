@@ -129,6 +129,9 @@ More than one agent works in this project, sometimes at the same time.
   with the Hull blueprint up to T3. Buying finished parts never needs a blueprint.
 - **Prices** (2026-12-22): each step of making (material, then part) is 1.2x its inputs, a rare material 10x more; stations sell at 1x and buy at 0.8x. A part's price is worked out from its
   recipe and Mass (`Economy.PartPrice`): never type one in. The Towing tether is made of ordinary matter so it stays cheap, not PARTS.md's Moovium.
+- **Solar systems** (2026-12-24, `SolarSystem`, `SolarSystems`): one star to a 390 km cell, with planets, moons round planets and giants, an asteroid belt and gas giants, all in one plane and none
+  of it moving; loose asteroid fields everywhere else. Only for galaxies made since then: their seed is marked (`SolarSystems.Uses(seed)`) and an older save keeps its galaxy exactly, so
+  both ways must keep working. Ask the layouts (`StarLayout`, `GasGiantLayout`, `BigBodyLayout.Around`), never loop cells yourself. Two tests pin what each kind of seed makes: if one fails, saves would change.
 - **Comets** (2026-12-20): passing visitors, not tracked: data (galactic position and velocity) until near, never saved unless a ship touches
   one (mines, clamps, tows or hits it); then it becomes a normal saved body. They start 5-8 km out, pass within 1-2 km at 3-10 m/s, and are
   commonest near stars and at system edges, rarer in empty space. Ice, Ammonia, Carbon, rare Cryonite. Tails point away from the star.

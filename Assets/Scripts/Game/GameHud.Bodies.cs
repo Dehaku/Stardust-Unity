@@ -129,17 +129,17 @@ public partial class GameHud
         return mass.ToString("0", Culture);
     }
 
-    /// <summary>Finds the moon and the planet whose surfaces are nearest to a place, over the 5x5x5 block of field cells around it.</summary>
+    /// <summary>Finds the moon and the planet whose surfaces are nearest to a place, over the 5x5x5 block of field cells around it (with solar systems, all of the one it is in).</summary>
+    readonly System.Collections.Generic.List<GeneratedAsteroid> bodyScratch = new System.Collections.Generic.List<GeneratedAsteroid>();
+
     void FindNearestBodies(AsteroidStreamer streamer, BigBodyLayout layout, GalacticPosition from)
     {
-        Long3 home = GalaxyLayout.CellOf(from.Sector);
+        bodyScratch.Clear();
+        layout.Around(from, BodySearchCells, bodyScratch);
         double moonBest = double.MaxValue, planetBest = double.MaxValue;
         GeneratedAsteroid moon = default, planet = default;
         bool haveMoon = false, havePlanet = false;
-        for (long dx = -BodySearchCells; dx <= BodySearchCells; dx++)
-        for (long dy = -BodySearchCells; dy <= BodySearchCells; dy++)
-        for (long dz = -BodySearchCells; dz <= BodySearchCells; dz++)
-            foreach (GeneratedAsteroid body in layout.BodiesOfCell(home + new Long3(dx, dy, dz)))
+            foreach (GeneratedAsteroid body in bodyScratch)
             {
                 if (streamer.Records != null && streamer.Records.IsConsumed(body.Id)) continue;
                 double surface = (body.Position - from).Length - BodyResolution.RadiusOfMass(body.Mass);

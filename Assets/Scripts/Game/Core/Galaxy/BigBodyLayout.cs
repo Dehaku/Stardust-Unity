@@ -26,6 +26,9 @@ public enum BigBodyKind { Moon, Planet }
 /// planet is a lighter one, so it fits.) Stars can fill a region (a clear zone is up to 62 km across, a region 42 km): when no spot outside the
 /// zones can be found for the forced planet or moon, the region goes without it. The home cell's bodies never depend on stars.
 ///
+/// All of that is for galaxies made before 2026-12-24. In one with solar systems (SolarSystems.Uses) only the home cell's planet and moon are made that
+/// way: every other body is its system's (SolarSystem), and this class just hands them out by field cell.
+///
 /// An instance caches what it works out, so keep one per galaxy seed. Not thread safe.
 /// </summary>
 public sealed class BigBodyLayout
@@ -69,6 +72,7 @@ public sealed class BigBodyLayout
     const double ShrinkPerRound = 0.35;
 
     readonly long seed;
+    readonly bool systems;
     readonly Dictionary<Long3, GalaxyField> fields = new Dictionary<Long3, GalaxyField>();
     readonly Dictionary<Long3, Placed[]> naturals = new Dictionary<Long3, Placed[]>();
     readonly Dictionary<Long3, Dictionary<Long3, List<Placed>>> forcedByRegion = new Dictionary<Long3, Dictionary<Long3, List<Placed>>>();
@@ -99,6 +103,7 @@ public sealed class BigBodyLayout
     public BigBodyLayout(long galaxySeed, double planetChance = PlanetChance, bool naturalMoons = true)
     {
         seed = galaxySeed;
+        systems = SolarSystems.Uses(galaxySeed);
         this.planetChance = planetChance;
         this.naturalMoons = naturalMoons;
     }
@@ -111,11 +116,14 @@ public sealed class BigBodyLayout
     public BigBodyLayout(long galaxySeed, int cacheCells) : this(galaxySeed)
     {
         this.cacheCells = Math.Max(MaxCachedCells, cacheCells);
+        if (systems) return; // its systems keep the bodies: nothing is cached here
         // Sized for a full sweep at once, so the results don't grow by doubling (each doubling leaves a big dead array behind).
         if (this.cacheCells > MaxCachedCells) results = new Dictionary<Long3, GeneratedAsteroid[]>(this.cacheCells);
     }
 
     public long Seed => seed;
+    /// <summary>This galaxy's moons and planets are in solar systems (SolarSystems).</summary>
+    public bool HasSystems => systems;
 
     /// <summary>Whether an id belongs to a moon or planet (rather than an asteroid or a piece made in play).</summary>
     public static bool IsBigId(BodyId id) => id.Index >= FirstIndex;
@@ -130,9 +138,35 @@ public sealed class BigBodyLayout
     /// <summary>The field cell holding a position.</summary>
     public static Long3 CellOf(GalacticPosition position) => GalaxyLayout.CellOf(position.Sector);
 
+    /// <summary>The centre of a field cell.</summary>
+    public static GalacticPosition CellCentreOf(Long3 cell) => GalacticPosition.CentreOf(CentreSectorOf(cell));
+
+    /// <summary>
+    /// Adds the moons and planets round a place (into is not cleared): those of the field cells up to Cells away from its own, or, with solar systems,
+    /// all of the system it is in.
+    /// </summary>
+    public void Around(GalacticPosition at, int cells, List<GeneratedAsteroid> into)
+    {
+        if (systems) { into.AddRange(SolarSystems.At(seed, at).Bodies); return; }
+        Long3 c = CellOf(at);
+        for (long x = -cells; x <= cells; x++)
+            for (long y = -cells; y <= cells; y++)
+                for (long z = -cells; z <= cells; z++) into.AddRange(BodiesOfCell(c + new Long3(x, y, z)));
+    }
+
+    /// <summary>What every galaxy has in its home cell: the home planet and its moon, worked out from the seed the old way.</summary>
+    internal static GeneratedAsteroid[] HomeBodies(long seed)
+    {
+        Placed[] placed = new BigBodyLayout(seed).Naturals(Long3.Zero);
+        var made = new GeneratedAsteroid[placed.Length];
+        for (int i = 0; i < made.Length; i++) made[i] = placed[i].Body;
+        return made;
+    }
+
     /// <summary>The moons and planets in a field cell, planet first, then moons.</summary>
     public GeneratedAsteroid[] BodiesOfCell(Long3 cell)
     {
+        if (systems) return SolarSystems.Of(seed, SolarSystems.CellOfFieldCell(cell)).BodiesIn(cell);
         if (results.TryGetValue(cell, out GeneratedAsteroid[] known)) return known;
         if (results.Count > cacheCells || fields.Count > cacheCells * 4 || naturals.Count > cacheCells * 4) TrimFor(cell); // callers trim too; this is the backstop
         if (forcedByRegion.Count > cacheCells / 10) forcedByRegion.Clear(); // a few bytes a region, but a long journey adds them all
@@ -260,7 +294,7 @@ public sealed class BigBodyLayout
     }
 
     /// <summary>The numbers a body is made from before it has a place.</summary>
-    struct Traits
+    internal struct Traits
     {
         public BigBodyKind Kind;
         public double Mass, Reach, Spacing, Lump, Frequency;
@@ -407,9 +441,21 @@ public sealed class BigBodyLayout
     Traits MakeTraits(Long3 cell, int slot, BigBodyKind kind, double shrink, ref AsteroidFamily familyOf)
     {
         bool home = cell == Long3.Zero && kind == BigBodyKind.Planet;
-        ulong hash = SeedHash.Hash(seed, cell.X, cell.Y, cell.Z, 0x4249474200L + slot);
+        return TraitsOf(SeedHash.Hash(seed, cell.X, cell.Y, cell.Z, 0x4249474200L + slot), kind, home, shrink, 0.0, ref familyOf);
+    }
+
+    /// <summary>The numbers of a solar system's planet or moon (SolarSystem). LeastMass, 0 to 1, keeps it out of the light end of its kind.</summary>
+    internal static Traits TraitsFor(ulong hash, BigBodyKind kind, double shrink, double leastMass = 0.0)
+    {
+        AsteroidFamily family = null;
+        return TraitsOf(hash, kind, false, shrink, leastMass, ref family);
+    }
+
+    static Traits TraitsOf(ulong hash, BigBodyKind kind, bool home, double shrink, double leastMass, ref AsteroidFamily familyOf)
+    {
         var rng = new Rng(hash);
         double massRoll = rng.NextDouble(), lumpRoll = rng.NextDouble(), frequencyRoll = rng.NextDouble(), roughRoll = rng.NextDouble();
+        if (leastMass > 0.0) massRoll = leastMass + (1.0 - leastMass) * massRoll;
 
         double min = kind == BigBodyKind.Moon ? MoonMinMass : home ? HomePlanetMinMass : PlanetMinMass;
         double max = kind == BigBodyKind.Moon ? MoonMaxMass : home ? HomePlanetMaxMass : PlanetMaxMass;
@@ -530,7 +576,7 @@ public sealed class BigBodyLayout
         return null;
     }
 
-    static GeneratedAsteroid Build(int slot, Traits t, GalacticPosition position)
+    internal static GeneratedAsteroid Build(int slot, Traits t, GalacticPosition position)
     {
         var rng = new Rng(SeedHash.Combine(t.Hash, 0x4C4F4F4B));
         ulong shapeSeed = rng.NextULong();

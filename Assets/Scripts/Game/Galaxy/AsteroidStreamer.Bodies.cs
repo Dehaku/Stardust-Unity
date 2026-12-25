@@ -73,6 +73,7 @@ public sealed partial class AsteroidStreamer
     void ScanBigBodies()
     {
         if (bigLayout == null) return;
+        if (bigLayout.HasSystems) { ScanSystems(); return; }
         var clock = Stopwatch.StartNew();
         Long3 centre = GalaxyLayout.CellOf(focusAt.Sector);
         foreach (Long3 offset in BigOffsets())
@@ -93,22 +94,64 @@ public sealed partial class AsteroidStreamer
             foreach (Rock rock in pair.Value.Rocks) if (rock.IsLive) anyLive = true;
             if (!anyLive) bigDrop.Add(pair.Key);
         }
-        foreach (Long3 key in bigDrop)
-        {
-            foreach (Rock rock in bigCells[key].Rocks) { rocks.Remove(rock.Id); bigRocks.Remove(rock); }
-            bigCells.Remove(key);
-        }
+        DropBigCells();
         if (bigLayout.CachedCells > 4000) bigLayout.Trim(); // the rocks keep their own copies; only the working-out is forgotten
 
         bigMs = (float)clock.Elapsed.TotalMilliseconds;
         bigMsMax = Mathf.Max(bigMsMax, bigMs);
     }
 
+    /// <summary>With solar systems: a system's bodies are known while its cell is within the first of these of the focus, and forgotten past the second, in metres.</summary>
+    const double SystemKnownWithin = 40000.0, SystemKeptWithin = 60000.0;
+    readonly List<SolarSystem> nearSystems = new List<SolarSystem>();
+
+    /// <summary>The same with solar systems (SolarSystems): a BigCell is a whole system then, so every planet of the one the ship is in is seen and drawn.</summary>
+    void ScanSystems()
+    {
+        var clock = Stopwatch.StartNew();
+        nearSystems.Clear();
+        SolarSystems.Near(seed, focusAt, SystemKnownWithin, nearSystems);
+        foreach (SolarSystem system in nearSystems)
+        {
+            if (bigCells.ContainsKey(system.Cell)) continue;
+            var cell = new BigCell { Key = system.Cell };
+            bigCells[system.Cell] = cell;
+            AddBigRocks(cell, system.Bodies);
+            break; // one a scan
+        }
+
+        bigDrop.Clear();
+        foreach (KeyValuePair<Long3, BigCell> pair in bigCells)
+        {
+            if ((focusAt - SolarSystems.CentreOf(pair.Key)).MaxAbs <= SolarSystems.CellSize * 0.5 + SystemKeptWithin) continue;
+            bool anyLive = false;
+            foreach (Rock rock in pair.Value.Rocks) if (rock.IsLive) anyLive = true;
+            if (!anyLive) bigDrop.Add(pair.Key);
+        }
+        DropBigCells();
+        bigMs = (float)clock.Elapsed.TotalMilliseconds;
+        bigMsMax = Mathf.Max(bigMsMax, bigMs);
+    }
+
+    void DropBigCells()
+    {
+        foreach (Long3 key in bigDrop)
+        {
+            foreach (Rock rock in bigCells[key].Rocks) { rocks.Remove(rock.Id); bigRocks.Remove(rock); }
+            bigCells.Remove(key);
+        }
+    }
+
     void AddBigCell(Long3 key)
     {
         var cell = new BigCell { Key = key };
         bigCells[key] = cell;
-        foreach (GeneratedAsteroid body in bigLayout.BodiesOfCell(key))
+        AddBigRocks(cell, bigLayout.BodiesOfCell(key));
+    }
+
+    void AddBigRocks(BigCell cell, GeneratedAsteroid[] bodies)
+    {
+        foreach (GeneratedAsteroid body in bodies)
         {
             if (records.IsConsumed(body.Id) || rocks.ContainsKey(body.Id)) continue;
             Rock rock = MakeRock(body);
@@ -184,11 +227,14 @@ public sealed partial class AsteroidStreamer
                 DrawBigStandIn(eye, eyeAt, near, most, parked.At, parked.Rotation, parked.Radius, parked.Planet, 0, StandInSet.NeutralColour);
     }
 
+    /// <summary>A stand-in smaller than this in the sky (its radius over its distance: well under a pixel) isn't drawn: a system's moons from its far side.</summary>
+    const double LeastDrawnSize = 0.0002;
+
     void DrawBigStandIn(Transform eye, GalacticPosition eyeAt, double near, double most, GalacticPosition position, Quaternion rotation, float meanRadius, bool planet, int variant, Vector4 colour)
     {
         Double3 toRock = position - eyeAt; // exact: both are galactic, never a difference of big Unity floats
         double distance = toRock.Length;
-        if (distance < 1e-3) return;
+        if (distance < 1e-3 || meanRadius < distance * LeastDrawnSize) return;
         double ratio = BigBodyLayout.StandInDistance(distance, near, most) / distance;
         Vector3 at = eye.position + WorldOrigin.ToVector3(toRock * ratio);
         float size = (float)(meanRadius * ratio);

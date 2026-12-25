@@ -278,7 +278,7 @@ public sealed partial class AsteroidStreamer
         sb.AppendLine($"Galaxy seed {seed}");
         sb.AppendLine($"Sector {at.Sector}  at {at.Offset}");
         sb.AppendLine($"Origin sector {WorldOrigin.Origin.Sector}, {WorldOrigin.ShiftCount} shifts (last {WorldOrigin.LastShiftMs:0.0} ms)");
-        sb.AppendLine(field != null ? $"In: {field.Family.Name}{(field.IsHome ? " (home field)" : "")}" : "In: empty space");
+        sb.AppendLine(field != null ? $"In: {field.Name}{(field.IsHome ? " (home field)" : "")}" : "In: empty space");
         sb.AppendLine($"Bodies: {live.Count} live ({ReadyBodies} showing), cap {LiveCap}");
         sb.AppendLine(WebShell.MemoryLine());
         sb.AppendLine($"Stand-ins: {StandInsDrawn} drawn of {StandInsKnown} in {sectors.Count} sectors ({sectorsDrawn} in view)");

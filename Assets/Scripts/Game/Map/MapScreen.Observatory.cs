@@ -177,7 +177,7 @@ public sealed partial class MapScreen
             {
                 FieldLook look = LookOf(field);
                 line.Field = field;
-                line.Name.text = field.Family.Name;
+                line.Name.text = field.Name;
                 line.Sub.text = look.Matters;
                 line.Dot.color = look.Colour;
             }

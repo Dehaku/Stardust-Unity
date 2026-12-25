@@ -115,6 +115,8 @@ public sealed class GasGiant
 ///    tried, none if none fits (inside the cell margin, and its clear zone never meets the star's).
 /// A giant's clear zone is always inside its own star cell, so only the cell of a place and its neighbours matter.
 ///
+/// In a galaxy with solar systems (SolarSystems.Uses) the giants are the systems' instead, home's too, and a star cell can hold more than one.
+///
 /// An instance caches what it works out; keep one per galaxy seed (Envelopes.GasGiants). Not thread safe. Generators on other threads use the
 /// static, cache-free GiantOfCell / GiantKeepOut.
 /// </summary>
@@ -134,14 +136,19 @@ public sealed class GasGiantLayout : IEnvelopeSource
     const int Attempts = 48;
 
     readonly long seed;
+    readonly bool systems;
+    readonly List<SolarSystem> systemScratch = new List<SolarSystem>();
     readonly Dictionary<Long3, GasGiant> cache = new Dictionary<Long3, GasGiant>();
 
-    public GasGiantLayout(long galaxySeed) { seed = galaxySeed; }
+    public GasGiantLayout(long galaxySeed) { seed = galaxySeed; systems = SolarSystems.Uses(galaxySeed); }
+
+    /// <summary>This galaxy's giants are in solar systems (SolarSystems).</summary>
+    public bool HasSystems => systems;
 
     /// <summary>Whether an id is a gas giant's.</summary>
     public static bool IsGiantId(long id) => id >= FirstId;
 
-    /// <summary>The giant in a star cell, or null.</summary>
+    /// <summary>The giant in a star cell (the first, with solar systems), or null.</summary>
     public GasGiant InCell(Long3 cell)
     {
         if (cache.TryGetValue(cell, out GasGiant g)) return g;
@@ -171,6 +178,15 @@ public sealed class GasGiantLayout : IEnvelopeSource
     /// <summary>Adds the giants whose cloud tops are within range of a position (into is not cleared), looking in the cells that range reaches (at least SearchCells out).</summary>
     public void GiantsNear(GalacticPosition at, double range, List<GasGiant> into)
     {
+        if (systems)
+        {
+            systemScratch.Clear();
+            SolarSystems.Near(seed, at, range + MaxRadius, systemScratch);
+            foreach (SolarSystem s in systemScratch)
+                foreach (GasGiant g in s.Giants) if (GalacticPosition.Distance(at, g.Centre) - g.Radius <= range) into.Add(g);
+            systemScratch.Clear();
+            return;
+        }
         Long3 c = StarLayout.CellOf(at);
         long n = Math.Max(SearchCells, (long)Math.Ceiling(range / StarLayout.CellSize));
         for (long x = -n; x <= n; x++)
@@ -189,6 +205,17 @@ public sealed class GasGiantLayout : IEnvelopeSource
     {
         GasGiant best = null;
         double bestD = double.PositiveInfinity;
+        if (systems)
+        {
+            scratch.Clear();
+            GiantsNear(at, SolarSystems.CellSize, scratch);
+            foreach (GasGiant g in scratch)
+            {
+                double d = GalacticPosition.Distance(at, g.Centre);
+                if (d < bestD) { bestD = d; best = g; }
+            }
+            return best;
+        }
         Long3 c = StarLayout.CellOf(at);
         for (long x = -SearchCells; x <= SearchCells; x++)
             for (long y = -SearchCells; y <= SearchCells; y++)
@@ -206,6 +233,12 @@ public sealed class GasGiantLayout : IEnvelopeSource
     public void Near(GalacticPosition at, List<EnvelopeBody> into)
     {
         scratch.Clear();
+        if (systems)
+        {
+            GiantsNear(at, EnvelopeReach, scratch);
+            foreach (GasGiant g in scratch) if (GalacticPosition.Distance(at, g.Centre) - g.Radius <= g.Envelope.Reach) into.Add(g.AsBody);
+            return;
+        }
         Long3 c = StarLayout.CellOf(at);
         for (long x = -SearchCells; x <= SearchCells; x++)
             for (long y = -SearchCells; y <= SearchCells; y++)
@@ -222,6 +255,11 @@ public sealed class GasGiantLayout : IEnvelopeSource
     /// <summary>The giant in a star cell, or null, worked out from the seed alone (no cache; safe from any thread).</summary>
     public static GasGiant GiantOfCell(long seed, Long3 cell)
     {
+        if (SolarSystems.Uses(seed))
+        {
+            foreach (GasGiant g in SolarSystems.Of(seed, SolarSystems.CellOfStarCell(cell)).Giants) if (g.Cell == cell) return g;
+            return null;
+        }
         if (cell == Long3.Zero) return null;
         var rng = new Rng(SeedHash.Hash(seed, 0x47415347, cell.X, cell.Y, cell.Z)); // "GASG"
         Star star = StarLayout.StarOfCell(seed, cell);
@@ -261,7 +299,17 @@ public sealed class GasGiantLayout : IEnvelopeSource
             }
         }
         if (!found) return null;
-        return new GasGiant(FirstId + IdOf(cell), kind, cellCentre + offset, radius, axis, bands, colourSeed, he3, EnvelopeOf(def, kind, he3), cell, BodyNames.CodeFor(seed, BodyNames.Kind.GasGiant, FirstId + IdOf(cell)));
+        return Make(seed, cell, 0, kind, cellCentre + offset, radius, axis, bands, colourSeed, he3);
+    }
+
+    /// <summary>The largest a giant's cloud tops get, and further than any giant's envelope reaches, in metres.</summary>
+    const double MaxRadius = 9000.0, EnvelopeReach = 20000.0;
+
+    /// <summary>A giant from its numbers. Number tells apart the giants of one star cell (0 to 3): it is part of the id.</summary>
+    internal static GasGiant Make(long seed, Long3 cell, int number, GasGiantKind kind, GalacticPosition at, double radius, Double3 axis, int bands, int colourSeed, double he3)
+    {
+        long id = FirstId + ((long)number << 54) + IdOf(cell);
+        return new GasGiant(id, kind, at, radius, axis, bands, colourSeed, he3, EnvelopeOf(GasGiantKindDef.Of(kind), kind, he3), cell, BodyNames.CodeFor(seed, BodyNames.Kind.GasGiant, id));
     }
 
     static long IdOf(Long3 cell)
@@ -339,6 +387,11 @@ public static class GiantKeepOut
     /// <summary>Adds the giants whose clear zone may be within reach of a sphere at this place (into is not cleared).</summary>
     public static void GiantsNear(long seed, GalacticPosition centre, double reach, List<GasGiant> into)
     {
+        if (SolarSystems.Uses(seed))
+        {
+            foreach (SolarSystem s in StarKeepOut.SystemsNear(seed, centre, reach)) into.AddRange(s.Giants);
+            return;
+        }
         Long3 c = StarLayout.CellOf(centre);
         Double3 o = centre - StarLayout.CellCentre(c);
         double half = StarLayout.CellSize * 0.5;
@@ -357,6 +410,12 @@ public static class GiantKeepOut
     /// <summary>Whether a sphere of this reach at this place stays out of every gas giant's clear zone.</summary>
     public static bool IsClear(long seed, GalacticPosition centre, double reach)
     {
+        if (SolarSystems.Uses(seed))
+        {
+            foreach (SolarSystem s in StarKeepOut.SystemsNear(seed, centre, reach))
+                foreach (GasGiant g in s.Giants) if (GalacticPosition.Distance(centre, g.Centre) < g.ClearRadius + reach) return false;
+            return true;
+        }
         Long3 c = StarLayout.CellOf(centre);
         Double3 o = centre - StarLayout.CellCentre(c);
         double half = StarLayout.CellSize * 0.5;

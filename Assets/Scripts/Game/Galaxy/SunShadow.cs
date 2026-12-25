@@ -31,7 +31,8 @@ public static class SunShadow
         Transform focus = WorldOrigin.CurrentFocus;
         if (Envelopes.GasGiants == null || focus == null) return;
         giants.Clear();
-        Envelopes.GasGiants.GiantsNear(WorldOrigin.ToGalactic(focus.position), 60000.0, giants);
+        // (In a solar system a giant far out can still be bigger in the sky than the sun.)
+        Envelopes.GasGiants.GiantsNear(WorldOrigin.ToGalactic(focus.position), Envelopes.GasGiants.HasSystems ? 200000.0 : 60000.0, giants);
         foreach (GasGiant g in giants) big.Add((g.Centre, g.Radius));
     }
 

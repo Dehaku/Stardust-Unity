@@ -158,7 +158,7 @@ public sealed class CometSpawner : MonoBehaviour
         if (stars != null && Time.unscaledTime - placeStamp >= PlaceSeconds)
         {
             placeStamp = Time.unscaledTime;
-            place = CometRules.PlaceAt(focusAt, starInCell);
+            place = stars.HasSystems ? CometRules.PlaceAt(stars.Seed, focusAt) : CometRules.PlaceAt(focusAt, starInCell);
             weight = CometRules.WeightOf(place);
         }
 

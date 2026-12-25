@@ -17,6 +17,10 @@ using System.Collections.Generic;
 ///
 /// Stars (StarLayout) keep fields out: a field whose lobes (Reach from its centre) would reach into a star's clear zone (radius plus hard
 /// altitude) is dropped whole, so its cell is a void. The home field is never touched: the home star sits 20 to 40 km from zero.
+///
+/// In a galaxy with solar systems (SolarSystems.Uses) fields are still scattered like that, but they also keep clear of the systems' planets, moons and
+/// belts (moving over in their cell when they can), and a cell a belt runs through holds that stretch of the belt instead: a field of many lobes that
+/// goes on into the next cells.
 /// </summary>
 public static class GalaxyLayout
 {
@@ -45,6 +49,9 @@ public static class GalaxyLayout
         var rng = new Rng(hash);
         bool home = cell == Long3.Zero;
         double roll = rng.NextDouble();
+        SolarSystem system = !home && SolarSystems.Uses(seed) ? SolarSystems.Of(seed, SolarSystems.CellOfFieldCell(cell)) : null;
+        List<FieldLobe> belt = system?.BeltIn(cell);
+        if (belt != null) return BeltField(system, cell, belt, AsteroidFamily.Make(SeedHash.Combine(hash, 0x464D)));
         if (!home && roll >= GalaxyRules.FieldChance) return null;
 
         var centreSector = new Long3(cell.X * GalaxyRules.FieldCellSectors, cell.Y * GalaxyRules.FieldCellSectors, cell.Z * GalaxyRules.FieldCellSectors);
@@ -74,8 +81,40 @@ public static class GalaxyLayout
 
         AsteroidFamily family = AsteroidFamily.Make(SeedHash.Combine(hash, 0x464D));
         var made = new GalaxyField(cell, GalacticPosition.CentreOf(centreSector) + offset, lobes, family, home);
+        for (int i = 0; system != null && !ClearOfBodies(system, made); i++)
+        {
+            if (i == PlaceTries) return null;
+            offset = new Double3(rng.Range(-MaxCentreOffset, MaxCentreOffset), rng.Range(-MaxCentreOffset, MaxCentreOffset), rng.Range(-MaxCentreOffset, MaxCentreOffset));
+            made = new GalaxyField(cell, GalacticPosition.CentreOf(centreSector) + offset, lobes, family, home);
+        }
         if (!home && !StarKeepOut.IsClear(seed, made.Centre, made.Reach)) return null; // reaches into a star's clear zone: no field here
         return made;
+    }
+
+    /// <summary>Places tried for a field that would touch a planet or moon of its solar system.</summary>
+    const int PlaceTries = 6;
+
+    static bool ClearOfBodies(SolarSystem system, GalaxyField field)
+    {
+        double keep = field.Reach + BigBodyLayout.FieldClearance;
+        foreach (GeneratedAsteroid body in system.Bodies)
+            if (GalacticPosition.Distance(field.Centre, body.Position) < keep + body.BoundingRadius) return false;
+        return true;
+    }
+
+    /// <summary>The stretch of a belt in one field cell. Its centre is the middle of the clump nearest the cell's, so going there ends up among rocks.</summary>
+    static GalaxyField BeltField(SolarSystem system, Long3 cell, List<FieldLobe> belt, AsteroidFamily family)
+    {
+        Double3 fromStar = BigBodyLayout.CellCentreOf(cell) - system.Centre, middle = default;
+        double best = double.PositiveInfinity;
+        foreach (FieldLobe lobe in belt)
+        {
+            double d = (lobe.Offset - fromStar).SqrLength;
+            if (d < best) { best = d; middle = lobe.Offset; }
+        }
+        var lobes = new FieldLobe[belt.Count];
+        for (int i = 0; i < lobes.Length; i++) lobes[i] = new FieldLobe(belt[i].Offset - middle, belt[i].Radius);
+        return new GalaxyField(cell, system.Centre + middle, lobes, family, false, AsteroidBelt.Density);
     }
 
     /// <summary>The field a sector belongs to, or null in a void.</summary>
@@ -99,9 +138,15 @@ public sealed class GalaxyField
     public readonly AsteroidFamily Family;
     /// <summary>The field at galactic zero's cell, put where the player can reach it from the start.</summary>
     public readonly bool IsHome;
+    /// <summary>How dense its cores are, 0 to 1. Below 1 it is a stretch of a solar system's belt (AsteroidBelt).</summary>
+    public readonly double Peak;
+    public bool IsBelt => Peak < 1.0;
+    /// <summary>What it is called: its family, and that it is a belt if it is. A new string each time.</summary>
+    public string Name => IsBelt ? "Asteroid belt, " + Family.Name : Family.Name;
 
-    public GalaxyField(Long3 cell, GalacticPosition centre, FieldLobe[] lobes, AsteroidFamily family, bool isHome)
+    public GalaxyField(Long3 cell, GalacticPosition centre, FieldLobe[] lobes, AsteroidFamily family, bool isHome, double peak = 1.0)
     {
+        Peak = peak;
         Cell = cell; Centre = centre; Lobes = lobes; Family = family; IsHome = isHome;
     }
 
@@ -126,7 +171,7 @@ public sealed class GalaxyField
             }
             if (d > best) best = d;
         }
-        return best;
+        return best * Peak;
     }
 
     /// <summary>The furthest any lobe reaches from the field's centre.</summary>
@@ -165,6 +210,11 @@ public static class StarKeepOut
     /// <summary>Adds the stars whose clear zone may be within reach of a sphere at this place (into is not cleared).</summary>
     public static void StarsNear(long seed, GalacticPosition centre, double reach, List<Star> into)
     {
+        if (SolarSystems.Uses(seed))
+        {
+            foreach (SolarSystem s in SystemsNear(seed, centre, reach)) if (s.Star != null) into.Add(s.Star);
+            return;
+        }
         Long3 c = StarLayout.CellOf(centre);
         Double3 o = centre - StarLayout.CellCentre(c);
         double half = StarLayout.CellSize * 0.5;
@@ -178,6 +228,24 @@ public static class StarKeepOut
                     Star s = StarIn(seed, new Long3(c.X + x, c.Y + y, c.Z + z));
                     if (s != null) into.Add(s);
                 }
+    }
+
+    [ThreadStatic] static List<SolarSystem> systems;
+
+    /// <summary>The solar systems a sphere could touch something of: its own cell's, and any it reaches into. A list used again by the next call on this thread.</summary>
+    internal static List<SolarSystem> SystemsNear(long seed, GalacticPosition centre, double reach)
+    {
+        systems ??= new List<SolarSystem>(8);
+        systems.Clear();
+        SolarSystems.Near(seed, centre, reach, systems);
+        return systems;
+    }
+
+    internal static bool IsClearOfStars(long seed, GalacticPosition centre, double reach)
+    {
+        foreach (SolarSystem s in SystemsNear(seed, centre, reach))
+            if (s.Star != null && GalacticPosition.Distance(centre, s.Star.Centre) < s.Star.ClearRadius + reach) return false;
+        return true;
     }
 
     /// <summary>Whether a sphere of this reach at this place stays out of every star's clear zone (same answer as StarLayout.IsClear, cheaper).</summary>

@@ -70,6 +70,8 @@ public sealed partial class MapScreen
         public Vector3[] Rel = new Vector3[1024];
         public readonly MapBatch Batch = new MapBatch("Map bodies", true);
         public bool Dirty;
+        /// <summary>The galaxy has solar systems: a few hundred bodies at the most, so their dots can stand out.</summary>
+        public bool Few;
         /// <summary>The filterStamp the batch was built for, and how many of the bodies pass the filters (the batch holds only those).</summary>
         public int Stamp, Visible;
 
@@ -89,6 +91,7 @@ public sealed partial class MapScreen
         void AddSprite(MapBodyKind kind, Vector3 rel)
         {
             MapScreen.DotStyle(kind, out float radius, out Color colour, out float alpha);
+            if (Few) { radius *= kind == MapBodyKind.Planet ? 2.4f : 1.9f; alpha = kind == MapBodyKind.Planet ? 0.95f : 0.6f; }
             Batch.Sprite(rel, radius + 1f, MapBatch.SpriteDot, radius / (radius + 1f), 0f, MapBatch.Pack(colour, alpha));
             Visible++;
         }
@@ -275,7 +278,7 @@ public sealed partial class MapScreen
             starsAt = cam.Centre;
             starsStale = false;
             MapQuery.StarsWithin(layout, cam.Centre, range, stars);
-            MapQuery.Links(stars, links);
+            MapQuery.Links(stars, links, layout.HasSystems ? MapQuery.SystemLinkMaxLength : MapQuery.LinkMaxLength);
         }
     }
 
@@ -358,7 +361,7 @@ public sealed partial class MapScreen
             sweep = new BodySweep(bodyLayout);
         }
 
-        double wantRange = Mathf.Min(scanRangeKm, BodyRangeKm) * 1000.0;
+        double wantRange = (HasSystems ? scanRangeKm : Mathf.Min(scanRangeKm, BodyRangeKm)) * 1000.0; // few bodies with solar systems
         GalacticPosition centre = cam.Centre;
         // How fast the centre moves, from galactic positions (not Unity ones), smoothed a little over frames.
         float now = Time.unscaledTime;
@@ -378,7 +381,7 @@ public sealed partial class MapScreen
         {
             bool stale = shown == null || shown.RangeMetres != wantRange || GalacticPosition.Distance(shown.Centre, centre) > BodyRecentreMetres;
             if (!stale) return;
-            building = new BodySet { Centre = centre, RangeMetres = wantRange, Stamp = filterStamp };
+            building = new BodySet { Few = bodyLayout.HasSystems, Centre = centre, RangeMetres = wantRange, Stamp = filterStamp };
             // Sized like the last set, so tens of thousands of bodies don't grow the lists by doubling (each doubling is a big new array).
             int expect = shown != null ? shown.List.Count : 0;
             if (expect > building.List.Capacity)

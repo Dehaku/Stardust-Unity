@@ -144,7 +144,20 @@ public static class CometRules
     }
 
     /// <summary>PlaceAt for a galaxy seed alone (no cache: for tests and tools).</summary>
-    public static CometPlace PlaceAt(long galaxySeed, GalacticPosition at) => PlaceAt(at, c => StarLayout.StarOfCell(galaxySeed, c));
+    public static CometPlace PlaceAt(long galaxySeed, GalacticPosition at) =>
+        SolarSystems.Uses(galaxySeed) ? PlaceIn(SolarSystems.At(galaxySeed, at), at) : PlaceAt(at, c => StarLayout.StarOfCell(galaxySeed, c));
+
+    /// <summary>With solar systems the edge is where its last lane is: from EdgeFrom of the way there to EdgeTo past it. Beyond is empty space.</summary>
+    const double EdgeFrom = 0.75, EdgeTo = 1.2;
+
+    static CometPlace PlaceIn(SolarSystem system, GalacticPosition at)
+    {
+        if (system.Star == null) return CometPlace.Empty;
+        double distance = GalacticPosition.Distance(at, system.Star.Centre), edge = Math.Max(SystemEdge, system.Edge);
+        if (distance - system.Star.Radius <= NearStarRange) return CometPlace.NearStar;
+        return distance > edge * EdgeTo ? CometPlace.Empty : distance >= edge * EdgeFrom ? CometPlace.SystemEdge : CometPlace.Between;
+    }
+
 
     public static double WeightOf(CometPlace place)
     {

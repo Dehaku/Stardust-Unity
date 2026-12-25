@@ -23,6 +23,8 @@ public sealed class GasGiantView : MonoBehaviour
 {
     /// <summary>Giants further than this from the camera (their cloud tops) are not drawn or marked.</summary>
     public const double ViewRange = EnvelopeRules.StarlightRange;
+    /// <summary>The same in a galaxy with solar systems: right across one.</summary>
+    const double SystemViewRange = 360000.0;
     const double TrueDrawFraction = 0.5, MostDrawFraction = 0.8;
     const float RefreshSeconds = 0.25f;
     /// <summary>The ring runs from this to that many giant radii.</summary>
@@ -237,7 +239,7 @@ public sealed class GasGiantView : MonoBehaviour
         layout = giants;
         refreshStamp = Time.unscaledTime;
         around.Clear();
-        giants.GiantsNear(eyeAt, ViewRange, around);
+        giants.GiantsNear(eyeAt, giants.HasSystems ? SystemViewRange : ViewRange, around);
         Nearby.Clear(); aroundDistance.Clear(); sunDirections.Clear(); sunColours.Clear(); sunKnown.Clear();
         foreach (GasGiant g in around)
         {

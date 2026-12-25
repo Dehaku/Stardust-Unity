@@ -53,12 +53,10 @@ public static class GalaxyDebug
         AsteroidStreamer streamer = AsteroidStreamer.Active;
         if (ship == null || streamer == null || streamer.BigBodies == null) return "no ship or no galaxy yet";
         GalacticPosition from = WorldOrigin.ToGalactic(ship.transform.position);
-        Long3 home = GalaxyLayout.CellOf(from.Sector);
+        var near = new System.Collections.Generic.List<GeneratedAsteroid>();
+        streamer.BigBodies.Around(from, 2, near);
         var found = new System.Collections.Generic.List<(double surface, GeneratedAsteroid body)>();
-        for (long x = -2; x <= 2; x++)
-            for (long y = -2; y <= 2; y++)
-                for (long z = -2; z <= 2; z++)
-                    foreach (GeneratedAsteroid body in streamer.BigBodies.BodiesOfCell(home + new Long3(x, y, z)))
+        foreach (GeneratedAsteroid body in near)
                         if ((BigBodyLayout.KindOf(body.Mass) == BigBodyKind.Planet) == planet && !streamer.Records.IsConsumed(body.Id))
                             found.Add(((body.Position - from).Length - BodyResolution.RadiusOfMass(body.Mass), body));
         if (found.Count == 0) return "no " + (planet ? "planet" : "moon") + " within two cells";

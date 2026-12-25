@@ -318,6 +318,7 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
         GasGiantView.Ensure(gameObject); // draws the gas giants (and their weather)
         ShaderWarmUp.Ensure(gameObject, bodyPrefab); // compiles the shaders met later (ore, warp bubble, Goo) while still loading
         BodyLighting.Ensure(gameObject); // sky rim and gas-giant fill for the voxel bodies
+        BeltView.Ensure(gameObject); // draws the solar system's asteroid belts from afar
         MapScreen.Ensure(gameObject); // the region map (M)
         StationStreamer.Ensure(gameObject); // the generated stations
         EngineRunner.Ensure(gameObject); // the Celestial Engine's site on the home planet
@@ -339,8 +340,7 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
 
     static long NewSeed()
     {
-        long value = BitConverter.ToInt64(Guid.NewGuid().ToByteArray(), 0);
-        return value == 0 ? 1 : value;
+        return SolarSystems.NewSeed(BitConverter.ToInt64(Guid.NewGuid().ToByteArray(), 0));
     }
 
     /// <summary>The seed changed under us (a new game, or another save was loaded): every body and stand-in goes, and the world starts again.</summary>

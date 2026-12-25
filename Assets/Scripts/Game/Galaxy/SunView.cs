@@ -22,6 +22,8 @@ public sealed partial class SunView : MonoBehaviour
 {
     /// <summary>Stars further than this from the camera's galactic position are not drawn or marked (the star cells reach about this far anyway).</summary>
     public const double ViewRange = EnvelopeRules.StarlightRange;
+    /// <summary>The same in a galaxy with solar systems: from between two of them the stars of both, and the next few, are seen.</summary>
+    const double SystemViewRange = 700000.0;
     /// <summary>The same fractions of the camera's far plane the far planets use: true size up to the first, squeezed into the second.</summary>
     const double TrueDrawFraction = 0.5, MostDrawFraction = 0.8;
     /// <summary>Seconds between looks for the stars around (they never move, only which ones are near).</summary>
@@ -86,7 +88,7 @@ public sealed partial class SunView : MonoBehaviour
             stars.Around(eyeAt, around);
             Nearby.Clear();
             foreach (Star s in around)
-                if (GalacticPosition.Distance(eyeAt, s.Centre) - s.Radius <= ViewRange) Nearby.Add(s);
+                if (GalacticPosition.Distance(eyeAt, s.Centre) - s.Radius <= (stars.HasSystems ? SystemViewRange : ViewRange)) Nearby.Add(s);
         }
         EnsureResources();
         block ??= new MaterialPropertyBlock();

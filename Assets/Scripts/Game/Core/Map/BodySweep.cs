@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 /// <summary>
 /// Walks the field cells (14 km, BigBodyLayout) around a centre, nearest first, a few at a time, and hands out their planets and moons.
-/// The map keeps one and calls Step each frame so thousands of bodies appear without a hitch.
+/// The map keeps one and calls Step each frame so thousands of bodies appear without a hitch. In a galaxy with solar systems it walks those instead.
 /// </summary>
 public sealed class BodySweep
 {
@@ -12,18 +12,28 @@ public sealed class BodySweep
     readonly List<Entry> order = new List<Entry>();
     Long3 centreCell;
     int next;
+    GalacticPosition from;
+    double reach;
+    readonly List<SolarSystem> systems = new List<SolarSystem>();
 
     public BodySweep(BigBodyLayout layout) { this.layout = layout; }
 
     /// <summary>Cells handled so far, and how many there are in the sweep (those whose nearest point is within range).</summary>
     public int CellsDone => next;
-    public int CellsTotal => order.Count;
+    public int CellsTotal => layout.HasSystems ? systems.Count : order.Count;
 
     /// <summary>Forgets progress and lines up the cells within range of a centre (metres), nearest first. The next Step starts at the centre's own cell.</summary>
     public void Restart(GalacticPosition centre, double range)
     {
         order.Clear();
         next = 0;
+        systems.Clear();
+        from = centre; reach = range;
+        if (layout.HasSystems)
+        {
+            if (range >= 0) SolarSystems.Near(layout.Seed, centre, range, systems);
+            return;
+        }
         centreCell = BigBodyLayout.CellOf(centre);
         if (range < 0) return;
 
@@ -57,6 +67,13 @@ public sealed class BodySweep
     /// <summary>Adds the planets and moons of up to cellBudget more cells to 'into'. Returns true when every cell has been done.</summary>
     public bool Step(int cellBudget, List<GeneratedAsteroid> into)
     {
+        if (layout.HasSystems)
+        {
+            if (next < systems.Count) // one a step: about as long to work out as the cells it stands for
+                foreach (GeneratedAsteroid body in systems[next++].Bodies)
+                    if (GalacticPosition.Distance(body.Position, from) <= reach) into.Add(body);
+            return next >= systems.Count;
+        }
         for (int done = 0; done < cellBudget && next < order.Count; done++, next++)
         {
             Entry e = order[next];

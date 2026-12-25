@@ -6,7 +6,7 @@ public static class MapPrefs
     const string Zoom = "Stardust.Map.Zoom", Range = "Stardust.Map.ScanRange", Links = "Stardust.Map.Links", Cube = "Stardust.Map.CellCube";
     static string GridKey(int i) => "Stardust.Map.Grid" + i;
 
-    public static double LoadZoom() => PlayerPrefs.HasKey(Zoom) ? PlayerPrefs.GetFloat(Zoom) : FirstZoom;
+    public static double LoadZoom(double fallback) => PlayerPrefs.HasKey(Zoom) ? PlayerPrefs.GetFloat(Zoom) : fallback;
     /// <summary>The zoom before the player has chosen one: frames the default 100 km scan range.</summary>
     public const double FirstZoom = 220000.0;
     public static void SaveZoom(double metres) { PlayerPrefs.SetFloat(Zoom, (float)metres); PlayerPrefs.Save(); }
@@ -16,6 +16,10 @@ public static class MapPrefs
 
     public static bool LoadLinks(bool fallback) => PlayerPrefs.GetInt(Links, fallback ? 1 : 0) != 0;
     public static void SaveLinks(bool on) { PlayerPrefs.SetInt(Links, on ? 1 : 0); PlayerPrefs.Save(); }
+
+    /// <summary>Whether the orbits and belts of the solar systems are drawn.</summary>
+    public static bool LoadOrbits(bool fallback) => PlayerPrefs.GetInt("Stardust.Map.Orbits", fallback ? 1 : 0) != 0;
+    public static void SaveOrbits(bool on) { PlayerPrefs.SetInt("Stardust.Map.Orbits", on ? 1 : 0); PlayerPrefs.Save(); }
 
     public static bool LoadGrid(int plane, bool fallback) => PlayerPrefs.GetInt(GridKey(plane), fallback ? 1 : 0) != 0;
     public static void SaveGrid(int plane, bool on) { PlayerPrefs.SetInt(GridKey(plane), on ? 1 : 0); PlayerPrefs.Save(); }

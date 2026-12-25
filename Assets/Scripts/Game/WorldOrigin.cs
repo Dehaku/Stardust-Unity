@@ -62,6 +62,19 @@ public class WorldOrigin : MonoBehaviour
         var go = new GameObject("World Origin");
         DontDestroyOnLoad(go);
         instance = go.AddComponent<WorldOrigin>();
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+        SceneManager.sceneLoaded += OnSceneLoaded;
+    }
+
+    /// <summary>
+    /// A scene is laid out round galactic zero, so a newly loaded one starts there, whatever place the last game was left at (its stations would stand
+    /// beside that place otherwise). This comes before every Start, so before the game asks for the origin to be where its ship is.
+    /// </summary>
+    static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        if (mode != LoadSceneMode.Single) return;
+        Origin = GalacticPosition.Zero;
+        pending = null;
     }
 
     /// <summary>A galactic position's place in Unity.</summary>

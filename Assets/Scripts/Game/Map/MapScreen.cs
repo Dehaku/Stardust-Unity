@@ -99,11 +99,15 @@ public sealed partial class MapScreen : MonoBehaviour
     bool oriented, zoomLoaded;
 
     // What the map shows.
-    bool showLinks = true, showCube;
+    bool showLinks = true, showOrbits = true, showCube;
     readonly bool[] showGrid = { true, false, false }; // x-z, x-y, z-y
     /// <summary>The scan range in km (stars, bodies, generated stations); one of RangeChoices. Zoom, range and toggles are remembered (MapPrefs).</summary>
     float scanRangeKm = DefaultScanKm;
     const float DefaultScanKm = 100f, MinScanKm = 100f, MaxScanKm = 600f, ScanStepKm = 10f;
+    /// <summary>The least scan range in a galaxy with solar systems: the whole of the one the map is on, from any place in it.</summary>
+    const float MinSystemScanKm = 400f;
+    /// <summary>The first zoom in such a galaxy: frames the system.</summary>
+    const double FirstSystemZoom = 520000.0;
     MapPick hovered, selected;
     // Filters: which kinds show, and the Mass range (log10 of Mass, MassLogMin..MassLogMax; an end at its limit is no limit). The mass filter applies to planets and
     // moons only: stars and gas giants have no Mass of their own in the game's data, so it never hides them.
@@ -122,6 +126,7 @@ public sealed partial class MapScreen : MonoBehaviour
     void LoadPrefs()
     {
         showLinks = MapPrefs.LoadLinks(true);
+        showOrbits = MapPrefs.LoadOrbits(true);
         showGrid[0] = MapPrefs.LoadGrid(0, true);
         showGrid[1] = MapPrefs.LoadGrid(1, false);
         showGrid[2] = MapPrefs.LoadGrid(2, false);
@@ -209,6 +214,20 @@ public sealed partial class MapScreen : MonoBehaviour
         Frame();
     }
 
+    float leastScanKm = MinScanKm;
+
+    static bool HasSystems => Envelopes.Stars != null && Envelopes.Stars.HasSystems;
+
+    /// <summary>Each time the map opens: the scan slider's ends for this galaxy, and the remembered range within them.</summary>
+    void FitScanRange()
+    {
+        float least = HasSystems ? MinSystemScanKm : MinScanKm;
+        if (least == leastScanKm) return;
+        leastScanKm = least;
+        if (scanSlider != null) scanSlider.SetRange(least, MaxScanKm);
+        SetRange(Mathf.Clamp(Mathf.Round(MapPrefs.LoadRange(DefaultScanKm) / ScanStepKm) * ScanStepKm, least, MaxScanKm));
+    }
+
     // ------------------------------------------------------------------ open and close
 
     public void Open()
@@ -217,11 +236,12 @@ public sealed partial class MapScreen : MonoBehaviour
         open = true;
         renderer ??= new MapRenderer(transform);
         BuildUi();
+        FitScanRange();
 
         GalacticPosition at;
         if (!TryShipAt(out at)) at = FocusAt();
         cam.Centre = at;
-        if (!zoomLoaded) { cam.Distance = MapPrefs.LoadZoom(); zoomLoaded = true; } // later opens keep the zoom they closed with
+        if (!zoomLoaded) { cam.Distance = MapPrefs.LoadZoom(HasSystems ? FirstSystemZoom : MapPrefs.FirstZoom); zoomLoaded = true; } // later opens keep the zoom they closed with
         // The first time, look in from above and to one side so all three grids read as planes; later opens keep the last view.
         if (!oriented) { cam.Look(new Double3(-0.42, -0.45, 0.79), new Double3(0, 1, 0)); oriented = true; }
         hovered = default; lastClick = default; checkSelection = selected.Valid; // the selection is kept from the last time the map was open, and checked once the live things are gathered
