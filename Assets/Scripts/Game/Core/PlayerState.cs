@@ -45,15 +45,15 @@ public sealed partial class PlayerState
     /// <summary>A new game: starting credits, an empty part inventory, no galaxy seed. The ship's own cargo is the ship's (see GiveStarterMatter).</summary>
     public void NewGame() => NewGame(null);
 
-    /// <summary>A new game (see NewGame()); with a start, the game gets that start's First Hour.</summary>
+    /// <summary>A new game (see NewGame()); with a start, the game gets that start's First Hour, if it has one, and no free Sensor Array.</summary>
     public void NewGame(StartKind? start)
     {
-        FirstHour = start.HasValue ? new FirstHour(start.Value) : null;
+        FirstHour = start.HasValue && StartKinds.HasFirstHour(start.Value) ? new FirstHour(start.Value) : null;
         Credits = Economy.StartingCredits;
         Parts.Load(null);
         Blueprints.Reset();
         GalaxySeed = 0;
-        SensorGiven = false;
+        SensorGiven = start.HasValue; // the council gives what one is made of, and the challenge start gives nothing
         Jobs.Clear();
         Stations.Clear();
         questNews.Clear();
@@ -67,7 +67,7 @@ public sealed partial class PlayerState
     /// <summary>Puts the starting Propellant in a ship's cargo (as much as fits).</summary>
     public static void GiveStarterMatter(IMatterStore cargo) => cargo?.Deposit(Matter.Propellant, StarterPropellant, default);
 
-    /// <summary>Adds the one free Sensor Array (tier 1) to the part inventory, once. Not in a First Hour game: there the council gives what one is made of (CouncilGift).</summary>
+    /// <summary>Adds the one free Sensor Array (tier 1) to the part inventory, once. Not in a game with a chosen start (NewGame).</summary>
     public bool GiveStarterSensor()
     {
         if (SensorGiven) return false;

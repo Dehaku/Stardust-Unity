@@ -55,18 +55,20 @@ selling, Fetch, anchoring, jobs, blueprints).
 - **The map guides too:** for the home planet goal it opens on the planet, a banner has the goal and hint, and Align glows. The Celestial Engine's marker is kept off (HUD and map) until that
   goal is done, then it comes on and can be switched as any other (`HidesEngine`).
 - **Hard hits break no parts during the First Hour** (`ProtectsShips`); a notice says what would have happened. Not while the player has it hidden.
+- **No First Hour for the (Almost) Nothing start** (2026-12-25): it is a challenge. No goals, story card, council's gift, marked first rock or protection from hard hits, and quest stations
+  hold nothing back. It gets no free Sensor Array either. A save of it from before loses its goals when loaded (`StartKinds.HasFirstHour`).
 - **The last goal always guides to ordering the Steel and Glass,** even when they are in the hold.
 
 ## Decided by Claude (2026-12-22), open to change
 These were my calls, made while the user was away. Change any of them freely.
-- **All three starts were built, not only Standard.**
+- **All three starts were built, not only Standard.** (Only Standard and Fleet have the First Hour since 2026-12-25.)
 - **Ships:** in Standard and Fleet the player starts flying Tug 1, docked to the group. Every start gets 100 credits.
 - **The Nomad and Tender** are no longer given to new games. Older saves keep their ships and have no First Hour.
 - **A goal list, not a forced tutorial:**
   - each goal pays a few credits;
   - it can be hidden or a goal skipped in Settings > General (Interface);
   - hidden goals still count.
-- **Fleet reuses the Standard goals.** Nothing has its own shorter list.
+- **Fleet reuses the Standard goals.**
 - **The tracker** uses the job tracker's spot at the top of the HUD.
 - **The marker:** an amber marker picks a nearby small loose rock for the grabbing goals.
 - **Clamp 1 has a Towing tether** at its nose, because the Fetch order tows with one, chemical thrusters all round with 400
@@ -109,7 +111,7 @@ Standard and Fleet (20 goals, 5,100 credits in all):
 | 19 | Our star is dying | Visit the home planet (within 2 km of its surface) | 500 |
 | 20 | | Build the Survey camp (300 Steel and 100 Glass, handed over at the engine site) | 1000 |
 
-(Almost) Nothing has 14 goals: drill 100 Mass (50), sell your ore at the trade station (150), drill 1,000 Mass (300), then the same goals from 10 on.
+(Almost) Nothing has none.
 
 ## How it works
 - **Rules** (Stardust.Core, no UnityEngine): `Core/Quests/FirstHour.cs`, tested in `Tests/EditMode/FirstHourTests.cs` and
@@ -138,7 +140,7 @@ Standard and Fleet (20 goals, 5,100 credits in all):
     - Fetch: `OrderKind.FetchForGrinder`;
     - anchoring: `Anchor.Anchored`;
     - blueprints: `Blueprints.Top(Electrolysis)`; the scan: any `Ship.Sensor.LastScan`; Oxygen: the most any hold has had since the goal began;
-    - grinding, harvesting and selling: the totals `HarvestLog.TotalGround`, `TotalHarvested` and `CargoSale.TotalCredits`;
+    - grinding and selling: the totals `HarvestLog.TotalGround` and `CargoSale.TotalCredits`;
     - jobs: `JobLog.AcceptedCount`; parts made: `JobLog.MadeOf(kind)`; machines, sensors and drills: the parts of every ship's design, and the holds; the Survey camp: `StationBook.Engine`;
     - the home planet: the cell (0,0,0) body in the home planet's Mass range.
 - **The guiding** (`FirstHourRunner.Guide.cs`): reads the `GuideState`, asks `FirstHourGuide`, and draws the answer:
@@ -171,7 +173,7 @@ Standard and Fleet (20 goals, 5,100 credits in all):
 
 ## Known gaps
 - **Games started before 2026-12-22's change have no Towing tether or chemical thrusters on Clamp 1,** so it can't carry out the Fetch order there (the Fetch goal still completes).
-- **Not yet tested by playing:** the grabbing and bringing goals flown by hand, and the (Almost) Nothing start's list from beginning to end.
+- **Not yet tested by playing:** the grabbing and bringing goals flown by hand.
 
 ## Proposed, not built
 From the 2026-12-21 overview. Ask the user before building any of them.

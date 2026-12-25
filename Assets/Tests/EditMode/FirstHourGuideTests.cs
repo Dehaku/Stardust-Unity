@@ -4,9 +4,9 @@ using NUnit.Framework;
 /// <summary>What the First Hour says, marks and lights up as things stand (FirstHourGuide).</summary>
 public class FirstHourGuideTests
 {
-    static Goal Of(FirstHourGoal kind, StartKind start = StartKind.Standard)
+    static Goal Of(FirstHourGoal kind)
     {
-        foreach (Goal g in FirstHourPlan.For(start)) if (g.Kind == kind) return g;
+        foreach (Goal g in FirstHourPlan.For(StartKind.Standard)) if (g.Kind == kind) return g;
         Assert.Fail("no " + kind);
         return null;
     }
@@ -16,7 +16,7 @@ public class FirstHourGuideTests
     [Test] public void EveryGoalOfEveryStartHasAHintWithKnownKeys()
     {
         var actions = new HashSet<string> { "Clamp", "Fleet", "Hold", "Arrange", "BuildMode", "Map", "Interact", "Fire", "Move", "Vertical", "Roll", "LookAround", "LookHold" };
-        foreach (StartKind start in new[] { StartKind.Standard, StartKind.Nothing, StartKind.Fleet })
+        foreach (StartKind start in new[] { StartKind.Standard, StartKind.Fleet })
             foreach (Goal g in FirstHourPlan.For(start))
                 foreach (GuideState s in new[] { default, Standard(), new GuideState { OpsTab = "Make", Want = PartKind.Electrolysis, PartHeld = true, Order = Matter.Steel }, new GuideState { Want = PartKind.Electrolysis, PartOrdered = true, PartStuck = true, MapOpen = true, HasIce = true }, new GuideState { GrinderId = 2, FlyingClamp = true, FlyingGrinder = true, Building = true, AtTradeStation = true, Want = PartKind.Drill, Order = Matter.Glass, RoomNeeded = 3.2f } })
                 {
@@ -57,7 +57,7 @@ public class FirstHourGuideTests
         CollectionAssert.Contains(sell.Glow, FirstHourGuide.PilotKey(2));
         s = Standard(); s.FlyingGrinder = true;
         CollectionAssert.AreEqual(new[] { FirstHourGuide.HoldSendKey, FirstHourGuide.HoldSquaresKey, FirstHourGuide.HoldTabKey }, FirstHourGuide.For(Of(FirstHourGoal.Sell), s).Glow);
-        Assert.AreEqual(GuideMark.TradeStation, FirstHourGuide.For(Of(FirstHourGoal.Sell, StartKind.Nothing), default).Mark);
+        Assert.AreEqual(GuideMark.TradeStation, FirstHourGuide.For(Of(FirstHourGoal.Sell), default).Mark);
     }
 
     [Test] public void TheGrindersMarkerBlinksWhileARockIsBroughtToIt()
@@ -157,7 +157,7 @@ public class FirstHourGuideTests
         StringAssert.Contains("Switch to the 'Parts' tab at the top of the Operations menu", FirstHourGuide.For(Of(FirstHourGoal.MakePart), s).Hint);
         s.OpsTab = "Parts";
         StringAssert.StartsWith("Pick the", FirstHourGuide.For(Of(FirstHourGoal.MakePart), s).Hint);
-        foreach (StartKind start in new[] { StartKind.Standard, StartKind.Nothing })
+        foreach (StartKind start in new[] { StartKind.Standard, StartKind.Fleet })
             foreach (Goal g in FirstHourPlan.For(start))
                 foreach (string tab in new[] { "Make", "Parts", "Scan" }) StringAssert.DoesNotContain(" " + tab + " tab", g.Hint);
     }

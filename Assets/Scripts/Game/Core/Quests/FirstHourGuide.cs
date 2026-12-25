@@ -151,7 +151,7 @@ public static class FirstHourGuide
                 break;
 
             case FirstHourGoal.Sell:
-                if (s.GrinderId == 0) { step.Mark = GuideMark.TradeStation; break; } // the (Almost) Nothing start flies its ore there
+                if (s.GrinderId == 0) { step.Mark = GuideMark.TradeStation; break; } // no grinder left: its ore is flown there
                 if (!s.FlyingGrinder && !s.SharesGrinder) return TakeControls(step, "Grinder 1", s.GrinderId, GuideMark.GrinderShip, "The ore is in its hold, and its Transport bay can send it.");
                 step.Glow = new[] { HoldSendKey, HoldSquaresKey, HoldTabKey };
                 break;

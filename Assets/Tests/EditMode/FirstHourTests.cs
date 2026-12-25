@@ -19,16 +19,28 @@ public class FirstHourTests
     [Test] public void StandardAndFleetShareGoals()
     {
         Assert.AreSame(FirstHourPlan.For(StartKind.Standard), FirstHourPlan.For(StartKind.Fleet));
-        Assert.AreNotSame(FirstHourPlan.For(StartKind.Standard), FirstHourPlan.For(StartKind.Nothing));
-    }
-    [Test] public void NothingHasItsOwnGoals()
-    {
-        Assert.AreEqual(FirstHourGoal.Harvest, FirstHourPlan.For(StartKind.Nothing)[0].Kind);
         Assert.AreEqual(FirstHourGoal.Undock, FirstHourPlan.For(StartKind.Standard)[0].Kind);
+    }
+    [Test] public void TheChallengeStartHasNoFirstHour()
+    {
+        Assert.IsFalse(StartKinds.HasFirstHour(StartKind.Nothing));
+        Assert.IsTrue(StartKinds.HasFirstHour(StartKind.Standard) && StartKinds.HasFirstHour(StartKind.Fleet));
+        Assert.IsEmpty(FirstHourPlan.For(StartKind.Nothing));
+        var p = new PlayerState();
+        p.NewGame(StartKind.Nothing);
+        Assert.IsNull(p.FirstHour);
+        Assert.IsFalse(p.GiveStarterSensor(), "and no free Sensor Array in its place");
+        Assert.AreEqual(0, p.Parts.Count(PartKind.SensorArray));
+        var q = new PlayerState();
+        q.Apply(p.ToData());
+        Assert.IsNull(q.FirstHour);
+        Assert.AreEqual(0, q.Parts.Count(PartKind.SensorArray), "nor after a load");
+        // A game started that way while it still had one: the goals are gone, whatever version saved them.
+        for (int v = 1; v <= FirstHourData.Current; v++) Assert.IsNull(FirstHour.FromData(new FirstHourData { version = v, active = true, start = (int)StartKind.Nothing, step = 5 }));
     }
     [Test] public void EveryGoalHasTitleHintAndReward()
     {
-        foreach (StartKind k in new[] { StartKind.Standard, StartKind.Nothing, StartKind.Fleet })
+        foreach (StartKind k in new[] { StartKind.Standard, StartKind.Fleet })
             foreach (Goal g in FirstHourPlan.For(k))
             {
                 Assert.IsNotEmpty(g.Title); Assert.IsNotEmpty(g.Hint); Assert.IsNotEmpty(g.Chapter);
@@ -37,7 +49,7 @@ public class FirstHourTests
     }
     [Test] public void TotalRewardSums()
     {
-        foreach (StartKind k in new[] { StartKind.Standard, StartKind.Nothing, StartKind.Fleet })
+        foreach (StartKind k in new[] { StartKind.Standard, StartKind.Fleet })
         {
             int sum = 0;
             foreach (Goal g in FirstHourPlan.For(k)) sum += g.Reward;
@@ -107,7 +119,7 @@ public class FirstHourTests
     [Test] public void HintsNameOnlyRealActions()
     {
         var actions = new HashSet<string> { "Dock", "Hold", "Clamp", "Tractor", "Fire", "Fleet", "Arrange", "Map", "Interact", "BuildMode", "Move", "Vertical", "Roll", "LookAround", "LookHold" };
-        foreach (StartKind k in new[] { StartKind.Standard, StartKind.Nothing })
+        foreach (StartKind k in new[] { StartKind.Standard, StartKind.Fleet })
             foreach (Goal g in FirstHourPlan.For(k))
                 for (int open = g.Hint.IndexOf('{'); open >= 0; open = g.Hint.IndexOf('{', open + 1))
                 {
@@ -158,13 +170,13 @@ public class FirstHourTests
     [Test] public void GrindCountsOnlyGroundMassAcrossCalls()
     {
         var h = AtStep(4);
-        var f = Idle(); f.MassHarvestedDelta = 500;
+        var f = Idle(); f.SalesDelta = 500;
         Assert.AreEqual(0, Adv(h, f));
         Assert.AreEqual(0, h.Counted);
         f = Idle(); f.MassGroundDelta = 120;
         Assert.AreEqual(0, Adv(h, f));
         Assert.AreEqual(120, h.Counted, 1e-9);
-        f.MassGroundDelta = 80; f.MassHarvestedDelta = 9999;
+        f.MassGroundDelta = 80; f.SalesDelta = 9999;
         Assert.AreEqual(1, Adv(h, f));
         Assert.AreEqual(5, h.Step);
         Assert.AreEqual(0, h.Counted);
@@ -213,14 +225,6 @@ public class FirstHourTests
         var f = Idle(); f.SalesDelta = 0;
         Assert.AreEqual(0, Adv(h, f));
         f.SalesDelta = 1;
-        Assert.AreEqual(1, Adv(h, f));
-    }
-    [Test] public void HarvestCountsHarvestedNotGround()
-    {
-        var h = new FirstHour(StartKind.Nothing);
-        var f = Idle(); f.MassGroundDelta = 1000;
-        Assert.AreEqual(0, Adv(h, f));
-        f = Idle(); f.MassHarvestedDelta = 100;
         Assert.AreEqual(1, Adv(h, f));
     }
     [Test] public void AcceptJobCountsJobs()
@@ -286,11 +290,8 @@ public class FirstHourTests
         Assert.AreEqual(FirstHourGoal.VisitHome, Old(4, 15).Current.Kind);
         Assert.AreEqual(FirstHourGoal.SurveyCamp, Old(4, 16).Current.Kind);
         Assert.IsTrue(Old(4, 17).Done);
-        Assert.AreEqual(FirstHourGoal.BuyBlueprint, Old(4, 8, StartKind.Nothing).Current.Kind);
-        Assert.AreEqual(FirstHourGoal.VisitHome, Old(4, 9, StartKind.Nothing).Current.Kind);
         Assert.AreEqual(FirstHourGoal.BuyBlueprint, Old(3, 13).Current.Kind);
         Assert.AreEqual(FirstHourGoal.VisitHome, Old(3, 14).Current.Kind);
-        Assert.IsTrue(Old(3, 13, StartKind.Nothing).Done);
         Assert.AreEqual(FirstHourGoal.VisitHome, FirstHour.FromData(Old(4, 15).ToData()).Current.Kind);
     }
 
@@ -390,8 +391,6 @@ public class FirstHourTests
         Assert.AreEqual(FirstHourGoal.VisitHome, Old(1, 10).Current.Kind);
         Assert.AreEqual(FirstHourGoal.SurveyCamp, Old(1, 11, StartKind.Fleet).Current.Kind);
         Assert.IsTrue(Old(1, 12).Done);
-        Assert.AreEqual(FirstHourGoal.VisitHome, Old(1, 5, StartKind.Nothing).Current.Kind);
-        Assert.IsTrue(Old(1, 7, StartKind.Nothing).Done);
         // Version 2: ..., 10 a Factory part, 11 home, 12 Survey camp, 13 done.
         Assert.AreEqual(FirstHourGoal.BuyMachines, Old(2, 10).Current.Kind);
         Assert.AreEqual(FirstHourGoal.VisitHome, Old(2, 11).Current.Kind);
@@ -410,8 +409,6 @@ public class FirstHourTests
         Assert.AreEqual(FirstHourGoal.FetchOrder, Old(5).Current.Kind);
         Assert.AreEqual(FirstHourGoal.SurveyCamp, Old(15, StartKind.Fleet).Current.Kind);
         Assert.IsTrue(Old(16).Done);
-        for (int i = 0; i <= 8; i++) Assert.AreEqual(i, Old(i, StartKind.Nothing).Step); // it has no such goal
-        Assert.AreEqual(FirstHourGoal.BuyMachines, FirstHour.FromData(new FirstHourData { version = 2, active = true, start = 1, step = 4 }).Current.Kind);
     }
     [Test] public void TheControlsAreTickedOffOneByOneInAnyOrder()
     {
@@ -456,7 +453,7 @@ public class FirstHourTests
     }
     [Test] public void TheLastGoalIsTheEnginesSurveyCamp()
     {
-        foreach (StartKind k in new[] { StartKind.Standard, StartKind.Nothing, StartKind.Fleet })
+        foreach (StartKind k in new[] { StartKind.Standard, StartKind.Fleet })
         {
             var plan = FirstHourPlan.For(k);
             Assert.AreEqual(FirstHourGoal.SurveyCamp, plan[plan.Count - 1].Kind);
@@ -531,12 +528,12 @@ public class FirstHourTests
     }
     [Test] public void SaveRoundTripKeepsPaid()
     {
-        var h = new FirstHour(StartKind.Nothing);
-        var f = Idle(); f.MassHarvestedDelta = 100;
+        var h = new FirstHour(StartKind.Fleet);
+        var f = Idle(); f.ClampLoose = true;
         Adv(h, f);
         Assert.Greater(h.Paid, 0);
         Assert.AreEqual(h.Paid, FirstHour.FromData(h.ToData()).Paid);
-        Assert.AreEqual(StartKind.Nothing, FirstHour.FromData(h.ToData()).Start);
+        Assert.AreEqual(StartKind.Fleet, FirstHour.FromData(h.ToData()).Start);
     }
     [Test] public void InactiveDataGivesNull()
     {
@@ -580,7 +577,7 @@ public class FirstHourTests
     [Test] public void NewGameWithoutStartLeavesNull()
     {
         var p = new PlayerState();
-        p.FirstHour = new FirstHour(StartKind.Nothing);
+        p.FirstHour = new FirstHour(StartKind.Standard);
         p.NewGame();
         Assert.IsNull(p.FirstHour);
     }
@@ -597,8 +594,8 @@ public class FirstHourTests
     [Test] public void ApplyRestoresFirstHour()
     {
         var p = new PlayerState();
-        p.NewGame(StartKind.Nothing);
-        var f = Idle(); f.MassHarvestedDelta = 100;
+        p.NewGame(StartKind.Fleet);
+        var f = Idle(); f.ClampLoose = true;
         p.FirstHour.Advance(f, null);
         p.FirstHour.Hidden = true;
         PlayerData data = p.ToData();
@@ -606,7 +603,7 @@ public class FirstHourTests
         var q = new PlayerState();
         q.Apply(data);
         Assert.IsNotNull(q.FirstHour);
-        Assert.AreEqual(StartKind.Nothing, q.FirstHour.Start);
+        Assert.AreEqual(StartKind.Fleet, q.FirstHour.Start);
         Assert.AreEqual(1, q.FirstHour.Step);
         Assert.IsTrue(q.FirstHour.Hidden);
         Assert.AreEqual(p.FirstHour.Paid, q.FirstHour.Paid);

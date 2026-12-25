@@ -263,7 +263,7 @@ public class QuestStationTests
     [Test]
     public void TheFirstHourHoldsBackCraftOrdersAndChainsUntilItHasTaughtThem()
     {
-        foreach (StartKind start in new[] { StartKind.Standard, StartKind.Nothing })
+        foreach (StartKind start in new[] { StartKind.Standard, StartKind.Fleet })
         {
             PlayerState state = AtLevel(Home, 3);
             JobOffer Offer(JobKind kind) => state.OfferOf(kind, Home, 7);

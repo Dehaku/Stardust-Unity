@@ -6,7 +6,7 @@ public enum StartKind
 {
     /// <summary>Grinder 1, Clamp 1, Clamp 2 and Tug 1 docked together: a parked grinder that the Clamp ships bring rocks to; the Tug moves the group. The player starts flying the Tug.</summary>
     Standard = 0,
-    /// <summary>One small drill ship and 100 credits.</summary>
+    /// <summary>One small drill ship and 100 credits: a challenge, with no First Hour.</summary>
     Nothing = 1,
     /// <summary>Standard's four, two drill ships already harvesting into the grinder's Transport bay, and a big ship with a tier 3 Warp Drive.</summary>
     Fleet = 2,
@@ -26,10 +26,13 @@ public static class StartKinds
 
     public static string Blurb(StartKind k) => k switch
     {
-        StartKind.Nothing => "One small drill ship and 100 credits. Everything else you earn.",
+        StartKind.Nothing => "A challenge: one small drill ship, 100 credits and no First Hour to guide you. Everything else you earn.",
         StartKind.Fleet => "The Standard four, two drill ships already harvesting for your grinder, and a big ship with a tier 3 Warp Drive.",
         _ => "A grinder ship, two Clamp ships to bring it rocks and a Tug to move them all, docked together. Recommended.",
     };
+
+    /// <summary>Whether a game with this start gets the First Hour. (Almost) Nothing is the challenge start, without one (the user, 2026-12-25).</summary>
+    public static bool HasFirstHour(StartKind k) => k != StartKind.Nothing;
 
     /// <summary>A saved number back to a start (anything unknown is Standard).</summary>
     public static StartKind FromInt(int v) => v == 1 ? StartKind.Nothing : v == 2 ? StartKind.Fleet : StartKind.Standard;
@@ -46,8 +49,6 @@ public enum FirstHourGoal
     ClampAtGrinder,
     /// <summary>Target Mass ground by any of the player's grinders since the goal began.</summary>
     Grind,
-    /// <summary>Target Mass harvested by any tool (drill, grinder, chips, beam) since the goal began.</summary>
-    Harvest,
     /// <summary>Target credits earned by selling matter since the goal began (at least 1).</summary>
     Sell,
     /// <summary>A ship has the Fetch asteroids order.</summary>
@@ -109,7 +110,7 @@ public sealed class Goal
     }
 
     /// <summary>The goal counts something up to Target (a progress bar), rather than waiting for a state.</summary>
-    public bool Counts => Kind == FirstHourGoal.Grind || Kind == FirstHourGoal.Harvest || Kind == FirstHourGoal.Sell || Kind == FirstHourGoal.AcceptJob || Kind == FirstHourGoal.GetOxygen || CountsNow;
+    public bool Counts => Kind == FirstHourGoal.Grind || Kind == FirstHourGoal.Sell || Kind == FirstHourGoal.AcceptJob || Kind == FirstHourGoal.GetOxygen || CountsNow;
     /// <summary>What it counts is how things are now (FirstHour.Now), not a running total.</summary>
     public bool CountsNow => Kind == FirstHourGoal.SurveyCamp || Kind == FirstHourGoal.BuyMachines || Kind == FirstHourGoal.BuildMachines || Kind == FirstHourGoal.MakePart || Kind == FirstHourGoal.BuildGift || Kind == FirstHourGoal.Controls;
 }
@@ -129,7 +130,7 @@ public struct FirstHourFacts
     public bool RockAtGrinder;
     /// <summary>The flown ship's own mooring clamps (or another clamp ship's) hold a body.</summary>
     public bool FlownClamping;
-    public double MassGroundDelta, MassHarvestedDelta;
+    public double MassGroundDelta;
     public long SalesDelta;
     public int JobsTakenDelta;
     /// <summary>The player's Factories finished one of these since the last update.</summary>
@@ -158,7 +159,7 @@ public static class FirstHourPlan
     /// <summary>Oxygen enough for the Survey camp's Glass, with a little over.</summary>
     public const double OxygenTarget = 35;
 
-    /// <summary>The goals from the first job on: the same for every start.</summary>
+    /// <summary>The goals from the first job on.</summary>
     static Goal[] Tail() => new[]
     {
         new Goal(ChapterMachines, FirstHourGoal.AcceptJob, 1, 200, "Take a job at a quest station",
@@ -213,16 +214,8 @@ public static class FirstHourPlan
         new Goal(ChapterMachines, FirstHourGoal.Grind, 2000, 400, "Grind 2,000 Mass",
             "While Clamp 1 works, you can set Clamp 2 to Fetch too, or fly it yourself while you wait!"));
 
-    static readonly Goal[] nothing = With(
-        new Goal(ChapterHome, FirstHourGoal.Harvest, 100, 50, "Drill 100 Mass",
-            "Fly up to a rock and hold {Fire} to drill it. What you drill goes into your hold."),
-        new Goal(ChapterHome, FirstHourGoal.Sell, 1, 150, "Sell your ore at the trade station",
-            "Fly to the marked trade station and press {Interact} to sell your cargo there."),
-        new Goal(ChapterHome, FirstHourGoal.Harvest, 1000, 300, "Drill 1,000 Mass",
-            "Bigger rocks hold more. Watch your hold: a full hold stops the drill."));
-
-    /// <summary>The goals of a start, in order. Fleet plays the Standard goals (it has the same ships).</summary>
-    public static IReadOnlyList<Goal> For(StartKind kind) => kind == StartKind.Nothing ? nothing : standard;
+    /// <summary>The goals of a start, in order: none for a start without a First Hour. Fleet plays the Standard goals (it has the same ships).</summary>
+    public static IReadOnlyList<Goal> For(StartKind kind) => StartKinds.HasFirstHour(kind) ? standard : Array.Empty<Goal>();
 
     /// <summary>Every goal's reward of a start, added up.</summary>
     public static int TotalReward(StartKind kind)
@@ -300,10 +293,10 @@ public sealed class FirstHour
     public Goal Current => Done ? null : Goals[Step];
     public int Count => Goals.Count;
 
-    /// <summary>The saved First Hour, or null when the save has none (a game from before the start choice, or none was made).</summary>
+    /// <summary>The saved First Hour, or null when the save has none (a game from before the start choice, or none was made), or its start no longer has one.</summary>
     public static FirstHour FromData(FirstHourData d)
     {
-        if (d == null || !d.active) return null;
+        if (d == null || !d.active || !StartKinds.HasFirstHour(StartKinds.FromInt(d.start))) return null;
         var f = new FirstHour(StartKinds.FromInt(d.start));
         f.Step = Math.Max(0, Math.Min(StepOf(d, f.Goals), f.Goals.Count));
         f.Hidden = d.hidden;
@@ -335,14 +328,13 @@ public sealed class FirstHour
     /// <summary>The step of a save from before version 4 in version 4's list, whose last goals were the blueprint, the home planet and the Survey camp.</summary>
     static int StepOf4(FirstHourData d, IReadOnlyList<Goal> goals)
     {
-        int controls = IndexOf(goals, FirstHourGoal.Controls), later = controls < goals.Count ? 1 : 0; // the (Almost) Nothing start has no such goal
-        int moved = d.step >= controls ? d.step + later : d.step;
+        int moved = d.step >= IndexOf(goals, FirstHourGoal.Controls) ? d.step + 1 : d.step;
         if (d.version == 3) return moved;
-        int job = IndexOf(goals, FirstHourGoal.AcceptJob) - later; // where it was then
+        int job = IndexOf(goals, FirstHourGoal.AcceptJob) - 1; // where it was then
         if (d.step <= job) return moved;
         int past = d.step - job;                       // 1 blueprint, 2 Factory part, 3 home, 4 Survey camp, 5 done
         if (d.version < 2 && past >= 2) past++;
-        return past <= 2 ? job + later + 1 : IndexOf(goals, FirstHourGoal.BuyBlueprint) + Math.Min(past, 5) - 2;
+        return past <= 2 ? job + 2 : IndexOf(goals, FirstHourGoal.BuyBlueprint) + Math.Min(past, 5) - 2;
     }
 
     static int IndexOf(IReadOnlyList<Goal> goals, FirstHourGoal kind)
@@ -447,7 +439,6 @@ public sealed class FirstHour
         double d = k switch
         {
             FirstHourGoal.Grind => f.MassGroundDelta,
-            FirstHourGoal.Harvest => f.MassHarvestedDelta,
             FirstHourGoal.Sell => f.SalesDelta,
             FirstHourGoal.AcceptJob => f.JobsTakenDelta,
             _ => 0,

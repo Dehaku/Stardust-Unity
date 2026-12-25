@@ -41,7 +41,7 @@ public sealed partial class FirstHourRunner : MonoBehaviour
     PlayerState attachedState;
     JobLog attachedJobs;
     float readySince = -1f, nextTick, introAt = -1f, lastSaveAt = -100f;
-    double lastHarvested, lastGround;
+    double lastGround;
     long lastSales;
     int lastJobs, lastSensors, lastDrills;
     double savedCounted;
@@ -85,7 +85,7 @@ public sealed partial class FirstHourRunner : MonoBehaviour
         {
             // A new game, or a loaded one: the running totals start from where they are now.
             attachedState = state; attachedJobs = state.Jobs;
-            lastHarvested = HarvestLog.TotalHarvested; lastGround = HarvestLog.TotalGround; lastSales = CargoSale.TotalCredits; lastJobs = state.Jobs.AcceptedCount;
+            lastGround = HarvestLog.TotalGround; lastSales = CargoSale.TotalCredits; lastJobs = state.Jobs.AcceptedCount;
             lastSensors = state.Jobs.MadeOf(PartKind.SensorArray); lastDrills = state.Jobs.MadeOf(PartKind.Drill);
             StartGuiding();
             savedCounted = fh.Counted;
@@ -146,7 +146,7 @@ public sealed partial class FirstHourRunner : MonoBehaviour
 
     FirstHourFacts Read(PlayerState state, FleetManager fleet, Ship flown, FirstHour fh)
     {
-        double harvested = HarvestLog.TotalHarvested, ground = HarvestLog.TotalGround;
+        double ground = HarvestLog.TotalGround;
         long sales = CargoSale.TotalCredits;
         int jobs = state.Jobs.AcceptedCount, sensors = state.Jobs.MadeOf(PartKind.SensorArray), drills = state.Jobs.MadeOf(PartKind.Drill);
         EngineProject engine = state.Stations.Engine;
@@ -161,7 +161,6 @@ public sealed partial class FirstHourRunner : MonoBehaviour
             AnyFetchOrder = AnyFetchOrder(fleet.Roster),
             AnyAnchored = AnyAnchored(),
             MassGroundDelta = ground - lastGround,
-            MassHarvestedDelta = harvested - lastHarvested,
             SalesDelta = sales - lastSales,
             JobsTakenDelta = jobs - lastJobs,
             SensorMade = sensors > lastSensors,
@@ -174,7 +173,7 @@ public sealed partial class FirstHourRunner : MonoBehaviour
             SurveyDone = engine != null && engine.Done(EngineSection.SurveyCamp),
             SurveyGiven = SurveyGiven(engine),
         };
-        lastHarvested = harvested; lastGround = ground; lastSales = sales; lastJobs = jobs; lastSensors = sensors; lastDrills = drills;
+        lastGround = ground; lastSales = sales; lastJobs = jobs; lastSensors = sensors; lastDrills = drills;
         flownControls = FlightControl.None;
         CountParts(fleet, ref f);
         Facts = f;
