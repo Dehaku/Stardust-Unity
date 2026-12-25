@@ -195,6 +195,9 @@ public sealed class BodyRecordData
 [Serializable]
 public sealed class WorldSaveData
 {
+    /// <summary>Raise it when an older game could no longer read the file; one from a newer game isn't opened. (A file from before it had one reads as 1.)</summary>
+    public const int CurrentVersion = 1;
+    public int version = CurrentVersion;
     public long galaxySeed;
     public int createdCount;
     public string[] consumed;

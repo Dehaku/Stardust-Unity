@@ -96,30 +96,12 @@ public sealed class SaveProfiles
 
     // ------------------------------------------------------------------ safe files
 
-    /// <summary>
-    /// Writes a text file so that it is never missing: to a temporary file first, then swapped in with File.Replace (the old one kept as
-    /// .bak). Where Replace isn't available (the web build) or fails, the old file is copied to .bak and then overwritten in place.
-    /// </summary>
-    public static void SafeWrite(string path, string text)
-    {
-        string dir = Path.GetDirectoryName(path);
-        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-        string temp = path + ".tmp";
-        File.WriteAllText(temp, text);
-        if (!File.Exists(path)) { File.Move(temp, path); return; }
-        string bak = path + ".bak";
-#if !(UNITY_WEBGL && !UNITY_EDITOR)
-        try { File.Replace(temp, path, bak); return; }
-        catch (Exception) { /* fall through to the copy */ }
-#endif
-        File.Copy(path, bak, true);
-        File.Copy(temp, path, true);
-        File.Delete(temp);
-    }
+    /// <summary>Writes a text file so that there is always a whole one, the last kept as .bak (SafeFile.WriteText). Throws when it can't be written.</summary>
+    public static void SafeWrite(string path, string text) => SafeFile.WriteText(path, text);
 
     /// <summary>
     /// Puts the .bak SafeWrite left back in place of a game file that can't be read (cut short, empty), so one bad write doesn't cost the game. The bad file is
-    /// kept as .broken first. A file that reads, whatever its version, is left alone. Returns the names of the files put back.
+    /// kept as .broken first. So is one that is missing (player, ships). A file that reads, whatever its version, is left alone. Returns the names of the files put back.
     /// </summary>
     public List<string> RestoreBackups(string folder, DateTime nowUtc)
     {
@@ -135,8 +117,10 @@ public sealed class SaveProfiles
         try
         {
             string path = Path.Combine(folder, file), bak = path + ".bak";
-            if (!File.Exists(path) || !File.Exists(bak) || TryRead(path, out T _) == null || TryRead(bak, out T _) != null) return;
-            if (Backup(path, "broken", nowUtc) == null) return;
+            bool missing = !File.Exists(path);
+            if (missing && file == WorldFile) return; // a game may have none yet, and an old one's must not come back
+            if (!File.Exists(bak) || !missing && TryRead(path, out T _) == null || TryRead(bak, out T _) != null) return;
+            if (!missing && Backup(path, "broken", nowUtc) == null) return;
             File.Copy(bak, path, true);
             restored.Add(file);
         }
@@ -249,14 +233,17 @@ public sealed class SaveProfiles
         return entry;
     }
 
-    ProfileData ReadData(string folder)
+    internal ProfileData ReadData(string folder)
     {
-        try
+        string path = Path.Combine(folder, ProfileFile);
+        foreach (string p in new[] { path, path + ".bak" }) // one that can't be read just now must not come back blank: Touch would write the blank name over it
         {
-            string path = Path.Combine(folder, ProfileFile);
-            if (File.Exists(path)) return json.Parse<ProfileData>(File.ReadAllText(path)) ?? new ProfileData();
+            try
+            {
+                if (File.Exists(p) && json.Parse<ProfileData>(File.ReadAllText(p)) is ProfileData d) return d;
+            }
+            catch (Exception) { /* the backup, then; without one only the summary is lost */ }
         }
-        catch (Exception) { /* a broken profile.json only loses the summary */ }
         return new ProfileData();
     }
 
@@ -285,6 +272,7 @@ public sealed class SaveProfiles
         {
             problem = TryRead(world, out WorldSaveData w);
             if (problem != null) { Fail(e, ProfileStatus.Corrupt, problem); return; }
+            if (w.version > WorldSaveData.CurrentVersion) { Fail(e, ProfileStatus.Outdated, VersionText(WorldFile, w.version, WorldSaveData.CurrentVersion)); return; }
         }
         e.Status = ProfileStatus.Ok;
     }
@@ -370,7 +358,7 @@ public sealed class SaveProfiles
         if (credits.HasValue) d.credits = credits.Value;
         if (rank != null) d.rank = rank;
         if (creative.HasValue) d.creative = creative.Value;
-        WriteData(id, d);
+        SafeWrite(Path.Combine(FolderOf(id), ProfileFile), json.Write(d));
     }
 
     /// <summary>The profile packed into a .stardust file's bytes (see SaveArchive). Throws when it has no saved game yet.</summary>
@@ -399,21 +387,33 @@ public sealed class SaveProfiles
         string made = Create(name, nowUtc);
         try
         {
-            string folder = FolderOf(made);
-            foreach (KeyValuePair<string, byte[]> f in files)
-            {
-                string path = Path.Combine(folder, f.Key.Replace('/', Path.DirectorySeparatorChar));
-                Directory.CreateDirectory(Path.GetDirectoryName(path));
-                File.WriteAllBytes(path, f.Value);
-            }
+            WriteFiles(FolderOf(made), files);
         }
         catch (Exception e)
         {
             Delete(made, nowUtc); // half-written: out of the list (moved to _deleted, as every delete is)
-            return "The save couldn't be written: " + e.Message;
+            return "The save couldn't be written: " + SafeFile.Why(e);
         }
         id = made;
         return null;
+    }
+
+    /// <summary>Writes a save's files (by the names SaveArchive.Read allows) into a folder, player.json last: a save without it is an empty one, not half a one.</summary>
+    internal static void WriteFiles(string folder, Dictionary<string, byte[]> files)
+    {
+        var names = new List<string>(files.Keys);
+        names.Remove(PlayerFile);
+        names.Add(PlayerFile);
+        foreach (string name in names)
+        {
+            string path = Path.Combine(folder, name.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            using (var file = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                file.Write(files[name], 0, files[name].Length);
+                SafeFile.Flush(file);
+            }
+        }
     }
 
     /// <summary>Takes a profile out of the list by moving its folder to Profiles/_deleted/&lt;id&gt;-&lt;stamp&gt;. Nothing is deleted. Returns where it went, or null.</summary>

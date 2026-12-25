@@ -20,6 +20,9 @@ public sealed partial class AsteroidStreamer
 
     float saveAt = -1f;
 
+    /// <summary>Each live body's EditCount when its voxels were last written: one that hasn't changed since isn't written again.</summary>
+    readonly System.Collections.Generic.Dictionary<AsteroidBody, int> savedEdits = new System.Collections.Generic.Dictionary<AsteroidBody, int>();
+
     /// <summary>Gives every streamed body the streamer doesn't know yet (a piece a split made) its own id.</summary>
     void RegisterPieces()
     {
@@ -174,12 +177,12 @@ public sealed partial class AsteroidStreamer
             bool hadVoxels = rock.Record != null && rock.Record.HasVoxels;
             bool voxels = hadVoxels;
             bool loading = rock.Load != null && !rock.Load.IsDone;
-            if (body.Edited)
+            if (body.Edited && !(hadVoxels && savedEdits.TryGetValue(body, out int last) && last == body.EditCount))
             {
                 if (loading || !CanSave(body))
                 {
                     rock.Saver = null;
-                    if (!closing && !WaitedLongEnough(rock)) return false;
+                    if (!closing && !(remove && WaitedLongEnough(rock))) return false;
                     Debug.LogWarning($"[Stardust] {rock.Id.Key} couldn't be saved: its voxels were still changing. Its last saved state is kept.");
                     if (!hadVoxels) changed = false; // nothing of its edits can be kept: it comes back as generated (or, for a piece, not at all)
                 }
@@ -187,26 +190,31 @@ public sealed partial class AsteroidStreamer
                 {
                     try
                     {
-                        if (closing)
+                        // One that something keeps changing is never done a chunk a frame: once it has waited long enough it is written in one go.
+                        if (closing || (remove && rock.WaitingSince >= 0f && WaitedLongEnough(rock)))
                         {
                             rock.Saver = null;
-                            BodySaves.Save(body, store.VoxelPath(rock.Id), "");
+                            BodySaves.Save(body, store.VoxelPath(rock.Id), BodySaves.Checked);
                         }
                         else
                         {
                             // A chunk a frame: false until the file is written (the caller comes back next frame).
-                            rock.Saver ??= new BodySaves.Saver(body, store.VoxelPath(rock.Id), "");
+                            rock.Saver ??= new BodySaves.Saver(body, store.VoxelPath(rock.Id), BodySaves.Checked);
                             HitchLog.Tag("save body voxels");
                             if (!rock.Saver.Step()) return false;
                             rock.Saver = null;
                         }
                         voxels = true;
                         savedTotal++;
+                        savedEdits[body] = body.EditCount;
+                        SaveHealth.Fine("asteroids");
                     }
                     catch (Exception e)
                     {
                         rock.Saver = null;
-                        if (!closing && !WaitedLongEnough(rock)) return false; // edited mid-save, say: start again later
+                        bool disk = !(e is System.IO.IOException) || (e.HResult & 0xFFFF) == 0x70 || (e.HResult & 0xFFFF) == 0x27; // not only "edited since"
+                        if (disk) SaveHealth.Failed("asteroids", e);
+                        if (!closing && !(remove && WaitedLongEnough(rock))) return false; // edited mid-save, say: start again later
                         Debug.LogWarning($"[Stardust] Couldn't save {rock.Id.Key}'s voxels: {e.Message}");
                         if (!hadVoxels) changed = false;
                     }
@@ -233,6 +241,7 @@ public sealed partial class AsteroidStreamer
 
         if (!remove) return true;
         rock.WaitingSince = -1f;
+        savedEdits.Remove(body);
         streamed.Unloading = true;
         var destroyClock = Stopwatch.StartNew();
         if (closing || !SpaceBodyWork) body.Unload();
@@ -300,6 +309,64 @@ public sealed partial class AsteroidStreamer
         saveAt = -1f;
         if (records.Dirty) store.Save(records);
     }
+
+    // ------------------------------------------------------------------ autosaves (Autosaver)
+
+    readonly System.Collections.Generic.List<Rock> snapshot = new System.Collections.Generic.List<Rock>();
+    float snapshotBodySince;
+    /// <summary>A body still being changed after this long is written in one go on the first frame its voxels are still, when it is small enough.</summary>
+    const float SnapshotWaitSeconds = 3f;
+    /// <summary>A body with no such frame by now is left as it was last saved.</summary>
+    const float SnapshotGiveUpSeconds = 10f;
+    /// <summary>The most chunks a body may have to be written in one go while playing.</summary>
+    const int SnapshotChunks = 27;
+
+    /// <summary>Starts writing every live body the player changed, as SaveAll does, but over many frames: call SnapshotStep until it returns true.</summary>
+    public void BeginSnapshot()
+    {
+        snapshot.Clear();
+        if (!initialised || records == null) return;
+        foreach (Rock rock in live) if (rock.IsLive && rock.Body != null) snapshot.Add(rock);
+        snapshotBodySince = -1f;
+    }
+
+    /// <summary>Works for this many milliseconds; true once every body is written.</summary>
+    public bool SnapshotStep(double milliseconds)
+    {
+        var clock = Stopwatch.StartNew();
+        while (snapshot.Count > 0)
+        {
+            if (clock.Elapsed.TotalMilliseconds >= milliseconds) return false;
+            Rock next = snapshot[0];
+            bool gone = !next.IsLive || next.Body == null || (next.Load != null && !next.Load.IsDone); // still loading: it is as it was saved
+            if (!gone)
+            {
+                if (snapshotBodySince < 0f) snapshotBodySince = Time.unscaledTime;
+                float waited = Time.unscaledTime - snapshotBodySince;
+                bool oneGo = waited >= SnapshotWaitSeconds && next.Body.Chunks.Count <= SnapshotChunks;
+                if (oneGo && (CanSave(next.Body) || waited >= SnapshotGiveUpSeconds)) Retire(next, false, true);
+                else if (!Retire(next, false))
+                {
+                    if (next.Saver != null) continue; // another chunk done
+                    if (oneGo || waited < SnapshotWaitSeconds) return false; // its voxels are changing: next frame
+                }
+            }
+            snapshot.RemoveAt(0);
+            snapshotBodySince = -1f;
+        }
+        return true;
+    }
+
+    /// <summary>Writes the world file now, if anything in it changed. False when it couldn't be.</summary>
+    public bool SaveWorldNow()
+    {
+        if (!initialised || records == null) return true;
+        saveAt = -1f;
+        return !records.Dirty || store.Save(records);
+    }
+
+    /// <summary>While on, the files of bodies that are used up stay: an autosave is copying them.</summary>
+    public void KeepVoxels(bool on) { if (store != null) store.KeepVoxels = on; }
 
     /// <summary>Keeps every live body that changed, then writes the world file. Run when the game closes.</summary>
     public void SaveAll()

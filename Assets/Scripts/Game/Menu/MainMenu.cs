@@ -12,7 +12,7 @@ using UnityEngine.UI;
 /// <summary>
 /// The title screen (Assets/Scenes/MainMenu.unity, first in the build): "STARDUST" floating at the top, a column of buttons on the left (Continue,
 /// New Game, Settings, About, Quit) and the chosen page to their right, over the scripted scenes MenuVignettes plays behind. Continue lists the save
-/// profiles (unplayable ones greyed out with what is wrong in yellow, rename and delete with a confirm); New Game makes a profile and starts it;
+/// profiles (unplayable ones greyed out with what is wrong in yellow, rename and delete with a confirm) and under them the autosaves and quicksaves; New Game makes a profile and starts it;
 /// Settings opens the game's settings window; About says what the game is and credits the packs it uses. Loading the game shows a "Loading" cover.
 /// The scene holds only a camera, the sky and this component: everything else is built here, in code, in the game's UI look.
 /// </summary>
@@ -40,6 +40,7 @@ public sealed class MainMenu : MonoBehaviour
     void Awake()
     {
         SceneFlow.ForgetLastGame();
+        Profiles.Release();
         Time.timeScale = 1f;
         Cursor.visible = true;
         Cursor.lockState = CursorLockMode.None;
@@ -224,23 +225,93 @@ public sealed class MainMenu : MonoBehaviour
     {
         Profiles.MigrateIfNeeded(); // a save from before profiles becomes "Profile 1" (a copy)
         Profiles.RepairAll();
+        if (first) Profiles.Slots.CleanUp();
         List<ProfileEntry> list;
         try { list = Profiles.Store.List(); }
         catch (Exception e) { Debug.LogWarning($"[Stardust] Couldn't list the profiles: {e.Message}"); list = new List<ProfileEntry>(); }
-        bool anyPlayable = false;
-        foreach (ProfileEntry e in list) if (e.Playable) anyPlayable = true;
-        continueButton.gameObject.SetActive(list.Count > 0); // greyed-out profiles are listed there too (with their reason, and Export)
-        if (continueList != null) FillList(list);
+        List<SaveSlotEntry> slots;
+        try { slots = Profiles.Slots.List(); }
+        catch (Exception e) { Debug.LogWarning($"[Stardust] Couldn't list the autosaves: {e.Message}"); slots = new List<SaveSlotEntry>(); }
+        continueButton.gameObject.SetActive(list.Count > 0 || slots.Count > 0); // greyed-out profiles are listed there too (with their reason, and Export)
+        if (continueList != null) FillList(list, slots);
+        foreach (string line in Profiles.TakeWarnings()) Status(line, false); // a damaged file that was put right just now
         // The menu opens with no page, so the scenes behind show in full.
-        if (!first && pageOpen && list.Count == 0 && page == Page.Continue) ShowPage(Page.New);
+        if (!first && pageOpen && list.Count == 0 && slots.Count == 0 && page == Page.Continue) ShowPage(Page.New);
     }
 
-    void FillList(List<ProfileEntry> list)
+    void FillList(List<ProfileEntry> list, List<SaveSlotEntry> slots)
     {
         for (int i = continueList.childCount - 1; i >= 0; i--) Destroy(continueList.GetChild(i).gameObject);
-        if (list.Count == 0) { Ui.Note(continueList, "No games yet. Start one with New Game, or import a save someone sent you.", 50f); return; }
+        if (list.Count == 0) Ui.Note(continueList, "No games yet. Start one with New Game, or import a save someone sent you.", 50f);
         foreach (ProfileEntry entry in list) AddCard(entry);
+        if (slots.Count == 0) return;
+        RectTransform head = Ui.Row(continueList, 46f, new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f));
+        TMP_Text title = Ui.Label(head, "AUTOSAVES AND QUICKSAVES", 17f, Ui.Accent, UiWeight.Bold, TextAlignmentOptions.BottomLeft);
+        title.characterSpacing = 6f;
+        title.rectTransform.Stretch(8f, 6f, 0f, 6f);
+        foreach (SaveSlotEntry slot in slots) AddSlotCard(slot);
     }
+
+    /// <summary>An autosave or quicksave, on a lower card than a save's own. Load goes back to it (SaveSlots.Load).</summary>
+    void AddSlotCard(SaveSlotEntry slot)
+    {
+        bool ok = slot.Playable;
+        RectTransform row = Ui.Row(continueList, 78f, ok ? Ui.Card : new Color(0.05f, 0.075f, 0.095f, 1f), Ui.CardEdge);
+        TMP_Text name = Ui.Label(row, slot.Name, 21f, ok ? Ui.Text : Ui.Dim, UiWeight.Bold);
+        name.rectTransform.TopBand(22f, 330f, 6f, 34f);
+        name.overflowMode = TextOverflowModes.Ellipsis;
+        TMP_Text stats = Ui.Label(row, ok ? Describe(slot) : slot.Reason + ".", 17f, ok ? Ui.Dim : Yellow, UiWeight.Medium);
+        stats.rectTransform.TopBand(22f, 330f, 40f, 26f);
+        stats.overflowMode = TextOverflowModes.Ellipsis;
+        Button del = Ui.Button(row, "Delete", UiButton.Ghost, () => AskDelete(slot), 18f);
+        ((RectTransform)del.transform).TopRight(16f, 18f, 90f, 42f);
+        Button export = Ui.Button(row, "Export", UiButton.Ghost, () => ExportSlot(slot), 18f);
+        ((RectTransform)export.transform).TopRight(112f, 18f, 92f, 42f);
+        if (!ok) return;
+        Button load = Ui.Button(row, "Load", UiButton.Primary, () => AskLoad(slot), 19f);
+        ((RectTransform)load.transform).TopRight(212f, 15f, 104f, 48f);
+    }
+
+    static string Describe(SaveSlotEntry s)
+    {
+        var sb = new StringBuilder();
+        sb.Append(s.SavedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")).Append("  |  ").Append(s.Data.credits.ToString("#,0", Ui.Culture)).Append(" cr");
+        if (!string.IsNullOrEmpty(s.Data.rank)) sb.Append("  |  ").Append(s.Data.rank);
+        if (s.Data.creative) sb.Append("  |  Creative");
+        return sb.Append("  |  ").Append(SaveArchive.SizeText(s.Bytes)).ToString();
+    }
+
+    void AskLoad(SaveSlotEntry slot)
+    {
+        if (loading) return;
+        bool there = System.IO.Directory.Exists(Profiles.Store.FolderOf(slot.Data.sourceId ?? ""));
+        string game = there ? Profiles.Store.Inspect(slot.Data.sourceId).Name : slot.Data.name;
+        ConfirmDialog.Confirm("Load this save?",
+            there ? $"\"{game}\" goes back to {slot.SavedAt.ToLocalTime():yyyy-MM-dd HH:mm}. How it is now stays in the list, as \"{SaveSlots.BeforeName(game)}\"."
+                  : $"\"{game}\" isn't in the list any more. It is made again from this save.",
+            "Load", () => LoadSlot(slot), false);
+    }
+
+    void LoadSlot(SaveSlotEntry slot)
+    {
+        if (loading) return;
+        string source = slot.Data.sourceId ?? "";
+        if (source.Length > 0 && Profiles.InUse(source)) { Status(OpenElsewhere, false); return; }
+        string problem = Profiles.Slots.Load(slot.Kind, slot.Number, DateTime.UtcNow, out string id);
+        if (problem != null) { RefreshProfiles(false); Status(problem, false); return; }
+        Play(id);
+    }
+
+    void ExportSlot(SaveSlotEntry slot) => SaveTransfer.ExportFile(slot.Path, slot.Name, (text, ok) => { if (this != null) Status(text, ok); });
+
+    void AskDelete(SaveSlotEntry slot) =>
+        ConfirmDialog.Confirm("Delete this save?", $"\"{slot.Name}\" leaves the list. Its file is moved to the Profiles/_deleted folder in the save folder, not erased.", "Delete", () =>
+        {
+            try { Profiles.Slots.Delete(slot.Kind, slot.Number, DateTime.UtcNow); } catch (Exception e) { Status("Couldn't delete it: " + e.Message, false); }
+            RefreshProfiles(false);
+        });
+
+    const string OpenElsewhere = "This game is open in another copy of Stardust. Close that one first: each would save over the other.";
 
     void AddCard(ProfileEntry entry)
     {
@@ -300,6 +371,7 @@ public sealed class MainMenu : MonoBehaviour
     void Play(string id)
     {
         if (loading) return;
+        if (Profiles.InUse(id)) { Status(OpenElsewhere, false); return; }
         Profiles.Select(id);
         LoadGame();
     }

@@ -39,6 +39,20 @@ public static class SaveTransfer
             data = Profiles.Store.Export(id, Application.version, DateTime.UtcNow);
         }
         catch (Exception e) { done?.Invoke("Couldn't export: " + e.Message, false); return; }
+        HandOver(name, data, done);
+    }
+
+    /// <summary>Hands the player a file that is a .stardust file already (an autosave).</summary>
+    public static void ExportFile(string path, string saveName, Action<string, bool> done)
+    {
+        byte[] data;
+        try { data = File.ReadAllBytes(path); }
+        catch (Exception e) { done?.Invoke("Couldn't export: " + e.Message, false); return; }
+        HandOver(SaveArchive.FileName(saveName, DateTime.Now), data, done);
+    }
+
+    static void HandOver(string name, byte[] data, Action<string, bool> done)
+    {
 #if UNITY_WEBGL && !UNITY_EDITOR
         GCHandle pin = GCHandle.Alloc(data, GCHandleType.Pinned);
         try { StardustSaves_Download(name, pin.AddrOfPinnedObject(), data.Length); }

@@ -436,6 +436,7 @@ public class HudArranger : MonoBehaviour
         loaded = true;
         try
         {
+            if (File.Exists(SavePath) && !SafeFile.LooksWhole(SavePath) && File.Exists(SavePath + ".bak")) File.Copy(SavePath + ".bak", SavePath, true);
             if (File.Exists(SavePath)) layout.Apply(JsonUtility.FromJson<HudLayoutData>(File.ReadAllText(SavePath)));
             else layout.Apply(HudDefaults.Layout()); // no layout of the player's own yet: the default one
         }
@@ -444,7 +445,7 @@ public class HudArranger : MonoBehaviour
 
     static void Save()
     {
-        try { File.WriteAllText(SavePath, JsonUtility.ToJson(layout.ToData(), false)); }
+        try { SaveProfiles.SafeWrite(SavePath, JsonUtility.ToJson(layout.ToData(), false)); }
         catch (Exception e) { Debug.LogWarning($"[Stardust] Couldn't save the HUD layout: {e.Message}"); }
     }
 }

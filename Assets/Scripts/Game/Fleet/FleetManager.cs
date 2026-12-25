@@ -81,6 +81,9 @@ public class FleetManager : MonoBehaviour
         Pilot.Changed += OnPilotChanged;
     }
 
+    /// <summary>The ships are loaded (or made) and may be saved.</summary>
+    public bool Started => started;
+
     /// <summary>The web page hid or is closing (a closed tab never quits): the fleet is written now.</summary>
     void SaveIfStarted() { if (started) Save(); }
 
@@ -632,8 +635,8 @@ public class FleetManager : MonoBehaviour
         if ((changed && Time.unscaledTime >= lastSave + 2f) || Time.unscaledTime >= nextSave) Save();
     }
 
-    /// <summary>Writes ships.json now.</summary>
-    public void Save()
+    /// <summary>Writes ships.json now. False when it couldn't be written.</summary>
+    public bool Save()
     {
         try
         {
@@ -650,8 +653,16 @@ public class FleetManager : MonoBehaviour
             savedRevision = Roster.Revision;
             lastSave = Time.unscaledTime;
             nextSave = lastSave + saveEvery;
+            SaveHealth.Fine("ships");
+            return true;
         }
-        catch (Exception e) { Debug.LogWarning($"[Stardust] Couldn't save the fleet: {e.Message}"); }
+        catch (Exception e)
+        {
+            lastSave = Time.unscaledTime; // tried again in 2 s, not every frame
+            nextSave = lastSave + saveEvery;
+            SaveHealth.Failed("ships", e);
+            return false;
+        }
     }
 
     /// <summary>The ships' poses, batteries and welded bodies go into their records (a carried ship's pose is where the player's ship carries it).</summary>
@@ -980,9 +991,29 @@ public class FleetManager : MonoBehaviour
     bool Load()
     {
         if (!File.Exists(SavePath)) return true;
+        string whyNot = Read(SavePath);
+        if (whyNot == null) return false;
+        // The one from the save before it (Profiles.Repair has put that back already when the file isn't JSON at all; this one reads, but holds no usable fleet).
+        string backup = SavePath + ".bak";
+        if (File.Exists(backup) && Read(backup) == null)
+        {
+            SaveProfiles.Backup(SavePath, "broken", DateTime.UtcNow);
+            Profiles.Warn($"ships.json couldn't be used ({whyNot}), so your ships are as they were one save earlier. The damaged file is kept.");
+            return false;
+        }
+        Debug.LogWarning($"[Stardust] Couldn't read the ships save ({SavePath}): {whyNot}. Starting a new game.");
+        Profiles.KeepBroken(SavePath, whyNot);
+        loadedData = null;
+        drillShipGiven = dockShipsGiven = false;
+        return true;
+    }
+
+    /// <summary>Reads a ships save into the roster. Null when it did, else why not (and nothing has changed).</summary>
+    string Read(string path)
+    {
         try
         {
-            string text = File.ReadAllText(SavePath);
+            string text = File.ReadAllText(path);
             loadedData = SaveV3.LoadShips(text, JsonUtility.FromJson<ShipsSaveData>);
             if (loadedData == null) throw new InvalidDataException("not a version 3 ships save");
             FleetRoster loaded = ShipsSave.FromData(loadedData, out string note);
@@ -990,7 +1021,7 @@ public class FleetManager : MonoBehaviour
             if (note != null)
             {
                 // A ship that can't be read is left out, and the next save is written without it: the file is kept first.
-                string kept = SaveProfiles.Backup(SavePath, "broken", DateTime.UtcNow);
+                string kept = SaveProfiles.Backup(path, "broken", DateTime.UtcNow);
                 Profiles.Warn($"Some ships couldn't be loaded. {note}." + (kept != null ? $" The save as it was is kept as {Path.GetFileName(kept)}." : ""));
             }
             if (loaded.Piloted == null) throw new InvalidDataException("no piloted ship");
@@ -999,16 +1030,9 @@ public class FleetManager : MonoBehaviour
             Roster = loaded;
             savedRevision = Roster.Revision;
             foreach (VesselRecord r in Roster.Vessels) r.Frozen = true;
-            return false;
+            return null;
         }
-        catch (Exception e)
-        {
-            Debug.LogWarning($"[Stardust] Couldn't read the ships save ({SavePath}): {e.Message}. Starting a new game.");
-            Profiles.KeepBroken(SavePath, e.Message);
-            loadedData = null;
-            drillShipGiven = dockShipsGiven = false;
-            return true;
-        }
+        catch (Exception e) { return e.Message; }
     }
 
     /// <summary>The drill ship, beside the player's ship.</summary>

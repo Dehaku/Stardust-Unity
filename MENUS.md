@@ -33,7 +33,8 @@ the main menu's background scenes in VIGNETTES.md, and the First Hour goal list 
 - **Continue:**
   - lists the save profiles; a corrupt or outdated one is greyed out with what's wrong in yellow;
   - rename and delete ask first; each row has Export and shows the save's size;
-  - Open in Explorer and Import save buttons.
+  - Open in Explorer and Import save buttons;
+  - below the saves, "Autosaves and quicksaves" (2026-12-24): up to 5 of each, newest first, named "<save>-autosave 2", with Load, Export and Delete (SAVES.md).
 - **New Game** makes a profile (`Profiles.CreateProfile`) with the start picker (FIRSTHOUR.md).
 - **About** says what the game is and credits every pack (`MainMenu.Credits`).
 - **Loading** shows a "Loading" cover.
@@ -123,7 +124,7 @@ the main menu's background scenes in VIGNETTES.md, and the First Hour goal list 
     - Messages keeps the last 50 in memory, for one game at a time (`MessageLog`). It is fed by the toasts, `ShipAssembly.Announce`, the
       hyperdrive and the centre warnings; a new way of showing a short message records there too;
   - F3 is the performance panel, on by default;
-  - F4 is the memory census, and F5 the collector test with F3 up (PERFORMANCE.md).
+  - F4 is the memory census (PERFORMANCE.md), and F5 the quicksave (SAVES.md). Both are fixed keys, as F1 and F3 are.
 
 ## The Celestial Engine's window (`Game/Engine/EnginePanel*.cs`; T while docked at the site)
 - Pages: Project (sections, and handing matter over), Contracts, Vault, Works. Built like the Exchange panel (canvas order 17, closes with Esc or on leaving).

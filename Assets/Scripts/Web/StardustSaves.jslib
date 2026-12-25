@@ -3,7 +3,56 @@
 //  - StardustSaves_Download hands the browser a file to save (a Blob and a link's download name). It runs inside a button's click.
 //  - StardustSaves_Pick opens the file picker (a hidden <input type="file">) and hands the chosen file's bytes to the callback: its name,
 //    a pointer to the bytes and their count (freed after the call: C# copies them). Nothing is called when the player cancels.
+//  - StardustSaves_Watch, _State and _Retry (SaveHealth.cs): what the game writes is in memory until the browser has stored it, a moment later and without a word
+//    when that fails (no room, a private window). Watch puts itself round that step (IDBFS.syncfs) and notes how it went; State says 0 all stored, 1 storing now,
+//    2 no room, 3 another failure; Retry asks for it again. While something isn't stored, closing the tab asks first. Watch also asks the browser to keep the
+//    saves for good: without that it may clear them when the disk runs low, or after a week without a visit (Safari).
 mergeInto(LibraryManager.library, {
+  StardustSaves_Watch: function () {
+    if (window.stardustSaves) return;
+    var s = window.stardustSaves = { failed: 0, storing: 0 };
+    try {
+      if (typeof IDBFS !== 'undefined' && IDBFS.syncfs) {
+        var store = IDBFS.syncfs;
+        IDBFS.syncfs = function (mount, populate, callback) {
+          if (populate) return store(mount, populate, callback);
+          var told = false;
+          s.storing++;
+          var done = function (err) {
+            if (!told) { told = true; s.storing--; }
+            if (err) {
+              s.failed = err.name === 'QuotaExceededError' ? 2 : 3;
+              console.warn('[Stardust] The browser could not store the saves: ' + (err.name || '') + ' ' + (err.message || err));
+            } else s.failed = 0;
+            return callback(err);
+          };
+          try { return store(mount, false, done); }
+          catch (err) { return done(err); }
+        };
+      } else console.warn('[Stardust] Saves are not watched: IDBFS is not where it was.');
+    } catch (err) { console.warn('[Stardust] Saves are not watched: ' + err); }
+    window.addEventListener('beforeunload', function (e) {
+      if (!s.failed && !s.storing) return;
+      e.preventDefault();
+      e.returnValue = '';
+    });
+    try {
+      if (navigator.storage && navigator.storage.persist)
+        navigator.storage.persist().then(function (kept) {
+          console.log('[Stardust] Saves: the browser ' + (kept ? 'keeps them until you clear them' : 'may clear them when it runs low on room (export the ones you care about)'));
+        }, function () {});
+    } catch (err) {}
+  },
+
+  StardustSaves_State: function () {
+    var s = window.stardustSaves;
+    return !s ? 0 : s.failed ? s.failed : s.storing ? 1 : 0;
+  },
+
+  StardustSaves_Retry: function () {
+    try { IDBFS.queuePersist(Module.__unityIdbfsMount.mount); } catch (err) {}
+  },
+
   StardustSaves_Download: function (namePtr, dataPtr, length) {
     // Pointers past 2 GB arrive as negative numbers (the web heap goes up to 4 GB): >>> 0 makes them unsigned. Without it, slice counted
     // back from the end of memory and the download was the right size but someone else's bytes (2026-12-21).

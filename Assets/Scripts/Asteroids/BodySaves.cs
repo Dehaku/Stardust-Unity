@@ -39,6 +39,10 @@ public class BodySaves : MonoBehaviour
     // stops reading before it, and gets the body at its usual voxels.
     const int FineMark = 0x324E4946; // "FIN2": each split voxel as the tree has it
     const int FirstFineMark = 0x454E4946; // "FINE": every fine voxel, at most 4 a side (still read)
+    // The last eight bytes of a file whose fingerprint is Checked: this mark and the Crc32 of everything before it. Older versions of the game don't look that far.
+    const uint CrcMark = 0x31435243; // "CRC1"
+    /// <summary>The fingerprint of a body saved in a game (they have no settings to compare): its file ends in a checksum.</summary>
+    public const string Checked = "crc1";
 
     [Tooltip("Load bodies from their saves when play starts. Off: every body generates, as without this component.")]
     [SerializeField] bool loadInPlay = true;
@@ -269,13 +273,71 @@ public class BodySaves : MonoBehaviour
         public int LeafDepth;
     }
 
+    /// <summary>What loading a body made in a game gave: its chunks, and whether they came from the copy before (the file itself was damaged).</summary>
+    internal sealed class Decoded
+    {
+        public List<ChunkData> Chunks;
+        public string Damage;
+    }
+
+    /// <summary>Decode, and when the file is damaged the copy from the save before it instead. The damaged one is kept as .broken either way (worker thread).</summary>
+    static Decoded DecodeOrBackup(string path)
+    {
+        try { return new Decoded { Chunks = Decode(path) }; }
+        catch (System.Exception e)
+        {
+            SaveProfiles.Backup(path, "broken", System.DateTime.UtcNow);
+            string backup = path + ".bak";
+            if (!File.Exists(backup)) throw;
+            List<ChunkData> chunks = Decode(backup);
+            File.Copy(backup, path, true);
+            return new Decoded { Chunks = chunks, Damage = e.Message };
+        }
+    }
+
+    /// <summary>Throws when a file that carries a checksum doesn't fit it: cut short, or damaged on the disk.</summary>
+    static void CheckCrc(FileStream file, string fingerprint)
+    {
+        if (fingerprint != Checked) return;
+        long length = file.Length - 8;
+        if (length <= 0) throw new InvalidDataException("the file is cut short");
+        file.Position = 0;
+        var buffer = new byte[1 << 16];
+        uint crc = 0;
+        for (long left = length; left > 0;)
+        {
+            int n = file.Read(buffer, 0, (int)System.Math.Min(left, buffer.Length));
+            if (n <= 0) throw new EndOfStreamException();
+            crc = Crc32.Add(crc, buffer, 0, n);
+            left -= n;
+        }
+        var end = new byte[8];
+        for (int got = 0; got < 8;)
+        {
+            int n = file.Read(end, got, 8 - got);
+            if (n <= 0) throw new EndOfStreamException();
+            got += n;
+        }
+        if (System.BitConverter.ToUInt32(end, 0) != CrcMark) throw new InvalidDataException("the file is cut short");
+        if (System.BitConverter.ToUInt32(end, 4) != crc) throw new InvalidDataException("the file is damaged");
+    }
+
+    /// <summary>A number read from a file that sizes something: a damaged one (an older file has no checksum) must not ask for gigabytes.</summary>
+    static int Within(int value, int least, int most, string what) =>
+        value >= least && value <= most ? value : throw new InvalidDataException($"{what} that can't be right ({value})");
+
     /// <summary>Reads and unpacks a save (worker thread: no Unity objects).</summary>
     static List<ChunkData> Decode(string path)
     {
         var result = new List<ChunkData>();
         using var file = File.OpenRead(path);
         using var header = new BinaryReader(file, Encoding.UTF8, true);
-        if (!ReadHeader(header, out _, out _, out _, out int chunks, out int version)) throw new IOException("not a body save");
+        if (!ReadHeader(header, out string fingerprint, out _, out _, out int chunks, out int version)) throw new IOException("not a body save");
+        long start = file.Position;
+        CheckCrc(file, fingerprint);
+        file.Position = start;
+        Within(chunks, 0, 1 << 20, "a chunk count");
+        int most = (int)System.Math.Min(int.MaxValue, file.Length); // no layer is bigger than its file
         Stream data = version == 1 ? new DeflateStream(file, CompressionMode.Decompress) : (Stream)file;
         using var reader = new BinaryReader(new BufferedStream(data, 1 << 16));
         for (int c = 0; c < chunks; c++)
@@ -284,30 +346,32 @@ public class BodySaves : MonoBehaviour
             {
                 Hash = new Vector3Int(reader.ReadInt32(), reader.ReadInt32(), reader.ReadInt32()),
                 RootSize = reader.ReadSingle(),
-                Subdivision = reader.ReadInt32(),
-                Dimensions = reader.ReadInt32(),
+                Subdivision = Within(reader.ReadInt32(), 2, 8, "a subdivision"),
+                Dimensions = Within(reader.ReadInt32(), 0, 256, "a layer count"),
             };
-            int leafDepth = chunk.LeafDepth = reader.ReadInt32();
+            if (!(chunk.RootSize > 0f) || float.IsInfinity(chunk.RootSize)) throw new InvalidDataException("a chunk size that can't be right");
+            int leafDepth = chunk.LeafDepth = Within(reader.ReadInt32(), 0, NativeVoxelTree.MaxDepth, "a depth");
             chunk.Layers = new NativeVoxelModificationData_Inner[chunk.Dimensions][];
             byte[] values = null;
             for (int d = 0; d < chunk.Dimensions; d++)
             {
                 if (version == 1) { chunk.Layers[d] = ReadEntries(reader, chunk); continue; }
                 int width = 1;
-                for (int k = 0; k < leafDepth; k++) width *= chunk.Subdivision;
+                for (int k = 0; k < leafDepth; k++) width = Within(width * chunk.Subdivision, 1, 512, "a chunk width");
+                if (values != null && values.Length != width * width * width) values = null;
                 values ??= new byte[width * width * width];
                 byte baseline = reader.ReadByte();
-                Unpack(reader.ReadBytes(reader.ReadInt32()), values);
+                Unpack(reader.ReadBytes(Within(reader.ReadInt32(), 0, most, "a layer size")), values);
                 chunk.Layers[d] = ToEntries(values, width, leafDepth, baseline, chunk);
             }
             result.Add(chunk);
         }
-        if (version == Version) ReadFine(reader, result);
+        if (version == Version) ReadFine(reader, result, most);
         return result;
     }
 
     /// <summary>Reads what follows the chunks: their fine voxels, if the save has any.</summary>
-    static void ReadFine(BinaryReader reader, List<ChunkData> chunks)
+    static void ReadFine(BinaryReader reader, List<ChunkData> chunks, int most)
     {
         byte[] mark = reader.ReadBytes(4);
         int kind = mark.Length < 4 ? 0 : System.BitConverter.ToInt32(mark, 0);
@@ -317,15 +381,15 @@ public class BodySaves : MonoBehaviour
         {
             var hash = new Vector3Int(reader.ReadInt32(), reader.ReadInt32(), reader.ReadInt32());
             ChunkData chunk = chunks.Find(k => k.Hash == hash) ?? throw new IOException("fine voxels for a chunk the save doesn't have");
-            chunk.FineLevels = reader.ReadInt32();
-            if (kind == FirstFineMark) reader.ReadBytes(reader.ReadInt32()); // which cells were meshed finer
-            chunk.FineMask = new ulong[reader.ReadInt32()];
+            chunk.FineLevels = Within(reader.ReadInt32(), 0, NativeVoxelTree.MaxDepth, "a detail level");
+            if (kind == FirstFineMark) reader.ReadBytes(Within(reader.ReadInt32(), 0, most, "a cell list")); // which cells were meshed finer
+            chunk.FineMask = new ulong[Within(reader.ReadInt32(), 0, most / 8, "a mask size")];
             for (int i = 0; i < chunk.FineMask.Length; i++) chunk.FineMask[i] = reader.ReadUInt64();
             int across = 1 << chunk.FineLevels, perVoxel = across * across * across, width = 1 << chunk.LeafDepth;
             chunk.FineLayers = new NativeVoxelModificationData_Inner[chunk.Dimensions][];
             for (int d = 0; d < chunk.Dimensions; d++)
             {
-                int voxels = reader.ReadInt32();
+                int voxels = Within(reader.ReadInt32(), 0, most / 4, "a voxel count");
                 if (kind == FineMark)
                 {
                     var list = new List<NativeVoxelModificationData_Inner>();
@@ -481,7 +545,7 @@ public class BodySaves : MonoBehaviour
     public sealed class BodyLoad
     {
         internal AsteroidBody Body;
-        internal System.Threading.Tasks.Task<List<ChunkData>> Decoding;
+        internal System.Threading.Tasks.Task<Decoded> Decoding;
         public bool IsDone { get; private set; }
         /// <summary>Why the load failed (the body then generates from its seed instead), or null.</summary>
         public string Error { get; private set; }
@@ -496,7 +560,7 @@ public class BodySaves : MonoBehaviour
             try
             {
                 if (Decoding.IsFaulted) throw Decoding.Exception.GetBaseException();
-                List<ChunkData> saved = Decoding.Result;
+                List<ChunkData> saved = Decoding.Result.Chunks;
                 // The save holds only the chunks the body still had (the rest were ground away or split off).
                 var keep = new HashSet<Vector3Int>();
                 foreach (ChunkData chunk in saved) keep.Add(chunk.Hash);
@@ -510,10 +574,14 @@ public class BodySaves : MonoBehaviour
                 }
                 Body.RefreshChunks();
                 Apply(Body, saved);
+                if (Decoding.Result.Damage == null) return true;
+                Body.MarkForRecount(); // the Mass it was given is the damaged file's
+                Profiles.Warn($"A dug asteroid's save was damaged ({Decoding.Result.Damage}), so it is as it was one save earlier. The damaged file is kept.");
             }
             catch (System.Exception e)
             {
                 Error = e.Message;
+                Profiles.Warn($"A dug asteroid's save couldn't be read ({e.Message}), so it is whole again. The damaged file is kept.");
                 foreach (WorldGenerator world in Body.GetComponentsInChildren<WorldGenerator>(true)) world.InitializeGeneratorAndApplyWorld();
                 Body.MarkForRecount();
             }
@@ -532,20 +600,36 @@ public class BodySaves : MonoBehaviour
         AsteroidBody.SavedCount count;
         try
         {
-            if (!File.Exists(path))
+            if (!File.Exists(path) && File.Exists(path + ".tmp")) File.Move(path + ".tmp", path); // the game ended between taking the old one away and putting this one in its place
+            count = CountIn(path);
+            if (count == null)
             {
-                if (!File.Exists(path + ".tmp")) return null;
-                File.Move(path + ".tmp", path); // the game ended between taking the old one away and putting this one in its place
+                // Missing, or too damaged to say what it holds: the copy from the save before it.
+                count = CountIn(path + ".bak");
+                if (count == null) { SaveProfiles.Backup(path, "broken", System.DateTime.UtcNow); return null; }
+                SaveProfiles.Backup(path, "broken", System.DateTime.UtcNow);
+                File.Copy(path + ".bak", path, true);
+                Profiles.Warn("A dug asteroid's save was damaged, so it is as it was one save earlier. The damaged file is kept.");
             }
-            using var file = File.OpenRead(path);
-            using var reader = new BinaryReader(file);
-            if (!ReadHeader(reader, out _, out _, out count, out _, out _)) return null;
         }
         catch (System.Exception) { return null; }
         foreach (WorldGenerator world in body.GetComponentsInChildren<WorldGenerator>(true)) world.GenerateOnStart = false;
         foreach (VoxelSaveSystem save in body.GetComponentsInChildren<VoxelSaveSystem>(true)) save.LoadOnStart = false;
         body.UseSavedCount(count);
-        return new BodyLoad { Body = body, Decoding = Background.Run(() => Decode(path)) };
+        return new BodyLoad { Body = body, Decoding = Background.Run(() => DecodeOrBackup(path)) };
+    }
+
+    /// <summary>The Mass and balance a save's header gives, or null when there is no such file or its header can't be read.</summary>
+    static AsteroidBody.SavedCount CountIn(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return null;
+            using var file = File.OpenRead(path);
+            using var reader = new BinaryReader(file);
+            return ReadHeader(reader, out _, out _, out AsteroidBody.SavedCount count, out _, out _) ? count : null;
+        }
+        catch (System.Exception) { return null; }
     }
 
     // ------------------------------------------------------------------ saving
@@ -618,7 +702,8 @@ public class BodySaves : MonoBehaviour
             writer.Flush();
             using (var file = File.Create(temp, 1 << 16))
             {
-                using (var header = new BinaryWriter(file, Encoding.UTF8, true))
+                var top = new MemoryStream();
+                using (var header = new BinaryWriter(top, Encoding.UTF8, true))
                 {
                     header.Write(Magic);
                     header.Write(Version);
@@ -634,24 +719,33 @@ public class BodySaves : MonoBehaviour
                     header.Write(q.x); header.Write(q.y); header.Write(q.z); header.Write(q.w);
                     header.Write(chunks.Count);
                 }
+                top.WriteTo(file);
                 packed.WriteTo(file);
+                if (fingerprint == Checked)
+                {
+                    uint crc = Crc32.Add(Crc32.Add(0, top.GetBuffer(), 0, (int)top.Length), packed.GetBuffer(), 0, (int)packed.Length);
+                    file.Write(System.BitConverter.GetBytes(CrcMark), 0, 4);
+                    file.Write(System.BitConverter.GetBytes(crc), 0, 4);
+                }
             }
-            SwapIn(temp, path);
-            Size = new FileInfo(path).Length;
+            Size = new FileInfo(temp).Length;
+            SwapIn(temp, path, fingerprint == Checked);
             return true;
         }
     }
 
-    /// <summary>Puts a finished file in another's place. In one step where the system can, so there is always a whole one (deleting first, a crash lost the body).</summary>
-    static void SwapIn(string temp, string path)
+    /// <summary>
+    /// Puts a finished file in another's place. In one step where the system can, so there is always a whole one (deleting first, a crash lost the body), and the one
+    /// before it kept as .bak. Not on the web: its files can't be cut short, and all of them are held in memory.
+    /// </summary>
+    static void SwapIn(string temp, string path, bool keep)
     {
-        if (!File.Exists(path)) { File.Move(temp, path); return; }
-#if !(UNITY_WEBGL && !UNITY_EDITOR)
-        try { File.Replace(temp, path, null); return; }
-        catch (System.Exception) { /* not on this disk */ }
-#endif
-        File.Delete(path);
+#if UNITY_WEBGL && !UNITY_EDITOR
+        if (File.Exists(path)) File.Delete(path);
         File.Move(temp, path);
+#else
+        SafeFile.SwapIn(temp, path, keep ? path + ".bak" : null);
+#endif
     }
 
     /// <summary>Writes which of a chunk's voxels are split, and the tree under each in every layer (LocalDetail). False, and nothing written, when it has none.</summary>

@@ -18,7 +18,6 @@ All of these work in the web build and in the editor. Most only run while the **
 | Console `[Stardust] Growth` (same minute; `LeakWatch`) | Which lists, dictionaries and sets in game code grew the most, and the biggest, by entry count. Doesn't weigh bytes or arrays. |
 | Console `[Stardust] Hitches` (every minute; `HitchLog`) | Frames of 50 ms or more, with tags saying what ran in them (see 1.1). |
 | Console `[Stardust] Census` (F4 while F3 is up; `MemoryCensus`) | Managed bytes by owner ("Type.field": game statics, then Unity's and packages' statics, then every component's fields), and any destroyed Unity objects still held. Freezes the game while it walks: on demand only. Also runs by itself (with a "Memory is high" warning) when memory still in use after a collection passes 1.5 GB and 2.5 GB. |
-| Console `[Stardust] Collector test` (F5 while F3 is up; `MemoryExperiment`) | 13 cases of 32 MB of garbage each, to tell apart why the web keeps garbage: piece size (1 KB to 4 MB, an array grown by doubling), kind (number arrays, structs with a reference, small objects alone and chained), live data full of numbers versus zeros kept alongside, job stacks cleared first, and the first case again last. Each line counts the pieces still alive by weak handles and lists where alive and freed pieces sat (64 MB address bands), and a last line counts them again after 60 frames and another collection. In the editor all is freed. About 500 MB in all, and on the web what's kept stays: run it once, on a freshly loaded page (it refuses past a 3 GB heap). |
 | Console `[Stardust] Paced GC` (`GcPacer`, web builds) | A collection the game asked for: how long it took (on the web: the time of the frame it ran in, as it runs at the frame's end) and managed memory before and after (read the frame after). It runs once managed memory has grown 256 MB since the last collection, at a calm moment (menu open or ship nearly still), or at 512 MB anyway; at most every 15 s. Settings > General > Collect garbage early turns it off. |
 | Console `[Stardust] Screen` (`ScreenWatch`) | Screen size, full screen, menus open, focus: logged when one changes. |
 | Console `[Stardust] Threads` (at start; `ScreenWatch`) | Job worker threads. 0 in a web build means the server didn't send the isolation headers (see 3). |
@@ -162,6 +161,7 @@ How memory behaves there:
   Also: the map's planet sweep now allocates far less (shared empty arrays, scratch buffers, no per-cell lists or comparers, rolls dropped
   once a cell has its result) and trims its 70,000-cell cache by distance instead of all at once; results are bit-identical (tested).
   The station layout keeps every station the map's 630 km look-ups found (127k objects, 12.6 MB after a few scans): a limit there is next.
+- (The collector test that the findings below call F5 was removed on 2026-12-24: it had done its job, and F5 is the quicksave now. It is in git, `MemoryExperiment.cs` at 47b716f.)
 - **2026-12-22, collector test (old 4-shape F5) in the web build, Firefox**, run three times in one session at 364, 1358 and 2012 MB in use:
   number arrays in 512 KB pieces 66, 91 and 94 of 96 MB not freed; small chained objects 95 of 96 (146 once); arrays of structs with a
   reference in 196 KB pieces **0 of 98 every time**; lists grown by doubling (arrays up to 48 MB) 285 of 288. The editor frees all of it.
@@ -215,7 +215,7 @@ How memory behaves there:
   - **The fix:** `StardustGC.c` calls `GC_set_all_interior_pointers(0)` from a constructor function, before the collector starts. It should be
     safe on the web only, because collections there run with no C# on the stack: never enable the file for another platform. **Never make
     the call later on its own:** in the test that freed live memory and crashed (it needs `GC_register_displacement(0)` straight after).
-    The console says at the start whether it is on ("Collector: ... (fix on)"). Check that line and F5 after every Unity upgrade.
+    The console says at the start whether it is on ("Collector: ... (fix on)"). Check that line, and that the heap stays level over a long session, after every Unity upgrade.
   - **In the web build** (Chromium pane, a new game, about 6 minutes): F5 kept 0 pieces in all 13 cases, 20 MB in use before and 21 after.
     After three map scans at the longest range, in use fell from 132 to 57 MB; a second F5 kept 1 small object. The heap stayed at
     1024 MB. The old build's first F5: 376 MB before, 634 after. In Firefox with the user's
@@ -273,3 +273,10 @@ How memory behaves there:
   - A charge: one frame of 180 to 300 ms, in managed code. A laser split with fine voxels: one frame of 73 to 300 ms, and once in about ten
     1.2 s (three repeats took 76 to 91; cause not found). Those are the next to bring down.
   - Not measured in a web build yet.
+- **2026-12-24, a new game played for about two hours in the web build, then a belt flight** (user's log and panels): no crash, no errors, no leak of destroyed objects.
+  - Heap 1024 to 1363 MB, 1510 after the belt (limit 4096). Managed memory held: 60 MB to 185-220.
+  - Near home 16.9 ms average, 26 p99. In the belt 24.5 average, 51 p99, with 8,894 of 12,644 stand-ins drawn.
+  - TextMesh Pro is the next thing to shrink: `m_textInfo` 28 to 66 MB and `m_internalCharacterInfo` 0.7 to 17 MB, for 3,322 texts.
+  - Longest frames: 2.4 and 2.1 s (physics steps and garbage collection, one beside an F4), 1.7 s (bodies generating). Repeated saves in a new game's first minute took 0.6 to 0.9 s; the player is now
+    saved once a frame at most. Not measured in a web build since.
+- **2026-12-24, what an autosave costs** (editor): 3 ms a frame while copying. Its longest frame was 51 to 183 ms in an asteroid field, 63 to 259 beside a dug moon.

@@ -62,6 +62,34 @@ public sealed partial class SettingsMenu
         slider.GetComponent<RectTransform>().gameObject.AddComponent<SliderText>().Init(slider, value, format);
     }
 
+    /// <summary>A slider with a switch at the end of the line that turns the whole thing off (the slider then greys out).</summary>
+    static void SliderSwitchRow(RectTransform list, List<Action> refresh, string label, string hint, SettingFloat s, SettingBool on, float min, float max, float step,
+                                Func<float, string> format)
+    {
+        if (s == null || on == null) return;
+        MakeRow(list, label, hint, out RectTransform area);
+        RectTransform left = Ui.Node("Amount", area).Anchors(new Vector2(0f, 0f), new Vector2(1f, 1f), Vector2.zero, new Vector2(-62f, 0f));
+        var dim = left.gameObject.AddComponent<CanvasGroup>();
+        Ui.SliderControl slider = Ui.Slider(left, min, max, step, s.GetValue(), v => s.SetValue(v));
+        slider.GetComponent<RectTransform>().Anchors(new Vector2(0f, 0f), new Vector2(0.78f, 1f));
+        TMP_Text value = Ui.Label(left, format(s.GetValue()), 19f, Ui.Accent, UiWeight.SemiBold, TextAlignmentOptions.MidlineRight);
+        value.rectTransform.Anchors(new Vector2(0.8f, 0f), new Vector2(1f, 1f));
+        Toggle t = Ui.Switch(area, on.GetValue(), v => on.SetValue(v));
+        var rt = (RectTransform)t.transform;
+        rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1f, 0.5f);
+        rt.sizeDelta = new Vector2(44f, 22f);
+        rt.anchoredPosition = Vector2.zero;
+        refresh.Add(() =>
+        {
+            Ui.SetSwitch(t, on.GetValue());
+            dim.alpha = on.GetValue() ? 1f : 0.35f;
+            dim.interactable = dim.blocksRaycasts = on.GetValue();
+            slider.SetWithoutNotify(s.GetValue());
+            value.text = on.GetValue() ? format(slider.Dragging ? slider.Value : s.GetValue()) : "Off";
+        });
+        slider.GetComponent<RectTransform>().gameObject.AddComponent<SliderText>().Init(slider, value, format);
+    }
+
     /// <summary>Keeps a slider's number in step with its knob every frame (the page refreshes only a few times a second).</summary>
     sealed class SliderText : MonoBehaviour
     {

@@ -3,6 +3,16 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 
+/// <summary>One file in a .stardust file, as it was when it was packed: a damaged one no longer fits its checksum.</summary>
+[Serializable]
+public struct SaveArchiveFile
+{
+    public string name;
+    public long bytes;
+    /// <summary>Crc32 of the unpacked bytes.</summary>
+    public uint crc;
+}
+
 /// <summary>stardust_save.json, inside a .stardust file: what it is, from which game version, and the profile's name.</summary>
 [Serializable]
 public sealed class SaveArchiveManifest
@@ -12,6 +22,20 @@ public sealed class SaveArchiveManifest
     public string game = "";
     public string name = "";
     public string exportedUtc = "";
+    /// <summary>Every file in it. Empty in one from before checksums (2026-12-24): it is then read unchecked.</summary>
+    public SaveArchiveFile[] files = new SaveArchiveFile[0];
+
+    // Autosaves and quicksaves (SaveSlots) say more, for the menu's list.
+    /// <summary>"auto", "quick", or empty for an export.</summary>
+    public string kind = "";
+    /// <summary>The profile it was made from (its folder's name).</summary>
+    public string sourceId = "";
+    /// <summary>Goes up with every autosave and quicksave: the lowest is the oldest.</summary>
+    public long sequence;
+    public int credits;
+    public string rank = "";
+    public bool creative;
+    public int playerVersion, shipsVersion;
 }
 
 /// <summary>
@@ -31,7 +55,7 @@ public static class SaveArchive
     /// <summary>The most files an import may hold (one per dug body, plus three).</summary>
     public const int MaxFiles = 20000;
 
-    static readonly string[] TopFiles = { SaveProfiles.PlayerFile, SaveProfiles.ShipsFile, SaveProfiles.WorldFile };
+    internal static readonly string[] TopFiles = { SaveProfiles.PlayerFile, SaveProfiles.ShipsFile, SaveProfiles.WorldFile };
 
     /// <summary>The bytes a profile's game files take (what an export packs, before packing), or 0 when there are none.</summary>
     public static long GameBytes(string folder)
@@ -76,31 +100,154 @@ public static class SaveArchive
         if (!File.Exists(Path.Combine(folder, SaveProfiles.PlayerFile))) throw new InvalidOperationException("This profile has no saved game yet.");
         using (var output = new MemoryStream())
         {
-            using (var zip = new ZipArchive(output, ZipArchiveMode.Create, true))
+            using (var pack = new Packer(output))
             {
-                var manifest = new SaveArchiveManifest { game = gameVersion ?? "", name = SaveProfiles.CleanName(profileName), exportedUtc = SaveProfiles.WriteTime(nowUtc) };
-                WriteEntry(zip, ManifestName, System.Text.Encoding.UTF8.GetBytes(json.Write(manifest)), CompressionLevel.Optimal);
                 foreach (string f in TopFiles)
                 {
                     string p = Path.Combine(folder, f);
-                    if (File.Exists(p)) WriteEntry(zip, f, File.ReadAllBytes(p), CompressionLevel.Optimal); // JSON packs to a fraction
+                    if (File.Exists(p)) pack.Add(f, File.ReadAllBytes(p), CompressionLevel.Optimal); // JSON packs to a fraction
                 }
                 string bodies = Path.Combine(folder, SaveProfiles.WorldFolder);
                 if (Directory.Exists(bodies))
-                {
-                    // Body files are already run-length packed (deflate gains about 2%), so they are stored fast.
-                    foreach (string p in Directory.GetFiles(bodies, "*.bytes"))
-                        WriteEntry(zip, SaveProfiles.WorldFolder + "/" + Path.GetFileName(p), File.ReadAllBytes(p), CompressionLevel.Fastest);
-                }
+                    foreach (string p in Directory.GetFiles(bodies, "*.bytes")) pack.AddFile(SaveProfiles.WorldFolder + "/" + Path.GetFileName(p), p);
+                pack.Finish(new SaveArchiveManifest { game = gameVersion ?? "", name = SaveProfiles.CleanName(profileName), exportedUtc = SaveProfiles.WriteTime(nowUtc) }, json);
             }
             return output.ToArray();
         }
     }
 
-    static void WriteEntry(ZipArchive zip, string name, byte[] data, CompressionLevel level)
+    /// <summary>Packs files into a .stardust file one at a time, noting each one's size and checksum for the manifest, which goes in last.</summary>
+    public sealed class Packer : IDisposable
     {
-        ZipArchiveEntry entry = zip.CreateEntry(name, level);
-        using (Stream s = entry.Open()) s.Write(data, 0, data.Length);
+        ZipArchive zip;
+        readonly List<SaveArchiveFile> files = new List<SaveArchiveFile>();
+        byte[] buffer;
+
+        public Packer(Stream output) { zip = new ZipArchive(output, ZipArchiveMode.Create, true); }
+
+        public void Add(string name, byte[] data, CompressionLevel level)
+        {
+            using (Stream s = zip.CreateEntry(name, level).Open()) s.Write(data, 0, data.Length);
+            files.Add(new SaveArchiveFile { name = name, bytes = data.Length, crc = Crc32.Of(data) });
+        }
+
+        FileStream from;
+        Stream to;
+        SaveArchiveFile adding;
+
+        public void AddFile(string name, string path)
+        {
+            BeginFile(name, path);
+            while (!StepFile()) { }
+        }
+
+        /// <summary>
+        /// Starts copying a dug body's file in: call StepFile until it returns true. (It is run-length packed already, but Unity's zip writer deflates whatever level
+        /// it is asked for, a few ms for every 100 KB, so a big one is too much for one frame.)
+        /// </summary>
+        public void BeginFile(string name, string path)
+        {
+            from = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); // it can still be replaced: this copy stays of the old one
+            to = zip.CreateEntry(name, CompressionLevel.Fastest).Open();
+            adding = new SaveArchiveFile { name = name };
+        }
+
+        /// <summary>Copies the next 64 KB.</summary>
+        public bool StepFile()
+        {
+            if (buffer == null) buffer = new byte[65536];
+            int n = from.Read(buffer, 0, buffer.Length);
+            if (n > 0)
+            {
+                to.Write(buffer, 0, n);
+                adding.crc = Crc32.Add(adding.crc, buffer, 0, n);
+                adding.bytes += n;
+                return false;
+            }
+            CloseFile();
+            files.Add(adding);
+            return true;
+        }
+
+        void CloseFile()
+        {
+            from?.Dispose(); from = null;
+            Stream s = to; to = null; s?.Dispose();
+        }
+
+        public void Finish(SaveArchiveManifest manifest, ISaveJson json)
+        {
+            manifest.files = files.ToArray();
+            byte[] m = System.Text.Encoding.UTF8.GetBytes(json.Write(manifest));
+            using (Stream s = zip.CreateEntry(ManifestName, CompressionLevel.Fastest).Open()) s.Write(m, 0, m.Length);
+            Dispose();
+        }
+
+        public void Dispose()
+        {
+            try { CloseFile(); }
+            finally { ZipArchive z = zip; zip = null; z?.Dispose(); }
+        }
+    }
+
+    /// <summary>
+    /// Opens a .stardust file and reads its manifest alone, checking that every file it lists is there at its size. Null when it is fine (the caller closes Zip),
+    /// else what is wrong.
+    /// </summary>
+    public static string Peek(Stream file, ISaveJson json, out SaveArchiveManifest manifest, out ZipArchive zip)
+    {
+        manifest = null;
+        zip = null;
+        try
+        {
+            zip = new ZipArchive(file, ZipArchiveMode.Read, true);
+            ZipArchiveEntry m = zip.GetEntry(ManifestName);
+            if (m == null) return "The file isn't a Stardust save (it has no " + ManifestName + ").";
+            manifest = json.Parse<SaveArchiveManifest>(System.Text.Encoding.UTF8.GetString(ReadAll(m)));
+            if (manifest == null) return "The save's " + ManifestName + " can't be read.";
+            if (manifest.files == null) manifest.files = new SaveArchiveFile[0];
+            foreach (SaveArchiveFile f in manifest.files)
+            {
+                ZipArchiveEntry e = zip.GetEntry(f.name);
+                if (e == null || e.Length != f.bytes) return "The file is damaged: " + f.name + " isn't whole.";
+            }
+            return null;
+        }
+        catch (Exception) { return "The file is damaged."; }
+    }
+
+    /// <summary>Reads files in an archive back, 64 KB a step, and throws when one isn't what was packed.</summary>
+    public sealed class Checker : IDisposable
+    {
+        readonly ZipArchive zip;
+        readonly SaveArchiveFile[] files;
+        readonly byte[] buffer = new byte[65536];
+        Stream s;
+        int next;
+        uint crc;
+        long total;
+
+        public Checker(ZipArchive zip, SaveArchiveFile[] files) { this.zip = zip; this.files = files; }
+
+        /// <summary>True once every file has been read.</summary>
+        public bool Step()
+        {
+            if (next >= files.Length) return true;
+            SaveArchiveFile f = files[next];
+            if (s == null)
+            {
+                s = (zip.GetEntry(f.name) ?? throw new IOException(f.name + " isn't in it")).Open();
+                crc = 0; total = 0;
+            }
+            int n = s.Read(buffer, 0, buffer.Length);
+            if (n > 0) { crc = Crc32.Add(crc, buffer, 0, n); total += n; return false; }
+            s.Dispose(); s = null;
+            if (total != f.bytes || crc != f.crc) throw new IOException(f.name + " reads back differently from what was written");
+            next++;
+            return false;
+        }
+
+        public void Dispose() { s?.Dispose(); s = null; }
     }
 
     /// <summary>
@@ -139,6 +286,9 @@ public static class SaveArchive
         if (manifest == null) return "The save's " + ManifestName + " can't be read.";
         if (manifest.format > FormatVersion) return $"The save was exported by a newer version of the game (format {manifest.format}; this one reads {FormatVersion}).";
         if (!files.ContainsKey(SaveProfiles.PlayerFile)) return "The save has no player.json.";
+        if (manifest.files != null)
+            foreach (SaveArchiveFile f in manifest.files) // zip has checksums of its own, but the reader here doesn't look at them
+                if (!files.TryGetValue(f.name ?? "", out byte[] got) || got.Length != f.bytes || Crc32.Of(got) != f.crc) return $"The file is damaged: {f.name} isn't as it was saved.";
         files.Remove(ManifestName);
         return null;
     }

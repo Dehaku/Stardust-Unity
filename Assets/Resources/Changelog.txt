@@ -3,6 +3,10 @@
 // Lines starting with // are notes for us and are not shown. Keep the top version the same as Player Settings' version.
 
 # 0.19.0 | 2026-12-24
+- Autosaves: every 5 minutes into 5 slots, the oldest replaced first. Settings > General sets how often, or turns them off
+- F5 makes a quicksave, in 5 slots of its own. Both are on the Continue page; loading one keeps your current game too, as "(before)"
+- Saves are much safer: every file is checked after writing, damaged ones fall back to the save before, and you are told if saving fails
+- Web: a second tab waits instead of overwriting the first one's saves, and closing the page warns you while a save isn't stored yet
 - New games are set in solar systems: planets round their star, moons round planets, gas giants further out, and an asteroid belt you can see from home
 - Loose asteroid fields are still scattered everywhere, and stars are further apart. Games you already have keep the galaxy they were made with
 - The map (M) shows orbits and belts, and always all of the system you are in

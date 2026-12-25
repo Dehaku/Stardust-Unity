@@ -24,6 +24,8 @@ public static class Profiles
     const float SummarySeconds = 20f;
 
     static SaveProfiles store;
+    static SaveSlots slots;
+    static SaveLock held;
     static string current;
     static bool pendingCreative;
     static StartKind? pendingStart;
@@ -36,11 +38,32 @@ public static class Profiles
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics()
     {
-        store = null; current = null; pendingCreative = false; pendingStart = null; warnings.Clear();
+        store = null; slots = null; current = null; Release(); Application.quitting -= Release; Application.quitting += Release; pendingCreative = false; pendingStart = null; warnings.Clear();
         summaryDirty = false; summaryStamp = float.NegativeInfinity;
     }
 
     public static SaveProfiles Store => store ?? (store = new SaveProfiles(SaveRoot.Path, new UnityJson()));
+
+    /// <summary>The autosave and quicksave slots.</summary>
+    public static SaveSlots Slots => slots ?? (slots = new SaveSlots(Store, new UnityJson()));
+
+    /// <summary>
+    /// The game being played is marked as in use while it is (SaveLock), so a second copy of the game doesn't play it too. Not on the web, where the page itself sees to
+    /// it (index.html). The menu lets go of it.
+    /// </summary>
+    public static void Hold()
+    {
+#if !UNITY_WEBGL || UNITY_EDITOR
+        Release();
+        held = SaveLock.Take(Folder, out bool taken);
+        if (taken) Warn("This game is open in another copy of Stardust too. Close one of them: each saves over the other.");
+#endif
+    }
+
+    public static void Release() { held?.Dispose(); held = null; }
+
+    /// <summary>Another copy of the game is playing this profile.</summary>
+    public static bool InUse(string id) => SaveLock.IsTaken(Store.FolderOf(id));
 
     /// <summary>The id of the profile the game plays (made, migrated or chosen on first use).</summary>
     public static string CurrentId { get { Ensure(); return current; } }
@@ -106,6 +129,7 @@ public static class Profiles
         current = id;
         PlayerPrefs.SetString(SaveRoot.Key(PrefKey), id);
         PlayerPrefs.Save();
+        Repair(Store.FolderOf(id)); // again: a file can go bad between the list and Play
         try { Store.Touch(id, DateTime.UtcNow); } catch (Exception e) { Debug.LogWarning($"[Stardust] Couldn't update the profile: {e.Message}"); }
     }
 
@@ -149,6 +173,8 @@ public static class Profiles
         Debug.LogWarning("[Stardust] " + text);
         if (!warnings.Contains(text)) warnings.Add(text);
     }
+
+    public static bool HasWarnings => warnings.Count > 0;
 
     /// <summary>Takes the warnings gathered so far (they are shown once).</summary>
     public static List<string> TakeWarnings()

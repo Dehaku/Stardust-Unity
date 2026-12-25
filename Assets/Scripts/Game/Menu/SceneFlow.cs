@@ -17,10 +17,11 @@ public static class SceneFlow
     {
         if (InMenu) return;
         // Each on its own: one that fails must not keep the others from saving, nor the player in the game.
-        Try(() => { if (Player.Active != null) Player.Active.Save(); });
+        Try(() => { if (Player.Active != null) Player.Active.SaveNow(); });
         Try(() => { if (FleetManager.Active != null) FleetManager.Active.SaveAndStop(); }); // and the unload won't save over it
         Try(() => { if (AsteroidStreamer.Active != null) AsteroidStreamer.Active.SaveAll(); });
         Try(Profiles.Flush);
+        Try(Autosaver.FinishNow);
         ShipControls.MenuBlock = false;
         Time.timeScale = 1f;
         SceneManager.LoadScene(MenuScene);

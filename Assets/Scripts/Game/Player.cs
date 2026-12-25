@@ -99,6 +99,7 @@ public class Player : MonoBehaviour
     {
         Active = this;
         State = new PlayerState(startingCredits) { Creative = creative };
+        if (persist) Profiles.Hold();
         LoadedSave = Load();
         if (!LoadedSave)
         {
@@ -124,12 +125,18 @@ public class Player : MonoBehaviour
     IEnumerator SayWarnings()
     {
         yield return new WaitForSecondsRealtime(1.5f);
-        foreach (string line in Profiles.TakeWarnings())
+        while (true) // some come later: a save that fails, a dug asteroid whose file is damaged
         {
-            Notice?.Invoke(line);
-            yield return new WaitForSecondsRealtime(4f);
+            if (Profiles.HasWarnings)
+                foreach (string line in Profiles.TakeWarnings())
+                {
+                    Notice?.Invoke(line);
+                    yield return new WaitForSecondsRealtime(4f);
+                }
+            yield return null;
         }
     }
+
 
     /// <summary>The first ship is made and the fleet is new: the player starts a new game too (starting credits, no parts, a new galaxy).</summary>
     public void StartNewGame()
@@ -178,7 +185,7 @@ public class Player : MonoBehaviour
     void OnEnable()
     {
         Active = this;
-        WebShell.PageHidden += Save; // a closed web tab never quits: the player's save is written as the page hides
+        WebShell.PageHidden += SaveAsHidden; // a closed web tab never quits: the player's save is written as the page hides
         State.Parts.Changed += Save;
         State.Blueprints.Changed += Save;
         Sold += OnSaleDone;
@@ -191,14 +198,14 @@ public class Player : MonoBehaviour
 
     void OnDisable()
     {
-        WebShell.PageHidden -= Save;
+        WebShell.PageHidden -= SaveAsHidden;
         if (Active == this) Active = null;
         State.Parts.Changed -= Save;
         State.Blueprints.Changed -= Save;
         Sold -= OnSaleDone;
         BodyDelivered -= OnDeliveryDone;
         Pilot.Changed -= OnPilotChanged;
-        Save();
+        SaveNow();
         actions?.Dispose();
         actions = null;
         interact = null;
@@ -227,32 +234,53 @@ public class Player : MonoBehaviour
     /// <summary>Loads player.json, if there is one of this version. False when there was none (a new game), or it couldn't be read.</summary>
     bool Load()
     {
-        if (!persist) return false;
-        try
+        if (!persist || !File.Exists(SavePath)) return false;
+        string whyNot = Read(SavePath);
+        if (whyNot == null) return true;
+        // The one from the save before it (Profiles.Repair has put that back already when the file isn't JSON at all; this one reads, but can't be used).
+        string backup = SavePath + ".bak";
+        if (File.Exists(backup) && Read(backup) == null)
         {
-            if (!File.Exists(SavePath)) return false;
-            PlayerData data = SaveV3.LoadPlayer(File.ReadAllText(SavePath), JsonUtility.FromJson<PlayerData>);
-            if (data == null)
-            {
-                // Not a readable save of this version: keep it before the new game's first save writes over it.
-                Profiles.KeepBroken(SavePath, "it is empty, damaged or from another save version");
-                return false;
-            }
-            State.Apply(data);
+            SaveProfiles.Backup(SavePath, "broken", DateTime.UtcNow);
+            Profiles.Warn($"player.json couldn't be used ({whyNot}), so your credits and parts are as they were one save earlier. The damaged file is kept.");
             return true;
         }
-        catch (Exception e)
-        {
-            Debug.LogWarning($"[Stardust] Couldn't read the saved game ({SavePath}): {e.Message}");
-            Profiles.KeepBroken(SavePath, e.Message);
-        }
+        Debug.LogWarning($"[Stardust] Couldn't read the saved game ({SavePath}): {whyNot}");
+        Profiles.KeepBroken(SavePath, whyNot); // before the new game's first save writes over it
         return false;
     }
 
-    /// <summary>Writes the player's save now (it is also written on the usual events and when the game ends).</summary>
+    /// <summary>Reads a player save into State. Null when it did, else why not.</summary>
+    string Read(string path)
+    {
+        try
+        {
+            PlayerData data = SaveV3.LoadPlayer(File.ReadAllText(path), JsonUtility.FromJson<PlayerData>);
+            if (data == null) return "it is empty, damaged or from another save version";
+            State.Apply(data);
+            return null;
+        }
+        catch (Exception e) { return e.Message; }
+    }
+
+    bool saveWanted;
+
+    /// <summary>Asks for the player's save to be written, at the end of this frame: a sale changes several things, and each asks.</summary>
     public void Save()
     {
-        if (!persist || State == null) return;
+        if (isActiveAndEnabled) saveWanted = true;
+        else SaveNow(); // no more frames for it
+    }
+
+    void LateUpdate() { if (saveWanted) SaveNow(); }
+
+    void SaveAsHidden() => SaveNow();
+
+    /// <summary>Writes the player's save now (the game ends, the page hides, an autosave). False when it couldn't be written.</summary>
+    public bool SaveNow()
+    {
+        saveWanted = false;
+        if (!persist || State == null) return true;
         try
         {
             HitchLog.Tag("save player");
@@ -260,8 +288,10 @@ public class Player : MonoBehaviour
             Ship flown = Pilot.Ship;
             string rank = flown != null && flown.Body != null ? PlayerState.RankOf(flown.Body.mass, flown.Storage).Title : null;
             Profiles.NoteSave(State.Credits, rank, State.Creative);
+            SaveHealth.Fine("player");
+            return true;
         }
-        catch (Exception e) { Debug.LogWarning($"[Stardust] Couldn't save the game: {e.Message}"); }
+        catch (Exception e) { SaveHealth.Failed("player", e); return false; }
     }
 
     /// <summary>Whether the ship is docked at a Trade station (in range and slow enough), which opens the part shop.</summary>

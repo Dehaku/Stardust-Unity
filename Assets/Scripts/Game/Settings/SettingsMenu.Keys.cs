@@ -48,6 +48,7 @@ public sealed partial class SettingsMenu
             "Region map|Hud.Map",
             "Settings and keys (this menu)|=Esc",
             "Changelog and messages|=F1",
+            "Quicksave|=F5",
             "Arrange the HUD panels|~Hold Hud.Arrange ~then_drag_/_scroll_to_scale" },
         new[] { "BUILD MODE",
             "Tier|Build.TierPrev Build.TierNext",

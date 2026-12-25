@@ -62,7 +62,7 @@ More than one agent works in this project, sometimes at the same time.
 - **Statics outlive a game** (2026-12-24): `ResetStatics` methods run once per app start, not when the player leaves for the main menu and opens another
   save. A static that holds one game's state must also be cleared in `SceneFlow.ForgetLastGame`. Pressing Play in the editor hides the mistake: test by leaving
   to the menu and entering a game again, in one Play.
-- A save file that can't be read is kept (`.broken`) and its `.bak` used; one bad ship, rock or handler must not stop the others. Keep both rules in new save code.
+- A save file that can't be read is kept (`.broken`) and its `.bak` used; one bad ship, rock or handler must not stop the others. Keep both rules in new save code, and write files only through `SafeFile` (SAVES.md).
 - Play dirties three materials (`PartHeatGlow`, `PartPaintCold`, `PartPaintHot` in `Assets/Prefabs/Stardust/Materials`): `git checkout` them
   after a test unless you meant to change them.
 - Scripted new-game tests: after leaving a game for the main menu, wait about 15 s before creating or selecting a profile; the old game is
@@ -105,7 +105,9 @@ More than one agent works in this project, sometimes at the same time.
   - the region map (M), its sweeps, warp button and memory: MAP.md;
   - the fleet, orders, docking, Transport drones and the Ship catalog: FLEET.md;
   - the main menu, the Operations window, settings, the HUD, part panels and build mode's catalog: MENUS.md;
-  - Quest stations: jobs, standing, blueprints and their window: QUESTSTATIONS.md.
+  - Quest stations: jobs, standing, blueprints and their window: QUESTSTATIONS.md;
+  - saves, autosaves, quicksaves, and anything that writes or reads a file: SAVES.md.
+- **LESSONS.md** has general traps already paid for (Play-test scripts, Unity and .NET oddities, reading a player's log): read it before your first Play test.
 - **Store assets: read ASSETINVENTORY.md.** Owned packs are searched, downloaded and imported with Asset Inventory's commands
   (`unity command global asset_inventory_*`, dry run first, then `--dry_run=false --confirmation_token <token>`). Say what will be
   downloaded or imported, and how, before doing it. Clicking Unity's "Missing signature" popup (Reimport Anyway) for the user's own
