@@ -70,7 +70,7 @@ Finishing the engine isn't needed to gain from them. What is built says so.
   - **Vault:** 100,000 Mass at first, growing with each project (2026-12-23); loaded and unloaded while docked at the site.
   - **Moovium thruster:** three times a Thruster's push, on electricity, no Propellant.
   - **Omni-thrusters (a rule for all of them):** 1/6 of the push of the normal thruster of their kind, and they need no clear line to space.
-  - **Looks:** extremely simple shapes for now, better models later. The ground grinder is a **circular hole with teeth**, like a sarlacc pit or a dune worm. Since 2026-12-23 it is
+  - **Looks:** extremely simple shapes at first (better models since 2026-12-25). The ground grinder is a **circular hole with teeth**, like a sarlacc pit or a dune worm. Since 2026-12-23 it is
     **metal, its teeth the wheels of a grinder** (the worm look was too much), in the middle of the base camp; the hole becomes the engine's thruster later.
   - Old saves needn't be kept as they are: the user is happy to start a new game.
   - Stages 1 to 5 come first; Ignition (the planet flies) and the Helium-3 tanks are for a later session.
@@ -96,7 +96,8 @@ Finishing the engine isn't needed to gain from them. What is built says so.
     change `EngineRules`. Saved with the stations (`StationBook.Engine`).
   - **In the game** (`Game/Engine/`): `EngineRunner` (added by the asteroid streamer) makes the site within 25 km and removes it past 30 km, ticks
     contracts, and hands out what a finished section gives. `EngineSite` is a Station (`StationKind.Engine`), a deck on a pillar on the side of the
-    home planet that faces galactic zero; `EngineSite.Model.cs` builds its simple shapes in code, each section growing with its progress.
+    home planet that faces galactic zero; `EngineSite.Model.cs` stands each section up, growing with its progress. Since 2026-12-25 the buildings have open-works industrial models
+    (PARTSTYLE.md, Buildings); the first simple shapes are what Original part models shows, and still make the colliders.
     `EnginePanel` (T while docked) has the pages Project, Contracts, Vault, Works and Array; `EnginePanel.OpenRemote()` opens it from anywhere (map,
     waypoint, right-click on a building). A button that needs the ship there checks `here` when drawn and `Docked` when clicked.
   - **By projects done** (the user, 2026-12-23; `EngineRules`): one more contract slot with each (3 to 14), the vault's room (100,000 at 3 projects to 12.5
@@ -106,7 +107,7 @@ Finishing the engine isn't needed to gain from them. What is built says so.
     `ArraySearch` builds its sector list a few field cells a frame: never from every sector in reach.
   - **The site's shape** is in `SiteLayout` (Core, tested): hole radius 34, sections at radius 59, deck radius 76: a ring 42 m wide, half what it was (the user, 2026-12-24); the sections leave no
     room for a narrower one. `DeckHeight` must stay above `PitDepth`. A new
-    section needs a size in `SiteLayout.SizeOf` and a shape in `BuildSection`. Past 1 km `EngineSite.Far.cs` draws a far model in layers, each 3 depth
+    section needs a size in `SiteLayout.SizeOf`, a shape in `BuildSection`, a model, and an outline in both far looks (`FarBuildings`, `FarModels`). Past 1 km `EngineSite.Far.cs` draws a far model in layers, each 3 depth
     steps nearer the camera: the web's depth step is distance² / (near x 2^24), 21 m at 6 km, so thin layers flicker.
   - **Small choices made while building** (change them if the user says so): the Survey camp's own 400 Mass is unpaid; three contracts at
     first; a new one 10 minutes after one is filled or turned down; Moovium blueprints come at every tier; the hold's reserves are kept back when handing over or storing; in Creative a section can

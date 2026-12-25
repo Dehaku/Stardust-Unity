@@ -26,6 +26,10 @@
 - Finished parts can be moved between two storage bays, on one ship or docked ones: open both bays' panels and pick them under Transfer
 - Fixed: warping with ships docked cost far too much power, because the docked ships were counted twice
 - Ships without a grinder carry a towed rock firmly at their nose, even through a turn, so fetching ships no longer stall with it
+- The Celestial Engine's camp has real buildings: a survey camp, observatory, vault, refinery, factories, shipyard, tractor dishes, thruster stands and a laser tower. Settings > General > Original part models brings the simple ones back
+- The Radiator shows plainly which way it faces: a square base, and bare fins with red tips pointing out
+- The Photon thruster has a square bolted mount, so it sits firmly on the ship
+- Fixed: flickering patches on the backs of the Grinder and the Cockpit, and on several other parts
 
 # 0.19.0 | 2026-12-24
 - Autosaves: every 5 minutes into 5 slots, the oldest replaced first. Settings > General sets how often, or turns them off

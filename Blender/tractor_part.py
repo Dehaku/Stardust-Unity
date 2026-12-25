@@ -183,7 +183,7 @@ for a in CORNERS:
     # a pair of struts from the plate to the prong's root
     for s in (-1, 1):
         steel.rod(polar(a, 0.50, -0.37) + side * (s * 0.055), polar(a, 0.41, 0.045) + side * (s * 0.055), 0.024, 6)
-    dark.box((0.11, 0.05, 0.17), at=polar(a, 0.485, -0.38), rot=Matrix.Rotation(-a, 4, 'Y'))                          # the struts' shoe
+    dark.box((0.11, 0.05, 0.17), at=polar(a, 0.485, -0.373), rot=Matrix.Rotation(-a, 4, 'Y'))                          # the struts' shoe
 
 made = [b.finish() for b in (frame, dark, steel, glow)]
 

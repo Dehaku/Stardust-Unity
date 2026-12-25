@@ -222,12 +222,12 @@ def mass_cannon():
     p.frame.prism(cut_square(0.49, 0.06), 0.08, at=(0, 0, -0.442), bevel=0.02)
     p.dark.prism(cut_square(0.36, 0.05), 0.016, at=(0, 0, -0.482))
     p.frame.ring(0.268, 0.375, 0.15, at=(0, 0, 0.13), segs=18, bevel=0.025)
-    p.dark.ring(0.268, 0.335, 0.03, at=(0, 0, 0.21), segs=18)
+    p.dark.ring(0.276, 0.335, 0.03, at=(0, 0, 0.21), segs=18)
     for a in CORNERS:
         x, y = (0.415 if math.cos(a) > 0 else -0.415), (0.415 if math.sin(a) > 0 else -0.415)
         p.frame.box((0.14, 0.14, 0.60), at=(x, y, -0.11), bevel=0.022)
         arm(p.frame, a, [(0.34, 0.07), (0.56, 0.02), (0.56, 0.17), (0.34, 0.19)], 0.15, 0.015)
-        p.paint.box((0.146, 0.146, 0.12), at=(x, y, 0.07), bevel=0)
+        p.paint.box((0.152, 0.152, 0.12), at=(x, y, 0.07), bevel=0)
         p.steel.bolts([(x, y, 0.195)], 0.04, 0.03)
     for s in (-1, 1):
         p.dark.rod((0, s * 0.355, 0.05), (0, s * 0.355, 0.36), 0.062, 8)              # a recoil cylinder
@@ -254,7 +254,7 @@ def charge_launcher():
     p.dark.cyl(0.15, 0.42, at=(0, 0, -0.19), segs=12)
     for z in (-0.335, -0.015):
         p.dark.ring(0.10, 0.40, 0.05, at=(0, 0, z), segs=20)
-        for a in around(6): p.steel.box((0.07, 0.10, 0.05), at=polar(a, 0.41, z), rot=turn(a))        # its ratchet teeth
+        for a in around(6): p.steel.box((0.07, 0.10, 0.036), at=polar(a, 0.41, z), rot=turn(a))       # its ratchet teeth
     for a in around(6, PI / 6):
         p.paint.lathe([(0, -0.31), (0.12, -0.31), (0.14, -0.29), (0.14, -0.06), (0.12, -0.04), (0, -0.04)], at=polar(a, 0.315), segs=9)
         p.dark.ring(0.12, 0.148, 0.05, at=polar(a, 0.315, -0.175), segs=9)
@@ -479,8 +479,8 @@ def grinder():
     p = Part("Grinder", size=(5, 5, 5), tint=(0.36, 0.27, 0.21), paint=(0.72, 0.24, 0.03), glow=(1.0, 0.35, 0.05), budget=12000)
     # the frame: a front ring round the open face, a middle ring, four great beams between them and the back
     for s in (-1, 1):
-        p.frame.box((4.98, 0.29, 0.60), at=(0, s * 2.345, 2.18), bevel=0.05)
-        p.frame.box((0.284, 4.44, 0.59), at=(s * 2.343, 0, 2.18), bevel=0.05)
+        p.frame.box((4.98, 0.29, 0.58), at=(0, s * 2.345, 2.175), bevel=0.05)
+        p.frame.box((0.276, 4.44, 0.57), at=(s * 2.339, 0, 2.175), bevel=0.05)
         p.frame.box((4.6, 0.36, 0.44), at=(0, s * 2.29, -0.45), bevel=0.05)
         p.frame.box((0.36, 4.4, 0.44), at=(s * 2.29, 0, -0.45), bevel=0.05)
         for t in (-1, 1): p.frame.box((0.60, 0.60, 4.5), at=(s * 2.18, t * 2.18, -0.17), bevel=0.10)
@@ -489,7 +489,7 @@ def grinder():
         for t in (-1, 1):
             p.frame.prism([(s * 1.95, 1.95), (s * 0.95, 1.95), (s * 1.95, 0.85)], 0.22, at=(0, t * 2.30, 0), axis='Y', bevel=0.04)
             p.steel.bolts([(s * x, t * 2.42, z) for x, z in ((1.75, 1.75), (1.35, 1.75), (1.75, 1.32))], 0.09, 0.08, 'Y')
-    p.frame.box((4.98, 4.98, 0.34), at=(0, 0, -2.31), bevel=0.06)
+    p.frame.box((4.98, 4.98, 0.34), at=(0, 0, -2.30), bevel=0.06)
     # the hopper: four sloping plates from the face in to the throat, lined with wear bars
     back, front = Vector((0.95, 0.70, 0.35)), Vector((1.70, 2.15, 2.00))
     for a in range(4):
@@ -532,7 +532,7 @@ def grinder():
         for y in (-1, 1):
             p.frame.box((0.62, 1.10, 0.62), at=(s * 2.12, y, 1.58), bevel=0.06)
             p.steel.cyl(0.40, 0.08, at=(s * 2.45, y, 1.58), axis='X', segs=16)
-            p.dark.cyl(0.22, 0.06, at=(s * 2.465, y, 1.58), axis='X', segs=8)
+            p.dark.cyl(0.22, 0.06, at=(s * 2.469, y, 1.58), axis='X', segs=8)
             m = Vector((s * 1.92, y, 0))
             p.steel.rod(m + Vector((0, 0, 1.0)), m + Vector((0, 0, 1.40)), 0.16, 10)
             p.dark.cyl(0.46, 0.26, at=m + Vector((0, 0, 0.92)), segs=16)
@@ -543,19 +543,19 @@ def grinder():
     # hazard bars on the front frame, bolts at its corners
     for s in (-1, 1):
         for t in (-1, 1):
-            p.dark.box((0.86, 0.29, 0.66), at=(s * 2.068, t * 2.353, 2.160), bevel=0.05)    # armoured corners, clear of the open face
-            p.dark.box((0.29, 0.86, 0.66), at=(s * 2.353, t * 2.068, 2.154), bevel=0.05)
-            p.dark.box((0.74, 0.74, 0.74), at=(s * 2.128, t * 2.128, -2.126), bevel=0.08)
+            p.dark.box((0.86, 0.29, 0.66), at=(s * 2.068, t * 2.353, 2.160), bevel=0.03)    # armoured corners, clear of the open face
+            p.dark.box((0.29, 0.86, 0.66), at=(s * 2.353, t * 2.068, 2.154), bevel=0.03)
+            p.dark.box((0.74, 0.74, 0.74), at=(s * 2.128, t * 2.128, -2.126), bevel=0.06)
             p.steel.bolts([(s * 2.34, t * 2.34, 2.485)], 0.11, 0.03)
         for x in (-1.4, -0.7, 0, 0.7, 1.4): p.paint.box((0.36, 0.306, 0.612), at=(x, s * 2.345, 2.18), bevel=0.05)
     # the back: louvred panels, the power inlet and two outlets
     for s in (-1, 1):
-        p.dark.box((1.35, 3.6, 0.04), at=(s * 1.45, 0, -2.475), bevel=0.012)
+        p.dark.box((1.35, 3.6, 0.04), at=(s * 1.45, 0, -2.462), bevel=0.012)
         p.steel.louvres((s * 1.45, 0.95, -2.49), (1.05, 0, 0), (0, 1, 0), 7, 0.20, 0.07, 0.02)
         p.dark.ring(0.26, 0.44, 0.05, at=(s * 1.45, -1.05, -2.475), segs=20, bevel=0.012)
-        p.steel.ring(0.20, 0.34, 0.034, at=(s * 1.45, -1.05, -2.483), segs=20)
+        p.steel.ring(0.20, 0.34, 0.034, at=(s * 1.45, -1.05, -2.474), segs=20)
     p.dark.ring(0.28, 0.55, 0.05, at=(0, 0.6, -2.475), segs=20, bevel=0.012)
-    p.copper.cyl(0.30, 0.04, at=(0, 0.6, -2.475), segs=16)
+    p.copper.cyl(0.30, 0.04, at=(0, 0.6, -2.466), segs=16)
 grinder()
 
 finish("tools")

@@ -2,7 +2,7 @@ using UnityEngine;
 
 /// <summary>
 /// Which set of part models ships are drawn with: the open-works industrial ones (PARTSTYLE.md), or each part's original look (Settings > General). Every
-/// ShipAssembly remakes its looks when it changes; only looks change, never colliders' sizes, Mass or anything saved.
+/// ShipAssembly remakes its looks when it changes, and the engine site's buildings swap theirs (EngineSite.ShowLook); only looks change, never colliders' sizes, Mass or anything saved.
 /// </summary>
 public static class PartLooks
 {

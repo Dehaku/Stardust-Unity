@@ -92,7 +92,7 @@ public sealed partial class SettingsMenu
         SwitchRow(list, r, "HUD bar at the bottom", "Credits, hold, power, fuel, heat and speed in one bar: on puts it along the bottom of the screen, off along the top.", GameSettings.HudBottom);
         FirstHourRows(list, r);
         Header(list, "SHIPS");
-        SwitchRow(list, r, "Original part models", "Ship parts keep their oldest, simplest look. Changes at once.", GameSettings.OriginalParts);
+        SwitchRow(list, r, "Original part models", "Ship parts and the Celestial Engine's buildings keep their oldest, simplest look. Changes at once.", GameSettings.OriginalParts);
         Header(list, "MUSIC");
         SliderRow(list, r, "Music every", "How often a music track plays in a game, in minutes (the ambient beds always play).", GameSettings.MusicEvery,
                   2f, 30f, 1f, v => Mathf.RoundToInt(v) + " min");

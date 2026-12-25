@@ -251,9 +251,9 @@ for sx in (-0.95, 0.95):             # boron control rods through the lid
         steel.cyl(0.05, 0.3, at=(sx, sy, 1.33), segs=12)
         dark.cyl(0.13, 0.05, at=(sx, sy, 1.47), segs=16)
 for sx in (-0.45, 0.45):             # power: bus bars over the lid to the barrel
-    coils.box((0.12, 1.5, 0.05), at=(sx, 0.55, 1.47), bevel=0.01)
+    coils.box((0.12, 1.5, 0.05), at=(sx, 0.55, 1.46), bevel=0.01)
 dark.box((1.2, 0.3, 0.07), at=(0, 1.25, 1.46), bevel=0.02)
-dark.cyl(0.36, 0.06, at=(0, Y, 1.46), segs=32); steel.cyl(0.24, 0.02, at=(0, Y, 1.485), segs=32)                # where the element goes in
+dark.cyl(0.36, 0.06, at=(0, Y, 1.454), segs=32); steel.cyl(0.24, 0.02, at=(0, Y, 1.485), segs=32)                # where the element goes in
 for s in (-1, 1):                    # back panels
     dark.box((0.8, 0.04, 1.9), at=(s * 0.8, 1.445, 0), bevel=0.012)
     for k in range(3): steel.box((0.6, 0.03, 0.05), at=(s * 0.8, 1.47, -0.75 + k * 0.12))

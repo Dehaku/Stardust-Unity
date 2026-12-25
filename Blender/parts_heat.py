@@ -49,9 +49,9 @@ def thermal_generator():
         for k, x in enumerate(xs):
             leg = p.copper if (k + r) % 2 == 0 else p.steel
             leg.box((0.115, 0.25, 0.14), at=(x, -0.11, z), bevel=0.012)
-        p.copper.box((0.33, 0.035, 0.16), at=(0, -0.22, z))
-        for s in (-1, 1): p.copper.box((0.33, 0.04, 0.16), at=(s * 0.215, -0.005, z))
-    for s in (-1, 1): p.copper.box((0.13, 0.035, 0.47), at=(s * 0.33, -0.219, -0.155 * s))     # and on to the next row
+        p.copper.box((0.342, 0.035, 0.16), at=(0, -0.22, z))
+        for s in (-1, 1): p.copper.box((0.342, 0.04, 0.16), at=(s * 0.215, -0.005, z))
+    for s in (-1, 1): p.copper.box((0.142, 0.035, 0.47), at=(s * 0.324, -0.219, -0.155 * s))     # and on to the next row
     p.paint.box((0.92, 0.075, 0.92), at=(0, 0.052, 0), bevel=0.018)                     # the cold plate
     for k in range(9):                                                                  # its fins, taller in the middle
         x = (k - 4) * 0.108
@@ -88,7 +88,7 @@ def combustion_heater():
         lit.lathe([(q * wide, h * high) for q, h in flame], at=upright(a, r, -0.29) + V(0, 0, MID), axis='Y', segs=7)
     p.copper.box((0.09, 0.09, 0.09), at=(0, -0.34, -0.27), bevel=0.012)                 # the igniter's coil
     for sx in (-1, 1):
-        for z in (MID - 0.32, MID + 0.32): p.frame.box((0.11, 0.56, 0.11), at=(sx * 0.40, -0.11, z), bevel=0.02)
+        for z in (MID - 0.32, MID + 0.32): p.frame.box((0.11, 0.55, 0.11), at=(sx * 0.40, -0.115, z), bevel=0.02)
     p.paint.box((0.95, 0.09, 0.77), at=(0, 0.125, MID), bevel=0.02)                     # the hood's lip
     p.steel.bolts([(x, 0.125, MID + 0.388) for x in (-0.40, -0.133, 0.133, 0.40)], 0.026, 0.02)
     for s in (-1, 1): p.steel.bolts([(s * 0.478, 0.125, MID + z) for z in (-0.30, 0, 0.30)], 0.026, 0.02, axis='X')
@@ -113,7 +113,7 @@ def combustion_heater():
     for s in (-1, 1):                                                                   # fuel bottles, piped down to the burner
         p.paint.lathe([(0, -0.385), (0.10, -0.385), (0.13, -0.34), (0.13, 0.12), (0.10, 0.19), (0.045, 0.22), (0, 0.22)], at=(s * 0.20, 0, -0.355), axis='Y', segs=14)
         p.steel.cyl(0.04, 0.08, at=(s * 0.20, 0.25, -0.355), axis='Y', segs=8)
-        for y in (-0.22, 0.04): p.dark.ring(0.12, 0.142, 0.05, at=(s * 0.20, y, -0.355), axis='Y', segs=12)
+        for y in (-0.22, 0.04): p.dark.ring(0.12, 0.142, 0.044, at=(s * 0.20, y, -0.355), axis='Y', segs=12)
         p.steel.pipe([(s * 0.20, 0.27, -0.355), (s * 0.36, 0.27, -0.355), (s * 0.36, -0.30, -0.355), (s * 0.36, -0.30, -0.10), (s * 0.20, -0.30, MID)], 0.024, 5)
 combustion_heater()
 
@@ -188,14 +188,14 @@ def coolant_pump(name, strong, **looks):
         p.dark.cyl(M, tall * 0.14, at=(0, y(0.27), 0), axis='Y', segs=S)
         p.copper.cyl(M - 0.03, tall * 0.5, at=(0, y(0.56), 0), axis='Y', segs=S)
         p.dark.cyl(M, tall * 0.2, at=(0, y(0.88), 0), axis='Y', segs=S)
-        for a in around(8, PI / 8): p.frame.box((0.055, tall * 0.76, 0.036), at=upright(a, M - 0.005, y(0.6)), rot=spin(a))
+        for a in around(8, PI / 8): p.frame.box((0.055, tall * 0.72, 0.036), at=upright(a, M - 0.005, y(0.6)), rot=spin(a))
         p.steel.cyl(M - 0.03, 0.02, at=(0, top + s * 0.008, 0), axis='Y', segs=S)
         p.paint.prism([(x * M * 1.35, z * M * 1.5) for z, x in ARROW], 0.03, at=(0, top + s * 0.028, 0), axis='Y')     # which way it pumps
     if strong:
         for sx in (-1, 1):
             for sy in (-1, 1):
                 p.frame.box((0.13, 0.13, 0.98), at=(sx * 0.422, sy * 0.422, 0), bevel=0.024)
-                for z in (-0.30, 0.30): p.paint.box((0.142, 0.142, 0.09), at=(sx * 0.418, sy * 0.418, z))
+                for z in (-0.30, 0.30): p.paint.box((0.146, 0.146, 0.09), at=(sx * 0.420, sy * 0.420, z))
                 for s in (-1, 1): p.frame.box((0.26, 0.10, 0.075), at=(sx * 0.30, sy * 0.30, s * 0.425), bevel=0.016, rot=Matrix.Rotation(sx * sy * PI / 4, 3, 'Z'))
             p.frame.box((0.09, 0.74, 0.10), at=(sx * 0.435, 0, 0), bevel=0.018)          # a stay on each side, holding the drum
             p.dark.box((0.05, 0.30, 0.16), at=(sx * 0.468, 0, 0))
@@ -273,7 +273,7 @@ def fission_generator():
         p.steel.pipe([(x, 0.0, 0), (x, 0.34, 0), (s * 0.94, 0.34, 0), (s * 0.94, 0.15, 0)], 0.075, 8)
         p.dark.ring(0.06, 0.13, 0.06, at=(s * 0.95, 0.255, 0), axis='Y', segs=12)
     # the back: the dynamo the steam drives, a switch panel and the power outlet
-    p.dark.box((1.70, 0.10, 0.44), at=(0, -1.21, -1.22), bevel=0.02)
+    p.dark.box((1.70, 0.10, 0.42), at=(0, -1.21, -1.22), bevel=0.02)
     for s in (-1, 1):
         p.frame.box((0.16, 0.52, 0.42), at=(s * 0.70, -0.98, -1.23), bevel=0.03)
         p.dark.cyl(0.235, 0.14, at=(s * 0.55, -0.92, -1.22), axis='X', segs=18)
@@ -310,7 +310,7 @@ def fusion_generator():
         loop(p.copper, a, ell(0.66, 1.20, 0.27, 0.05, 0.18), ell(0.45, 1.41, 0.49, 0.08, 0.34), 0.27)
         loop(p.steel, a, ell(0.68, 1.18, 0.25, 0.05, 0.17), ell(0.43, 1.44, 0.52, 0.09, 0.35), 0.09)
     # the solenoid through the middle
-    p.steel.cyl(0.20, 2.2, at=(0, 0, 0.20), segs=20)
+    p.steel.cyl(0.20, 2.18, at=(0, 0, 0.19), segs=20)
     for k in range(5): p.copper.ring(0.18, 0.37, 0.13, at=(0, 0, Z + (k - 2) * 0.175), segs=16, bevel=0.025)
     p.dark.ring(0.18, 0.47, 0.12, at=(0, 0, Z + 0.53), segs=24, bevel=0.03)
     p.paint.ring(0.18, 0.34, 0.12, at=(0, 0, Z + 0.62), segs=24, bevel=0.03)

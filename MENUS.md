@@ -78,7 +78,7 @@ the main menu's background scenes in VIGNETTES.md, and the First Hour goal list 
 - **The engine:** Kamgam's Settings Generator (chosen 2026-12-19 over Ilumisoft for the web build) keeps and applies the values in
   `GameSettings`, saved in PlayerPrefs. `SettingsMenu` draws them in the game's own uGUI.
 - **Pages:**
-  - **General:** HUD bar at the bottom (on by default), Original part models (off; PARTSTYLE.md), First Hour goals (show and skip), Music every (2-30 min), Dying sun debug buttons (`SettingsMenu.Sun.cs`, in a game only), Collect garbage early (web);
+  - **General:** HUD bar at the bottom (on by default), Original part models (off; ship parts and the engine site's buildings, PARTSTYLE.md), First Hour goals (show and skip), Music every (2-30 min), Dying sun debug buttons (`SettingsMenu.Sun.cs`, in a game only), Collect garbage early (web);
   - **Keys:** a list of every control, read from the live bindings;
   - **Graphics:** quality, render scale, MSAA, shadows, the seven rock and ice switches (`BodyLook`), full screen;
   - **Audio:** master, ambience and music volume, and the audio history (NOISELIBRARY.md);

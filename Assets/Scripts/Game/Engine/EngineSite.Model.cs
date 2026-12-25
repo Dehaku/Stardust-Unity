@@ -2,9 +2,10 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// How the engine site looks: very simple shapes for now (the user, 2026-12-22; better models later). The ground grinder's hole is the middle of the deck,
-/// ringed on the inside with steel grinding wheels like the ship's shredder, and later the thruster's hole; the other sections stand in a ring round it and
-/// grow out of the deck as they are built. Sizes and shapes are SiteLayout's; what is shown from far away is in EngineSite.Far.cs.
+/// How the engine site looks. The ground grinder's hole is the middle of the deck, ringed on the inside with steel grinding wheels like the ship's shredder, and
+/// later the thruster's hole; the other sections stand in a ring round it and grow out of the deck as they are built. Each has two looks, switched by
+/// PartLooks: its open-works industrial model (EngineSiteModels) and the first, very simple shapes, made here, whose colliders serve both.
+/// Sizes and shapes are SiteLayout's; what is shown from far away is in EngineSite.Far.cs.
 /// </summary>
 public sealed partial class EngineSite
 {
@@ -25,6 +26,8 @@ public sealed partial class EngineSite
     readonly List<Mesh> meshes = new List<Mesh>();
     /// <summary>Everything that is hidden while the far model stands in for it.</summary>
     readonly List<Renderer> nearLook = new List<Renderer>();
+    /// <summary>The two looks of the sections that have a model: one of them is drawn, by PartLooks. A section without one keeps its simple shapes in nearLook.</summary>
+    readonly List<Renderer> originalLook = new List<Renderer>(), modelLook = new List<Renderer>();
     EngineProject shownOf;
     bool growing;
     float nextModel, spin, spinSpeed = IdleSpin;
@@ -119,6 +122,7 @@ public sealed partial class EngineSite
             Block(cover[i].gameObject, half);
         }
 
+        var models = Resources.Load<EngineSiteModels>(EngineSiteModels.ResourcePath);
         for (int i = 0; i < sectionRoots.Length; i++)
         {
             var section = (EngineSection)i;
@@ -128,11 +132,46 @@ public sealed partial class EngineSite
             root.localPosition = new Vector3(spot.At.X, spot.At.Y, spot.At.Z);
             root.localRotation = Quaternion.Euler(0f, spot.Angle, 0f);
             sectionRoots[i] = root;
+            int first = nearLook.Count;
             BuildSection(section, root);
+            if (Dress(models != null ? models.Of(section) : null, root))
+            {
+                originalLook.AddRange(nearLook.GetRange(first, nearLook.Count - first));
+                nearLook.RemoveRange(first, nearLook.Count - first);
+            }
             root.gameObject.SetActive(false);
         }
         BuildFar(groundRadius, planetRadius);
+        ShowLook();
+        PartLooks.Changed += ShowLook;
         UpdateModel(0f);
+    }
+
+    /// <summary>Stands a section's model on its root, beside its simple shapes. Whether it has one.</summary>
+    bool Dress(EngineSiteModels.Building model, Transform root)
+    {
+        if (model == null) return false;
+        for (int i = 0; i < model.Meshes.Length; i++)
+        {
+            var go = new GameObject("Model", typeof(MeshFilter), typeof(MeshRenderer));
+            go.transform.SetParent(root, false);
+            go.GetComponent<MeshFilter>().sharedMesh = model.Meshes[i]; // the asset's own: never destroyed with the site
+            var r = go.GetComponent<MeshRenderer>();
+            r.sharedMaterial = model.Materials[i];
+            r.shadowCastingMode = model.Casts[i] ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
+            modelLook.Add(r);
+        }
+        return true;
+    }
+
+    /// <summary>Draws the near or the far model, each in the look the player chose (Settings > General > Original part models). Colliders never change.</summary>
+    void ShowLook()
+    {
+        bool original = PartLooks.Original;
+        foreach (Renderer r in nearLook) if (r != null) r.enabled = !isFar;
+        foreach (Renderer r in originalLook) if (r != null) r.enabled = !isFar && original;
+        foreach (Renderer r in modelLook) if (r != null) r.enabled = !isFar && !original;
+        ShowFarLook(original);
     }
 
     void BuildSection(EngineSection section, Transform t)
@@ -369,6 +408,7 @@ public sealed partial class EngineSite
 
     void OnDestroy()
     {
+        PartLooks.Changed -= ShowLook;
         foreach (Meal m in meals) BodyCopy.Destroy(m.Look);
         foreach (Material m in materials) Destroy(m);
         foreach (Mesh m in meshes) Destroy(m);

@@ -1,0 +1,209 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 44fcbf536105dd741b38d8bf8c7251c2, type: 3}
+  m_Name: EngineSiteModels
+  m_EditorClassIdentifier: Assembly-CSharp::EngineSiteModels
+  Buildings:
+  - Section: SurveyCamp
+    Meshes:
+    - {fileID: -8245612392046711650, guid: e61efd7ebfb74684dbd66155a5ebe5c0, type: 3}
+    - {fileID: -5730757707196846359, guid: e61efd7ebfb74684dbd66155a5ebe5c0, type: 3}
+    - {fileID: 5385850228593981695, guid: e61efd7ebfb74684dbd66155a5ebe5c0, type: 3}
+    - {fileID: 2647829514498648765, guid: e61efd7ebfb74684dbd66155a5ebe5c0, type: 3}
+    - {fileID: -4495936232171264614, guid: e61efd7ebfb74684dbd66155a5ebe5c0, type: 3}
+    - {fileID: 4221492495828538275, guid: e61efd7ebfb74684dbd66155a5ebe5c0, type: 3}
+    - {fileID: -3366021365577724498, guid: e61efd7ebfb74684dbd66155a5ebe5c0, type: 3}
+    Materials:
+    - {fileID: 2100000, guid: b253f91ad1c88c9409d6f6c3e4af6233, type: 2}
+    - {fileID: 2100000, guid: fae840309350bdf4ea9756fbd4adc58c, type: 2}
+    - {fileID: 2100000, guid: 6e4364c35c58b9f48baa7c61cbac4bfd, type: 2}
+    - {fileID: 2100000, guid: 8376937b7d2cb9c49a2d2f32fb36c6ef, type: 2}
+    - {fileID: 2100000, guid: fd70e75a588c37b469a89f64f2efacb1, type: 2}
+    - {fileID: 2100000, guid: 1c567e57790e9ec4d9dfb630a362d2f7, type: 2}
+    - {fileID: 2100000, guid: d9995960db2db2c43b510641516ecaf1, type: 2}
+    Casts: 01010100000000y
+  - Section: Observatory
+    Meshes:
+    - {fileID: -3573064857141274521, guid: e61efd7ebfb74684dbd66155a5ebe5c0, type: 3}
+    - {fileID: 1274587751592715502, guid: e61efd7ebfb74684dbd66155a5ebe5c0, type: 3}
+    - {fileID: 2835040936627090191, guid: e61efd7ebfb74684dbd66155a5ebe5c0, type: 3}
+    - {fileID: 5709975923382582271, guid: e61efd7ebfb74684dbd66155a5ebe5c0, type: 3}
+    - {fileID: 8189870868336712491, guid: e61efd7ebfb74684dbd66155a5ebe5c0, type: 3}
+    - {fileID: 1233364194047281528, guid: e61efd7ebfb74684dbd66155a5ebe5c0, type: 3}
+    - {fileID: -7035574032394045555, guid: e61efd7ebfb74684dbd66155a5ebe5c0, type: 3}
+    Materials:
+    - {fileID: 2100000, guid: 8abe04d18d3ac4c44af96ab09516c899, type: 2}
+    - {fileID: 2100000, guid: fae840309350bdf4ea9756fbd4adc58c, type: 2}
+    - {fileID: 2100000, guid: 6e4364c35c58b9f48baa7c61cbac4bfd, type: 2}
+    - {fileID: 2100000, guid: 8376937b7d2cb9c49a2d2f32fb36c6ef, type: 2}
+    - {fileID: 2100000, guid: 7ee48254c19cbb84cad41b5066ce481d, type: 2}
+    - {fileID: 2100000, guid: 1c567e57790e9ec4d9dfb630a362d2f7, type: 2}
+    - {fileID: 2100000, guid: 025692a80f746ee4a814d19dc68b3bbc, type: 2}
+    Casts: 01010100000000y
+  - Section: Vault
+    Meshes:
+    - {fileID: 5920917404230105834, guid: e61efd7ebfb74684dbd66155a5ebe5c0, type: 3}
+    - {fileID: -406357206746562131, guid: e61efd7ebfb74684dbd66155a5ebe5c0, type: 3}
+    - {fileID: 7667597830765120673, guid: e61efd7ebfb74684dbd66155a5ebe5c0, type: 3}
+    - {fileID: -92894221735573047, guid: e61efd7ebfb74684dbd66155a5ebe5c0, type: 3}
+    - {fileID: -4824443665400141698, guid: e61efd7ebfb74684dbd66155a5ebe5c0, type: 3}
+    - {fileID: 2211997330731718247, guid: e61efd7ebfb74684dbd66155a5ebe5c0, type: 3}
+    Materials:
+    - {fileID: 2100000, guid: 3d16b069e99847b489c014f4ae402c8f, type: 2}
+    - {fileID: 2100000, guid: fae840309350bdf4ea9756fbd4adc58c, type: 2}
+    - {fileID: 2100000, guid: 6e4364c35c58b9f48baa7c61cbac4bfd, type: 2}
+    - {fileID: 2100000, guid: 99c2c33e5b3594f478b33a52fdf3bfce, type: 2}
+    - {fileID: 2100000, guid: 1c567e57790e9ec4d9dfb630a362d2f7, type: 2}
+    - {fileID: 2100000, guid: aa6ecdf1a52076548acb307175dbb8d2, type: 2}
+    Casts: 010101000000y
+  - Section: Refinery
+    Meshes:
+    - {fileID: -4743811614080717892, guid: e61efd7ebfb74684dbd66155a5ebe5c0, type: 3}
+    - {fileID: 1096550477961103112, guid: e61efd7ebfb74684dbd66155a5ebe5c0, type: 3}
+    - {fileID: 7164633314198623606, guid: e61efd7ebfb74684dbd66155a5ebe5c0, type: 3}
+    - {fileID: 9005721267692544184, guid: e61efd7ebfb74684dbd66155a5ebe5c0, type: 3}
+    - {fileID: 2223226654437070322, guid: e61efd7ebfb74684dbd66155a5ebe5c0, type: 3}
+    - {fileID: -7812772088532041958, guid: e61efd7ebfb74684dbd66155a5ebe5c0, type: 3}
+    - {fileID: 4392310009629956557, guid: e61efd7ebfb74684dbd66155a5ebe5c0, type: 3}
+    Materials:
+    - {fileID: 2100000, guid: ff36ec8befa184e4895dd1bd7a512bb4, type: 2}
+    - {fileID: 2100000, guid: fae840309350bdf4ea9756fbd4adc58c, type: 2}
+    - {fileID: 2100000, guid: 6e4364c35c58b9f48baa7c61cbac4bfd, type: 2}
+    - {fileID: 2100000, guid: 8376937b7d2cb9c49a2d2f32fb36c6ef, type: 2}
+    - {fileID: 2100000, guid: f2f659d7e2ff40f4da1dedef8d5c07ce, type: 2}
+    - {fileID: 2100000, guid: 1c567e57790e9ec4d9dfb630a362d2f7, type: 2}
+    - {fileID: 2100000, guid: fcb82ac02921ed3499dac638c064d9bd, type: 2}
+    Casts: 01010100000000y
+  - Section: VaultFactories
+    Meshes:
+    - {fileID: 6454763209707109775, guid: ab0fac54fa2d2b14e9f37e6eb3e4d8f7, type: 3}
+    - {fileID: -8571979121594716613, guid: ab0fac54fa2d2b14e9f37e6eb3e4d8f7, type: 3}
+    - {fileID: -3098224028661251188, guid: ab0fac54fa2d2b14e9f37e6eb3e4d8f7, type: 3}
+    - {fileID: -7436570421500726898, guid: ab0fac54fa2d2b14e9f37e6eb3e4d8f7, type: 3}
+    - {fileID: -5825812436605736245, guid: ab0fac54fa2d2b14e9f37e6eb3e4d8f7, type: 3}
+    - {fileID: 7117693154353925091, guid: ab0fac54fa2d2b14e9f37e6eb3e4d8f7, type: 3}
+    - {fileID: -8721240525237536752, guid: ab0fac54fa2d2b14e9f37e6eb3e4d8f7, type: 3}
+    Materials:
+    - {fileID: 2100000, guid: 1f8d64d4050ef76459915ba25919a30f, type: 2}
+    - {fileID: 2100000, guid: fae840309350bdf4ea9756fbd4adc58c, type: 2}
+    - {fileID: 2100000, guid: 6e4364c35c58b9f48baa7c61cbac4bfd, type: 2}
+    - {fileID: 2100000, guid: 8376937b7d2cb9c49a2d2f32fb36c6ef, type: 2}
+    - {fileID: 2100000, guid: 71b5cb73d49a8404f9929f877cb2cde1, type: 2}
+    - {fileID: 2100000, guid: 1c567e57790e9ec4d9dfb630a362d2f7, type: 2}
+    - {fileID: 2100000, guid: bd7470f95b686db4cb6a49bd352fcfb3, type: 2}
+    Casts: 01010100000000y
+  - Section: HomeShipyard
+    Meshes:
+    - {fileID: -8687971560905438627, guid: ab0fac54fa2d2b14e9f37e6eb3e4d8f7, type: 3}
+    - {fileID: 8981090121659184073, guid: ab0fac54fa2d2b14e9f37e6eb3e4d8f7, type: 3}
+    - {fileID: -4949135920811406682, guid: ab0fac54fa2d2b14e9f37e6eb3e4d8f7, type: 3}
+    - {fileID: 5035041649123412453, guid: ab0fac54fa2d2b14e9f37e6eb3e4d8f7, type: 3}
+    - {fileID: 1535256284523994812, guid: ab0fac54fa2d2b14e9f37e6eb3e4d8f7, type: 3}
+    - {fileID: -5515177386895249634, guid: ab0fac54fa2d2b14e9f37e6eb3e4d8f7, type: 3}
+    - {fileID: 588548456935533117, guid: ab0fac54fa2d2b14e9f37e6eb3e4d8f7, type: 3}
+    Materials:
+    - {fileID: 2100000, guid: 44dbb7446c39a314c824330b71629a39, type: 2}
+    - {fileID: 2100000, guid: fae840309350bdf4ea9756fbd4adc58c, type: 2}
+    - {fileID: 2100000, guid: 6e4364c35c58b9f48baa7c61cbac4bfd, type: 2}
+    - {fileID: 2100000, guid: 8376937b7d2cb9c49a2d2f32fb36c6ef, type: 2}
+    - {fileID: 2100000, guid: ea91471717807b9419895a878a1d71e1, type: 2}
+    - {fileID: 2100000, guid: 1c567e57790e9ec4d9dfb630a362d2f7, type: 2}
+    - {fileID: 2100000, guid: e65b0dd24a4f4a54688ed49e6b5d4d97, type: 2}
+    Casts: 01010100000000y
+  - Section: TractorArray
+    Meshes:
+    - {fileID: 2321137068657959159, guid: ab0fac54fa2d2b14e9f37e6eb3e4d8f7, type: 3}
+    - {fileID: 6328248621750826329, guid: ab0fac54fa2d2b14e9f37e6eb3e4d8f7, type: 3}
+    - {fileID: 6219727790873713536, guid: ab0fac54fa2d2b14e9f37e6eb3e4d8f7, type: 3}
+    - {fileID: -8739839241435067334, guid: ab0fac54fa2d2b14e9f37e6eb3e4d8f7, type: 3}
+    - {fileID: -514238787445210697, guid: ab0fac54fa2d2b14e9f37e6eb3e4d8f7, type: 3}
+    - {fileID: -3663669963293564837, guid: ab0fac54fa2d2b14e9f37e6eb3e4d8f7, type: 3}
+    - {fileID: -7779669290697851818, guid: ab0fac54fa2d2b14e9f37e6eb3e4d8f7, type: 3}
+    Materials:
+    - {fileID: 2100000, guid: 65950c457745d1e42b8ea2e1f142f8d4, type: 2}
+    - {fileID: 2100000, guid: fae840309350bdf4ea9756fbd4adc58c, type: 2}
+    - {fileID: 2100000, guid: 6e4364c35c58b9f48baa7c61cbac4bfd, type: 2}
+    - {fileID: 2100000, guid: 8376937b7d2cb9c49a2d2f32fb36c6ef, type: 2}
+    - {fileID: 2100000, guid: 2058799af040c8c4c840fb6d52065805, type: 2}
+    - {fileID: 2100000, guid: 1c567e57790e9ec4d9dfb630a362d2f7, type: 2}
+    - {fileID: 2100000, guid: 877ca6c4e4d69b4449c4087265d8adb0, type: 2}
+    Casts: 01010100000000y
+  - Section: MooviumThruster
+    Meshes:
+    - {fileID: 4192042921240866350, guid: ab0fac54fa2d2b14e9f37e6eb3e4d8f7, type: 3}
+    - {fileID: -3419139556768162141, guid: ab0fac54fa2d2b14e9f37e6eb3e4d8f7, type: 3}
+    - {fileID: 1267241854766313292, guid: ab0fac54fa2d2b14e9f37e6eb3e4d8f7, type: 3}
+    - {fileID: -585407294871993916, guid: ab0fac54fa2d2b14e9f37e6eb3e4d8f7, type: 3}
+    - {fileID: -8692358722350960863, guid: ab0fac54fa2d2b14e9f37e6eb3e4d8f7, type: 3}
+    - {fileID: -5214227597798816070, guid: ab0fac54fa2d2b14e9f37e6eb3e4d8f7, type: 3}
+    - {fileID: 2536949052891440966, guid: ab0fac54fa2d2b14e9f37e6eb3e4d8f7, type: 3}
+    Materials:
+    - {fileID: 2100000, guid: 37eed0d225f71f741b7d9a7473287452, type: 2}
+    - {fileID: 2100000, guid: fae840309350bdf4ea9756fbd4adc58c, type: 2}
+    - {fileID: 2100000, guid: 6e4364c35c58b9f48baa7c61cbac4bfd, type: 2}
+    - {fileID: 2100000, guid: 8376937b7d2cb9c49a2d2f32fb36c6ef, type: 2}
+    - {fileID: 2100000, guid: 9115d87c5d0fd71429e9c8638c4312bc, type: 2}
+    - {fileID: 2100000, guid: 1c567e57790e9ec4d9dfb630a362d2f7, type: 2}
+    - {fileID: 2100000, guid: aca2fb3ea65046a4ebd34974c33ff3df, type: 2}
+    Casts: 01010100000000y
+  - Section: MooviumOmniThruster
+    Meshes:
+    - {fileID: -2838569219540894895, guid: 5e66ead86488f134987f1e7569223136, type: 3}
+    - {fileID: -6634508551124723593, guid: 5e66ead86488f134987f1e7569223136, type: 3}
+    - {fileID: -8048060892457208158, guid: 5e66ead86488f134987f1e7569223136, type: 3}
+    - {fileID: 1486046193324833624, guid: 5e66ead86488f134987f1e7569223136, type: 3}
+    - {fileID: -8773295279732411171, guid: 5e66ead86488f134987f1e7569223136, type: 3}
+    - {fileID: 5705874645374563398, guid: 5e66ead86488f134987f1e7569223136, type: 3}
+    - {fileID: 6787971096985864080, guid: 5e66ead86488f134987f1e7569223136, type: 3}
+    Materials:
+    - {fileID: 2100000, guid: ef2b47f1e24241e4ea229a8157d06432, type: 2}
+    - {fileID: 2100000, guid: fae840309350bdf4ea9756fbd4adc58c, type: 2}
+    - {fileID: 2100000, guid: 6e4364c35c58b9f48baa7c61cbac4bfd, type: 2}
+    - {fileID: 2100000, guid: 8376937b7d2cb9c49a2d2f32fb36c6ef, type: 2}
+    - {fileID: 2100000, guid: 82913faa3d1655b41a510fbc435f9dd5, type: 2}
+    - {fileID: 2100000, guid: 1c567e57790e9ec4d9dfb630a362d2f7, type: 2}
+    - {fileID: 2100000, guid: e916caf92dd5c984289c1c273af11a69, type: 2}
+    Casts: 01010100000000y
+  - Section: PlanetLaser
+    Meshes:
+    - {fileID: 2017301230791477369, guid: 5e66ead86488f134987f1e7569223136, type: 3}
+    - {fileID: 2698870544727503839, guid: 5e66ead86488f134987f1e7569223136, type: 3}
+    - {fileID: -9090476038166392433, guid: 5e66ead86488f134987f1e7569223136, type: 3}
+    - {fileID: 7934399970878717723, guid: 5e66ead86488f134987f1e7569223136, type: 3}
+    - {fileID: -8772504549948437443, guid: 5e66ead86488f134987f1e7569223136, type: 3}
+    - {fileID: -7379731248851400305, guid: 5e66ead86488f134987f1e7569223136, type: 3}
+    Materials:
+    - {fileID: 2100000, guid: b1490bb05dc8c7c4ea832d380662a9ef, type: 2}
+    - {fileID: 2100000, guid: fae840309350bdf4ea9756fbd4adc58c, type: 2}
+    - {fileID: 2100000, guid: 6e4364c35c58b9f48baa7c61cbac4bfd, type: 2}
+    - {fileID: 2100000, guid: 8376937b7d2cb9c49a2d2f32fb36c6ef, type: 2}
+    - {fileID: 2100000, guid: 5e54d8af236884a428bfca73e9993ffc, type: 2}
+    - {fileID: 2100000, guid: c40c55a02f92d4941929ee3682716c5c, type: 2}
+    Casts: 010101000000y
+  - Section: Dicing
+    Meshes:
+    - {fileID: 6292073735671351907, guid: 5e66ead86488f134987f1e7569223136, type: 3}
+    - {fileID: -949476341021082355, guid: 5e66ead86488f134987f1e7569223136, type: 3}
+    - {fileID: -5826124424346482339, guid: 5e66ead86488f134987f1e7569223136, type: 3}
+    - {fileID: 6248612618011678799, guid: 5e66ead86488f134987f1e7569223136, type: 3}
+    - {fileID: -490062761168184772, guid: 5e66ead86488f134987f1e7569223136, type: 3}
+    - {fileID: -3239258596039971187, guid: 5e66ead86488f134987f1e7569223136, type: 3}
+    - {fileID: 4462100102601235761, guid: 5e66ead86488f134987f1e7569223136, type: 3}
+    Materials:
+    - {fileID: 2100000, guid: f104646731b9a8c4bb5ded28a28bafe5, type: 2}
+    - {fileID: 2100000, guid: fae840309350bdf4ea9756fbd4adc58c, type: 2}
+    - {fileID: 2100000, guid: 6e4364c35c58b9f48baa7c61cbac4bfd, type: 2}
+    - {fileID: 2100000, guid: 8376937b7d2cb9c49a2d2f32fb36c6ef, type: 2}
+    - {fileID: 2100000, guid: a6416998bd98c9642a05cb632788c8e0, type: 2}
+    - {fileID: 2100000, guid: 1c567e57790e9ec4d9dfb630a362d2f7, type: 2}
+    - {fileID: 2100000, guid: e33c1151d5503384bb2c1a574bb651df, type: 2}
+    Casts: 01010100000000y

@@ -80,7 +80,7 @@ def mount():
     side = [tuple(polar(a, 0.56))[:2] for a in around(8, PI / 8)]
     p.frame.prism(side, 0.36, at=(m, 0, 0), axis='X', bevel=0.045)
     p.steel.ring(0.24, 0.43, 0.46, at=(m, 0, 0), axis='X', segs=16, bevel=0.03)
-    p.dark.cyl(0.30, 0.464, at=(m - 0.004, 0, 0), axis='X', segs=12)
+    p.dark.cyl(0.30, 0.450, at=(m - 0.011, 0, 0), axis='X', segs=12)
     p.steel.cyl(0.25, 0.30, at=(MOUNT_X - 0.05, 0, 0), axis='X', segs=12)                                 # the journal, out to a shaft that ends short
     p.steel.cyl(0.11, 0.06, at=(m + 0.199, 0, 0), axis='X', segs=6)
     # the drive: from the gearbox behind the frame to a bevel box on the housing
@@ -90,7 +90,7 @@ def mount():
     p.copper.cyl(0.145, 0.10, at=(m, 0, -0.42 - 0.31), segs=10)
     # the guard in front: an armoured nose with hazard paint
     p.dark.prism([(0.36, 0.44), (0.57, 0.24), (0.57, -0.24), (0.36, -0.44), (0.30, -0.36), (0.44, -0.18), (0.44, 0.18), (0.30, 0.36)], 0.42, at=(m, 0, 0), axis='X')
-    for y in (-0.13, 0.13): p.paint.box((0.426, 0.10, 0.10), at=(m, y, 0.53), bevel=0.015)
+    for y in (-0.13, 0.13): p.paint.box((0.436, 0.10, 0.10), at=(m, y, 0.53), bevel=0.015)
 mount()
 
 def link():

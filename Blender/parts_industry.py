@@ -20,7 +20,7 @@ def inlet(p, at, r=0.11, axis='Z'):
     """The power socket on a back plate: a dark collar round a copper contact."""
     n = {'Z': V(0, 0, 1), 'X': V(1, 0, 0), 'Y': V(0, 1, 0)}[axis]
     p.steel.ring(r * 0.62, r, r * 0.4, at=at, axis=axis, segs=12, bevel=r * 0.1)
-    p.copper.cyl(r * 0.63, r * 0.3, at=V(at) - n * (r * 0.03), axis=axis, segs=12)
+    p.copper.cyl(r * 0.63, r * 0.24, at=V(at) - n * (r * 0.03), axis=axis, segs=12)
 
 def slab(b, points, depth, at=(0, 0, 0), axis='Z', bevel=0.0):
     """Builder.prism, but its faces stay flat: the kit's smoothing rounds off a cut corner next to a chamfer. Marked here, cut apart at the end."""
@@ -125,17 +125,17 @@ def assembler():
     for s in SIDES: arm(p, (s * 0.365, -0.36, -0.03), -s * (PI / 2 - 0.40), (-0.02, 0.33), (0.275, 0.085), 1.15)
     slab(p.frame, [(-0.29, -0.36), (0.29, -0.36), (0.29, -0.16), (0.19, -0.06), (-0.19, -0.06), (-0.29, -0.16)], 0.25, at=(0, 0, -0.345), bevel=0.025)   # the third arm's stand
     arm(p, (0, -0.065, -0.335), 0, (0.045, 0.285), (0.395, -0.165), 1.25)
-    p.dark.box((0.40, 0.17, 0.02), at=(0, -0.24, -0.477), bevel=0.006)                 # power and vents on its back
+    p.dark.box((0.40, 0.17, 0.02), at=(0, -0.24, -0.471), bevel=0.006)                 # power and vents on its back
     inlet(p, (0, -0.24, -0.475), 0.075)
     for s in SIDES: p.steel.louvres((s * 0.14, -0.24, -0.487), (0.09, 0, 0), (0, 1, 0), 3, 0.045, 0.018, 0.012)
     for s in SIDES:                                                                    # bins of loose parts in the front corners
         p.dark.box((0.15, 0.09, 0.13), at=(s * 0.355, -0.32, 0.345), bevel=0.012, rot=Matrix.Rotation(s * PI / 4, 3, 'Y'))
-        p.paint.box((0.155, 0.025, 0.135), at=(s * 0.355, -0.30, 0.345), bevel=0.006, rot=Matrix.Rotation(s * PI / 4, 3, 'Y'))
+        p.paint.box((0.160, 0.025, 0.140), at=(s * 0.355, -0.30, 0.345), bevel=0.006, rot=Matrix.Rotation(s * PI / 4, 3, 'Y'))
         for k in SIDES: p.steel.ball(0.03, (s * 0.355 + k * 0.03, -0.27, 0.345 - s * k * 0.03), segs=6)
         p.dark.box((0.012, 0.07, 0.46), at=(s * 0.489, -0.425, 0), bevel=0.004)        # vents along the sides
-        for k in range(5): p.steel.box((0.014, 0.045, 0.02), at=(s * 0.490, -0.425, -0.16 + k * 0.08))
+        for k in range(5): p.steel.box((0.014, 0.045, 0.02), at=(s * 0.493, -0.425, -0.16 + k * 0.08))
     p.dark.box((0.50, 0.06, 0.012), at=(0, -0.425, 0.489), bevel=0.004)
-    for k in range(4): p.paint.box((0.07, 0.035, 0.012), at=(-0.18 + k * 0.12, -0.425, 0.492))
+    for k in range(4): p.paint.box((0.07, 0.035, 0.012), at=(-0.18 + k * 0.12, -0.425, 0.494))
 assembler()
 
 # ------------------------------------------------------------------ Factory: a gantry printing a rocket bell, plated below the hot line and bare ribs above it
@@ -145,7 +145,7 @@ def factory():
     for sx in SIDES:
         for sz in SIDES:
             p.frame.box((0.11, 0.72, 0.11), at=(sx * 0.425, -0.05, sz * 0.425), bevel=0.022)
-            p.dark.box((0.15, 0.06, 0.15), at=(sx * 0.41, -0.365, sz * 0.41), bevel=0.015)
+            p.dark.box((0.15, 0.06, 0.15), at=(sx * 0.41, -0.361, sz * 0.41), bevel=0.015)
         p.frame.box((0.12, 0.10, 0.98), at=(sx * 0.425, 0.335, 0), bevel=0.022)         # the rails the bridge runs on
         p.steel.box((0.045, 0.03, 0.90), at=(sx * 0.425, 0.395, 0), bevel=0.006)
         bar(p.steel, (sx * 0.43, -0.32, -0.36), (sx * 0.43, 0.28, 0.02), 0.03, 0.04)      # braces on the sides
@@ -154,7 +154,7 @@ def factory():
     zb = 0.05                                                                          # the bridge and the work under it
     p.paint.box((0.78, 0.10, 0.15), at=(0, 0.435, zb), bevel=0.02)
     for sx in SIDES:
-        p.dark.box((0.15, 0.09, 0.24), at=(sx * 0.415, 0.442, zb), bevel=0.02)
+        p.dark.box((0.15, 0.09, 0.24), at=(sx * 0.415, 0.4455, zb), bevel=0.02)
         for sz in SIDES: p.steel.cyl(0.028, 0.16, at=(sx * 0.415, 0.42, zb + sz * 0.08), axis='X', segs=8)
     p.dark.box((0.26, 0.13, 0.22), at=(0, 0.41, zb), bevel=0.02)                       # the trolley, and the fork that straddles the work
     p.steel.cyl(0.06, 0.10, at=(0, 0.33, zb), axis='Y', segs=12)
@@ -203,7 +203,7 @@ def electrolysis():
             p.glow.ball(r, (x + s * math.cos(a) * 0.05, y, zc + math.sin(a) * 0.05), segs=7)
         bar(p.frame, (s * 0.41, 0.02, -0.40), (s * 0.41, 0.02, 0.06), 0.08, 0.09, 0.018)    # an arm from the back wall steadies it
         p.frame.box((0.10, 0.10, 0.10), at=(s * 0.41, -0.33, -0.10), bevel=0.018)
-    p.frame.box((0.42, 0.09, 0.12), at=(0, 0.245, zc), bevel=0.02)                      # the beam between them, which gathers the gas
+    p.frame.box((0.42, 0.09, 0.12), at=(0, 0.253, zc), bevel=0.02)                      # the beam between them, which gathers the gas
     p.dark.box((0.33, 0.05, 0.42), at=(0, -0.36, zc + 0.01), bevel=0.012)               # the cell: plates in turn plus and minus, light between them
     p.frame.box((0.33, 0.44, 0.06), at=(0, -0.12, zc - 0.19), bevel=0.012)
     for k in range(5):

@@ -108,9 +108,9 @@ def insulation():
     for side in SIDES[:4]:                               # a cream strap round the middle, buckled front and back
         u, v, n = side
         turn = Matrix((u, v, n)).transposed()
-        p.paint.box((0.80, 0.105, 0.02), at=n * 0.481, bevel=0.006, rot=turn)
+        p.paint.box((0.80, 0.105, 0.02), at=n * 0.478, bevel=0.006, rot=turn)
     for z in (-1, 1):
-        p.steel.box((0.13, 0.135, 0.012), at=(0, 0, z * 0.492), bevel=0.004)
+        p.steel.box((0.13, 0.135, 0.012), at=(0, 0, z * 0.488), bevel=0.004)
         p.dark.box((0.07, 0.07, 0.004), at=(0, 0, z * 0.4975))
 insulation()
 
@@ -134,30 +134,26 @@ def heat_sink():
     for k in range(5): p.paint.box((0.075, 0.05, 0.52), at=((k - 2) * 0.115, 0.465, 0), bevel=0.014)
 heat_sink()
 
-# ------------------------------------------------------------------ Radiator: thin fins in an open cage, red heat pipes running across their front
+# ------------------------------------------------------------------ Radiator: a heavy square base against the ship, and bare fins narrowing outwards from it
+# with red tips: which way it faces has to be plain from every side (the user, 2026-12-24), so nothing frames its front.
 def radiator():
     p = Part("Radiator", tint=(0.46, 0.38, 0.39), paint=(0.82, 0.07, 0.05), budget=4000)
-    for z in (-0.43, 0.43):                                                              # a ring at the back and one at the front
-        for s in (-1, 1):
-            p.frame.box((0.98, 0.11, 0.11), at=(0, s * 0.435, z), bevel=0.028)
-            p.frame.box((0.11, 0.77, 0.11), at=(s * 0.435, 0, z), bevel=0.028)
-    for x in (-0.435, 0.435):
-        for y in (-0.435, 0.435): p.frame.box((0.09, 0.09, 0.77), at=(x, y, 0), bevel=0.022)
-    p.dark.box((0.84, 0.84, 0.08), at=(0, 0, -0.43), bevel=0.015)                         # the back plate the heat comes in through
-    p.dark.box((0.66, 0.86, 0.06), at=(0, 0, -0.34), bevel=0.012)
-    for k in range(9):                                                                    # the fins, from the back plate to the pipes
-        p.steel.prism([(-0.34, -0.43), (0.29, -0.43), (0.37, -0.35), (0.37, 0.35), (0.29, 0.43), (-0.34, 0.43)], 0.022, at=((k - 4) * 0.066, 0, 0), axis='X')
-    for x in (-0.38, 0.38):                                                               # header tanks either side
-        p.paint.cyl(0.07, 0.70, at=(x, 0, 0.30), axis='Y', segs=12)
-        for y in (-0.36, 0.36): p.dark.cyl(0.085, 0.07, at=(x, y, 0.30), axis='Y', segs=12)
-        for y in (-0.12, 0.12): p.steel.cyl(0.078, 0.035, at=(x, y, 0.30), axis='Y', segs=12)
-    for y in (-0.255, -0.085, 0.085, 0.255):                                              # heat pipes out of one tank, across the fins, into the other
-        p.paint.pipe([(-0.38, y, 0.33), (-0.31, y, 0.425), (0.31, y, 0.425), (0.38, y, 0.33)], 0.036, segs=8)
-        for x in (-0.335, 0.335): p.dark.ring(0.03, 0.052, 0.035, at=(x, y, 0.393), segs=10, direction=(-1.0 if x > 0 else 1.0, 0, 1.36))
-    p.steel.bolts([(sx * 0.435, sy * 0.435, 0.488) for sx in (-1, 1) for sy in (-1, 1)], 0.032, 0.014)
+    for s in (-1, 1):                                                                    # the base
+        p.frame.box((0.98, 0.16, 0.25), at=(0, s * 0.41, -0.365), bevel=0.03)
+        p.frame.box((0.156, 0.80, 0.24), at=(s * 0.41, 0, -0.365), bevel=0.03)
+    p.dark.box((0.72, 0.72, 0.17), at=(0, 0, -0.385), bevel=0.015)                        # the plate the heat comes in through
+    for k in range(9):                                                                    # the fins, shorter towards the sides
+        x, tip = (k - 4) * 0.095, 0.40 - max(0, abs(k - 4) - 2) * 0.10
+        p.steel.prism([(-0.32, -0.455), (tip - 0.34, -0.455), (tip, -0.30), (tip, 0.30), (tip - 0.34, 0.455), (-0.32, 0.455)], 0.024, at=(x, 0, 0), axis='X')
+        p.paint.prism([(tip - 0.05, -0.350), (tip + 0.035, -0.300), (tip + 0.035, 0.300), (tip - 0.05, 0.350)], 0.044, at=(x, 0, 0), axis='X')      # its hot tip
+    for s in (-1, 1): p.frame.box((0.84, 0.05, 0.07), at=(0, s * 0.452, -0.06), bevel=0.014)      # combs that hold the fins apart
+    for y in (-0.20, 0.0, 0.20):                                                          # heat pipes: out of the base, through the fins' tips, and back
+        p.paint.pipe([(-0.445, y, -0.28), (-0.445, y, 0.10), (-0.27, y, 0.445), (0.27, y, 0.445), (0.445, y, 0.10), (0.445, y, -0.28)], 0.036, segs=8)
+        for x in (-0.445, 0.445): p.dark.cyl(0.052, 0.05, at=(x * 0.985, y, -0.225), segs=8)
     p.dark.ring(0.08, 0.17, 0.02, at=(0, 0, -0.475), segs=16)                             # back: power inlet and vents
     p.copper.cyl(0.08, 0.014, at=(0, 0, -0.474), segs=12)
-    for x in (-0.27, 0.27): p.steel.louvres((x, 0, -0.475), (0.17, 0, 0), (0, 1, 0), 6, 0.085, thick=0.028, out=0.012)
+    for x in (-0.25, 0.25): p.steel.louvres((x, 0, -0.475), (0.14, 0, 0), (0, 1, 0), 6, 0.085, thick=0.028, out=0.012)
+    p.steel.bolts([(sx * 0.41, sy * 0.41, -0.488) for sx in (-1, 1) for sy in (-1, 1)], 0.036, 0.014)
 radiator()
 
 # ------------------------------------------------------------------ The storage bays: three sealed cargo stores that stand outside in the vacuum. What
@@ -321,7 +317,7 @@ def storage_bay_medium():
         box = on(side)
         for s in (-1, 1):
             box(p.frame, (0.055, 0.80, 0.055), s * 0.31, 0, 0.462, 0.012)
-            for y in (-0.21, 0.21): box(p.dark, (0.075, 0.06, 0.05), s * 0.325, y, 0.47, 0.01)
+            for y in (-0.21, 0.21): box(p.dark, (0.093, 0.06, 0.05), s * 0.322, y, 0.47, 0.01)
     beam_studs(p, SIDES[:4], 1, (-0.31, -0.155, 0.155, 0.31), 0.45, 0.014)
     beam_studs(p, (TOP, BOTTOM), 2, (-0.31, -0.155, 0.155, 0.31), 0.45, 0.014)
     # the vault
@@ -334,7 +330,7 @@ def storage_bay_medium():
             p.steel.rod((s * 0.14, y, 0.470), (s * 0.24, y, 0.470), 0.015, 8)
             box(p.frame, (0.05, 0.06, 0.04), s * 0.25, y, 0.468, 0.008)
     for y in (-0.345, 0.345): box(p.frame, (0.055, 0.07, 0.042), 0, y, 0.471, 0.008)
-    box(p.dark, (0.09, 0.045, 0.02), 0, 0.45, 0.488, 0.005)
+    box(p.dark, (0.09, 0.045, 0.02), 0, 0.45, 0.484, 0.005)
     for x in (-0.02, 0.02): box(lit, (0.026, 0.022, 0.008), x, 0.45, 0.4955, 0.002)
     # shutters on both sides
     for side in (RIGHT, LEFT):
@@ -383,12 +379,12 @@ def storage_bay_large():
         turn = Matrix((u, v, n)).transposed()
         for s in (-1, 1):
             on(side)(p.frame, (0.032, 0.88, 0.05), s * 0.175, 0, 0.460, 0.008)                   # its edges
-            for y in (-0.12, 0.12): p.frame.box((0.26, 0.028, 0.026), at=u * (s * 0.31) + v * y + n * 0.480, bevel=0.006, rot=turn)   # belts that hold the silos in
+            for y in (-0.12, 0.12): p.frame.box((0.26, 0.040, 0.026), at=u * (s * 0.31) + v * y + n * 0.480, bevel=0.006, rot=turn)   # belts that hold the silos in
             if side is not BACK: p.frame.rod(u * (s * 0.185) + v * -0.115 + n * 0.484, u * (s * 0.44) + v * 0.115 + n * 0.484, 0.010, 6)        # and a brace between them
     # front: three vaults, lamps over them
     for y in (-0.29, 0.0, 0.29): vault(p, FRONT, (0, y), 0.139, 0.436)
     box = on(FRONT)
-    box(p.dark, (0.10, 0.036, 0.016), 0, 0.464, 0.490, 0.004)
+    box(p.dark, (0.10, 0.036, 0.016), 0, 0.464, 0.486, 0.004)
     for x in (-0.024, 0.024): box(lit, (0.03, 0.018, 0.008), x, 0.464, 0.4955, 0.002)
     # sides: armoured shutters two high, and a ladder past them
     for side in (RIGHT, LEFT):
@@ -436,7 +432,7 @@ storage_bay_large()
 # ------------------------------------------------------------------ Battery: six big cells standing in a rack, bus bars over their terminals
 def battery():
     p = Part("Battery", tint=(0.33, 0.45, 0.36), paint=(0.10, 0.62, 0.16), glow=(0.15, 1.0, 0.3), budget=4000)
-    p.frame.box((0.98, 0.17, 0.98), at=(0, -0.405, 0), bevel=0.028)                        # the tray
+    p.frame.box((0.98, 0.17, 0.97), at=(0, -0.405, 0), bevel=0.028)                        # the tray
     for x in (-0.44, 0.44):
         for z in (-0.44, 0.44): p.frame.box((0.09, 0.82, 0.09), at=(x, 0.075, z), bevel=0.022)
         p.frame.box((0.09, 0.09, 0.79), at=(x, 0.44, 0), bevel=0.022)
@@ -455,7 +451,7 @@ def battery():
         p.steel.bolts([(x, 0.362, z) for x in (-0.265, 0.0, 0.265)], 0.028, 0.026, axis='Y')
     p.copper.pipe([(0.29, 0.335, 0.21), (0.36, 0.335, 0.14), (0.36, 0.335, -0.14), (0.29, 0.335, -0.19)], 0.025, segs=8)
     for z in (-0.33, 0.35): p.frame.box((0.82, 0.07, 0.05), at=(0, 0.04, z), bevel=0.012)   # the clamp bars
-    p.dark.box((0.66, 0.115, 0.03), at=(0, -0.405, 0.482), bevel=0.008)                     # charge strip, on the front of the tray
+    p.dark.box((0.66, 0.100, 0.03), at=(0, -0.405, 0.4785), bevel=0.008)                     # charge strip, on the front of the tray
     lit = p.piece("Lit", "glow")
     for k in range(5): lit.box((0.095, 0.06, 0.012), at=((k - 2) * 0.12, -0.405, 0.4935), bevel=0.003)
     p.dark.box((0.80, 0.56, 0.05), at=(0, -0.04, -0.455), bevel=0.012)                      # back: plate, power inlet, vents
@@ -483,8 +479,8 @@ def solar_generator():
             for a in (-0.193, 0.193): p.steel.box((0.018, 0.77, 0.008), at=(x + a, y, 0.437))   # the thin collector bars
     for sx in (-1, 1):
         for sy in (-1, 1):
-            p.paint.box((0.27, 0.27, 0.10), at=(sx * 1.36, sy * 1.36, 0.45), bevel=0.035)    # blue corner clamps
-            p.steel.cyl(0.05, 0.012, at=(sx * 1.36, sy * 1.36, 0.492), segs=6)
+            p.paint.box((0.27, 0.27, 0.10), at=(sx * 1.36, sy * 1.36, 0.44), bevel=0.035)    # blue corner clamps
+            p.steel.cyl(0.05, 0.020, at=(sx * 1.36, sy * 1.36, 0.490), segs=6)
             p.steel.cyl(0.035, 0.016, at=(sx * 0.44, sy * 0.44, 0.482), segs=6)
     # the workings on the back
     for s in (-1, 1):
@@ -494,7 +490,7 @@ def solar_generator():
         for sy in (-1, 1):
             p.frame.rod((sx * 1.33, sy * 1.33, 0.26), (sx * 0.46, sy * 0.46, -0.36), 0.065, 8)   # struts from the corners to the hub
             p.dark.box((0.24, 0.24, 0.07), at=(sx * 1.33, sy * 1.33, 0.20), bevel=0.02)
-    p.frame.box((1.14, 1.14, 0.13), at=(0, 0, -0.425), bevel=0.04)                           # the hub: an open cradle
+    p.frame.box((1.14, 1.14, 0.13), at=(0, 0, -0.420), bevel=0.04)                           # the hub: an open cradle
     for sx in (-1, 1):
         for sy in (-1, 1): p.frame.box((0.14, 0.14, 0.58), at=(sx * 0.47, sy * 0.47, -0.08), bevel=0.03)
     p.dark.box((0.72, 0.72, 0.10), at=(0, 0, 0.275), bevel=0.03)
@@ -520,7 +516,7 @@ solar_generator()
 def cockpit():
     p = Part("Cockpit", tint=(0.66, 0.69, 0.74), paint=(0.86, 0.88, 0.92), glow=(0.1, 0.95, 1.0), budget=4000)
     window = p.piece("Window", "window")
-    p.frame.prism([(0.49, -0.30), (0.49, 0.30), (0.30, 0.49), (-0.30, 0.49), (-0.49, 0.30), (-0.49, -0.30), (-0.30, -0.49), (0.30, -0.49)], 0.13, at=(0, 0, -0.43), bevel=0.028)   # the bulkhead against the ship
+    p.frame.prism([(0.49, -0.30), (0.49, 0.30), (0.30, 0.49), (-0.30, 0.49), (-0.49, 0.30), (-0.49, -0.30), (-0.30, -0.49), (0.30, -0.49)], 0.12, at=(0, 0, -0.425), bevel=0.028)   # the bulkhead against the ship
     p.frame.box((0.86, 0.12, 0.74), at=(0, -0.43, 0.0), bevel=0.03)                          # the skid under it
     # the cab: dark inside, glazed on the slope and the front quarters
     top, brow, chin, nose = (-0.30, 0.31), (0.07, 0.31), (0.43, -0.13), (-0.30, -0.13)
@@ -565,7 +561,7 @@ def cockpit():
     for a in around(4, PI / 4): p.steel.rod((math.cos(a) * 0.078, 0.38, -0.20 + math.sin(a) * 0.078), (math.cos(a) * 0.078, 0.452, -0.20 + math.sin(a) * 0.078), 0.012, 6)
     # the back of the bulkhead: a round hatch and vents
     p.dark.ring(0.0 + 0.19, 0.28, 0.02, at=(0, 0, -0.488), segs=20)
-    p.steel.cyl(0.19, 0.012, at=(0, 0, -0.489), segs=20)
+    p.steel.cyl(0.195, 0.012, at=(0, 0, -0.485), segs=20)
     p.dark.box((0.26, 0.04, 0.006), at=(0, 0, -0.497))
     for x in (-0.38, 0.38): p.dark.louvres((x, 0, -0.493), (0.12, 0, 0), (0, 1, 0), 6, 0.09, thick=0.035, out=0.012)
     p.steel.cyl(0.06, 0.012, at=(0, -0.37, -0.49), segs=10)
@@ -617,8 +613,8 @@ def cargo_bay():
     for sx in (-1, 1):
         for sy in (-1, 1):
             for sz in (-1, 1):
-                c = Vector((sx * 4.01, sy * 4.01, sz * 3.995))
-                p.dark.box((0.98, 0.98, 0.97), at=c, bevel=0.14)
+                c = Vector((sx * 4.005, sy * 4.005, sz * 3.995))
+                p.dark.box((0.96, 0.96, 0.97), at=c, bevel=0.14)
                 p.steel.cyl(0.17, 0.02, at=(sx * 4.01, sy * 4.01, sz * 4.488), segs=6)
                 p.steel.cyl(0.17, 0.02, at=(sx * 4.01, sy * 4.49, sz * 3.995), axis='Y', segs=6)
                 p.steel.cyl(0.17, 0.02, at=(sx * 4.49, sy * 4.01, sz * 3.995), axis='X', segs=6)
@@ -626,11 +622,11 @@ def cargo_bay():
                 yellow.box((0.90, 0.90, 0.46), at=(sx * 4.02, sy * 4.02, z), bevel=0.165)
     # the doorway: a yellow frame, dark-striped
     for s in (-1, 1):
-        yellow.box((7.50, 0.27, 0.12), at=(0, s * 3.636, 4.42), bevel=0.035)
-        yellow.box((0.27, 7.0, 0.12), at=(s * 3.636, 0, 4.42), bevel=0.035)
+        yellow.box((7.50, 0.27, 0.12), at=(0, s * 3.636, 4.428), bevel=0.035)
+        yellow.box((0.27, 7.0, 0.12), at=(s * 3.636, 0, 4.428), bevel=0.035)
         for k in (-2.4, -1.2, 0.0, 1.2, 2.4):
-            p.dark.box((0.26, 0.262, 0.008), at=(k, s * 3.636, 4.484))
-            p.dark.box((0.262, 0.26, 0.008), at=(s * 3.636, k, 4.484))
+            p.dark.box((0.26, 0.262, 0.012), at=(k, s * 3.636, 4.492))
+            p.dark.box((0.262, 0.26, 0.012), at=(s * 3.636, k, 4.492))
     # the doors: two halves that squash toward their walls
     for name, s in (("DoorLeft", -1), ("DoorRight", 1)):
         pivot = (s * 3.5, 0, 4)

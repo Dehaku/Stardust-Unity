@@ -28,7 +28,10 @@ smooth sleek shells, no boxes with things stuck on.
 9. **Reads at 30 pixels.** The outline and the big shapes must tell parts apart in the build catalog. Judge the small preview, not a close-up.
 10. **Cheap.** 1 m part: aim for 2,000 to 3,500 triangles, 4,000 at most. 3 m: 6,000 to 9,000. 5 m: 12,000 at most. Hull 250, Reinforced hull 700: ships
     have hundreds. At most 6 pieces (meshes) unless something moves. Small round things need only 6 to 12 sides.
-11. **No two faces in the same plane** (they flicker): stand details out by at least 0.004, or sink them.
+11. **No two faces in the same plane** (they flicker): stand details out by at least 0.005, or sink them. Check each exported file with
+    `Blender/flicker_check.py` (the user saw it on the Grinder's and the Cockpit's backs, 2026-12-24).
+12. **Its direction and its mount are plain** (the user, 2026-12-24). A part that must face a certain way looks different at each end from every side, and the
+    side that sits on the ship is square and flat: a round part touching along a line looks like a loose barrel.
 
 The look came from `Blender/converter_parts.py` and `Blender/tractor_part.py`; both are good to copy from.
 
@@ -50,6 +53,13 @@ The look came from `Blender/converter_parts.py` and `Blender/tractor_part.py`; b
 - Materials are made in Unity (`StardustSceneBuilder`): frame is the part's own material, dark `PartDark`, steel `PartRing`, copper `PartFusionCoil`, yellow
   `PartTerminal`, and so on. The kit's colours are only for previews.
 
+## Buildings (the Celestial Engine's camp, 2026-12-25)
+- The 11 buildings on the engine site's deck are in the same style: `Blender/site_survey.py`, `site_works.py`, `site_power.py` on `site_kit.py` (doors, ladders, railings and a common
+  plinth, which show how big a building is). Metres, base at y 0, +Z away from the hole; each stays in its `SiteLayout.SizeOf` box and under 8,000 triangles.
+- Seen from up to 900 m in a browser, faces must stand out by 0.12: run `flicker_check.py` with `gap=0.1`. The tractor dishes' emitters are at (-9, 0 and 9, 9, 0), the laser's muzzle at y 40.
+- Export to `Models/Site_*.fbx`, then menu Stardust/Build Engine Site Models (`StardustSceneBuilder.EngineSite.cs`: colours; lights are deeper there, or big ones wash out to white).
+  It fills `Resources/EngineSiteModels.asset`. Colliders are the original look's shapes for both looks. Past 1 km `SiteLayout.FarModels` draws the outlines: change it with a model.
+
 ## Glow, Lit and pieces that move
 - `Glow` is shown only while the part works, and is scaled about its own middle: make it symmetrical about that, and put something dark or steel under it to be
   seen when it is off. `Lit` (`part.piece("Lit", "glow")`) is always on. Each part's row says which it has.
@@ -61,7 +71,7 @@ Sizes are 1 x 1 x 1 unless said. "Reach" is how far it may pass its box. Keep th
 | Part | Must have |
 |---|---|
 | Thruster | Bell out of the back; reach back 0.24. `Nozzle`: lit throat ring in the bell (turns red when blocked). Flame starts at z -0.74, 0.2 in radius |
-| PhotonThruster, MooviumThruster | `Nozzle` (dark): the aperture on the back face, about 0.26 in radius at z -0.5 (turns red when blocked), beam leaves there. `Lit`: a lens, may be seen from the front and sides. Moovium is three times as strong: heavier, richer, milky pink |
+| PhotonThruster, MooviumThruster | Photon: a square bolted mount on the front with corner beams out to the block's sides, round only at the back. `Nozzle` (dark): the aperture on the back face, about 0.26 in radius at z -0.5 (turns red when blocked), beam leaves there. `Lit`: a lens, may be seen from the front and sides. Moovium is three times as strong: heavier, richer, milky pink |
 | The three omni-thrusters | The same outlet on all six faces, centred, flush (within 0.5), with an open frame between them. Propellant: small bells, `Nozzle` lit rings. Photon and Moovium: ringed lenses, `Lit`. Puffs of flame 0.17 in radius appear 0.68 out from each face |
 | Gyroscope | Nested gimbal rings round a heavy rotor, open on all sides. `Lit` small |
 | Hyperdrive | Three field coils along Z; `Lit` coils and core; the field cone starts at z 0.5 (0.25 in radius), so an emitter faces front |
@@ -70,7 +80,7 @@ Sizes are 1 x 1 x 1 unless said. "Reach" is how far it may pass its box. Keep th
 | ReinforcedHull | As Hull, heavier: armour, bolts. Frame, dark, steel |
 | Insulation | Quilted blanket and foil (`Foil`, look "foil") in a light frame, no openings needed |
 | HeatSink | A heavy mass of metal with deep slots between plates; `Lit` none |
-| Radiator | Sheds heat through +Z: fins and heat pipes facing front |
+| Radiator | Sheds heat through +Z: a heavy square base at the back, bare fins narrowing to red tips at the front, nothing framing them, so its outward side is plain from anywhere |
 | StorageBay, StorageBayMedium, StorageBayLarge | Sealed stores that stand outside in vacuum: no open shelves, crates or anything loose (the user, 2026-12-23). One family: a heavy frame with thick corners, an amber-sealed vault door on the front, pressure vessels, transfer couplings in the middle of the back, top and bottom so stacks look plumbed together. All fill the same 1 x 1 x 1 box; the detail gets finer with the size. `StorageBay` (tier 1, 1 m): one armoured drum, a round hatch with a locking wheel, couplings on the sides too. `StorageBayMedium` (tiers 2 and 3, 3 to 5 m): an armoured hold behind one octagonal vault door, a pressure bottle in each upright edge, shutters on both sides. `StorageBayLarge` (tiers 4 to 10, 7 to 19 m): four silos in a truss, a spine of three vault doors between them, shutters and a ladder on the sides, a manifold on the back. `Lit`: small green lamps on the front's top beam |
 | Battery | Cells in a rack, terminals and bus bars. `Lit`: a small charge strip |
 | SolarGenerator (3 x 3 x 1) | `Solar` (look "solar"): the cells, across the whole front face, in a frame; workings on the back |

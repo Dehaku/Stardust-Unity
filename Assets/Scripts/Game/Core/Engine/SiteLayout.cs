@@ -216,7 +216,7 @@ public static class SiteLayout
     /// <summary>The shaft from far away, down to the ground.</summary>
     public static SiteShape FarShaft(float depth) => new SiteShape().Lathe(24, (ShaftRadius, -depth, 0), (ShaftRadius, -FlareDepth, 0), (FlareRadius, -DeckThick, 0));
 
-    /// <summary>Every section but the grinder as one plain block at its full height, tagged with its number. Bands: steel, orange, pale, glass, gold.</summary>
+    /// <summary>Every section but the grinder, of the original look, as one plain block at its full height, tagged with its number. Bands: steel, orange, pale, glass, gold.</summary>
     public static SiteShape FarBuildings()
     {
         var shape = new SiteShape();
@@ -237,6 +237,72 @@ public static class SiteLayout
                     int band = s.Section == EngineSection.HomeShipyard ? 1 : s.Section == EngineSection.TractorArray ? 3 : s.Section == EngineSection.Dicing ? 4 : s.Section == EngineSection.VaultFactories ? 2 : 0;
                     shape.Box(band, new Vec3(-s.HalfX, 0f, -s.HalfZ), new Vec3(s.HalfX, h, s.HalfZ));
                     break;
+            }
+        }
+        return shape;
+    }
+
+    /// <summary>
+    /// The same for the open-works industrial models (EngineSiteModels): each building's outline in a few solids. What stands out from another does so by metres, or it
+    /// would flicker. Bands: frame grey, orange, dark, blue, bronze, pink.
+    /// </summary>
+    public static SiteShape FarModels()
+    {
+        const int Frame = 0, Orange = 1, Dark = 2, Blue = 3, Bronze = 4, Pink = 5, round = 10;
+        var shape = new SiteShape();
+        void Block(int band, float x0, float y0, float z0, float x1, float y1, float z1) => shape.Box(band, new Vec3(x0, y0, z0), new Vec3(x1, y1, z1));
+        foreach (SiteSpot s in spots)
+        {
+            if (s.Section == EngineSection.GroundGrinder) continue;
+            shape.Turn = s.Angle; shape.Shift = s.At; shape.Tag = (int)s.Section;
+            float h = s.Height;
+            switch (s.Section)
+            {
+                case EngineSection.SurveyCamp:
+                    Block(Orange, -10f, 0f, -3f, -2f, 5f, 3f);
+                    Block(Frame, 1f, 0f, 1f, 7f, 5f, 5.5f);
+                    Block(Frame, 3f, 0f, -5f, 5f, h, -3f);
+                    break;
+                case EngineSection.Observatory: shape.Lathe(round, (0f, 0f, Frame), (7f, 0f, Frame), (7f, 6.5f, Blue), (4.5f, 11.5f, Blue), (0f, 13f, Blue)); break;
+                case EngineSection.Vault: shape.Lathe(8, (0f, 0f, Frame), (11f, 0f, Frame), (11f, 11f, Frame), (4f, 13.5f, Bronze), (0f, h, Bronze)); break;
+                case EngineSection.Refinery:
+                    Block(Frame, -9.5f, 0f, -2.5f, -4f, h - 2f, 2.5f);
+                    Block(Orange, -3f, 0f, -2.5f, 3f, h, 2.5f);
+                    Block(Frame, 4f, 0f, -2.5f, 9.5f, h - 2f, 2.5f);
+                    break;
+                case EngineSection.VaultFactories:
+                    Block(Frame, -s.HalfX, 0f, -s.HalfZ, s.HalfX, 7f, s.HalfZ);
+                    Block(Orange, 7f, 7f, -5f, 9f, h, -3f);
+                    break;
+                case EngineSection.HomeShipyard:
+                    Block(Dark, -9f, 0f, -7f, 9f, 9f, 7f);
+                    foreach (float z in new[] { -7f, 7f })
+                    {
+                        Block(Frame, -11f, h - 2f, z - 0.8f, 11f, h, z + 0.8f);
+                        foreach (float x in new[] { -10.2f, 10.2f }) Block(Frame, x - 0.7f, 0f, z - 0.7f, x + 0.7f, h - 2f, z + 0.7f);
+                    }
+                    Block(Orange, -2f, h - 1.5f, -6.2f, 2f, h, 6.2f);
+                    break;
+                case EngineSection.TractorArray:
+                    Block(Frame, -s.HalfX, 0f, -2f, s.HalfX, 3f, 2f);
+                    foreach (float x in new[] { -9f, 0f, 9f })
+                    {
+                        shape.Shift = s.At + SiteShape.Turned(new Vec3(x, 0f, 0f), s.Angle);
+                        shape.Lathe(round, (0f, 3f, Frame), (1.2f, 3f, Frame), (3.8f, 9.5f, Blue), (0f, 9.6f, Blue));
+                    }
+                    break;
+                case EngineSection.MooviumThruster: shape.Lathe(round, (0f, 0f, Frame), (6f, 0f, Frame), (5f, h - 1f, Pink), (0f, h, Pink)); break;
+                case EngineSection.MooviumOmniThruster:
+                    Block(Frame, -5.5f, 0f, -5.5f, 5.5f, 4f, 5.5f);
+                    shape.Lathe(8, (0f, 4f, Frame), (4.5f, 4f, Frame), (4.5f, 11f, Pink), (0f, 12f, Pink));
+                    break;
+                case EngineSection.PlanetLaser: shape.Lathe(8, (0f, 0f, Frame), (9f, 0f, Frame), (9f, 6f, Frame), (5.5f, 7f, Bronze), (2f, h, Bronze), (0f, h, Bronze)); break;
+                case EngineSection.Dicing:
+                    Block(Frame, -s.HalfX, 0f, -s.HalfZ, s.HalfX, 3f, s.HalfZ);
+                    Block(Dark, -4f, 3f, -4f, 4f, 12f, 4f);
+                    Block(Bronze, -5.7f, 15f, -5.7f, 5.7f, h, 5.7f);
+                    break;
+                default: Block(Frame, -s.HalfX, 0f, -s.HalfZ, s.HalfX, h, s.HalfZ); break;
             }
         }
         return shape;

@@ -45,6 +45,7 @@ public class EngineSiteShapeTests
         foreach (WheelRow row in SiteLayout.Wheels) Check(SiteLayout.Wheel(row), "wheel");
         Check(SiteLayout.FarDeck(), "far deck");
         Check(SiteLayout.FarBuildings(), "far buildings");
+        Check(SiteLayout.FarModels(), "far models");
         Assert.Greater(Check(SiteLayout.FarShaft(100f), "far shaft", false), 0.0);
     }
 
@@ -53,9 +54,28 @@ public class EngineSiteShapeTests
         Assert.AreEqual(5, SiteLayout.Deck(120f).Bands.Count);
         Assert.AreEqual(4, SiteLayout.FarDeck().Bands.Count);
         Assert.AreEqual(5, SiteLayout.FarBuildings().Bands.Count);
+        Assert.AreEqual(6, SiteLayout.FarModels().Bands.Count);
         foreach (WheelRow row in SiteLayout.Wheels) Assert.AreEqual(2, SiteLayout.Wheel(row).Bands.Count);
-        foreach (SiteShape s in new[] { SiteLayout.Deck(120f), SiteLayout.FarDeck(), SiteLayout.FarBuildings() })
+        foreach (SiteShape s in new[] { SiteLayout.Deck(120f), SiteLayout.FarDeck(), SiteLayout.FarBuildings(), SiteLayout.FarModels() })
             foreach (List<int> band in s.Bands) Assert.Greater(band.Count, 0);
+    }
+
+    [Test] public void BothFarLooksShowEverySectionInsideItsBox()
+    {
+        foreach (SiteShape shape in new[] { SiteLayout.FarBuildings(), SiteLayout.FarModels() })
+        {
+            var tops = new Dictionary<int, float>();
+            for (int i = 0; i < shape.Points.Count; i++)
+            {
+                SiteSpot spot = SiteLayout.Spot((EngineSection)shape.Tags[i]);
+                Vec3 p = SiteShape.Turned(shape.Points[i] - spot.At, -spot.Angle);
+                Assert.LessOrEqual(Math.Abs(p.X), spot.HalfX + 0.01f, spot.Section + " is too wide");
+                Assert.LessOrEqual(Math.Abs(p.Z), spot.HalfZ + 0.01f, spot.Section + " is too deep");
+                Assert.That(p.Y, Is.InRange(-0.001f, spot.Height + 0.01f), spot.Section + " is too tall");
+                tops.TryGetValue(shape.Tags[i], out float top); tops[shape.Tags[i]] = Math.Max(top, p.Y);
+            }
+            Assert.AreEqual(EngineRules.Sections.Count - 1, tops.Count);
+        }
     }
 
     [Test] public void SectionsStandClearOfEachOtherAndOfTheHole()

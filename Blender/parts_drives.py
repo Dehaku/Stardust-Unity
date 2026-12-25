@@ -95,31 +95,33 @@ def thruster():
     p.steel.ring(0.09, 0.16, 0.03, at=(0, 0, -0.34), segs=16)
 thruster()
 
-# ------------------------------------------------------------------ Photon thruster: a laser on an optical bench: round holders on four rods, a bright crystal in the middle
+# ------------------------------------------------------------------ Photon thruster: a laser on an optical bench, a bright crystal in the middle. A square mount
+# bolts it to the ship and four corner beams fill the block out, so it sits flat on its front or its side; only the end the light leaves by is round.
 def photon_thruster():
     p = Part("PhotonThruster", tint=(0.42, 0.41, 0.36), paint=(0.96, 0.78, 0.26), glow=(0.35, 0.68, 1.0), glow_strength=1.2)
     lit = p.piece("Lit", "glow")
-    for s in (-1, 1):                                                                  # the end rings, each with a painted band
-        p.frame.ring(0.35, 0.49, 0.14, at=(0, 0, s * 0.42), segs=24, bevel=0.03)
-        p.paint.lathe([(0.498, s * 0.42 - 0.03), (0.498, s * 0.42 + 0.03), (0.46, s * 0.42)], segs=24)
-        face_ring(p.paint, 0.345, 0.39, s * 0.496, out=s)
-    for a in DIAGONALS:                                                                # the rods, bolted through
-        p.steel.rod(polar(a, 0.415, 0.36), polar(a, 0.415, -0.36), 0.042, 8)
-        p.steel.bolts([polar(a, 0.415, 0.492), polar(a, 0.415, -0.492)], 0.048, 0.015)
-        for z in (0.33, -0.33): p.dark.cyl(0.07, 0.05, at=polar(a, 0.415, z), segs=8)
+    # the mount: a thick square plate, its mating face bolted at the corners round the power inlet
+    holed(p.frame, 0.484, 0.31, 0.17, at=(0, 0, 0.407), cut=0.10, bevel=0.028, lip=0.02)
+    p.dark.cyl(0.32, 0.13, at=(0, 0, 0.39), segs=16)
+    p.steel.bolts([polar(a, 0.52, 0.490) for a in DIAGONALS], 0.05, 0.018)
+    p.steel.ring(0.09, 0.16, 0.04, at=(0, 0, 0.455), segs=16)
+    p.copper.cyl(0.095, 0.03, at=(0, 0, 0.45), segs=12)
+    for a in SIDES: p.paint.box((0.02, 0.50, 0.055), at=polar(a, 0.484, 0.40), rot=turn(a))      # a painted bar on each side of it
+    for a in DIAGONALS:                                                                # the corner beams, bending in to the round end
+        arm(p.frame, a, [(0.45, 0.36), (0.615, 0.36), (0.615, -0.12), (0.49, -0.37), (0.37, -0.37), (0.37, -0.31), (0.49, -0.07)], 0.14, bevel=0.022)
+        p.dark.box((0.02, 0.075, 0.30), at=polar(a, 0.612, 0.09), rot=turn(a))
+    p.frame.ring(0.35, 0.49, 0.14, at=(0, 0, -0.42), segs=24, bevel=0.03)              # the round end, with its painted band
+    p.paint.lathe([(0.498, -0.45), (0.498, -0.39), (0.46, -0.42)], segs=24)
+    face_ring(p.paint, 0.345, 0.39, -0.496, out=-1)
+    p.steel.bolts([polar(a, 0.44, -0.492) for a in DIAGONALS], 0.036, 0.015)
+    for a in DIAGONALS: p.steel.rod(polar(a, 0.36, 0.34), polar(a, 0.36, -0.36), 0.036, 8)      # the optical bench's rods
     for z in (0.20, -0.20):                                                            # two holders ride on them
         p.frame.ring(0.12, 0.25, 0.09, at=(0, 0, z), segs=16, bevel=0.02)
-        for a in DIAGONALS:
-            p.frame.box((0.16, 0.08, 0.06), at=polar(a, 0.30, z), rot=turn(a))
-            p.dark.box((0.13, 0.13, 0.10), at=polar(a, 0.415, z), rot=turn(a))
+        for a in DIAGONALS: p.dark.box((0.20, 0.12, 0.10), at=polar(a, 0.33, z), rot=turn(a))
     # the crystal between the holders, with its flash tubes
-    lit.cyl(0.115, 0.36, segs=6)
-    for a in DIAGONALS: p.steel.rod(polar(a, 0.185, 0.17), polar(a, 0.185, -0.17), 0.02, 6)
-    # the front: a dish round the lens
-    p.dark.lathe([(0, 0.32), (0.36, 0.32), (0.36, 0.45), (0.33, 0.45), (0.23, 0.385), (0, 0.385)], segs=24)
-    p.steel.ring(0.165, 0.225, 0.09, at=(0, 0, 0.415), segs=20, bevel=0.02)
-    lit.dome(0.17, 0.08, at=(0, 0, 0.40), segs=20, rings=2)
-    p.steel.cyl(0.14, 0.10, at=(0, 0, 0.28), segs=12)
+    lit.cyl(0.13, 0.36, segs=6)
+    for a in DIAGONALS: p.steel.rod(polar(a, 0.20, 0.17), polar(a, 0.20, -0.17), 0.02, 6)
+    p.steel.cyl(0.14, 0.12, at=(0, 0, 0.28), segs=12)
     # the back: painted cooling discs, and the aperture the beam leaves by
     for z, r in ((-0.265, 0.24), (-0.315, 0.28)): p.paint.ring(0.10, r, 0.036, at=(0, 0, z), segs=20)
     p.dark.lathe([(0, -0.33), (0.36, -0.33), (0.36, -0.45), (0.33, -0.45), (0.26, -0.42), (0, -0.40)], segs=24)
@@ -225,7 +227,7 @@ def moovium_omni():
     six(p.frame, lambda b: rim(b, 0.18, 0.265, 0.40, 0.496))
     def barrel(b):
         b.lathe([(0, 0.18), (0.15, 0.18), (0.15, 0.39), (0.185, 0.45), (0, 0.42)], segs=14)
-        for a in SIDES: b.box((0.12, 0.11, 0.06), at=polar(a, 0.305, 0.43), rot=turn(a))          # clamps that hold it to the yokes
+        for a in SIDES: b.box((0.12, 0.11, 0.055), at=polar(a, 0.305, 0.4325), rot=turn(a))          # clamps that hold it to the yokes
     six(p.dark, barrel)
     six(p.copper, lambda b: b.lathe([(0.14, 0.225), (0.205, 0.225), (0.205, 0.29), (0.245, 0.30), (0.245, 0.37), (0.14, 0.37)], segs=12))      # windings
     six(lit, lambda b: b.dome(0.15, 0.062, at=(0, 0, 0.43), segs=14, rings=2))
