@@ -4,7 +4,7 @@ using UnityEngine;
 /// <summary>
 /// Draws the Builder drones of the ship's BuilderQueue (the drones are visual only, with no physics, and can't be lost). A drone
 /// launches outward from its bay and curves toward the part along a Bezier arc in the ship's local frame, so it chases the moving ship;
-/// it hovers beside the part while it works, with a thin beam and a spark on the part (which fills in), then flies home. A drone
+/// it hovers beside the part while it works, its beam and spark on the piece it is putting in place (PartAssembler), then flies home. A drone
 /// bringing a removed part home carries a small crate. Out of power the drones hold still with the beam off. Put it on the ship root.
 /// </summary>
 [RequireComponent(typeof(ShipAssembly))]
@@ -100,7 +100,8 @@ public class BuilderDrones : MonoBehaviour
             drone.Beam.enabled = beaming;
             if (beaming)
             {
-                Vector3 end = transform.TransformPoint(job.Part.Center.ToVector3() + Random.insideUnitSphere * 0.15f);
+                PartAssembler pieces = assembly.AssemblerOf(job);
+                if (pieces == null || !pieces.TryWorkPoint(out Vector3 end)) end = transform.TransformPoint(job.Part.Center.ToVector3() + Random.insideUnitSphere * 0.15f); // else it holds the piece in flight
                 drone.Beam.SetPosition(0, tf.position);
                 drone.Beam.SetPosition(1, end);
                 if (drone.Spark != null) { drone.Spark.position = end; drone.Spark.localScale = Vector3.one * Random.Range(0.12f, 0.3f); }

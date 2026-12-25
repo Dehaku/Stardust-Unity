@@ -479,6 +479,7 @@ public sealed class MainMenu : MonoBehaviour
         "Space Stations Creator: station parts",
         "Modular Space Fighter PBR: ship parts",
         "MultiTexture URP: materials",
+        "Artificer (Chris West): ship parts assembling piece by piece",
         "Unity, with the Input System, TextMesh Pro and the Universal Render Pipeline",
     };
 

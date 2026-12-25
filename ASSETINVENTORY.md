@@ -60,6 +60,10 @@ any store asset (models, sounds, music, textures, UI, tools). For sounds, NOISEL
 - **Searches that found nothing usable:** grid-sized ship blocks, reactor models and a finished sun. Those were made in Blender or in code.
 - **Version checks:** the index knows each package's version (Voxelica was 2.0.3.0 against 2.0.6.0 on the store, on 2026-12-03).
 
+- **Artificer (Chris West), 2026-12-25:** the pieces of ship parts flying into place (`PartAssembler`). Only its `Scripts` folder is in, at `Assets/Artificer/Scripts`; the demo is left out
+  because it has a `CameraShake` class that clashes with ours. It needs Unity's Splines package (in the manifest). To install it again: `download_package`, then `import_asset` for each file
+  of its `Scripts` folder with `--target_folder Assets` (it adds the pack's own folders below that).
+
 ## Problems and fixes
 - **"Not initialized":** just after the editor starts, commands answer `not_ready` ("Asset Inventory is not initialized"). Run `open_window`,
   wait 20 s or more, then retry.

@@ -35,7 +35,7 @@ More than one agent works in this project, sometimes at the same time.
   stops, so the font file stays as committed.
 - **What `.gitignore` keeps out** (besides Unity's own: Library, Temp, Logs, UserSettings, `*.csproj`, `*.sln`, `*.log`, `*.unitypackage`):
   - store packs, licensed per seat and not redistributable in this public repo: `Assets/ThirdParty/` (where imported files go),
-    `Assets/Kamgam/`, `Assets/AssetInventory/`, `Assets/Fraktalia/` (Voxelica), `Assets/MultiTexture_URP/`, `Assets/ModularSpaceFighterPBR/`,
+    `Assets/Kamgam/`, `Assets/Artificer/`, `Assets/AssetInventory/`, `Assets/Fraktalia/` (Voxelica), `Assets/MultiTexture_URP/`, `Assets/ModularSpaceFighterPBR/`,
     `Assets/Plugins/`, `Assets/StreamingAssets/` (Voxelica's data) and `Assets/Shaders/GalaxySkyboxControlled.shadergraph` (a copy of SineVFX's);
   - `/Unused/` (pack content moved out of Assets), `Assets/_Recovery/`, `/DevSaves/`, and `/Data/` (Burst output a web build leaves).
   A new store pack's folder goes into `.gitignore` before anything from it is staged.
@@ -157,6 +157,7 @@ More than one agent works in this project, sometimes at the same time.
   strong enough to push the heavy grinder and all it has processed. The **Clamp** ship moves bodies: it goes out, takes small ones and brings them to the
   **Grinder**. New games have two Clamp ships, one on each side of the grinder (2026-12-24). Never write a goal, hint, order or note that sends the Tug after rocks.
 - **Debug options show only with Creative mode on** (2026-12-25), in every build and the editor: the sun's buttons, the Ship catalog's "spawn it built". What one leaves switched on goes back to normal with Creative off.
+- **Builder drones build parts piece by piece** (2026-12-25), with the Artificer asset: PARTSTYLE.md, "Built piece by piece".
 - **Build mode doesn't slow the ship** (2026-12-22): it keeps its drift and spin while you build. Only flight assist, when it is on, brakes it.
 - **New-game starts and The First Hour** (2026-12-22): three starts on the New Game page (Standard, the default; (Almost) Nothing; Fleet), and a goal list for games started that way (older saves have none). **Read FIRSTHOUR.md** before changing a goal, a start, or anything a goal watches.
   Its hints, glows and marks come from `FirstHourGuide`; name a control for it with `GuideTag.Set` (2026-12-24). Goals ask what happened, never who is flown.

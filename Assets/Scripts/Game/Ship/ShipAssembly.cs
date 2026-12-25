@@ -542,16 +542,29 @@ public class ShipAssembly : MonoBehaviour, IPartPanelSource
     {
         using var profileUpdate = ProfileUpdate.Auto();
         if (builder == null || stats == null) return; // a fleet vessel before its design arrives
-        // The drones work; scaffolds fill in as they are built, and a part being taken off reddens.
+        // The drones work: a part goes together or comes apart piece by piece (PartAssembler). One too far away for that fills in, or reddens, as a whole.
         builder.Queue.Update(Time.deltaTime, buildersPowered); // a fleet vessel's unfinished parts wait for the player's drones
         IReadOnlyList<BuildJob> jobs = builder.Queue.Jobs;
         for (int i = 0; i < jobs.Count; i++)
         {
             BuildJob job = jobs[i];
             if (job.Cancelled || job.Carrying || job.Phase == BuildJobPhase.Returning || job.Part == null || !views.TryGetValue(job.Part.Id, out PartView v) || v == null) continue;
+            if (job.Phase == BuildJobPhase.Working && Assemble(job, v)) continue;
             float fraction = job.WorkFraction;
             if (job.IsRemoval) { if (job.Phase == BuildJobPhase.Working) v.SetTint(Color.Lerp(removalFrom, removalTo, fraction)); }
             else v.SetTint(Color.Lerp(scaffoldFrom, scaffoldTo, fraction));
+        }
+
+        for (int i = assemblers.Count - 1; i >= 0; i--)
+        {
+            // A drone that left its work (cancelled, its bay gone, the part knocked off): the part looks as it did before.
+            PartAssembler a = assemblers[i];
+            if (a != null && a.Job.Phase == BuildJobPhase.Working && !a.Job.Cancelled && views.TryGetValue(a.Job.Part.Id, out PartView on) && on != null && on.gameObject == a.gameObject) continue;
+            assemblers.RemoveAt(i);
+            if (a == null || !a.TryGetComponent(out PartView left)) continue;
+            a.End();
+            if (a.Job.Part.Built) left.ShowBuilt();
+            else { left.ShowMaterial(scaffoldMaterial); left.SetTint(scaffoldFrom); }
         }
 
         // Flames follow the throttles.
@@ -569,6 +582,29 @@ public class ShipAssembly : MonoBehaviour, IPartPanelSource
             }
             if (views.TryGetValue(list[i].PartId, out PartView view) && view != null) view.SetFlame(level);
         }
+    }
+
+    readonly List<PartAssembler> assemblers = new List<PartAssembler>();
+
+    /// <summary>The piece by piece look of a drone's work on a part, if it has one now (the drone's beam follows its pieces).</summary>
+    public PartAssembler AssemblerOf(BuildJob job)
+    {
+        for (int i = 0; i < assemblers.Count; i++) if (assemblers[i] != null && assemblers[i].Job == job) return assemblers[i];
+        return null;
+    }
+
+    /// <summary>Shows the drone's work piece by piece. False when it isn't shown that way.</summary>
+    bool Assemble(BuildJob job, PartView view)
+    {
+        PartAssembler a = AssemblerOf(job);
+        if (a == null)
+        {
+            a = PartAssembler.Begin(view, job, transform);
+            if (a == null) return false;
+            assemblers.Add(a);
+        }
+        a.Tick();
+        return true;
     }
 
     static readonly Unity.Profiling.ProfilerMarker ProfileFixedUpdate = new Unity.Profiling.ProfilerMarker("Stardust.ShipAssembly.FixedUpdate");

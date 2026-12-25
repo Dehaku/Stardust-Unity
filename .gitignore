@@ -148,6 +148,8 @@ InitTestScene*.unity*
 /[Aa]ssets/ThirdParty.meta
 /[Aa]ssets/Kamgam/
 /[Aa]ssets/Kamgam.meta
+/[Aa]ssets/Artificer/
+/[Aa]ssets/Artificer.meta
 # Asset-pack content moved out of Assets so it is not imported or built (move it back under Assets/ThirdParty to use it).
 /Unused/
 /[Aa]ssets/Plugins/

@@ -65,6 +65,16 @@ The look came from `Blender/converter_parts.py` and `Blender/tractor_part.py`; b
   seen when it is off. `Lit` (`part.piece("Lit", "glow")`) is always on. Each part's row says which it has.
 - A piece that moves is a mesh of its own with its pivot given: `part.piece("BitSteel", "steel", pivot=(0, 0, 0.26))`, still modelled in place.
 
+## Built piece by piece (2026-12-25)
+- Builder drones put a part together one piece at a time, and take it apart the same way (`PartAssembler`, on the Artificer asset; the flights are `PartAssemblyPath`). The pieces are the
+  solids a model is made of, so **keep every beam, plate and pipe a closed solid of its own** (each `add` in the kit is one): a part made as one welded lump would fly in whole.
+- `PartPieces` cuts the models when Unity imports them, by `PieceSplit`: bolts join what they sit on, and one mesh (one material) gives at most 10 pieces, 39 a part on average. Sub-mesh 0 is
+  still the whole mesh and the pieces are sub-meshes 1 and up on the same vertices, so code that reads a part mesh's triangles must ask for sub-mesh 0 only. After changing how
+  they are cut: menu Stardust/Cut Part Models Into Pieces. The grinder's teeth and the camp's buildings aren't cut.
+- The order is by mesh name: Frame, Dark, Steel, Copper, the rest, then Lit and Glow. The original looks fly in box by box.
+- It is only a look: a part is built when its `BuildJob` says so. At most 8 parts at once, within 300 m of the camera; others fill in as a see-through shape, as before. One part being
+  built costs about 20 to 40 more draw calls. The grinder being taken off keeps the plain look (its rig draws it).
+
 ## Fixed points (what the game hangs on each part)
 Sizes are 1 x 1 x 1 unless said. "Reach" is how far it may pass its box. Keep these exactly; the rest is free.
 

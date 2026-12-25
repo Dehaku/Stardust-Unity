@@ -104,6 +104,53 @@ public class PartView : MonoBehaviour
             return Mathf.Max(0.25f, Mathf.Max(e.x, Mathf.Max(e.y, e.z)));
         }
     }
+    /// <summary>Its pieces are being put together or taken off by a drone (PartAssembler): its own renderers are the assembler's to show.</summary>
+    public bool Assembling
+    {
+        get => assembling;
+        set
+        {
+            if (assembling == value) return;
+            Capture();
+            assembling = value;
+            if (value)
+            {
+                for (int i = 0; i < renderers.Length; i++) { renderers[i].sharedMaterials = original[i]; renderers[i].SetPropertyBlock(null); }
+                overlayApplied = tinted = paintValid = false;
+                if (heatGlow != null) heatGlow.enabled = false;
+            }
+            else { RefreshOverlay(); if (heatGlow != null) ShowHeat(0.5f); }
+        }
+    }
+    bool assembling;
+
+    /// <summary>Whether a drone's work on it can be shown piece by piece (not a part something else draws, as the grinder's rig does).</summary>
+    public bool CanAssemble => visible && !assembling;
+
+    /// <summary>The renderers a drone puts in place: what is drawn of the part now, but for its flame and the grinder's harvest zone.</summary>
+    public void AssemblySources(System.Collections.Generic.List<Renderer> list)
+    {
+        Capture();
+        list.Clear();
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            Renderer r = renderers[i];
+            if (roles[i] != OverlayRole.Paint || !(r is MeshRenderer) || !r.enabled || !r.gameObject.activeInHierarchy) continue;
+            if (r.TryGetComponent(out MeshFilter f) && f.sharedMesh != null && original[i].Length > 0 && original[i][0] != null) list.Add(r);
+        }
+    }
+
+    /// <summary>A renderer's own materials, whatever it is drawn with now.</summary>
+    public Material[] MaterialsOf(Renderer r)
+    {
+        Capture();
+        int i = System.Array.IndexOf(renderers, r);
+        return i >= 0 ? original[i] : r.sharedMaterials;
+    }
+
+    /// <summary>Stops the piece by piece look, if it is on.</summary>
+    void EndAssembly() { if (assembling && TryGetComponent(out PartAssembler a)) a.End(); }
+
     /// <summary>True while the heat overlay is drawing this part (it is built and the overlay is on).</summary>
     public bool OverlayShown => overlayApplied;
 
@@ -175,6 +222,7 @@ public class PartView : MonoBehaviour
     public void ShowMaterial(Material material)
     {
         Capture();
+        EndAssembly();
         overlayApplied = false;
         paintValid = false;
         UpdatePulse();
@@ -190,6 +238,7 @@ public class PartView : MonoBehaviour
     public void ShowBuilt()
     {
         Capture();
+        EndAssembly();
         overlayApplied = false; // the originals come back whole; the overlay is put on again below if it is on
         paintValid = false;
         for (int i = 0; i < renderers.Length; i++) renderers[i].sharedMaterials = original[i];
@@ -209,6 +258,7 @@ public class PartView : MonoBehaviour
     public void SetTint(Color color)
     {
         Capture();
+        if (assembling) return; // its pieces show the work
         tinted = true;
         tintColor = color;
         paintValid = false;
@@ -247,6 +297,7 @@ public class PartView : MonoBehaviour
     /// <summary>Shows each renderer as it should be: all follow SetVisible, except that while the overlay draws the part its Hide renderers are off and the rest are on.</summary>
     void ApplyVisibility()
     {
+        if (assembling) return;
         for (int i = 0; i < renderers.Length; i++) renderers[i].enabled = overlayApplied ? roles[i] != OverlayRole.Hide : visible;
     }
 
@@ -316,7 +367,7 @@ public class PartView : MonoBehaviour
     void RefreshOverlay()
     {
         Capture();
-        bool want = overlayOn && overlayMaterial != null && Part != null && Part.Built;
+        bool want = overlayOn && !assembling && overlayMaterial != null && Part != null && Part.Built;
         if (want == overlayApplied) return;
         overlayApplied = want;
         paintValid = false;
@@ -360,7 +411,7 @@ public class PartView : MonoBehaviour
     /// <summary>Draws the shell: hot colour by Glow, or the shut-down pulse (Pulse 0 to 1).</summary>
     void ShowHeat(float pulse)
     {
-        bool on = !overlayApplied && (shutdown || glow > 0f); // the overlay colours the part itself: no shell on top
+        bool on = !overlayApplied && !assembling && (shutdown || glow > 0f); // the overlay colours the part itself: no shell on top
         if (heatGlow.enabled != on) heatGlow.enabled = on;
         if (!on) return;
         Color colour, emission;
