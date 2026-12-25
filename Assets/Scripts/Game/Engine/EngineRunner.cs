@@ -143,6 +143,8 @@ public sealed partial class EngineRunner : MonoBehaviour
         GiveBlueprint(section);
         Player player = Player.Active;
         if (player == null) return;
+        GameSounds.Interface(GameSounds.EngineSection);
+        Juice.Celebrate(1f, Ui.Gold);
         EngineProject p = Project;
         player.Say($"Celestial Engine: the {d.Name} is done. {d.Gives}.");
         if (p != null && p.StagesDone == d.Stage)

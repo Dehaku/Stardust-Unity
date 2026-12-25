@@ -282,6 +282,7 @@ public static class QuestDesk
     /// <summary>Shows a long toast that a click puts away: a headline with the credits, and as many of these lines as fit.</summary>
     public static void ShowDone(string head, int credits, List<string> lines)
     {
+        Juice.Celebrate(0.75f, Ui.Gold);
         if (credits > 0) head += "   <color=#" + ColorUtility.ToHtmlStringRGB(Ui.Good) + ">+" + N(credits) + " CR</color>";
         string detail = "";
         foreach (string line in lines)

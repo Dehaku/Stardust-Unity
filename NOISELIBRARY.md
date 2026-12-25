@@ -32,9 +32,10 @@ AGENTS.md; this is the detail. Read it before adding, changing or choosing a sou
   - the converter shelves have a power slider, 100 kW to 1 GW (louder and higher with more), and can sweep it on their own.
 - **Picks** are written to `Assets/ThirdParty/NoiseLibrary/Picks.txt`: library, option number, label, source. Older picks for libraries
   since removed stay in the file. After the user picks, remove that shelf from the builder and wire the pick into the game.
-- **Shelves now** (`NoiseShelfKind`): GrinderBite, BeamSplit, Music, AmbientSounds, GasGiant, FusionConverter, FissionConverter, DroneLaunch (all in
-  `NoiseLibraryBuilder.cs`), and the 23 of 2026-12-25 below (`NoiseLibraryBuilder.Game.cs`). The GrinderBite and BeamSplit players are kept for when those sounds
-  are chosen again. Add a new `NoiseShelfKind` at the end only: the scene and Picks.txt keep them.
+- **Shelves now** (`NoiseShelfKind`, all in `NoiseLibraryBuilder.cs`): Music and AmbientSounds, second set (2026-12-25), picked and wired the same day; replace them with the next set asked for. The other kinds and
+  their players are kept for when those sounds are chosen again. Add a new `NoiseShelfKind` at the end only: the scene and Picks.txt keep them.
+- **The second set:** 12 music tracks (8 free ones from Wikimedia Commons, 4 from Industrial Sound FX) and 12 beds (Sci-Fi Game Sound Effects, Shadowy Sci-Fi / Cyberpunk Ambiences
+  Lite). The CC BY tracks (Dreamstate Logic, Kevin MacLeod, KASCHADE) need the artist, the track and the licence on the About page.
 
 ## What was picked (Picks.txt)
 | Sound | Pick | Source |
@@ -46,38 +47,22 @@ AGENTS.md; this is the detail. Read it before adding, changing or choosing a sou
 | Beam split (the Ooze beam's own) | 6 Generator winding down | ithappy Industrial Sound FX |
 | Grinder bite | 1 No bite (just the loop) | none |
 
-- **Still to pick:** the gas giant sound (near or inside one). The shelf has 12 wind, drone and thunder loops (UniStorm and others).
-  After the user picks, wire it in and credit the pack.
-- **Still to pick:** the Fusion converter's and Fission converter's running loops (2026-12-23), 11 candidates each, checked to loop without a gap. The builder
-  evens out their loudness (`Even`, from each file's measured level): give a pick its Gain as its `SoundLevels` volume, and play it with the shelf's
-  `ConverterLevel` and `ConverterPitch`.
-- **Still to pick:** the Transport bay's drone launch (the user asked for the shelf on 2026-12-24): 12 candidates, imported to `DroneLaunch/`. The game plays nothing
-  there today. The shelf plays them from the bay and lets the sound fly off with the drone; wire the pick into `TransportDrones.Launch` the same way.
-- **Still to pick: the sounds the game lacked** (the user, 2026-12-25: "look through the whole project and find places that could benefit from having sounds").
-  23 libraries. Every candidate is evened out inside its library: a pick takes its Gain times the shelf's Volume as its `SoundLevels` volume. Where to wire each pick in:
+- **Picked and wired 2026-12-25.** Names are in `GameSounds`; volumes in `SoundLevels`; labels and files in Picks.txt:
 
-| Library | Plays at | Today |
+| Sound | Pick | Played by |
 |---|---|---|
-| OozeBeam | `OozeBeam`, while it melts | silent |
-| TractorBeam | `ShipAudio` (tractorHum), while `TractorGrip` holds | borrows the tether's hum |
-| Scoop | `ShipAudio`, while the ship's scoops take in gas (`EnvelopeRules`) | silent |
-| GrinderJam | `Grinder`, when the state turns `GrindState.Jammed` | HUD warning only |
-| Anchor | `GrinderAnchor`, when it is dropped or raised | silent |
-| MachineLoop, CraftDone | the ship's `CraftingBay` machines working; a job finished | silent |
-| PartBuilt | `ShipAssembly.PartCompleted` | only the drones are heard |
-| Dock, Undock | `DockGroups`, where it plays `DockThunk`; where a link is let go | synthesized thunk; silent |
-| PartLost | `ShipDamage`, beside `BurstEffect.Spawn` | only the crash |
-| DroneArrive | `TransportDrones`, when one unloads | silent |
-| LowPower | `GameHud.Strip`, `WarnLowPower` | HUD pulse only |
-| Overheat | `ShipHeat.Notice` | message only |
-| FlareWarning, FlareStrike, SunStage | `SunNews` (FlareWarning, FlareStrikes, Stage and Collapsed) | message only |
-| GoalDone | `FirstHourRunner`, when a goal completes | message only |
-| Bought | a blueprint or part bought at a station | silent |
-| WindowOpen | `PartPanels.Opened` and the windows' `SetOpen` | the button's click |
-| EngineSection | `EngineProject.SectionDone` | message only |
-| StationNear | each station, by distance | only the Mining station's intake |
-| CometPass | `CometView`, by distance | silent |
+| OozeBeam, TractorBeam, Scoop, GrinderJam, MachineLoop | Bubbling boiler 2, Power barrier 2, Vacuum hose, Motor stalling, Machine room | `ShipWorkSounds`, at the part |
+| FusionConverter, FissionConverter | Deep energy, Lightning | `ShipWorkSounds` (level and pitch follow power) |
+| Anchor, PartBuilt | Press stamp, Ratchet wrench | `Juice` |
+| CraftDone, PartLost, Overheat | Crafting an item, Blast on metal, Hot metal cooling | `ShipCrafting`, `ShipDamage`, `ShipHeat` |
+| Dock (with DockHiss), Undock | Hatch and hydraulics, Spring release | `DockGroups` |
+| DroneLaunch, DroneArrive | Engine fly-by (leaves with the drone), Landing on metal | `TransportDrones` |
+| LowPower, WindowOpen, Bought, GoalDone | Short alarm, Industrial open, Purchase, Interface success | the HUD, `Juice.WindowOpened`, `Player`, `FirstHourRunner` |
+| FlareWarning, FlareStrike, SunStage, EngineSection | Siren (cut after 7 s), Nuclear blast, Huge blast far off, Energy rising | `SunRunner`, `EngineRunner` |
+| StationNear, CometPass | Sci-fi factory, Frost | `SpaceSounds`, by distance |
+| GasGiant | Stormy wind, with Long thunder rumble "randomly sprinkled in" (the user) | `SpaceSounds`: louder and clearer deeper, about every 26 s, with lightning |
 
+- **The comet is heard only within 500 m** (the user, 2026-12-25: "it shouldn't be heard that far out"). Comets pass 1-2 km off, so it is heard only by flying to one.
 - **Other earlier choices:**
   - the cargo bay doors use Heavy_Steel_Door_Open_V1 and Heavy_SteelDoor_Close_V2, with the animation timed to the sound;
   - the Mining station's intake hums from the industrial pack;
@@ -111,8 +96,9 @@ AGENTS.md; this is the detail. Read it before adding, changing or choosing a sou
   - ambient beds always play, quietly, each crossfading into a random next one over its last 8 s;
   - a random music track fades in every 12 minutes (the interval is in Settings > General) and ducks the beds to 20%;
   - music and beds both go into a history list at the bottom of Settings > Audio, so the user can find a track's name.
-- **Beds:** Sci-fi drones 6, 9 and 13, and Crater (Sci-Fi Game Sound Effects), and Hangar (Space Combat Kit).
-- **Music:** Explore the World (Discovery & Exploration Music Batch), Midnight Shift and Calm Confidence (Industrial Sound FX).
+- **Beds:** Sci-fi drones 6, 7, 9, 10 and 13, Crater and Mystery cave (Sci-Fi Game Sound Effects), and Hangar (Space Combat Kit).
+- **Music:** Explore the World (Discovery & Exploration Music Batch); Midnight Shift, Calm Confidence, Factory Groove, Assembly Line Groove, Factory Floor Groove and Techno City
+  (Industrial Sound FX); Zero Point (Dreamstate Logic), Living Voyage and Impact Lento (Kevin MacLeod), Ambient Truth (Komiku). The louder new ones are turned down to about -22 dBA in `SoundLevels`.
 - **Adding a track:** put the clip at `Resources/Audio/Ambience/<Name>` or `Resources/Audio/Music/<Name>` and add a line to `Beds` or
   `MusicPool`.
 - **Volumes:** Settings > Audio has the ambience volume (default 0.35) and the music volume.

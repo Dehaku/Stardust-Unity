@@ -24,6 +24,7 @@ public class CameraShake : MonoBehaviour
     /// <summary>Shakes the main camera by up to Strength metres, fading out over Seconds.</summary>
     public static void Kick(float strength, float seconds)
     {
+        strength *= Juice.Shake; // Settings > Graphics > Camera shake
         if (strength <= 0f) return;
         if (instance == null)
         {
@@ -34,6 +35,9 @@ public class CameraShake : MonoBehaviour
         instance.strength = Mathf.Min(MaxStrength, instance.strength + strength);
         instance.fade = Mathf.Max(instance.fade, strength / Mathf.Max(0.05f, seconds));
     }
+
+    /// <summary>How hard it shakes now, in metres (JuiceCamera turns the view with it).</summary>
+    public static float Strength => instance != null ? instance.strength : 0f;
 
     /// <summary>A kick that falls off with distance: full within Near metres, nothing beyond Far.</summary>
     public static void KickFrom(Vector3 worldPoint, float strength, float seconds, float near = 5f, float far = 60f)

@@ -60,6 +60,13 @@ public static class ChargeFx
         }
     }
 
+    /// <summary>One spark going its own way.</summary>
+    public static void Spark(Vector3 position, Vector3 velocity, float size, float seconds, Color colour)
+    {
+        if (!Ready) return;
+        Emit(Get(ref sparks, "Charge sparks", AdditiveMaterial, 1200, true, false), position, velocity, size, seconds, colour);
+    }
+
     /// <summary>A shockwave: a see-through shell that swells to EndRadius metres over Seconds while it fades. Removes itself.</summary>
     public static void Shockwave(Vector3 position, float endRadius, float seconds, Color colour)
     {

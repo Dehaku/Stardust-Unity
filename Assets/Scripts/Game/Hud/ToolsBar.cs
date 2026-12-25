@@ -145,6 +145,7 @@ public sealed class ToolsBar : MonoBehaviour
         var pointer = box.gameObject.AddComponent<SlotPointer>();
         pointer.bar = this;
         pointer.index = index;
+        box.gameObject.AddComponent<JuiceButton>();
         s.Root.gameObject.SetActive(false);
         return s;
     }
@@ -235,6 +236,7 @@ public sealed class ToolsBar : MonoBehaviour
         Slot s = slots[(int)slot];
         Look was = s.Shown;
         s.Shown = look;
+        if (s.Painted && look.Active && !was.Active) Juice.Punch(s.Root, 0.16f);
         if (!s.Painted || was.Active != look.Active || was.On != look.On || was.Dim != look.Dim) Paint(s);
         if (!s.Painted || was.Count != look.Count) s.Count.text = look.Count > 1 ? "x" + look.Count : "";
         if (!s.Painted || was.Tag != look.Tag) s.Tag.text = look.Tag ?? "";

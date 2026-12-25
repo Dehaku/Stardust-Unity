@@ -449,6 +449,7 @@ public class ShipAssembly : MonoBehaviour, IPartPanelSource
     {
         if (views.TryGetValue(part.Id, out PartView view) && view != null) view.ShowBuilt();
         Recompute();
+        Juice.PartBuilt(this, part);
         PartCompleted?.Invoke(part);
     }
 

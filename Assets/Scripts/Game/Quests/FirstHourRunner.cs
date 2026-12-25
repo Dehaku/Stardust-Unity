@@ -136,6 +136,8 @@ public sealed partial class FirstHourRunner : MonoBehaviour
 
     static void Announce(FirstHour fh, int reward)
     {
+        GameSounds.Interface(GameSounds.GoalDone);
+        Juice.Celebrate(fh.Done ? 1f : 0.5f, fh.Done ? Ui.Amber : Ui.Accent);
         HudStrip strip = HudStrip.Instance;
         if (strip == null) return;
         if (fh.Done) strip.Toast("THE FIRST HOUR IS DONE  ·  +" + reward.ToString("N0") + " cr", "The Celestial Engine has begun. Its Foundations are next, at the same site.", Ui.Amber, ToastSeconds, true);

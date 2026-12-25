@@ -163,6 +163,8 @@ public sealed class SunRunner : MonoBehaviour
         HudStrip strip = HudStrip.Instance;
         if ((news & SunNews.Stage) != 0 && clock.Stage < headlines.Length)
         {
+            GameSounds.Interface(GameSounds.SunStage);
+            Juice.SunStage(clock.Stage);
             if (strip != null) strip.Toast(headlines[clock.Stage], details[clock.Stage], clock.Stage >= 4 ? new Color(1f, 0.45f, 0.35f) : Ui.Amber, 12f);
             if (clock.Stage == 1) { cardStage = 1; cardAt = Time.unscaledTime + 4f; }
             if (Player.Active != null) Player.Active.Save();
@@ -171,8 +173,15 @@ public sealed class SunRunner : MonoBehaviour
         if ((news & SunNews.FlareWarning) != 0 && FlareMatters(here) && strip != null)
         {
             bool harmless = clock.FlareStrength < FlareRules.HarmlessBelow;
+            GameSounds.Interface(GameSounds.FlareWarning, harmless ? 0.5f : 1f, harmless ? 3f : 7f);
             strip.Toast("SOLAR FLARE IN " + Mathf.CeilToInt((float)clock.FlareIn) + " SECONDS", harmless ? "A harmless one. Look at the sun to watch it erupt" :
                         "A " + FlareRules.Word(clock.FlareStrength) + " one: get behind a planet, a moon or a big rock, or have a Shield generator on", harmless ? Ui.Accent : Ui.Amber, 10f);
+        }
+        if ((news & SunNews.FlareStrikes) != 0 && FlareMatters(here))
+        {
+            float power = Mathf.Clamp01((float)clock.FlareStrength);
+            GameSounds.Interface(GameSounds.FlareStrike, Mathf.Lerp(0.4f, 1f, power));
+            Juice.FlareStrikes(power);
         }
         // The letters wait for a moment with nothing else up, and for a flare to pass.
         if (cardAt < 0f || Time.unscaledTime < cardAt || StoryCard.IsOpen || ConfirmDialog.IsOpen || Pilot.Ship == null || clock.Warning || clock.Striking) return;

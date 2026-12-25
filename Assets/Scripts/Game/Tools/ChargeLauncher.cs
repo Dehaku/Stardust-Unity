@@ -336,6 +336,7 @@ public class ChargeLauncher : MonoBehaviour, IPartPanelSource
         Vector3 pushPoint = body.position + body.rotation * part.localPosition;
         body.AddForceAtPosition(-(body.rotation * localDirection) * (cost * 0.2f * launchSpeed * recoilScale), pushPoint, ForceMode.Impulse);
         CameraShake.Kick(0.04f * Mathf.Pow(u.Blocks, 1f / 3f), 0.2f);
+        Juice.Recoil(ship, 0.6f);
     }
 
     void Play(AudioClip clip, float volume, float pitch)

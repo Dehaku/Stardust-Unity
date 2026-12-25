@@ -147,6 +147,7 @@ public sealed class PartPanels : MonoBehaviour
         panels.Add(panel);
         stack.Raise(panel);
         panel.Root.SetAsLastSibling();
+        Juice.WindowOpened(panel.Root);
         Opened?.Invoke(panel);
         return panel;
     }

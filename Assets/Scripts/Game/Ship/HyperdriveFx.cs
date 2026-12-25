@@ -96,8 +96,8 @@ public class HyperdriveFx : MonoBehaviour
     void OnState(HyperState from, HyperState to)
     {
         if (to == HyperState.Spooling) Shot(spoolClip, 1f);
-        else if (to == HyperState.Engaged && from == HyperState.Spooling) { Shot(engageClip, 1f); CameraShake.Kick(0.2f, 0.5f); }
-        else if (to == HyperState.Dropping) { Shot(dropClip, 1f); if (from == HyperState.Engaged) CameraShake.Kick(0.12f, 0.4f); }
+        else if (to == HyperState.Engaged && from == HyperState.Spooling) { Shot(engageClip, 1f); CameraShake.Kick(0.2f, 0.5f); Juice.Jump(GetComponent<Ship>(), false); }
+        else if (to == HyperState.Dropping) { Shot(dropClip, 1f); if (from == HyperState.Engaged) { CameraShake.Kick(0.12f, 0.4f); Juice.Jump(GetComponent<Ship>(), true); } }
     }
 
     void OnNotice(string text) => Shot(refuseClip, 0.8f);

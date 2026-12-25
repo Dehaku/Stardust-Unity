@@ -95,12 +95,21 @@ public class WindowFrame : MonoBehaviour
     }
 
     void OnEnable() { open.Add(this); TextMemory.Opened(transform); }
-    void OnDisable() { open.Remove(this); TextMemory.Closed(transform); }
+    void OnDisable() { open.Remove(this); TextMemory.Closed(transform); shown = false; }
+
+    /// <summary>It is on the screen: some windows switch their canvas, not themselves. A drawer on the screen's side has its own slide and sound.</summary>
+    bool shown;
+    void NoteShown()
+    {
+        bool on = canvas == null || canvas.enabled;
+        if (on && !shown && view != null && !view.upDownOnly && Time.timeSinceLevelLoad > 1f) Juice.WindowOpened(window);
+        shown = on;
+    }
 
     /// <summary>The window's contents are made by the time it first runs: the edge handles go on top of them.</summary>
     void Start() { foreach (Transform t in grips) t.SetAsLastSibling(); }
 
-    void LateUpdate() => HudArranger.Keep(view);
+    void LateUpdate() { HudArranger.Keep(view); NoteShown(); }
 
     void Handle(string name, Vector2 anchorMin, Vector2 anchorMax, Vector2 side, float thickness, float inset)
     {

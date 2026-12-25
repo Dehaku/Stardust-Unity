@@ -60,6 +60,8 @@ any store asset (models, sounds, music, textures, UI, tools). For sounds, NOISEL
 - **Searches that found nothing usable:** grid-sized ship blocks, reactor models and a finished sun. Those were made in Blender or in code.
 - **Version checks:** the index knows each package's version (Voxelica was 2.0.3.0 against 2.0.6.0 on the store, on 2026-12-03).
 
+- **Feel (More Mountains) 6.4, 2026-12-25:** the springs behind `Juice` (MENUS.md, "Game feel"). In at `Assets/Feel`: MMFeedbacks, MMTools, Skills (its own guides) and the licence, 10 MB.
+  Left out: demos, HDRP, PostProcessing v2, Cinemachine, NiceVibrations, MMVFX and MMDebugMenu. The game needs it to compile, like Voxelica: a fresh clone must import those folders first.
 - **Artificer (Chris West), 2026-12-25:** the pieces of ship parts flying into place (`PartAssembler`). Only its `Scripts` folder is in, at `Assets/Artificer/Scripts`; the demo is left out
   because it has a `CameraShake` class that clashes with ours. It needs Unity's Splines package (in the manifest). To install it again: `download_package`, then `import_asset` for each file
   of its `Scripts` folder with `--target_folder Assets` (it adds the pack's own folders below that).

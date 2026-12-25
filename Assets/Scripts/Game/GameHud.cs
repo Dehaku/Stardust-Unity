@@ -61,6 +61,8 @@ public partial class GameHud : MonoBehaviour
 
     void Start()
     {
+        if (!TryGetComponent<SpaceSounds>(out _)) gameObject.AddComponent<SpaceSounds>();
+        JuiceCamera.Wake();
         if (controlsHint != null) controlsHint.gameObject.SetActive(false);
         RetirePanels();
         Restyle();

@@ -31,7 +31,7 @@ public static partial class NoiseLibraryBuilder
         return e;
     }
 
-    /// <summary>The same, down to the level of its own library's quieter candidates (GameShelves).</summary>
+    /// <summary>The same, down to the level of its own library's quieter candidates.</summary>
     static Entry Even(float target, float level, Entry e)
     {
         e.Gain = Mathf.Min(1f, Mathf.Pow(10f, (target - level) / 20f));
@@ -56,9 +56,8 @@ public static partial class NoiseLibraryBuilder
 
     static IEnumerable<ShelfDef> AllShelves()
     {
-        foreach (ShelfDef d in GameShelves()) yield return d;
         foreach ((NoiseShelfKind kind, string name, string hint, Entry[] entries) in Shelves())
-            yield return new ShelfDef { Kind = kind, Group = "ASKED FOR BEFORE", Name = name, Hint = hint, Entries = entries };
+            yield return new ShelfDef { Kind = kind, Group = "BACKGROUND", Name = name, Hint = hint, Entries = entries };
     }
 
     /// <summary>A second sound played with the first.</summary>
@@ -179,102 +178,39 @@ public static partial class NoiseLibraryBuilder
 
     static IEnumerable<(NoiseShelfKind, string, string, Entry[])> Shelves()
     {
-        yield return (NoiseShelfKind.DroneLaunch, "Transport drone launch",
-            "A Transport bay launching a drone: launches, engine starts, fly-bys and bursts of steam from the owned packs. The sound starts at the bay and flies off with the drone.",
+        yield return (NoiseShelfKind.Music, "Background music, second set",
+            "New candidates (2026-12-25), looped; cycling crossfades. In the game already: Explore the World, Calm Confidence, Midnight Shift.",
             new[]
             {
-                Pack("Robot launch, clean", "Sci-Fi Game Sound Effects", "scifi_robotic_launch_clean.wav"),
-                Pack("Robot launch, long tail", "Sci-Fi Game Sound Effects", "scifi_robotic_launch_tail.wav"),
-                Pack("Energy launch", "Sci-Fi Game Sound Effects", "scifi_energy_particle_launch_01.wav"),
-                Pack("Energy launch, short", "Sci-Fi Game Sound Effects", "scifi_energy_particle_launch_03.wav"),
-                Pack("Small engine start", "Sci-Fi Effects (FORGE3D)", "engine_start_004.wav"),
-                Pack("Small engine start, quicker", "Sci-Fi Effects (FORGE3D)", "engine_start_005.wav"),
-                Pack("Engine fly-by", "Sci-Fi Effects (FORGE3D)", "engine_flyby_001.wav"),
-                Pack("Engine fly-by, longer", "Sci-Fi Effects (FORGE3D)", "engine_flyby_003.wav"),
-                Pack("Missile launch", "Space Combat Kit", "MissileLaunch.wav"),
-                Pack("Blow-torch boost", "Karts Multiplayer (Photon Fusion)", "BoostSFXBlowTorch.wav"),
-                Pack("Steam burst", "Industrial Sound FX", "Steam_Burst_Release_v1.wav"),
-                With(Pack("Airlock, then an energy launch", "Sci-Fi Game Sound Effects", "scifi_mechanism_airlock_01.wav"), "scifi_energy_particle_launch_04.wav"),
+                Even(-27.0f, -28.2f, Pack("Zero Point", "Wikimedia (Dreamstate Logic, CC BY 3.0)", "Dreamstate Logic - Zero Point (space ambient, dark ambient).ogg")),
+                Even(-27.0f, -19.0f, Pack("Living Voyage", "Wikimedia (Kevin MacLeod, CC BY 3.0)", "Kevin MacLeod - Living Voyage.ogg")),
+                Even(-27.0f, -37.0f, Pack("Impact Lento", "Wikimedia (Kevin MacLeod, CC BY 3.0)", "Kevin MacLeod - 06 - Impact Lento.ogg")),
+                Even(-27.0f, -22.2f, Pack("Ambient Hope", "Wikimedia (Komiku, CC0)", "Komiku - 10 - Ambiant Hope.ogg")),
+                Even(-27.0f, -27.2f, Pack("Ambient Truth", "Wikimedia (Komiku, CC0)", "Komiku - 08 - Ambiant Truth.ogg")),
+                Even(-27.0f, -27.2f, Pack("Obscure Technology", "Wikimedia (Komiku, CC0)", "Komiku - 18 - Ambiant Obscur Technology.ogg")),
+                Even(-27.0f, -19.0f, Pack("Space Vamp", "Wikimedia (KASCHADE, CC BY 4.0)", "KASCHADE - 02 - Space Vamp.ogg")),
+                Even(-27.0f, -16.3f, Pack("Melancholia", "Wikimedia (KASCHADE, CC BY 4.0)", "KASCHADE - 11 - Melancholia.ogg")),
+                Even(-27.0f, -25.6f, Pack("Factory Groove", "Industrial Sound FX", "Factory_Groove.wav")),
+                Even(-27.0f, -23.2f, Pack("Assembly Line Groove", "Industrial Sound FX", "Assembly_Line_Groove.wav")),
+                Even(-27.0f, -21.1f, Pack("Factory Floor Groove", "Industrial Sound FX", "Factory_Floor_Groove.wav")),
+                Even(-27.0f, -19.5f, Pack("Techno City", "Industrial Sound FX", "Techno_City.wav")),
             });
-        yield return (NoiseShelfKind.FusionConverter, "Fusion converter",
-            "The Fusion converter running: plasma, energy and engine loops from the owned packs. The Power slider plays it the way the game would, from a trickle to a full gigawatt.",
+        yield return (NoiseShelfKind.AmbientSounds, "Ambient sounds, second set",
+            "New beds (2026-12-25), looped and quiet under everything; cycling crossfades. In the game already: Sci-fi drones 6, 9 and 13, Crater, Hangar.",
             new[]
             {
-                Even(-32.1f, Pack("Plasma drone, subtle", "RPG Magic Sound Effects Pack 3", "RPG3_PlasmaMagic_DroneSubtle02_Loop.wav")),
-                Even(-23.3f, Pack("Plasma drone, big", "RPG Magic Sound Effects Pack 3", "RPG3_PlasmaMagic_DroneEpic01_Loop.wav")),
-                Even(-23.9f, Pack("Plasma beam", "RPG Magic Sound Effects Pack 3", "RPG3_PlasmaMagicEpic3_P5_BeamFull_v2Loop.wav")),
-                Even(-21.6f, Pack("Plasma beam, one layer", "RPG Magic Sound Effects Pack 3", "RPG3_PlasmaMagicEpic3_P5_BeamLayer_Loop.wav")),
-                Even(-34.4f, Pack("Light drone, pulsing", "RPG Magic Sound Effects Pack 3", "RPG3_LightMagic_Drone03Pulsing_Loop.wav")),
-                Even(-31.9f, Pack("Light drone, big", "RPG Magic Sound Effects Pack 3", "RPG3_LightMagic_Drone02Epic_Loop.wav")),
-                Even(-29.4f, Pack("Deep energy (almost all bass)", "Sci-Fi Arsenal", "loop_energy.wav")),
-                Even(-19.4f, Pack("Warp core", "Sci-Fi Effects (FORGE3D)", "engine_inwarp.wav")),
-                Even(-25.6f, Pack("Sci-fi engine 1", "Sci-Fi Game Sound Effects", "scifi_engine_design_stereo_loop_01.wav")),
-                Even(-22.3f, Pack("Sci-fi engine 10", "Sci-Fi Game Sound Effects", "scifi_engine_design_stereo_loop_10.wav")),
-                Even(-29.6f, Pack("Starship room", "Sci-Fi Game Sound Effects", "scifi_amb_starship.wav")),
-            });
-        yield return (NoiseShelfKind.FissionConverter, "Fission converter",
-            "The Fission converter running: hums, crackles, bubbling and motors from the owned packs. The Power slider plays it the way the game would, from a trickle to a full gigawatt.",
-            new[]
-            {
-                Even(-27.1f, Pack("Electrical hum (the tractor and laser hum today)", "Industrial Sound FX", "Electrical_Hum_Loop_v1.wav")),
-                Even(-27.5f, Pack("Boiler room hum", "Industrial Sound FX", "Boiler_Room_Hum_Loop_v1.wav")),
-                Even(-26.1f, Pack("Bubbling boiler", "Industrial Sound FX", "Boiler_Bubble_Loop_v1.wav")),
-                Even(-31.2f, Pack("Welding arc", "Industrial Sound FX", "Welding_Arc_Loop_v1.wav")),
-                Even(-29.4f, Pack("Welding arc 2", "Industrial Sound FX", "Welding_Arc_Loop_v2.wav")),
-                Even(-22.5f, Pack("Generator idling", "Industrial Sound FX", "Generator_Idle_Loop_v1.wav")),
-                Even(-24.7f, Pack("Electric drone, subtle", "RPG Magic Sound Effects Pack 3", "RPG3_ElectricMagic_Drone01Subtle_Loop.wav")),
-                Even(-25.2f, Pack("Electric drone, big", "RPG Magic Sound Effects Pack 3", "RPG3_ElectricMagic_Drone02Epic_Loop.wav")),
-                Even(-20.8f, Pack("Lightning", "Sci-Fi Arsenal", "loop_lightning.wav")),
-                Even(-17.6f, Pack("Sci-fi motor 1", "Sci-Fi Game Sound Effects", "scifi_motor_clean_mono_loop_01.wav")),
-                Even(-16.6f, Pack("Sci-fi motor 4", "Sci-Fi Game Sound Effects", "scifi_motor_clean_mono_loop_04.wav")),
-            });
-        yield return (NoiseShelfKind.Music, "Background music",
-            "Music from the owned music packs (none synthesized), looped; cycling crossfades. The game plays its picks now and then (BackgroundAudio).",
-            new[]
-            {
-                Pack("Limitless", "Discovery & Exploration Music Batch", "Limitless.wav"),
-                Pack("Dream Bigger", "Discovery & Exploration Music Batch", "Dream Bigger.wav"),
-                Pack("Digital Transcendence", "Hybrid Action Music Pack 3", "Epikton - Digital Transcendence.wav"),
-                Pack("Mechanized Monolith", "Hybrid Action Music Pack 3", "Epikton - Mechanized Monolith.wav"),
-                Pack("Acceleration Zone", "Hybrid Action Music Pack 3", "Epikton - Acceleration Zone.wav"),
-                Pack("Calm Confidence", "Industrial Sound FX", "Calm_\u0421onfidence.wav"),
-                Pack("Midnight Shift", "Industrial Sound FX", "Midnight_Shift.wav"),
-                Pack("Quiet Shift", "Industrial Sound FX", "Quiet_Shift.wav"),
-                Pack("Powering Up", "Industrial Sound FX", "Powering_Up.wav"),
-                Pack("Machine Power", "Industrial Sound FX", "Machine_Power.wav"),
-            });
-        yield return (NoiseShelfKind.AmbientSounds, "Ambient sounds",
-            "Background sound beds (not music) from the owned packs: room tones, hums and spaces, looped and quiet under everything; cycling crossfades.",
-            new[]
-            {
-                Pack("Room tone", "Sci-Fi Game Sound Effects", "scifi_amb_roomtone.wav"),
-                Pack("Crater", "Sci-Fi Game Sound Effects", "scifi_amb_crater.wav"),
-                Pack("Cracking", "Sci-Fi Game Sound Effects", "scifi_amb_cracking.wav"),
-                Pack("Alien cave", "Sci-Fi Game Sound Effects", "scifi_amb_alien_cave.wav"),
-                Pack("Small space", "Shadowy Sci-Fi / Cyberpunk Ambiences Lite", "ambience_small_space_05.wav"),
-                Pack("Medium space", "Shadowy Sci-Fi / Cyberpunk Ambiences Lite", "ambience_medium_space_09.wav"),
-                Pack("Long space", "Shadowy Sci-Fi / Cyberpunk Ambiences Lite", "ambience_long_space_13.wav"),
-                Pack("Hangar", "Space Combat Kit", "Ambience_Hangar.wav"),
-                Pack("Electrical hum", "Industrial Sound FX", "Electrical_Hum_Loop_v2.wav"),
-                Pack("Boiler room hum", "Industrial Sound FX", "Boiler_Room_Hum_Loop_v2.wav"),
-                Pack("Black hole", "Magic Effects Pack 5", "BlackHoleSpace.wav"),
-            });
-        yield return (NoiseShelfKind.GasGiant, "Gas giant",
-            "Near and inside a gas giant: winds, storms and deep rumbles from the owned packs, looped. The Depth slider plays it the way the game would, from the muffled edge of the atmosphere to deep in the clouds.",
-            new[]
-            {
-                Pack("Stormy wind", "UniStorm", "Stormy Wind 1.wav"),
-                Pack("Stormy wind, gustier", "UniStorm", "Stormy Wind 2.wav"),
-                Pack("Howling winter wind", "UniStorm", "Winter Wind.wav"),
-                Pack("Steady wind", "HDRP Time Of Day", "Ambient Wind Sound FX.mp3"),
-                Pack("Low wind drone", "RPG Magic Sound Effects Pack 3", "RPG3_WindMagic_Drone01_LowSubtleLoop.wav"),
-                Pack("Dark wind loop", "RPG Magic Sound Effects Pack 3", "RPG3_WindMagic_Drone01_DarkWindLoop.wav"),
-                Pack("Dark swirling wind", "RPG Magic Sound Effects Pack 3", "RPG3_WindMagicMisc_Dark03_Loop.wav"),
-                Pack("Slow-motion wind pad", "RPG Magic Sound Effects Pack 3", "RPG3_DarkMagicEpic_SlowMo_DroneWindPad.wav"),
-                Pack("Underworld drone", "RPG Magic Sound Effects Pack 3", "RPG3_DarkMagic_DroneUnderworld_Loop.wav"),
-                Pack("Magic wind loop", "Magic Spell Sound Effects Pack Vol 1", "Wind Loop 1.wav"),
-                Pack("Long thunder rumble", "HDRP Time Of Day", "Long Thunder Rumble 01 Sound FX.mp3"),
-                Pack("Distant thunder and rain", "HDRP Time Of Day", "Distant Thunder w_ Rain 01 Sound FX.mp3"),
+                Even(-28.0f, -20.1f, Pack("Sci-fi drone 2", "Sci-Fi Game Sound Effects", "scifi_drone_02.wav")),
+                Even(-28.0f, -24.3f, Pack("Sci-fi drone 3", "Sci-Fi Game Sound Effects", "scifi_drone_03.wav")),
+                Even(-28.0f, -20.3f, Pack("Sci-fi drone 4", "Sci-Fi Game Sound Effects", "scifi_drone_04.wav")),
+                Even(-28.0f, -30.4f, Pack("Sci-fi drone 7", "Sci-Fi Game Sound Effects", "scifi_drone_07.wav")),
+                Even(-28.0f, -26.2f, Pack("Sci-fi drone 10", "Sci-Fi Game Sound Effects", "scifi_drone_10.wav")),
+                Even(-28.0f, -25.7f, Pack("Sci-fi drone 12", "Sci-Fi Game Sound Effects", "scifi_drone_12.wav")),
+                Even(-28.0f, -24.8f, Pack("Sci-fi drone 15", "Sci-Fi Game Sound Effects", "scifi_drone_15.wav")),
+                Even(-28.0f, -30.9f, Pack("Mystery cave", "Sci-Fi Game Sound Effects", "scifi_amb_mystery_cave.wav")),
+                Even(-28.0f, -22.5f, Pack("Large room", "Shadowy Sci-Fi / Cyberpunk Ambiences Lite", "ambience_large_room_04.wav")),
+                Even(-28.0f, -22.8f, Pack("Long space", "Shadowy Sci-Fi / Cyberpunk Ambiences Lite", "ambience_long_space_06.wav")),
+                Even(-28.0f, -21.9f, Pack("Medium space", "Shadowy Sci-Fi / Cyberpunk Ambiences Lite", "ambience_medium_space_05.wav")),
+                Even(-28.0f, -18.7f, Pack("Small space", "Shadowy Sci-Fi / Cyberpunk Ambiences Lite", "ambience_small_space_12.wav")),
             });
     }
 }

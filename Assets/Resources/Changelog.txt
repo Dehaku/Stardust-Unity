@@ -4,6 +4,11 @@
 
 # 0.20.0 | 2026-12-25
 - Builder drones now put parts together piece by piece: each beam, pipe and light flies from the drone into its place. Taking a part off runs the other way
+- Nearly 30 new sounds, most for things that were silent: docking, machines, converters, scoops, the Ooze beam, alarms, solar flares, comets, stations and more
+- Eight more music tracks and three more ambient sounds in the background mix
+- Gas giants now sound like a storm: wind that grows as you dive, with thunder and lightning at random
+- The game answers you more: windows and buttons spring, credits count up, goals throw confetti, and hits, shots, docking and warps kick the camera
+- New in Settings > Graphics, Game feel: sliders for the bounces and the camera shake, and a switch for screen flashes
 - Suns, engines and lamps now glow, and shadows between beams and pipes are finer. Settings > Graphics has a switch for each, and one for bounced light
 - In a browser the glow, fine shadows and bounced light all start on. If the game runs slowly in its first two minutes, it says "Optimizing Graphics" and switches them off
 - Drills, grinders and the laser now throw up smoke in the rock's own colour, and a rock coming apart puffs along the cut

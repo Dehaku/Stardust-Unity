@@ -506,6 +506,7 @@ public class DockGroups : MonoBehaviour
         {
             Rigidbody a = BodyOf(id), b = BodyOf(l.Other(id));
             if (a == null || b == null) continue;
+            GameSounds.At(GameSounds.Undock, (a.worldCenterOfMass + b.worldCenterOfMass) * 0.5f, 1f, 1f, 50f);
             Vector3 apart = a.worldCenterOfMass - b.worldCenterOfMass;
             apart = apart.sqrMagnitude > 1e-4f ? apart.normalized : a.transform.forward;
             float total = a.mass + b.mass;
@@ -670,7 +671,13 @@ public class DockGroups : MonoBehaviour
         }
         fleet.MarkDirty();
         Rigidbody dockBody = BodyOf(idE);
-        if (dockBody != null) WorldSound.Play(ProceduralSounds.DockThunk, dockBody.transform.TransformPoint(Vector(DockRules.FaceCentre(armE))), 1f, 1f, 50f, 600f);
+        if (dockBody != null)
+        {
+            Vector3 face = dockBody.transform.TransformPoint(Vector(DockRules.FaceCentre(armE)));
+            WorldSound.Play(SoundBank.Get(GameSounds.Dock, () => ProceduralSounds.DockThunk), face, 1f, 1f, 50f, 600f);
+            GameSounds.At(GameSounds.DockHiss, face, 1f, 1f, 50f);
+            Juice.Docked(face, idE == fleet.Roster.PilotedId || idO == fleet.Roster.PilotedId || Graph.SameGroup(idE, fleet.Roster.PilotedId));
+        }
         Ship player = Pilot.Ship;
         if (player != null) player.Assembly.Announce($"Docked: {fleet.NameOf(idE)} with {fleet.NameOf(idO)}");
     }

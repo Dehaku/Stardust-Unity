@@ -38,7 +38,7 @@ MonoBehaviour:
     serializedVersion: 2
     m_Bits: 1073741823
   stripSettings: {fileID: 11400000, guid: fa2b159bbd2076848b81202f5ae651c9, type: 2}
-  defaultLensDirtTexture: {fileID: 2800000, guid: 0bd567658bec947d2b4d2877ccb0faa7, type: 3}
+  defaultLensDirtTexture: {fileID: 0}
   defaultFlareTexture: {fileID: 2800000, guid: 93092410bbc6f4ccba773578db5832d9, type: 3}
   stripBeautifyTonemappingACES: 0
   stripBeautifyTonemappingACESFitted: 0

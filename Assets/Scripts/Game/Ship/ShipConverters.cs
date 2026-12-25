@@ -32,6 +32,20 @@ public class ShipConverters : MonoBehaviour, IPartPanelSource
     /// <summary>What a converter is doing (null before its first step).</summary>
     public ConverterRun RunOf(ShipPart part) => part != null && runs.TryGetValue(part.Id, out ConverterRun r) ? r : null;
 
+    /// <summary>How hard the hardest-running converter of a kind runs, 0 to 1 of full power, and where it is on the ship (for its sound).</summary>
+    public float HardestRun(PartKind kind, out Vector3 centre)
+    {
+        float best = 0f;
+        centre = Vector3.zero;
+        foreach (ShipPart p in converters)
+        {
+            if (p.Kind != kind || !runs.TryGetValue(p.Id, out ConverterRun run)) continue;
+            float share = Mathf.Clamp01(run.PowerKW / Mathf.Max(1f, ConverterRules.PowerAt(kind, p.Tier)));
+            if (share > best) { best = share; centre = p.Center.ToVector3(); }
+        }
+        return best;
+    }
+
     void FixedUpdate()
     {
         if (converters.Count == 0 || assembly == null || vessel == null || vessel.Record == null) return;

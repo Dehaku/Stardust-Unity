@@ -34,6 +34,9 @@ public sealed class BackgroundAudio : MonoBehaviour
         new Track { Name = "SciFiDrone13", Title = "Sci-fi drone 13", Pack = "Sci-Fi Game Sound Effects" },
         new Track { Name = "Crater", Title = "Crater", Pack = "Sci-Fi Game Sound Effects" },
         new Track { Name = "Hangar", Title = "Hangar", Pack = "Space Combat Kit" },
+        new Track { Name = "SciFiDrone07", Title = "Sci-fi drone 7", Pack = "Sci-Fi Game Sound Effects" },
+        new Track { Name = "SciFiDrone10", Title = "Sci-fi drone 10", Pack = "Sci-Fi Game Sound Effects" },
+        new Track { Name = "MysteryCave", Title = "Mystery cave", Pack = "Sci-Fi Game Sound Effects" },
     };
 
     static readonly Track[] MusicPool =
@@ -41,6 +44,14 @@ public sealed class BackgroundAudio : MonoBehaviour
         new Track { Name = "ExploreTheWorld", Title = "Explore the World", Pack = "Discovery & Exploration Music Batch" },
         new Track { Name = "MidnightShift", Title = "Midnight Shift", Pack = "Industrial Sound FX" },
         new Track { Name = "CalmConfidence", Title = "Calm Confidence", Pack = "Industrial Sound FX" },
+        new Track { Name = "ZeroPoint", Title = "Zero Point", Pack = "Dreamstate Logic" },
+        new Track { Name = "LivingVoyage", Title = "Living Voyage", Pack = "Kevin MacLeod" },
+        new Track { Name = "ImpactLento", Title = "Impact Lento", Pack = "Kevin MacLeod" },
+        new Track { Name = "AmbientTruth", Title = "Ambient Truth", Pack = "Komiku" },
+        new Track { Name = "FactoryGroove", Title = "Factory Groove", Pack = "Industrial Sound FX" },
+        new Track { Name = "AssemblyLineGroove", Title = "Assembly Line Groove", Pack = "Industrial Sound FX" },
+        new Track { Name = "FactoryFloorGroove", Title = "Factory Floor Groove", Pack = "Industrial Sound FX" },
+        new Track { Name = "TechnoCity", Title = "Techno City", Pack = "Industrial Sound FX" },
     };
 
     public const float CrossfadeSeconds = 8f, FirstFadeInSeconds = 6f, MusicFadeSeconds = 6f, MusicDuck = 0.2f,
@@ -55,6 +66,9 @@ public sealed class BackgroundAudio : MonoBehaviour
     public static float MusicIntervalSeconds => Mathf.Max(1f, MusicEveryMinutes) * 60f;
     /// <summary>The Music volume setting, 0 to 1 (GameSettings keeps it; default 0.6).</summary>
     public static float MusicVolume = 0.6f;
+
+    /// <summary>How deep in a gas giant's storm the listener is, 0 to 1 (SpaceSounds sets it): the beds step back for its wind.</summary>
+    public static float Storm;
 
     static readonly List<BackgroundEntry> history = new List<BackgroundEntry>();
     /// <summary>Beds and music that have started, newest first, at most 30.</summary>
@@ -144,7 +158,7 @@ public sealed class BackgroundAudio : MonoBehaviour
     int lastBed = -1, lastMusic = -1;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() { instance = null; history.Clear(); }
+    static void ResetStatics() { instance = null; history.Clear(); Storm = 0f; }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     static void Boot()
@@ -195,7 +209,7 @@ public sealed class BackgroundAudio : MonoBehaviour
 
         duck = Mathf.MoveTowards(duck, music.Playing ? MusicDuck : 1f, Time.unscaledDeltaTime * (1f - MusicDuck) / 3f);
         float k = stopping ? stopK : 1f;
-        foreach (Voice b in beds) Tick(b, Volume, duck * k);
+        foreach (Voice b in beds) Tick(b, Volume, duck * k * (1f - 0.85f * Mathf.Clamp01(Storm)));
         if (Tick(music, MusicVolume, k)) musicDue = Mathf.Max(musicDue, now + LateGapSeconds); // finished: the next is due no sooner than 30 s on
         if (newest != null && newest.State != VState.Playing) newest = null;
     }

@@ -278,6 +278,7 @@ public static partial class Ui
         colors.selectedColor = Color.white; colors.disabledColor = new Color(0.5f, 0.5f, 0.5f, 1f); colors.colorMultiplier = 1.5f;
         b.colors = colors;
         b.navigation = new Navigation { mode = Navigation.Mode.None };
+        rt.gameObject.AddComponent<JuiceButton>();
         TMP_Text text = Label(rt, label, size, Text, UiWeight.SemiBold, TextAlignmentOptions.Midline);
         text.rectTransform.Stretch(8f, 0f, 8f, 0f);
         text.overflowMode = TextOverflowModes.Ellipsis;

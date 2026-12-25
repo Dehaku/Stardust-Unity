@@ -34,8 +34,8 @@ public static class GameSettings
     public static event Action Changed;
 
     public static SettingOption Quality, Msaa, ShadowDistance, FrameCap;
-    public static SettingFloat AutosaveEvery, MusicEvery, RenderScale, GlowStrength, MasterVolume, AmbienceVolume, MusicVolume, Steer, Orbit, MapOrbit;
-    public static SettingBool Autosave, Shadows, Glow, FineShadows, BouncedLight, VSync, FullScreen, InvertY, HudBottom, PacedGc, OriginalParts, BodyBumps, BodyMacro, BodyCavity, BodySpaceLight, BodyGlints, BodyIceSheen, BodyFreshCuts;
+    public static SettingFloat AutosaveEvery, MusicEvery, RenderScale, GlowStrength, GameFeel, CameraShakes, MasterVolume, AmbienceVolume, MusicVolume, Steer, Orbit, MapOrbit;
+    public static SettingBool Autosave, Shadows, Glow, FineShadows, BouncedLight, ScreenFlashes, VSync, FullScreen, InvertY, HudBottom, PacedGc, OriginalParts, BodyBumps, BodyMacro, BodyCavity, BodySpaceLight, BodyGlints, BodyIceSheen, BodyFreshCuts;
 
     static float saveAt = -1f;
     static bool syncKeys;
@@ -47,7 +47,7 @@ public static class GameSettings
         Provider = null; Store = null; Controls = null; Changed = null;
         Quality = null; Msaa = null; ShadowDistance = null; FrameCap = null;
         AutosaveEvery = null; Autosave = null; MusicEvery = null; RenderScale = null; MasterVolume = null; AmbienceVolume = null; MusicVolume = null; Steer = null; Orbit = null; MapOrbit = null;
-        GlowStrength = null; Glow = null; FineShadows = null; BouncedLight = null;
+        GameFeel = null; CameraShakes = null; ScreenFlashes = null; GlowStrength = null; Glow = null; FineShadows = null; BouncedLight = null;
         Shadows = null; VSync = null; FullScreen = null; InvertY = null; HudBottom = null; PacedGc = null; OriginalParts = null;
         BodyBumps = null; BodyMacro = null; BodyCavity = null; BodySpaceLight = null; BodyGlints = null; BodyIceSheen = null; BodyFreshCuts = null;
         saveAt = -1f; syncKeys = false; runner = null;
@@ -129,6 +129,10 @@ public static class GameSettings
         Glow = s.GetOrCreateBool("graphics.glow", PictureEffects.GlowDefault, G(GraphicsGroup), new GetSetConnection<bool>(() => PictureEffects.Glow, v => PictureEffects.Glow = v), Provider);
         GlowStrength = s.GetOrCreateFloat("graphics.glowStrength", 1f, G(GraphicsGroup), new GetSetConnection<float>(() => PictureEffects.GlowStrength, v => PictureEffects.GlowStrength = v), Provider);
         BouncedLight = s.GetOrCreateBool("graphics.bouncedLight", PictureEffects.BouncedLightDefault, G(GraphicsGroup), new GetSetConnection<bool>(() => PictureEffects.BouncedLight, v => PictureEffects.BouncedLight = v), Provider);
+        // Game feel (Juice): bounces, bursts and glows; the camera's kicks; bright flashes on their own, for players they bother.
+        GameFeel = s.GetOrCreateFloat("graphics.gameFeel", 1f, G(GraphicsGroup), new GetSetConnection<float>(() => Juice.Bounce, v => Juice.Bounce = v), Provider);
+        CameraShakes = s.GetOrCreateFloat("graphics.cameraShake", 1f, G(GraphicsGroup), new GetSetConnection<float>(() => Juice.Shake, v => Juice.Shake = v), Provider);
+        ScreenFlashes = s.GetOrCreateBool("graphics.screenFlashes", true, G(GraphicsGroup), new GetSetConnection<bool>(() => Juice.Flashes, v => Juice.Flashes = v), Provider);
         if (!Web)
         {
             FrameCap = Option(s, "graphics.frameCap", 0, GraphicsGroup,

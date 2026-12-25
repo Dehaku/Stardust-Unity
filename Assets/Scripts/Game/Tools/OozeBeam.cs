@@ -432,6 +432,19 @@ public class OozeBeam : MonoBehaviour, IPartPanelSource
         }
     }
 
+    /// <summary>A beam of this ship is melting something now, and where its emitter is in the ship's space (for its sound).</summary>
+    public bool MeltingAt(out Vector3 emitter)
+    {
+        emitter = Vector3.zero;
+        foreach (Unit u in list)
+        {
+            if (u.Body == null || u.View == null || u.State != Stage.Melting) continue;
+            emitter = u.Part.Center.ToVector3();
+            return true;
+        }
+        return false;
+    }
+
     void MakeBeam(Unit u)
     {
         var go = new GameObject("Ooze beam");

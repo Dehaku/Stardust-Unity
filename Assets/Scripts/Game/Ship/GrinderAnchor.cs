@@ -45,6 +45,7 @@ public sealed class GrinderAnchor : MonoBehaviour
             Engage();
         }
         else Release();
+        if (ship != null) Juice.Anchored(ship, anchored);
         if (ship != null && ship.Record != null) ship.Record.Anchored = anchored;
         return true;
     }

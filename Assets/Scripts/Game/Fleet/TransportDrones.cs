@@ -77,6 +77,7 @@ public class TransportDrones : MonoBehaviour
         float loaded = onlyMatter >= 0 ? drone.LoadOne(hold, (Matter)onlyMatter, maxMass) : drone.Load(hold, maxMass);
         if (!(loaded > 0f)) return 0f;
         drones.Add(drone);
+        launched.Add(drone.Id);
         return loaded;
     }
 
@@ -151,6 +152,7 @@ public class TransportDrones : MonoBehaviour
     bool Arrive(TransportDrone d)
     {
         FleetManager fleet = FleetManager.Active;
+        GameSounds.At(GameSounds.DroneArrive, WorldOrigin.ToUnity(d.Position), 0.8f, Random.Range(0.95f, 1.05f));
         UnloadTarget dest = d.Destination;
         if (dest.Kind == UnloadKind.Engine) return ArriveAtEngine(d, fleet);
         if (dest.Kind == UnloadKind.Station)
@@ -223,12 +225,28 @@ public class TransportDrones : MonoBehaviour
             {
                 t = MakeView();
                 views[d.Id] = t;
+                if (launched.Remove(d.Id)) { t.position = WorldOrigin.ToUnity(d.Position); PlayLaunch(t); }
             }
             t.position = WorldOrigin.ToUnity(d.Position);
             float size = Mathf.Lerp(0.8f, 2.2f, Mathf.Clamp01((d.Tier - 1) / 4f));
             t.localScale = Vector3.one * size;
             t.Rotate(0f, 90f * Time.deltaTime, 0f, Space.Self);
         }
+    }
+
+    /// <summary>Drones sent off since the last frame: each view starts with the fly-by, which goes with it.</summary>
+    readonly HashSet<int> launched = new HashSet<int>();
+
+    static void PlayLaunch(Transform view)
+    {
+        AudioClip clip = GameSounds.Clip(GameSounds.DroneLaunch);
+        if (clip == null) return;
+        AudioSource s = view.gameObject.AddComponent<AudioSource>();
+        ShipSound.Make3D(s);
+        s.playOnAwake = false;
+        s.clip = clip;
+        s.volume = SoundLevels.Of(clip);
+        s.Play();
     }
 
     Transform MakeView()

@@ -35,7 +35,7 @@ More than one agent works in this project, sometimes at the same time.
   stops, so the font file stays as committed.
 - **What `.gitignore` keeps out** (besides Unity's own: Library, Temp, Logs, UserSettings, `*.csproj`, `*.sln`, `*.log`, `*.unitypackage`):
   - store packs, licensed per seat and not redistributable in this public repo: `Assets/ThirdParty/` (where imported files go),
-    `Assets/Kamgam/`, `Assets/Artificer/`, `Assets/AssetInventory/`, `Assets/Fraktalia/` (Voxelica), `Assets/MultiTexture_URP/`, `Assets/ModularSpaceFighterPBR/`,
+    `Assets/Kamgam/`, `Assets/Artificer/`, `Assets/Feel/`, `Assets/AssetInventory/`, `Assets/Fraktalia/` (Voxelica), `Assets/MultiTexture_URP/`, `Assets/ModularSpaceFighterPBR/`,
     `Assets/Plugins/`, `Assets/StreamingAssets/` (Voxelica's data) and `Assets/Shaders/GalaxySkyboxControlled.shadergraph` (a copy of SineVFX's);
   - `/Unused/` (pack content moved out of Assets), `Assets/_Recovery/`, `/DevSaves/`, and `/Data/` (Burst output a web build leaves).
   A new store pack's folder goes into `.gitignore` before anything from it is staged.
@@ -135,6 +135,8 @@ More than one agent works in this project, sometimes at the same time.
 - **Prices** (2026-12-22): each step of making (material, then part) is 1.2x its inputs, a rare material 10x more; stations sell at 1x and buy at 0.8x. A part's price is worked out from its
   recipe and Mass (`Economy.PartPrice`): never type one in. The Towing tether is made of ordinary matter so it stays cheap, not PARTS.md's Moovium.
 - **Glow, fine shadows and bounced light** (2026-12-25, `PictureEffects`): every such effect has its own on/off setting, and the web build starts with all three on: `GraphicsOptimizer` switches them off when the first two minutes of play run below 60 fps. Read MENUS.md, "Picture effects", before adding a camera, a sun or another effect.
+- **Game feel** (2026-12-25: "juice up the game with the Feel asset"): everything that bounces, kicks the camera, glows round the screen or throws confetti goes through
+  `Juice` (`Assets/Scripts/Game/Juice`), never straight to Feel (only `JuiceRig` and `JuiceCamera` use it) or to the camera. Say what happened (`Juice.Docked`), and keep the three settings working. MENUS.md, "Game feel".
 - **Solar systems** (2026-12-24, `SolarSystem`, `SolarSystems`): one star to a 390 km cell, with planets, moons round planets and giants, an asteroid belt and gas giants, all in one plane and none
   of it moving; loose asteroid fields everywhere else. Only for galaxies made since then: their seed is marked (`SolarSystems.Uses(seed)`) and an older save keeps its galaxy exactly, so
   both ways must keep working. Ask the layouts (`StarLayout`, `GasGiantLayout`, `BigBodyLayout.Around`), never loop cells yourself. Two tests pin what each kind of seed makes: if one fails, saves would change.

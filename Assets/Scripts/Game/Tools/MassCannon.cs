@@ -346,6 +346,7 @@ public class MassCannon : MonoBehaviour, IPartPanelSource
 
         if (u.View != null) u.View.Fired(u.Cycle.RecoverSeconds);
         CameraShake.Kick(shotShake * Mathf.Pow(u.Blocks, 1f / 3f), shotShakeSeconds);
+        Juice.Recoil(ship, Mathf.Min(2f, Mathf.Pow(u.Blocks, 1f / 3f)));
         Play(boomSource, boom, boomVolume, boomPitch * Random.Range(0.95f, 1.05f));
         Play(clackSource, clack, clackVolume, Random.Range(0.9f, 1.05f));
         u.Vented = false;

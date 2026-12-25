@@ -91,10 +91,19 @@ the main menu's background scenes in VIGNETTES.md, and the First Hour goal list 
     saved. 57, not 60, because a healthy game on a 60 Hz screen measures 59. The 5 s after loading or being away are not judged. It acts once: an effect the player puts back on stays on.
     Reset to defaults on the Graphics page lets it watch again from the next start.
   - Both renderers (`PC_Renderer`, `Mobile_Renderer`) hold the three features; menu Stardust/Set Up Picture Effects puts them back. The camera's own post-processing stays off: turning it on changes the whole look.
+  - **The editor writes to three settings files by itself**, once each time an effect pack is added or a part of Beautify is switched on or off: `DefaultVolumeProfile.asset` (Unity adds every
+    installed effect to it, switched to neutral values) and both renderers (Beautify clears the textures of what `BeautifyStrip` leaves out). Commit the result with that change; it then stays put.
   - The nebula is up to ten times white, so it would glow over everything. `SkyCap.shader` holds the sky at white while Glow is on. The sky writes a depth near 0.95 of the far plane, so the cap sits
     at 0.9: solid things must be drawn nearer than that (`MostDrawFraction` is 0.8).
   - The map's camera and the part pictures' camera sit on layers 31 and 30, which the features skip. A new camera that must stay plain goes on one of them.
   - A sun made after a scene has loaded calls `PictureEffects.LightSuns`.
+- **Game feel** (2026-12-25, `Assets/Scripts/Game/Juice`), three settings: Bounces and bursts, Camera shake (0 to 150%), Screen flashes. Built on Feel's springs (More Mountains, ASSETINVENTORY.md).
+  - `Juice` has one method for each thing that happens (Docked, PartLost, Crash, Jump, Recoil, Celebrate, Warning, HoldFull...); a new spot gets a call there. It never touches forces or time.
+  - `JuiceRig` puts sizes on last thing in the frame and takes them off at the start of the next, so HudArranger never sees or saves a window's bounce. The screen glow is a canvas at order 9, under the HUD.
+  - `JuiceCamera` tips and widens the view only while the camera draws, so aiming, the HUD's markers and HyperdriveFx never see it (markers stay still while the view kicks).
+  - Feel's own post-processing shakers can't work here: the camera's post-processing is off.
+  - Every `Ui.Button` has a `JuiceButton`. A window pops in and plays its sound by itself (`WindowFrame.NoteShown`).
+  - Credits (`HudStrip.Credits.cs`) count to their new value, with the change on a small plate that rises off the strip.
 - **Changes** apply and save at once, and each page has Reset to defaults.
 - **Esc:** the map, build mode, a part panel, an open dropdown or a text field get Esc first.
 - **Tests:** settings are PlayerPrefs, which Dev Saves doesn't move. Put back anything a test changes (AGENTS.md).

@@ -387,6 +387,7 @@ public partial class HoldDrawer : MonoBehaviour
         if (!open) listOpen = false;
         Prefs.SetInt(OpenPref, open ? 1 : 0);
         Prefs.Save();
+        if (open) GameSounds.Interface(GameSounds.WindowOpen, 0.7f);
         if (open) { freshDot = false; if (tabDot != null) tabDot.gameObject.SetActive(false); }
     }
 

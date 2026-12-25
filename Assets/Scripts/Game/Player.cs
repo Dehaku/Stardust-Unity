@@ -402,6 +402,7 @@ public class Player : MonoBehaviour
             default: return Refuse($"Can't afford {name}: {price:N0} cr (have {State.Credits:N0})");
         }
         Notice?.Invoke($"Bought {name} -{price:N0} cr");
+        GameSounds.Interface(GameSounds.Bought);
         Save();
         return true;
     }
@@ -475,6 +476,7 @@ public class Player : MonoBehaviour
             default: return Refuse($"Can't afford the {name} blueprint: {price:N0} cr (have {State.Credits:N0})");
         }
         Notice?.Invoke($"Bought the {name} blueprint -{price:N0} cr");
+        GameSounds.Interface(GameSounds.Bought);
         Save();
         return true;
     }
@@ -501,6 +503,7 @@ public class Player : MonoBehaviour
             case ShopResult.CannotAfford: return Refuse($"Can't afford {name}: {MatterShop.Cost(matter, Math.Min(mass, cargo.Free), markup):N0} cr (have {State.Credits:N0})");
         }
         Notice?.Invoke($"Bought {bought:0} {name} -{MatterShop.Cost(matter, bought, markup):N0} cr");
+        GameSounds.Interface(GameSounds.Bought);
         Save();
         return true;
     }

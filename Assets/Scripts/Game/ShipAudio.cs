@@ -57,6 +57,7 @@ public class ShipAudio : MonoBehaviour
         foreach (AudioClip clip in new[] { thrusterLoop, tractorHum, tractorReel, sellChime, questChime, storageFullBlip, dockBlip, latchClick, releaseHiss, errorBlip })
             if (clip != null && clip.loadState == AudioDataLoadState.Unloaded) clip.LoadAudioData();
         ship = GetComponent<Ship>();
+        if (!TryGetComponent<ShipWorkSounds>(out _)) gameObject.AddComponent<ShipWorkSounds>();
         tractor = GetComponent<TowingTether>();
         grindSource = MakeSource("Grinder", true);
         thrusterSource = MakeSource("Thruster loop", true);
@@ -110,11 +111,11 @@ public class ShipAudio : MonoBehaviour
     void OnSold(SaleReceipt receipt) => PlayOnce(sellChime);
     void OnBodyDelivered(BodyReceipt receipt) { if (receipt.Kind != DeliveryKind.Ground) PlayOnce(receipt.Kind == DeliveryKind.Quest ? questChime : sellChime); }
     void OnQuestCompleted(BodyReceipt receipt) { } // BodyDelivered already played the quest chime
-    void OnStorageFilled() => PlayOnce(storageFullBlip);
+    void OnStorageFilled() { PlayOnce(storageFullBlip); if (ship != null && ship.IsPiloted) Juice.HoldFull(); }
     void OnDockReady() => PlayOnce(dockBlip);
     void OnRefused() => PlayOnce(errorBlip);
-    void OnAttached(AsteroidBody body) => PlayWorld(latchClick);
-    void OnDetached(string reason) => PlayWorld(releaseHiss);
+    void OnAttached(AsteroidBody body) { PlayWorld(latchClick); Juice.Grip(ship, true); }
+    void OnDetached(string reason) { PlayWorld(releaseHiss); Juice.Grip(ship, false); }
 
     /// <summary>A chime for the player (only the ship they fly plays it).</summary>
     void PlayOnce(AudioClip clip)
@@ -174,8 +175,8 @@ public class ShipAudio : MonoBehaviour
         bool latched = tractor != null && tractor.Latched;
         float humTarget = latched ? 0.3f + 0.7f * tractor.Tension : 0f;
         bool grips = ship.Beam != null && ship.Beam.Holding;
-        if (grips != gripped) { gripped = grips; PlayWorld(grips ? latchClick : releaseHiss); }
-        if (grips && ship.Beam.Powered) humTarget = Mathf.Max(humTarget, 0.35f + 0.65f * ship.Beam.Effort); // the tether's hum, until the beam gets its own
+        if (grips != gripped) { gripped = grips; PlayWorld(grips ? latchClick : releaseHiss); Juice.Grip(ship, grips); }
+        if (grips && ship.Beam.Powered && GameSounds.Clip(GameSounds.TractorBeam) == null) humTarget = Mathf.Max(humTarget, 0.35f + 0.65f * ship.Beam.Effort); // no beam sound (ShipWorkSounds) in this copy: the tether's hum
         tractorLevel = Mathf.Lerp(tractorLevel, humTarget, t);
         Drive(tractorSource, tractorHum, tractorLevel, tractorVolume, tractorPitch);
 

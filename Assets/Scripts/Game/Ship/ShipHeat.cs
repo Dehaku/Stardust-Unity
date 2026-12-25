@@ -331,6 +331,7 @@ public class ShipHeat : MonoBehaviour, IShipHeat, IPartPanelSource
                 if (pair.Value > 1) sb.Append(" x").Append(pair.Value);
             }
             Notice?.Invoke($"Too hot, shut down: {sb}");
+            if (ship != null && ship.IsPiloted) { GameSounds.Interface(GameSounds.Overheat, 1f, 3f, 3f); Juice.Warning(Ui.Amber, 0.8f); }
         }
         else if (back > 0 && announced.Count == 0) Notice?.Invoke("Everything has cooled and is back on");
     }

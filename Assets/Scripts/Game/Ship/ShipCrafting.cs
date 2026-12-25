@@ -37,7 +37,11 @@ public class ShipCrafting : MonoBehaviour, IPartPanelSource
         bay.SetupOf = OwnSetupOf;
         bay.PartStateOf = p => player != null && player.Record != null && p != null ? player.Record.Parts.Get(p) : null;
         bay.CanBuild = CanBuild;
-        bay.PartMade = p => QuestDesk.State?.Jobs.NotePartMade(p); // craft orders count what the player's Factories make
+        bay.PartMade = p =>
+        {
+            QuestDesk.State?.Jobs.NotePartMade(p); // craft orders count what the player's Factories make
+            GameSounds.At(GameSounds.CraftDone, transform.position);
+        };
     }
 
     /// <summary>The player owns the part's blueprint (in Creative mode, every one).</summary>

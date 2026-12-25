@@ -13,12 +13,24 @@ MonoBehaviour:
   m_Name: SoundLevels
   m_EditorClassIdentifier: Assembly-CSharp::SoundLevels
   Levels:
+  - Name: AmbientTruth
+    Volume: 1
+    Note: BackgroundAudio
+  - Name: Anchor
+    Volume: 0.61
+    Note: Assets/ThirdParty/Resources/Audio (GameSounds)
   - Name: Angle_Grinder_Cut_Metal_v1
     Volume: 1
     Note: Ship.prefab ShipAudio.grinderBite
+  - Name: AssemblyLineGroove
+    Volume: 1
+    Note: BackgroundAudio
   - Name: Blowtorch_Flame_Loop_v1
     Volume: 1
     Note: Ship.prefab ShipAudio.thrusterLoop
+  - Name: Bought
+    Volume: 0.442
+    Note: Assets/ThirdParty/Resources/Audio (GameSounds)
   - Name: CalmConfidence
     Volume: 1
     Note: Assets/ThirdParty/Resources/Audio/Music/CalmConfidence.wav
@@ -31,6 +43,12 @@ MonoBehaviour:
   - Name: ClampLatch
     Volume: 1
     Note: Assets/ThirdParty/Resources/Audio/ClampLatch.wav
+  - Name: CometPass
+    Volume: 1
+    Note: Assets/ThirdParty/Resources/Audio (GameSounds)
+  - Name: CraftDone
+    Volume: 1
+    Note: Assets/ThirdParty/Resources/Audio (GameSounds)
   - Name: CrashMetal
     Volume: 1
     Note: Assets/ThirdParty/Resources/Audio/CrashMetal.wav
@@ -40,12 +58,27 @@ MonoBehaviour:
   - Name: Crater
     Volume: 1
     Note: Assets/ThirdParty/Resources/Audio/Ambience/Crater.wav
+  - Name: Dock
+    Volume: 1
+    Note: Assets/ThirdParty/Resources/Audio (GameSounds)
+  - Name: DockHiss
+    Volume: 0.8
+    Note: Assets/ThirdParty/Resources/Audio (GameSounds)
+  - Name: DroneArrive
+    Volume: 1
+    Note: Assets/ThirdParty/Resources/Audio (GameSounds)
+  - Name: DroneLaunch
+    Volume: 1
+    Note: Assets/ThirdParty/Resources/Audio (GameSounds)
   - Name: Electrical_Hum_Loop_v1
     Volume: 1
     Note: Ship.prefab ShipAudio.tractorHum
   - Name: Electric_Motor_Run_Loop_v1
     Volume: 1
     Note: Ship.prefab ShipAudio.grinderLoop
+  - Name: EngineSection
+    Volume: 0.912
+    Note: Assets/ThirdParty/Resources/Audio (GameSounds)
   - Name: ExploreTheWorld
     Volume: 1
     Note: Assets/ThirdParty/Resources/Audio/Ambience/ExploreTheWorld.wav
@@ -58,12 +91,42 @@ MonoBehaviour:
   - Name: explosion_rocket3
     Volume: 1
     Note: Ship.prefab ChargeLauncher.tuning.boom
+  - Name: FactoryFloorGroove
+    Volume: 0.9
+    Note: BackgroundAudio
+  - Name: FactoryGroove
+    Volume: 1
+    Note: BackgroundAudio
+  - Name: FissionConverter
+    Volume: 0.347
+    Note: Assets/ThirdParty/Resources/Audio (GameSounds)
+  - Name: FlareStrike
+    Volume: 0.531
+    Note: Assets/ThirdParty/Resources/Audio (GameSounds)
+  - Name: FlareWarning
+    Volume: 0.507
+    Note: Assets/ThirdParty/Resources/Audio (GameSounds)
+  - Name: FusionConverter
+    Volume: 0.933
+    Note: Assets/ThirdParty/Resources/Audio (GameSounds)
   - Name: Gear_Click_Heavy_v1
     Volume: 1
     Note: Ship.prefab ShipAudio.latchClick
+  - Name: GiantThunder
+    Volume: 1
+    Note: Assets/ThirdParty/Resources/Audio (GameSounds)
+  - Name: GiantWind
+    Volume: 1
+    Note: Assets/ThirdParty/Resources/Audio (GameSounds)
+  - Name: GoalDone
+    Volume: 0.861
+    Note: Assets/ThirdParty/Resources/Audio (GameSounds)
   - Name: GrinderGrind
     Volume: 1
     Note: Assets/ThirdParty/Resources/Audio/GrinderGrind.wav
+  - Name: GrinderJam
+    Volume: 0.525
+    Note: Assets/ThirdParty/Resources/Audio (GameSounds)
   - Name: Hangar
     Volume: 1
     Note: Assets/ThirdParty/Resources/Audio/Ambience/Hangar.wav
@@ -76,6 +139,9 @@ MonoBehaviour:
   - Name: Hydraulic_Hiss_v1
     Volume: 1
     Note: Ship.prefab ShipAudio.releaseHiss
+  - Name: ImpactLento
+    Volume: 1
+    Note: BackgroundAudio
   - Name: Jackhammer_Concrete_Loop_v1
     Volume: 1
     Note: Ship.prefab DrillWork.loop
@@ -85,15 +151,45 @@ MonoBehaviour:
   - Name: LaserSplitTool
     Volume: 1
     Note: Assets/ThirdParty/Resources/Audio/LaserSplitTool.wav
+  - Name: LivingVoyage
+    Volume: 0.71
+    Note: BackgroundAudio
+  - Name: LowPower
+    Volume: 0.412
+    Note: Assets/ThirdParty/Resources/Audio (GameSounds)
+  - Name: MachineLoop
+    Volume: 0.631
+    Note: Assets/ThirdParty/Resources/Audio (GameSounds)
   - Name: MidnightShift
     Volume: 1
     Note: Assets/ThirdParty/Resources/Audio/Music/MidnightShift.wav
+  - Name: MysteryCave
+    Volume: 1
+    Note: BackgroundAudio
+  - Name: OozeBeam
+    Volume: 0.646
+    Note: Assets/ThirdParty/Resources/Audio (GameSounds)
+  - Name: Overheat
+    Volume: 0.556
+    Note: Assets/ThirdParty/Resources/Audio (GameSounds)
+  - Name: PartBuilt
+    Volume: 1
+    Note: Assets/ThirdParty/Resources/Audio (GameSounds)
+  - Name: PartLost
+    Volume: 0.432
+    Note: Assets/ThirdParty/Resources/Audio (GameSounds)
   - Name: SciFiDrone06
     Volume: 1
     Note: Assets/ThirdParty/Resources/Audio/Ambience/SciFiDrone06.wav
+  - Name: SciFiDrone07
+    Volume: 1
+    Note: BackgroundAudio
   - Name: SciFiDrone09
     Volume: 1
     Note: Assets/ThirdParty/Resources/Audio/Ambience/SciFiDrone09.wav
+  - Name: SciFiDrone10
+    Volume: 1
+    Note: BackgroundAudio
   - Name: SciFiDrone13
     Volume: 1
     Note: Assets/ThirdParty/Resources/Audio/Ambience/SciFiDrone13.wav
@@ -112,9 +208,24 @@ MonoBehaviour:
   - Name: scifi_mechanism_power_barrier_01
     Volume: 1
     Note: Ship.prefab HyperdriveFx.dropClip
+  - Name: Scoop
+    Volume: 1
+    Note: Assets/ThirdParty/Resources/Audio (GameSounds)
   - Name: SonarDeep
     Volume: 1
     Note: synthesized
+  - Name: StationNear
+    Volume: 0.861
+    Note: Assets/ThirdParty/Resources/Audio (GameSounds)
+  - Name: SunStage
+    Volume: 0.851
+    Note: Assets/ThirdParty/Resources/Audio (GameSounds)
+  - Name: TechnoCity
+    Volume: 0.75
+    Note: BackgroundAudio
+  - Name: TractorBeam
+    Volume: 1
+    Note: Assets/ThirdParty/Resources/Audio (GameSounds)
   - Name: UI_Access_Denied_v1
     Volume: 1
     Note: Ship.prefab ShipAudio.storageFullBlip
@@ -130,6 +241,9 @@ MonoBehaviour:
   - Name: UI_Success_v1
     Volume: 1
     Note: Ship.prefab ShipAudio.questChime
+  - Name: Undock
+    Volume: 1
+    Note: Assets/ThirdParty/Resources/Audio (GameSounds)
   - Name: WarpEnd
     Volume: 1
     Note: Assets/ThirdParty/Resources/Audio/WarpEnd.wav
@@ -142,3 +256,9 @@ MonoBehaviour:
   - Name: Winch_Hoist_Loop_v1
     Volume: 1
     Note: Ship.prefab ShipAudio.tractorReel
+  - Name: WindowOpen
+    Volume: 0.832
+    Note: Assets/ThirdParty/Resources/Audio (GameSounds)
+  - Name: ZeroPoint
+    Volume: 1
+    Note: BackgroundAudio

@@ -16,7 +16,7 @@ using UnityEngine.UI;
 /// GameHud (GameHud.Strip.cs) reads the ship and fills it in a few times a second. The strip is fixed: the HUD arranger doesn't move it.
 /// It keeps no world position.
 /// </summary>
-public sealed class HudStrip : MonoBehaviour
+public sealed partial class HudStrip : MonoBehaviour
 {
     /// <summary>The bar's height in canvas units (1920 x 1080 reference).</summary>
     public const float BarHeight = 42f;
@@ -661,6 +661,7 @@ public sealed class HudStrip : MonoBehaviour
         toastUntil = Time.unscaledTime + seconds;
         toastRect.gameObject.SetActive(true);
         toastGroup.alpha = 1f;
+        Juice.PopIn(toastRect, 0.8f);
     }
 
     /// <summary>A click on a clickable toast: it fades away now.</summary>
@@ -689,6 +690,7 @@ public sealed class HudStrip : MonoBehaviour
     {
         if (!placed || placedAtBottom != AtBottom) Place();
         TickPowerAlarm();
+        TickCredits();
         // The bar needs 1920 canvas units across: on a screen narrower than 16:9 the canvas matches the width, else the usual half and half of the HUD.
         float match = Screen.width * 9f < Screen.height * 16f ? 0f : 0.5f;
         if (!Mathf.Approximately(scaler.matchWidthOrHeight, match)) scaler.matchWidthOrHeight = match;

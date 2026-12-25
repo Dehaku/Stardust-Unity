@@ -28,6 +28,10 @@ public sealed partial class SettingsMenu
         SliderSwitchRow(list, r, "Glow", "Suns, engines and beams glow, with richer colour.", GameSettings.GlowStrength, GameSettings.Glow,
                         SettingsMath.GlowMin, SettingsMath.GlowMax, SettingsMath.GlowStep, Whole);
         SwitchRow(list, r, "Bounced light", web ? "Lit surfaces light what is near them. Costs the most speed." : "Lit surfaces light what is near them. Costs speed.", GameSettings.BouncedLight);
+        Header(list, "GAME FEEL");
+        SliderRow(list, r, "Bounces and bursts", "Springy buttons and windows, screen glows, sparks and confetti.", GameSettings.GameFeel, 0f, 1.5f, 0.05f, Whole);
+        SliderRow(list, r, "Camera shake", "How hard hits, blasts, shots and jumps move the view. 0% keeps it still.", GameSettings.CameraShakes, 0f, 1.5f, 0.05f, Whole);
+        SwitchRow(list, r, "Screen flashes", "The whole screen lights up for a moment: lightning, blasts, jumps and solar flares.", GameSettings.ScreenFlashes);
         Header(list, "ROCK AND ICE");
         SwitchRow(list, r, "Rock surface detail", "Grain, cracks and pits on asteroids and moons.", GameSettings.BodyBumps);
         SwitchRow(list, r, "Rock colour variation", "Weathered patches that break up repeating textures.", GameSettings.BodyMacro);

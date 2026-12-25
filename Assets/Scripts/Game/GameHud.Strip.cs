@@ -78,9 +78,7 @@ public partial class GameHud
 
     void StripCredits(PlayerState state)
     {
-        stripSb.Clear();
-        stripSb.Append("<b>").Append(state.Credits.ToString("N0", Culture)).Append("</b> <size=70%><color=#").Append(Hex(accent)).Append(">CR</color></size>");
-        HudStrip.Put(strip.Credits, stripSb.ToString());
+        strip.SetCredits(state.Credits, state, accent);
     }
 
     void StripHold()
@@ -114,7 +112,10 @@ public partial class GameHud
         int was = powerWarnedFor == ship ? powerWarned : 0;
         powerWarnedFor = ship;
         powerWarned = power.Capacity > 0f ? HudStripRules.PowerWarningAfter(was, net, power.Fraction) : 0; // a ship with no battery has none to warn of
-        if (powerWarned > was) strip.WarnPower(powerWarned >= 2 ? "VERY LOW POWER" : "LOW POWER", PowerAlarmSeconds);
+        if (powerWarned <= was) return;
+        strip.WarnPower(powerWarned >= 2 ? "VERY LOW POWER" : "LOW POWER", PowerAlarmSeconds);
+        GameSounds.Interface(GameSounds.LowPower);
+        Juice.Warning(Ui.Bad, powerWarned >= 2 ? 1f : 0.6f);
     }
 
     void StripPower()

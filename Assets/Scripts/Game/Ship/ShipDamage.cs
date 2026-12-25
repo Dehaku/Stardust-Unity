@@ -77,6 +77,8 @@ public class ShipDamage : MonoBehaviour
             Vector3 size = part.Footprint.ToVector3();
             if (!owner.DestroyPart(part, made)) continue;
             if (burstPrefab != null) BurstEffect.Spawn(burstPrefab, where, Mathf.Max(size.x, Mathf.Max(size.y, size.z)), velocity);
+            GameSounds.At(GameSounds.PartLost, where, 1f, Random.Range(0.92f, 1.06f));
+            Juice.PartLost(owner, where);
             made.Clear();
         }
     }
@@ -123,6 +125,7 @@ public class ShipDamage : MonoBehaviour
         float pitch = Mathf.Lerp(1.12f, 0.88f, strength) * Random.Range(0.95f, 1.05f);
         WorldSound.Play(rock ? SoundBank.CrashRock : SoundBank.CrashMetal, point, volume, pitch, 40f, 600f);
         if (rock && strength > 0.35f) WorldSound.Play(SoundBank.CrashMetal, point, volume * 0.5f, pitch * 1.1f, 40f, 600f); // the hull takes it too
+        Juice.Crash(point, strength, collision.relativeVelocity);
     }
 
     const float CrashMinSpeed = 2.5f;
