@@ -111,9 +111,17 @@ mergeInto(LibraryManager.library, {
     } catch (err) { give(''); }
   },
 
-  // The loading screen (TemplateData/loading.js in the web template): what the game does now, and that its menu shows. A page without one ignores both.
-  StardustWeb_Stage: function (namePtr) {
-    if (window.stardustLoading) window.stardustLoading.stage(UTF8ToString(namePtr >>> 0));
+  // The loading screen (TemplateData/loading.js in the web template), for LoadingStage.cs: opened again for a game, what the game does now and how far it is,
+  // and that it can go. A page without one ignores them; opening then says 0, and the game draws its own.
+  StardustWeb_LoadingOpen: function (whatPtr, firstPtr) {
+    var page = window.stardustLoading;
+    return page && page.again && page.again(UTF8ToString(whatPtr >>> 0), UTF8ToString(firstPtr >>> 0)) ? 1 : 0;
+  },
+  StardustWeb_Stage: function (namePtr, place) {
+    if (window.stardustLoading) window.stardustLoading.stage(UTF8ToString(namePtr >>> 0), place);
+  },
+  StardustWeb_LoadingNote: function (notePtr, bar) {
+    if (window.stardustLoading && window.stardustLoading.note) window.stardustLoading.note(UTF8ToString(notePtr >>> 0), bar);
   },
   StardustWeb_Ready: function () {
     if (window.stardustLoading) window.stardustLoading.ready();

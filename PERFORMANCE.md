@@ -79,9 +79,15 @@ What the web page shows from its first moment to the main menu (2026-12-25; the 
 - **Download:** the browser counts unpacked bytes, and Unity's loader guesses the unpacked size (data 116 MB for a real 92, code 22 for 54), so its own bar crawls and jumps. `Editor/WebBuildSizes.cs`
   writes both real sizes into `index.html` after each build. The code file goes past Unity's loader, so it is counted on a copy of the stream (no slower at 10 MB/s; about 1 s slower on a first visit from this same PC).
 - **Stages** come from three places: lines the engine writes in the console (`STAGES`; one that reads differently after an engine upgrade is just not shown), calls counted on the way to the graphics card and
-  the sound system (textures, models, sounds, shaders), and the game: `LoadingStage.Say("...")` right before the work. The main menu calls `LoadingStage.Ready()`; 20 s after the engine is up the screen goes anyway.
+  the sound system (textures, models, sounds, shaders), and the game: `LoadingStage.Say("...")` right before the work, with its place on the bar in `LoadingProgress`. The main menu calls `LoadingStage.Ready()`; 20 s after the engine is up the screen goes anyway.
 - When it closes it logs one line, `[Stardust] Start-up: 9.0 s. Downloading the game 6.3, ...`: the first thing to read about a slow start. It says nothing about time before the page's script runs.
 - The page also checks for what the game can't run without (WebGL 2, a secure address, the two headers) and says so in place of the bar.
+- **Into and out of a game** (2026-12-25, the user: the same style as the page's): `LoadingScreen.EnterGame` and `LeaveGame`, for New Game, Play, loading an autosave and Main menu. On the web the page's screen
+  opens again (`stardustLoading.again`), because entering a game has frozen for up to 24.7 s; elsewhere, and on a page without one, the game draws a look-alike that only moves between frames. A step's place on
+  the bar is in `LoadingProgress` (Core, tested), for both. It logs `[Stardust] Loading the game: 8.5 s. ...`.
+  - It goes when the ships are in place and the nearest 6 rocks are built, after 4 s at most: the other rocks are drawn from afar meanwhile. Editor: a new game 7.2 s, 3.0 of them that wait; waiting for all 25 rocks took 6.7.
+  - While it is up, `LoadingScreen.Showing` is true and the ship's keys are off (`ShipControls.LoadBlock`). A message shown for a few seconds at the start of a game must wait for it, as `Player.SayWarnings` does.
+  - Leaving writes all the saves and changes the scene in one frame: nothing may change in the game in between.
 - To try the page without a build: fill in the template's `{{{ }}}` by hand into the built `index.html`, and copy `TemplateData`.
 
 ## 4. Rules for code (performance)

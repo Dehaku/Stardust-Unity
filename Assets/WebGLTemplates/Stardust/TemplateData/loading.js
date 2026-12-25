@@ -1,4 +1,4 @@
-// The loading screen: how much is downloaded, then what the game is doing until its menu shows. Notes: PERFORMANCE.md, "The loading screen".
+// The loading screen: how much is downloaded, then what the game is doing until its menu shows. The game opens it again for each game it loads or leaves. Notes: PERFORMANCE.md, "The loading screen".
 //
 // Once the download is done, starting the game freezes the page for seconds at a time, and nothing on a frozen page changes. So the text and the bar are drawn by
 // a worker (its own thread) on a canvas handed over to it; messages to it still arrive during a freeze. A browser that can't do that runs the same drawing on
@@ -11,7 +11,7 @@ var stardustLoading = (function () {
   // ------------------------------------------------------------------ the picture (runs in the worker: it can only use what is inside this function)
   function picture(sendFrame) {
     var ctx, W = 0, H = 0, scale = 1;
-    var title = 'Connecting', detail = '', files = null, rows = [], counts = {}, startedAt = Date.now(), stageAt = startedAt;
+    var title = '', detail = '', files = null, rows = [], counts = {}, startedAt = Date.now(), stageAt = startedAt;
     var shown = 0, target = 0, limit = 0, speed = 0, samples = [], stopped = false, last = startedAt;
 
     function mb(bytes) { return (bytes / 1e6).toFixed(1); }
@@ -28,7 +28,7 @@ var stardustLoading = (function () {
 
     function onMessage(m) {
       if (m.canvas) {
-        ctx = m.canvas.getContext('2d'); W = m.width; H = m.height; scale = m.scale;
+        ctx = m.canvas.getContext('2d'); W = m.width; H = m.height; scale = m.scale; title = m.first;
         sendFrame(frame);
       } else if (m.files) {
         files = m.files;
@@ -47,8 +47,11 @@ var stardustLoading = (function () {
         rows.unshift({ text: title, took: took });
         if (rows.length > 12) rows.pop();
         files = null;
-        title = m.stage; stageAt = m.at; detail = m.detail || '';
+        title = m.stage; stageAt = m.at; detail = '';
         target = Math.max(target, m.from); limit = Math.max(limit, m.to);
+      } else if (m.note !== undefined) {
+        detail = m.note;
+        target = Math.max(target, m.part); limit = Math.max(limit, target);
       } else if (m.counts) counts = m.counts;
       else if (m.full) target = limit = 1;
       else if (m.stop) stopped = true;
@@ -93,7 +96,7 @@ var stardustLoading = (function () {
       shine.addColorStop(0, 'rgba(255,255,255,0)'); shine.addColorStop(0.5, 'rgba(255,255,255,0.55)'); shine.addColorStop(1, 'rgba(255,255,255,0)');
       ctx.fillStyle = shine; ctx.fillRect(0, 32, full, 10);
 
-      var line = files ? '' : detail || counted();
+      var line = files ? '' : [detail, counted()].filter(Boolean).join('  \u00b7  ');
       if (files && files.all) {
         line = mb(files.now) + ' of ' + mb(files.all) + ' MB';
         if (speed > 0 && files.now < files.all) {
@@ -130,13 +133,9 @@ var stardustLoading = (function () {
     ['Input System initialize', 'Loading the main menu scene', 0.15],
     ['UnloadTime', 'Starting the game\'s systems', 0.46]
   ];
-  // The game's own stages, by the name it sends. One that isn't here keeps the bar where it is.
-  var GAME = {
-    'Loading your settings': 0.47, 'Opening your saves': 0.5, 'Building the main menu': 0.6, 'Reading your saved games': 0.72,
-    'Setting up the scene behind the menu': 0.8, 'Drawing the first picture': 0.9
-  };
 
-  var box, send = function () {}, stopView = function () {};
+  var box, send = function () {}, stopView = function () {}, closing = 0;
+  var what = 'Start-up', share = DOWNLOAD_SHARE, broken = false; // share: the part of the bar before the stages begin
   var finished = false, gameTalks = false, begun = performance.now();
   var progress = {}, answers = {}, sizes = {}, wanted = [], lastSent = 0, downloading = true;
   var current = 'Connecting', currentAt = begun, times = [], place = 0;
@@ -144,26 +143,44 @@ var stardustLoading = (function () {
 
   function safely(f) { return function () { try { return f.apply(null, arguments); } catch (e) { console.warn('[Stardust] Loading screen: ' + e); } }; }
 
-  function open(container) {
-    box = container;
+  // A new picture, in the state this stage starts in.
+  function view(first) {
+    var place = box.querySelector('#stardust-loading');
+    place.replaceChildren();
     var canvas = document.createElement('canvas'), width = Math.min(560, box.clientWidth - 40), height = 220, scale = window.devicePixelRatio || 1;
     canvas.width = width * scale; canvas.height = height * scale;
     canvas.style.width = width + 'px'; canvas.style.height = height + 'px';
-    box.querySelector('#stardust-loading').appendChild(canvas);
-    var first = { width: width, height: height, scale: scale };
+    place.appendChild(canvas);
+    var start = { width: width, height: height, scale: scale, first: first };
     if (canvas.transferControlToOffscreen && window.Worker) {
       var code = 'onmessage = (function (m) { return function (e) { m(e.data); }; })((' + picture + ')(self.requestAnimationFrame ? function (f) { requestAnimationFrame(f); } : function (f) { setTimeout(f, 33); }));';
       var url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' })), worker = new Worker(url);
-      first.canvas = canvas.transferControlToOffscreen();
-      worker.postMessage(first, [first.canvas]);
+      start.canvas = canvas.transferControlToOffscreen();
+      worker.postMessage(start, [start.canvas]);
       send = function (m) { worker.postMessage(m); };
       stopView = function () { worker.terminate(); URL.revokeObjectURL(url); };
     } else {
-      send = picture(function (f) { requestAnimationFrame(f); });
-      first.canvas = canvas;
-      send(first);
-      stopView = function () { send({ stop: true }); };
+      var draw = send = picture(function (f) { requestAnimationFrame(f); });
+      start.canvas = canvas;
+      draw(start);
+      stopView = function () { draw({ stop: true }); };
     }
+  }
+
+  function open(container) { box = container; view(current); }
+
+  // Up again for a game being loaded or left (LoadingScreen.cs). False: it can't, and the game draws its own.
+  function again(name, first) {
+    if (!box || !finished || broken) return false;
+    clearTimeout(closing);
+    stopView();
+    what = name; share = 0; place = 0; begun = currentAt = performance.now(); current = first; times = [];
+    counts = { textures: 0, models: 0, sounds: 0, shaders: 0 }; countsSent = 0; undo = []; resume = ''; quiet = 0;
+    box.style.display = ''; box.style.opacity = '1';
+    view(first);
+    finished = false; downloading = false; gameTalks = true;
+    countWork(false);
+    return true;
   }
 
   function took(name, ms) {
@@ -172,14 +189,14 @@ var stardustLoading = (function () {
   }
 
   // The next stage starts. Part: where it is on the start-up part of the bar (null: where the bar already is).
-  function stage(name, part, detail) {
+  function stage(name, part) {
     if (finished || name === current) return;
     var now = performance.now();
     took(current, now - currentAt);
     current = name; currentAt = now; downloading = false;
     if (part != null) place = Math.max(place, part);
-    var from = DOWNLOAD_SHARE + (1 - DOWNLOAD_SHARE) * place;
-    send({ stage: name, detail: detail, from: from, to: Math.min(0.99, from + 0.08), at: Date.now() });
+    var from = share + (1 - share) * place;
+    send({ stage: name, from: from, to: Math.min(0.99, from + 0.08), at: Date.now() });
     box.setAttribute('aria-valuetext', name);
   }
 
@@ -271,9 +288,14 @@ var stardustLoading = (function () {
       } catch (e) {}
     };
     undo.push(function () { console.log = realLog; });
+    countWork(true);
+  }
+
+  // What goes to the graphics card and the sound system. Models only while the program starts: in a running game the windows send theirs again every frame.
+  function countWork(models) {
     listen('WebGL2RenderingContext', 'texStorage2D', function () { return 'textures'; });
     listen('WebGL2RenderingContext', 'texStorage3D', function () { return 'textures'; });
-    listen('WebGL2RenderingContext', 'bufferData', function (a) { return a[0] === 34963 ? 'models' : null; }); // one index buffer to a model
+    if (models) listen('WebGL2RenderingContext', 'bufferData', function (a) { return a[0] === 34963 ? 'models' : null; }); // one index buffer to a model
     listen('BaseAudioContext', 'decodeAudioData', function () { return 'sounds'; });
     listen('WebGL2RenderingContext', 'linkProgram', function () {
       if (current !== 'Building shaders') resume = current;
@@ -287,12 +309,12 @@ var stardustLoading = (function () {
     took(current, performance.now() - currentAt);
     finished = true;
     undo.forEach(function (f) { f(); });
-    console.log('[Stardust] Start-up: ' + ((performance.now() - begun) / 1000).toFixed(1) + ' s. ' +
+    console.log('[Stardust] ' + what + ': ' + ((performance.now() - begun) / 1000).toFixed(1) + ' s. ' +
       times.filter(function (t) { return t[1] >= 50; }).map(function (t) { return t[0] + ' ' + (t[1] / 1000).toFixed(1); }).join(', ') +
-      '. ' + counts.textures + ' textures, ' + counts.models + ' models, ' + counts.sounds + ' sounds, ' + counts.shaders + ' shaders.');
+      '. ' + counts.textures + ' textures, ' + (counts.models ? counts.models + ' models, ' : '') + counts.sounds + ' sounds, ' + counts.shaders + ' shaders.');
     send({ full: true });
     box.style.opacity = '0';
-    setTimeout(function () { stopView(); box.style.display = 'none'; }, 350);
+    closing = setTimeout(function () { stopView(); box.style.display = 'none'; }, 350);
   }
 
   // What stops the game from running here at all: { title, text }, or null. Asked before anything is downloaded.
@@ -312,7 +334,7 @@ var stardustLoading = (function () {
 
   // A message in place of the bar. It stays.
   function problem(title, text) {
-    finished = true;
+    finished = broken = true;
     undo.forEach(function (f) { f(); });
     stopView();
     var place = document.querySelector('#stardust-loading'), message = document.createElement('div'), head = document.createElement('b');
@@ -331,12 +353,16 @@ var stardustLoading = (function () {
     onProgress: safely(function () { showDownload(downloading && wanted.every(function (w) { return progress[w.url] && progress[w.url].finished; })); }),
     // The engine is up and about to draw. The game says when its menu shows; a build that doesn't gets a few frames.
     engineReady: safely(function () {
-      setTimeout(safely(close), SAFETY_MS);
+      setTimeout(safely(function () { if (what === 'Start-up') close(); }), SAFETY_MS);
       var frames = 0;
       (function next() { if (!gameTalks && ++frames > 4) close(); else if (!finished) requestAnimationFrame(next); })();
     }),
     // From the game (LoadingStage.cs).
-    stage: safely(function (name) { gameTalks = true; stage(name, GAME[name]); }),
+    again: safely(again),
+    // Place: where the stage is on the bar (LoadingProgress.cs has them), or below 0: where the bar already is.
+    stage: safely(function (name, place) { gameTalks = true; stage(name, place >= 0 ? place : null); }),
+    // A line about the stage, and how far the bar is (below 0: as it is).
+    note: safely(function (text, bar) { if (!finished) send({ note: text, part: bar >= 0 ? share + (1 - share) * bar : 0 }); }),
     ready: safely(close),
     failed: safely(function (why) {
       if (finished) return;

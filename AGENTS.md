@@ -89,7 +89,7 @@ More than one agent works in this project, sometimes at the same time.
   never name them by hand, since a build of Stardust alone has no main menu (2026-12-22). A running build shows `bee_backend` lines at the end of Editor.log.
 - The web page comes from `Assets/WebGLTemplates/Stardust/index.html`: it stops the browser acting on F1-F10 (F5 used to reload the page).
   The `.jslib` stops Ctrl shortcuts. A quick page fix can be tried on the built `index.html` without a rebuild.
-  Its loading screen (`TemplateData/loading.js`): PERFORMANCE.md 3.1. New start-up work that takes a while says so with `LoadingStage.Say`.
+  Its loading screen (`TemplateData/loading.js`): PERFORMANCE.md 3.1. New work that takes a while at start-up or when a game loads says so with `LoadingStage.Say`.
 - The web build is multithreaded: whatever serves it must send `Cross-Origin-Opener-Policy: same-origin` and
   `Cross-Origin-Embedder-Policy: require-corp` (the local server `SS.py` in the build folder does). C# threads still don't exist there.
 - In `.jslib` code every pointer from C# (and from `_malloc`) is unsigned: write `ptr >>> 0` before using it. The web heap goes up to 4 GB,

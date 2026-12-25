@@ -6,14 +6,13 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
-using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 /// <summary>
 /// The title screen (Assets/Scenes/MainMenu.unity, first in the build): "STARDUST" floating at the top, a column of buttons on the left (Continue,
 /// New Game, Settings, About, Quit) and the chosen page to their right, over the scripted scenes MenuVignettes plays behind. Continue lists the save
 /// profiles (unplayable ones greyed out with what is wrong in yellow, rename and delete with a confirm) and under them the autosaves and quicksaves; New Game makes a profile and starts it;
-/// Settings opens the game's settings window; About says what the game is and credits the packs it uses. Loading the game shows a "Loading" cover.
+/// Settings opens the game's settings window; About says what the game is and credits the packs it uses. LoadingScreen shows the loading.
 /// The scene holds only a camera, the sky and this component: everything else is built here, in code, in the game's UI look.
 /// </summary>
 public sealed class MainMenu : MonoBehaviour
@@ -31,11 +30,9 @@ public sealed class MainMenu : MonoBehaviour
     Page page = Page.None;
     RectTransform continueList;
     TMP_InputField nameField;
-    bool creative, loading;
+    bool creative;
     StartKind start = StartKind.Standard;
     readonly Dictionary<StartKind, Button> startCards = new Dictionary<StartKind, Button>();
-    GameObject cover;
-    TMP_Text coverText;
 
     void Awake()
     {
@@ -107,7 +104,6 @@ public sealed class MainMenu : MonoBehaviour
         version.rectTransform.anchorMin = version.rectTransform.anchorMax = version.rectTransform.pivot = new Vector2(0f, 0f);
         version.rectTransform.anchoredPosition = new Vector2(ColumnX, 22f);
         version.rectTransform.sizeDelta = new Vector2(300f, 28f);
-        BuildCover();
     }
 
     void BuildColumn()
@@ -293,7 +289,7 @@ public sealed class MainMenu : MonoBehaviour
 
     void AskLoad(SaveSlotEntry slot)
     {
-        if (loading) return;
+        if (Loading) return;
         bool there = System.IO.Directory.Exists(Profiles.Store.FolderOf(slot.Data.sourceId ?? ""));
         string game = there ? Profiles.Store.Inspect(slot.Data.sourceId).Name : slot.Data.name;
         ConfirmDialog.Confirm("Load this save?",
@@ -304,12 +300,17 @@ public sealed class MainMenu : MonoBehaviour
 
     void LoadSlot(SaveSlotEntry slot)
     {
-        if (loading) return;
+        if (Loading) return;
         string source = slot.Data.sourceId ?? "";
         if (source.Length > 0 && Profiles.InUse(source)) { Status(OpenElsewhere, false); return; }
-        string problem = Profiles.Slots.Load(slot.Kind, slot.Number, DateTime.UtcNow, out string id);
-        if (problem != null) { RefreshProfiles(false); Status(problem, false); return; }
-        Play(id);
+        LoadGame(() =>
+        {
+            string problem = Profiles.Slots.Load(slot.Kind, slot.Number, DateTime.UtcNow, out string id);
+            if (problem != null) return problem;
+            if (Profiles.InUse(id)) return OpenElsewhere;
+            Profiles.Select(id);
+            return null;
+        });
     }
 
     void ExportSlot(SaveSlotEntry slot) => SaveTransfer.ExportFile(slot.Path, slot.Name, (text, ok) => { if (this != null) Status(text, ok); });
@@ -380,7 +381,7 @@ public sealed class MainMenu : MonoBehaviour
 
     void Play(string id)
     {
-        if (loading) return;
+        if (Loading) return;
         if (Profiles.InUse(id)) { Status(OpenElsewhere, false); return; }
         Profiles.Select(id);
         LoadGame();
@@ -442,7 +443,7 @@ public sealed class MainMenu : MonoBehaviour
 
     void StartNew()
     {
-        if (loading) return;
+        if (Loading) return;
         string name = SaveProfiles.CleanName(nameField != null ? nameField.text : "");
         if (nameField != null && string.IsNullOrWhiteSpace(nameField.text)) name = Profiles.Store.DefaultName();
         string id;
@@ -499,41 +500,23 @@ public sealed class MainMenu : MonoBehaviour
 
     // ------------------------------------------------------------------ loading
 
-    void BuildCover()
-    {
-        RectTransform c = Ui.Node("Loading cover", root);
-        Ui.Flat(c, new Color(0.01f, 0.02f, 0.035f, 1f), true);
-        coverText = Ui.Label(c, "Loading...", 40f, Ui.Text, UiWeight.Bold, TextAlignmentOptions.Midline);
-        coverText.characterSpacing = 8f;
-        coverText.rectTransform.Stretch();
-        cover = c.gameObject;
-        cover.SetActive(false);
-    }
+    /// <summary>A game is on its way: the menu's buttons do nothing more.</summary>
+    static bool Loading => LoadingScreen.Showing;
 
-    void LoadGame()
+    /// <summary>Into the selected profile's game. Prepare (or null) runs first, behind the loading screen, and returns what went wrong, if anything.</summary>
+    void LoadGame(Func<string> prepare = null)
     {
-        if (loading) return;
+        if (Loading) return;
         if (!Application.CanStreamedLevelBeLoaded(SceneFlow.GameScene))
         {
             Debug.LogError($"[Stardust] The scene \"{SceneFlow.GameScene}\" isn't in the build settings.");
             return;
         }
-        loading = true;
-        StartCoroutine(LoadRoutine());
-    }
-
-    IEnumerator LoadRoutine()
-    {
-        cover.SetActive(true);
-        cover.transform.SetAsLastSibling();
-        coverText.text = "Loading...";
-        yield return null; // let the cover draw before the load takes the frame
-        yield return null;
-        AsyncOperation op = SceneManager.LoadSceneAsync(SceneFlow.GameScene);
-        while (op != null && !op.isDone)
+        LoadingScreen.EnterGame(prepare, problem =>
         {
-            coverText.text = "Loading... " + Mathf.RoundToInt(Mathf.Clamp01(op.progress / 0.9f) * 100f) + "%";
-            yield return null;
-        }
+            if (this == null) return;
+            RefreshProfiles(false);
+            Status(problem, false);
+        });
     }
 }

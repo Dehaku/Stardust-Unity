@@ -87,7 +87,7 @@ public sealed partial class SettingsMenu : MonoBehaviour
         UpdateHint();
         TickSaved();
         Keyboard keys = Keyboard.current;
-        bool escape = keys != null && keys.escapeKey.wasPressedThisFrame;
+        bool escape = keys != null && keys.escapeKey.wasPressedThisFrame && !LoadingScreen.Showing;
         // A key waiting to be bound, or one that just ended (Escape cancels it), has used this Escape.
         bool usedByKeyCapture = KeyBindings.Capturing != null || KeyBindings.EndedFrame == Time.frameCount;
         if (escape && !usedByKeyCapture)

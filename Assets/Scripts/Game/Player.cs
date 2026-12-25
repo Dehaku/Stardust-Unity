@@ -100,9 +100,11 @@ public class Player : MonoBehaviour
         Active = this;
         State = new PlayerState(startingCredits) { Creative = creative };
         if (persist) Profiles.Hold();
+        if (persist && File.Exists(SavePath)) LoadingStage.Say("Reading your save");
         LoadedSave = Load();
         if (!LoadedSave)
         {
+            LoadingStage.Say("Making a new game");
             StartKind? start = Profiles.TakePendingStart(); // the New Game page's Start choice (null: none, no First Hour)
             if (start.HasValue)
             {
@@ -124,6 +126,7 @@ public class Player : MonoBehaviour
 
     IEnumerator SayWarnings()
     {
+        while (LoadingScreen.Showing) yield return null;
         yield return new WaitForSecondsRealtime(1.5f);
         while (true) // some come later: a save that fails, a dug asteroid whose file is damaged
         {

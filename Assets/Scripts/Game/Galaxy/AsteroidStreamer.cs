@@ -202,6 +202,42 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
     /// <summary>Work waiting: sectors still being generated, bodies due to load, and bodies still generating or meshing.</summary>
     public int Backlog => PendingSectors + loadQueue.Count + (live.Count - ReadyBodies);
     public int PendingSectors { get { int n = 0; foreach (Sector s in sectors.Values) if (!s.Ready) n++; return n; } }
+    /// <summary>The frame of the last look at what is near (Scan).</summary>
+    public int ScanFrame { get; private set; } = -1;
+
+    /// <summary>How much of what is right round the player is there (AroundPlayer).</summary>
+    public struct Around
+    {
+        public int Sectors, SectorsReady, Bodies, BodiesReady;
+        public bool Settled => SectorsReady >= Sectors && BodiesReady >= Bodies;
+    }
+
+    /// <summary>The sectors that can hold a rock within the load radius of the player, and the first few bodies made real there (the nearest come first): what a loading screen waits for.</summary>
+    public Around AroundPlayer(int most)
+    {
+        var a = new Around();
+        double near = loadRadius + GalaxyRules.MaxBoundingRadius;
+        foreach (Sector s in sectors.Values)
+        {
+            if (s.Distance > near) continue;
+            a.Sectors++;
+            if (s.Ready) a.SectorsReady++;
+        }
+        a.Bodies = live.Count;
+        a.BodiesReady = ReadyBodies;
+        int room = LoadsHeld ? 0 : LiveCap - live.Count;
+        foreach (Rock rock in loadQueue)
+        {
+            if (room <= 0) break;
+            if (!rock.Big && (rock.Position - focusAt).Length - rock.Radius >= loadRadius) continue; // near a harvesting ship, not the player
+            a.Bodies++;
+            room--;
+        }
+        a.Bodies = Math.Min(a.Bodies, most);
+        a.BodiesReady = Math.Min(a.BodiesReady, a.Bodies);
+        return a;
+    }
+
     public int LoadedSectors => sectors.Count;
     public int KnownAsteroids => rocks.Count;
     public WorldRecords Records => records;
@@ -299,6 +335,7 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
         state = ship.State;
         store = new WorldStore();
         bool newGalaxy = state.GalaxySeed == 0;
+        LoadingStage.Say(newGalaxy ? "Making a new galaxy" : "Opening the galaxy");
         if (newGalaxy)
         {
             // A new game: a new galaxy. Whatever world the last game left is another galaxy's.
@@ -382,6 +419,7 @@ public sealed partial class AsteroidStreamer : MonoBehaviour
     void Scan()
     {
         using var marker = ScanMarker.Auto();
+        ScanFrame = Time.frameCount;
         var clock = Stopwatch.StartNew();
 
         ScanBigBodies();

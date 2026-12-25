@@ -32,6 +32,7 @@
 - Fixed: flickering patches on the backs of the Grinder and the Cockpit, and on several other parts
 - Web: your saves and settings now stay when a new version of the game is put up. Saves from before are carried over by themselves (on the same website; use Export and Import to move them to another)
 - Web: the loading screen shows how much is downloaded, how fast and how long is left, then names each step while the game starts
+- Loading a game or going back to the main menu has the same kind of loading screen: a bar, each step by name and how long it took
 - Web: the game fills the browser window
 - Web: if the game can't run in your browser or on that page, it says why and what to do
 - The debug options (the sun's stage and clock, spawning a ship from the catalog) only show in Creative mode. Turning Creative off puts the sun's clock back to normal

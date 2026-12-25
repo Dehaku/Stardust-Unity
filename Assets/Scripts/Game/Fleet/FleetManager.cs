@@ -84,6 +84,9 @@ public class FleetManager : MonoBehaviour
     /// <summary>The ships are loaded (or made) and may be saved.</summary>
     public bool Started => started;
 
+    /// <summary>The player's ship is where the save (or the new game) wants it: the origin has moved there.</summary>
+    public bool Placed => started && !relocate;
+
     /// <summary>The web page hid or is closing (a closed tab never quits): the fleet is written now.</summary>
     void SaveIfStarted() { if (started) Save(); }
 
@@ -104,6 +107,7 @@ public class FleetManager : MonoBehaviour
     {
         Player player = Player.Active;
         if (player == null || shipPrefab == null) { enabled = false; return; }
+        if (File.Exists(SavePath)) LoadingStage.Say("Reading your ships");
         bool fresh = Load();
         if (fresh)
         {
@@ -114,6 +118,7 @@ public class FleetManager : MonoBehaviour
         if (docks == null) docks = gameObject.AddComponent<DockGroups>();
         docks.Init(this, loadedData != null ? loadedData.links : null);
 
+        LoadingStage.Say("Building your ships");
         // The ship the player flies: a new game makes the starter ship; a load takes the saved one. It is made at Unity's origin and put at its place at the first
         // physics step, after the origin has moved there (relocate).
         StartKind? start = fresh ? player.NewGameStart : null; // the New Game page's choice: its own fleet instead of the old six ships

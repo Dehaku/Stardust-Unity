@@ -37,7 +37,7 @@ the main menu's background scenes in VIGNETTES.md, and the First Hour goal list 
   - below the saves, "Autosaves and quicksaves" (2026-12-24): up to 5 of each, newest first, named "<save>-autosave 2", with Load, Export and Delete (SAVES.md).
 - **New Game** makes a profile (`Profiles.CreateProfile`) with the start picker (FIRSTHOUR.md).
 - **About** says what the game is and credits every pack (`MainMenu.Credits`).
-- **Loading** shows a "Loading" cover.
+- **Loading** a game and leaving one: `LoadingScreen`, in the look of the web page's loading screen (PERFORMANCE.md 3.1).
 - **The scene** holds only a camera, the sky and this component; everything else is built in code.
 - **Profiles** (`Core/Saves/SaveProfiles`, `Game/Menu/Profiles.cs`):
   - each game is `Profiles/<id>/` with a small `profile.json` for the list;
