@@ -13,9 +13,12 @@ public partial class GameHud
     /// <summary>The ghost's part would change the ship: before and after, from the copies.</summary>
     bool Previewing => previewBefore != null && previewAfter != null;
 
+    /// <summary>The ship the build stats are for: the one being built on (the flown ship, or one docked to it), else the flown ship.</summary>
+    ShipAssembly BuiltOn => build != null && build.Active ? build.EditedAssembly : ship != null ? ship.Assembly : null;
+
     void UpdatePreview()
     {
-        ShipAssembly assembly = ship != null ? ship.Assembly : null;
+        ShipAssembly assembly = BuiltOn;
         if (build == null || !build.Active || !build.GhostShown || build.Pasting || assembly == null || assembly.Design == null || assembly.Stats == null)
         {
             previewBefore = previewAfter = null;
@@ -26,7 +29,7 @@ public partial class GameHud
         unchecked
         {
             key = (int)build.Selected * 7919 + build.Tier * 131 + build.Rotation.GetHashCode() * 31 + build.GhostOriginCell.GetHashCode() * 17
-                + assembly.Design.Count * 3 + assembly.Stats.PartCount * 101 + 1;
+                + assembly.Design.Count * 3 + assembly.Stats.PartCount * 101 + build.EditedId * 50021 + 1;
         }
         if (key == previewKey) return;
         previewKey = key;

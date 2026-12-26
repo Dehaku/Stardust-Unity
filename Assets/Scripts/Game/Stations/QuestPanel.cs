@@ -111,8 +111,8 @@ public sealed partial class QuestPanel : MonoBehaviour
         title.characterSpacing = 4f;
         title.rectTransform.TopBand(Pad, 340f, 14f, 32f);
         credits = Ui.Label(bar, "", 19f, Ui.Gold, UiWeight.Bold, TextAlignmentOptions.MidlineRight);
-        credits.rectTransform.TopRight(Pad + 100f, 14f, 210f, 32f);
-        Ui.Button(bar, "Close", UiButton.Ghost, Close, 17f).GetComponent<RectTransform>().TopRight(Pad, 14f, 90f, 32f);
+        credits.rectTransform.TopRight(Pad + 46f, 14f, 210f, 32f);
+        Ui.CloseButton(bar, Close);
         Ui.Flat(Ui.Node("Bar line", panel).TopBand(0f, 0f, TopBar, 1f), new Color(Ui.Accent.r, Ui.Accent.g, Ui.Accent.b, 0.4f));
 
         RectTransform strip = Ui.Node("Standing", panel).TopBand(Pad, Pad, StripTop, StripTall);

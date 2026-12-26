@@ -381,6 +381,17 @@ public partial class FleetMenu : MonoBehaviour
         return t;
     }
 
+    /// <summary>Text that wraps, and shrinks between two sizes until all of it fits its box.</summary>
+    static void FitText(TMP_Text t, float smallest, float largest)
+    {
+        t.textWrappingMode = TextWrappingModes.Normal;
+        t.overflowMode = TextOverflowModes.Ellipsis;
+        t.enableAutoSizing = true;
+        t.fontSizeMin = smallest;
+        t.fontSizeMax = largest;
+        t.lineSpacing = -12f;
+    }
+
     void BuildSide()
     {
         RectTransform side = FleetUi.At("Order panel", shipsPage, new Vector2(SideX, -Top), new Vector2(SideWidth, PanelHeight - Top - 16f));
@@ -397,6 +408,7 @@ public partial class FleetMenu : MonoBehaviour
             fleet.MarkDirty();
         });
         sideStatus = Para("Status", side, "", 19, FleetUi.Dim, new Vector2(16f, -68f), new Vector2(SideInner, 52f));
+        FitText(sideStatus, 14f, 19f);
 
         FleetUi.Label("Order title", side, "ORDER", 15, FleetUi.Dim, new Vector2(16f, -126f), new Vector2(200f, 24f), TextAlignmentOptions.MidlineLeft, FontStyles.Bold).characterSpacing = 8f;
         for (int i = 0; i < OrderInfo.All.Length && i < orderButtons.Length; i++)
@@ -637,6 +649,7 @@ public partial class FleetMenu : MonoBehaviour
         if (UiSkin.Active != null && UiSkin.Active.pillFill != null) { row.Chip.sprite = UiSkin.Active.pillFill; row.Chip.type = Image.Type.Sliced; row.Chip.pixelsPerUnitMultiplier = 2f; }
         row.Order = FleetUi.Label("Text", chip, "", 16, Color.white, Vector2.zero, new Vector2(OrderWidth, 26f), TextAlignmentOptions.Center, FontStyles.Bold);
         row.Status = FleetUi.Label("Status", rt, "", 18, new Color(0.79f, 0.84f, 0.87f), new Vector2(ColStatus, 0f), new Vector2(StatusWidth, RowHeight));
+        FitText(row.Status, 13f, 18f); // a long status wraps, and gets smaller rather than cut off
         row.Dist = FleetUi.Label("Dist", rt, "", 18, new Color(0.79f, 0.84f, 0.87f), new Vector2(ColDist, 0f), new Vector2(DistWidth, RowHeight), TextAlignmentOptions.MidlineRight);
         RectTransform track = FleetUi.At("Cargo bar", rt, new Vector2(ColCargo, -14f), new Vector2(CargoWidth, 6f));
         FleetUi.Box(track, new Color(0.12f, 0.2f, 0.27f, 1f), false);
@@ -876,7 +889,7 @@ public partial class FleetMenu : MonoBehaviour
         else if (harvest && !sendShown) hint = "No Transport bay: it flies to unload when its bays are full.";
         else hint = "";
         if (own) hint = (hint.Length > 0 ? hint + "\n" : "") + "<color=#8FA3B3>To scuttle this ship, pilot another one first.</color>";
-        if (own && !r.Autopilot) hint = (hint.Length > 0 ? hint + "\n" : "") + "<color=#FFB873>You fly this ship: it follows its order only with Autopilot on.</color>";
+        if (own && !r.Autopilot) hint = (hint.Length > 0 ? hint + "\n" : "") + "<color=#FFB873>You fly this ship: turn Autopilot on for orders.</color>";
         sideHint.text = hint;
         // Right under what the order needs (or under the order buttons when it needs nothing).
         float hintY = follow ? -382f : harvest ? (sendShown ? -406f : -334f) : dock || fetch ? -334f : -256f;

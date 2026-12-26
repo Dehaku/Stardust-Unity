@@ -64,7 +64,7 @@ public static class QuestOffers
     static bool Owns(OfferContext c, PartKind kind, int tier) => c.Owned != null ? c.Owned.Has(kind, tier) : kind == PartKind.Hull && tier <= 3;
     static int Top(OfferContext c, PartKind kind) => c.Owned != null ? c.Owned.Top(kind) : kind == PartKind.Hull ? 3 : 0;
 
-    /// <summary>The station's offer of a kind now, or null when it has none (a Body request is the station's own; chains start at ChainLevel).</summary>
+    /// <summary>The station's offer of a kind now, or null when it has none (chains start at ChainLevel).</summary>
     public static JobOffer Make(JobKind kind, long stationSeed, int completed, OfferContext context)
     {
         OfferContext c = context ?? new OfferContext();

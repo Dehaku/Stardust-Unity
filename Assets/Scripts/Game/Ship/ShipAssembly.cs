@@ -72,6 +72,8 @@ public class ShipAssembly : MonoBehaviour, IPartPanelSource
     public int ScaffoldCount { get { int n = 0; foreach (ShipPart p in design.Parts) if (!p.Built) n++; return n; } }
     /// <summary>The Builder bays' jobs and drones.</summary>
     public BuilderQueue Queue => builder.Queue;
+    /// <summary>What the player placed and removed on this ship, for undo and redo (docked ships' are taken together: GroupHistory). Null before it has a design.</summary>
+    public BuildHistory History => builder?.History;
     /// <summary>False while the bays' drones are out and the ship has no electricity for them (they hold still).</summary>
     public bool BuildersPowered => buildersPowered;
     /// <summary>True while the ship is in build mode (the grinder is drawn solid).</summary>

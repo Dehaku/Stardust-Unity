@@ -39,6 +39,19 @@ public partial class CraftingWindow
     /// <summary>The Sensor Array is on another ship (docked to the flown one).</summary>
     bool SensorBorrowed(SensorArray s) => s != null && crafting != null && s.gameObject != crafting.gameObject;
 
+    /// <summary>The window closes itself when the scan it shows lets its pulse go, so the player sees the pulses (the user, 2026-12-25).</summary>
+    void PulseCloses()
+    {
+        bool charging = false;
+        tabRefresh[(int)Tab.Scan].Add(() =>
+        {
+            SensorArray s = Sensor;
+            bool now = s != null && s.Scanning;
+            if (charging && !now && s != null && s.HasScanned && Time.time - s.LastScan.Time < 1.5f && crafting != null) crafting.PanelOpen = false;
+            charging = now;
+        });
+    }
+
     static string ShipName(SensorArray s) { Ship sh = s.GetComponent<Ship>(); return sh != null && sh.Record != null ? sh.Record.Name : "a docked ship"; }
 
     void BuildScan(RectTransform page)
@@ -114,6 +127,7 @@ public partial class CraftingWindow
                 last.text = (r.Found > 0 ? SensorArray.ScanLine(r).Replace("Scan: ", "") : Ui.Colored(SensorArray.ScanLine(r).Replace("Scan: ", ""), Ui.HexAmber)) + ago;
             }
         });
+        PulseCloses();
         TopChip(Tab.Scan, () => { SensorArray s = Sensor; return s == null || !s.Installed ? "no Sensor Array" : SensorBorrowed(s) ? ShipName(s) + "'s Sensor Array" : "Sensor Array"; },
                 () => Sensor != null && Sensor.Installed ? Ui.Dim : Ui.Amber);
     }

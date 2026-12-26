@@ -55,7 +55,7 @@ public class Player : MonoBehaviour
     /// <summary>The derelict ship (not looted) within Derelict.DockRadius of the flown ship, or null. Interact loots it.</summary>
     public Derelict Wreck { get; private set; }
 
-    /// <summary>What delivering a body at the nearest station would do (State None away from the Mining and Quest stations): the body is the best one inside the dock radius, see RefreshDelivery.</summary>
+    /// <summary>What delivering a body at the nearest station would do (State None away from a Mining station): the body is the best one inside the dock radius, see RefreshDelivery.</summary>
     public DeliveryQuote Delivery { get; private set; }
 
     public SaleReceipt LastSale { get; private set; }
@@ -65,17 +65,15 @@ public class Player : MonoBehaviour
 
     /// <summary>A sale went through (not raised for an empty bay).</summary>
     public event Action<SaleReceipt> Sold;
-    /// <summary>A body was delivered at the Mining or Quest station.</summary>
+    /// <summary>A body was delivered at the Mining station, or fed to the engine's grinder.</summary>
     public event Action<BodyReceipt> BodyDelivered;
-    /// <summary>A body was delivered for a Quest (raised after BodyDelivered).</summary>
-    public event Action<BodyReceipt> QuestCompleted;
     /// <summary>The piloted ship's storage has just filled up.</summary>
     public event Action StorageFilled;
     /// <summary>The ship has just come into dock range at a safe speed.</summary>
     public event Action DockReady;
     /// <summary>A short message for the HUD (a refused sale, for one).</summary>
     public event Action<string> Notice;
-    /// <summary>An Interact was refused (too fast, nothing to sell, a quest not met...). The reason went out through Notice.</summary>
+    /// <summary>An Interact was refused (too fast, nothing to sell...). The reason went out through Notice.</summary>
     public event Action Refused;
 
     ShipControls actions;
@@ -181,7 +179,7 @@ public class Player : MonoBehaviour
         if (ship == null || ship.Assembly == null) return;
         Player p = Active;
         if (p == null || p.State == null) return;
-        ship.Assembly.Supply = p.Creative ? null : ship.Hold; // parts are cargo: each ship builds from (and gives back to) its own bays
+        ship.Assembly.Supply = p.Creative ? null : ship.BuildParts; // parts are cargo: each ship builds from (and gives back to) its own bays, or the flown ship's it is docked to
         ship.Assembly.Instant = p.Creative;
     }
 
@@ -783,11 +781,7 @@ public class Player : MonoBehaviour
         }
         if (Station.Kind == StationKind.Trade) { CraftingWindow.OpenCargo(); return true; }
         if (Station is ExchangeStation exchange) { ExchangePanel.Open(exchange); return true; }
-        if (Station is QuestStation)
-        {
-            RefreshDelivery(true);
-            if (Delivery.State != DeliveryState.Ready && Delivery.State != DeliveryState.Scanning) { QuestPanel.Open((QuestStation)Station); return true; }
-        }
+        if (Station is QuestStation quests) { QuestPanel.Open(quests); return true; }
         if (Station is EngineSite && Delivery.State != DeliveryState.Ready) { EnginePanel.Open(); return true; }
         return TryDeliver();
     }
@@ -823,7 +817,7 @@ public class Player : MonoBehaviour
         return true;
     }
 
-    /// <summary>Hands in the best body inside the dock radius (see RefreshDelivery) at the Mining or Quest station, if the ship is docked and the station accepts it.</summary>
+    /// <summary>Hands in the best body inside the dock radius (see RefreshDelivery) at the Mining station, if the ship is docked and the station accepts it.</summary>
     public bool TryDeliver()
     {
         if (Station == null || !Station.BuysBodies) return Refuse("This station doesn't take bodies");
@@ -848,7 +842,6 @@ public class Player : MonoBehaviour
         LastDelivery = receipt;
         LastDeliveryTime = Time.time;
         BodyDelivered?.Invoke(receipt);
-        if (receipt.Kind == DeliveryKind.Quest) QuestCompleted?.Invoke(receipt);
         return true;
     }
 }

@@ -382,6 +382,18 @@ public static partial class Ui
     /// <summary>A search field (Field) with a faint X at its end that empties it; the X shows only while the field holds text.</summary>
     public static TMP_InputField Search(Transform parent, string placeholder, float size = 19f) => Clearable(Field(parent, placeholder, TMP_InputField.ContentType.Standard, size));
 
+    /// <summary>The X every window closes with, in the top right corner of its title bar.</summary>
+    public static Button CloseButton(Transform bar, Action close, float right = 14f, float top = 12f)
+    {
+        Sprite icon = UiSkin.Active != null ? UiSkin.Active.iconClose : null;
+        Button b = Button(bar, icon != null ? "" : "X", UiButton.Ghost, close);
+        ((RectTransform)b.transform).TopRight(right, top, 36f, 36f);
+        if (icon == null) return b;
+        Image image = Flat(Node("Icon", b.transform).Stretch(9f, 9f, 9f, 9f), Dim);
+        image.sprite = icon; image.preserveAspect = true; image.raycastTarget = false;
+        return b;
+    }
+
     /// <summary>Gives a text field a faint X at its end that empties it (shown only while it holds text). The text area makes room for it.</summary>
     public static TMP_InputField Clearable(TMP_InputField f)
     {

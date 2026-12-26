@@ -87,7 +87,7 @@ the main menu's background scenes in VIGNETTES.md, and the First Hour goal list 
     new Ship action that does nothing in build mode goes in its `FlightOnly` list.
 - **Picture effects** (2026-12-25, `PictureEffects`), each with its own switch, from three Kronnect packs (ASSETINVENTORY.md). Costs: PERFORMANCE.md, Findings.
   - **Glow** (Beautify 3): on everywhere. **Fine shadows** (Umbra): on everywhere. **Bounced light** (Radiant): on for the web, off for desktop (the user, 2026-12-25).
-  - **Too slow for them** (web only, `GraphicsOptimizer`, rule and numbers in `FrameRateWatch`): in the first two minutes in a game, 4 s in a row below 57 fps shows "Optimizing Graphics", and 5 frames later all three go off,
+  - **Too slow for them** (web only, `GraphicsOptimizer`, rule and numbers in `FrameRateWatch`): in the first two minutes in a game, 4 s in a row below 30 fps (the user, 2026-12-25; it was 57) shows "Optimizing Graphics", and 5 frames later all three go off,
     saved. 57, not 60, because a healthy game on a 60 Hz screen measures 59. The 5 s after loading or being away are not judged. It acts once: an effect the player puts back on stays on.
     Reset to defaults on the Graphics page lets it watch again from the next start.
   - Both renderers (`PC_Renderer`, `Mobile_Renderer`) hold the three features; menu Stardust/Set Up Picture Effects puts them back. The camera's own post-processing stays off: turning it on changes the whole look.
@@ -97,7 +97,7 @@ the main menu's background scenes in VIGNETTES.md, and the First Hour goal list 
     at 0.9: solid things must be drawn nearer than that (`MostDrawFraction` is 0.8).
   - The map's camera and the part pictures' camera sit on layers 31 and 30, which the features skip. A new camera that must stay plain goes on one of them.
   - A sun made after a scene has loaded calls `PictureEffects.LightSuns`.
-- **Game feel** (2026-12-25, `Assets/Scripts/Game/Juice`), three settings: Bounces and bursts, Camera shake (0 to 150%), Screen flashes. Built on Feel's springs (More Mountains, ASSETINVENTORY.md).
+- **Game feel** (2026-12-25, `Assets/Scripts/Game/Juice`), three settings: Bounces and bursts, Camera shake (0 to 150%), Screen flashes. No confetti (the user, 2026-12-25). Built on Feel's springs (More Mountains, ASSETINVENTORY.md).
   - `Juice` has one method for each thing that happens (Docked, PartLost, Crash, Jump, Recoil, Celebrate, Warning, HoldFull...); a new spot gets a call there. It never touches forces or time.
   - `JuiceRig` puts sizes on last thing in the frame and takes them off at the start of the next, so HudArranger never sees or saves a window's bounce. The screen glow is a canvas at order 9, under the HUD.
   - `JuiceCamera` tips and widens the view only while the camera draws, so aiming, the HUD's markers and HyperdriveFx never see it (markers stay still while the view kicks).
@@ -122,7 +122,8 @@ the main menu's background scenes in VIGNETTES.md, and the First Hour goal list 
   - the HUD is 10, the strip 11, part panels 12, the map 12-15, windows 15-30;
   - the map hides every overlay canvas under 15.
 - **The hold drawer** (`Hud/HoldDrawer*.cs`): a HOLD tab on the right edge (P) that slides out the credits, a grid of matter squares, a row
-  per matter, the sale value and the Send strip.
+  per matter and the Send strip (no total value: the user, 2026-12-25).
+  - Send queues while the bays cool (FLEET.md); the queue is listed under the buttons, with an X on each, Clear, and the wheel. The drawer grows downward by it (`queueHeight`);
   - In the Send strip, the wheel scrolls targets and matters;
   - clicking a square picks its matter, and hovering one shows its name (and, with docked ships sharing the hold, how much each ship holds);
   - it sends with a docked ship's Transport bay when the flown ship has none ready, and names that ship (FLEET.md);
@@ -143,7 +144,9 @@ the main menu's background scenes in VIGNETTES.md, and the First Hour goal list 
   builder adds needs nothing, and puts cards behind the prompt and the target readout. Build mode's stats are a window (`GameHud.BuildStats.cs`): a labelled row for each
   figure in plain words, no centre of mass numbers (the ball in the world shows it).
 - **Low power** (the user, 2026-12-25): draining under 25%, and again under 5%, the power section pulses red and orange for 5 s with LOW POWER over it (`HudStripRules.PowerWarningAfter`, `HudStrip.WarnPower`).
-- **The ASSIST chip pulses** while assist only brakes the ship from above the collision speed (`ShipFlight.AssistBraking`), to encourage switching it off to coast.
+- **The ASSIST chip pulses** while assist only brakes the ship from above the collision speed (`ShipFlight.AssistBraking`), to encourage switching it off to coast. Only after a second with no thrust or brake key (2026-12-25).
+- **Every window closes with the same X** in its top right corner: `Ui.CloseButton` (2026-12-25), never a "Close" button.
+- **A matter scan closes Operations** when it lets its pulses go, so the player sees them (`PulseCloses`, 2026-12-25).
 - **Say Tab, not J, for Operations** in every hint and button. Opening Operations closes the Quest station's window, which is drawn over it.
 - **"Currently crafting 53%"** with a bar is under EACH TAKES in the Parts tab (`MakingNow`).
 - **Aim marks** (the user, 2026-12-25): the Sensor Array has its own teal diamond, beam (`Ship/SensorBeam.cs`) and scan card (`GameHud.Sensor.cs`); with one at work the Towing tether's
@@ -179,6 +182,8 @@ the main menu's background scenes in VIGNETTES.md, and the First Hour goal list 
   - several can be open; each follows its part, drags by its title, and closes with X or Esc;
   - rows are Section, Readout, Toggle, Button, Choice and Dynamic, added by the ship's `IPartPanelSource` components;
   - with two bays or two batteries open, the Transfer section moves matter, finished parts or charge between them (`PartTransfers`), crossfeed on or off.
+- **Building on docked ships** (2026-12-25): the ship under the cursor is the one built on (`ShipBuildMode.EditedAssembly`, steadied by `SteadyPick`). It can't change during a lock, a paste, a hold
+  on X or a camera drag. New build-mode code uses the edited ship, not the flown one, and hangs what it draws under a `Frame`. Undo goes over the whole group in time order (`GroupHistory`).
 - **Build mode's catalog** (B, `Game/Ship/BuildCatalog.cs`; 2026-12-13):
   - a window on the left with search, a Have only filter, group chips, and part cards showing how many you have at the chosen tier;
   - the picked part's stats, recipe, and Place / Make / Buy; the buy button says when the station has none in stock;

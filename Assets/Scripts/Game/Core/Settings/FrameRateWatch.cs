@@ -6,11 +6,8 @@ public sealed class FrameRateWatch
 {
     /// <summary>How long it watches, in seconds of play.</summary>
     public const float WatchSeconds = 120f;
-    /// <summary>
-    /// A second under this many frames is slow. The aim is 60, but a browser on a 60 Hz screen never shows more than that and a healthy game there measures 59 and
-    /// a bit, so 60 itself would call every such machine slow.
-    /// </summary>
-    public const float SlowFps = 57f;
+    /// <summary>A second under this many frames is slow (the user, 2026-12-25; it was 57, for an aim of 60).</summary>
+    public const float SlowFps = 30f;
     /// <summary>This many slow seconds in a row are too slow.</summary>
     public const int SlowSeconds = 4;
     /// <summary>After loading, or after the player was away, the rate is not judged for this long: the nearest rocks are still being built.</summary>

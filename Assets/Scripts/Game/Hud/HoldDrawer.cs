@@ -9,8 +9,8 @@ using UnityEngine.UI;
 
 /// <summary>
 /// The hold drawer: a slim "HOLD" tab on the right screen edge (with a tiny fill bar, and a dot when something came in while it was shut) that slides a
-/// panel out: the credits on top, a grid of squares (each a fixed Mass, HoldGrid) coloured by matter, a row per matter (biggest first), what it would fetch at
-/// a Trade station, the Send strip (HoldDrawer.Send: the Transport bays of this ship and the ships that share its hold, launched from here), and the cargo doors' key. It reads the flown ship's storage network, as the Operations window's Cargo tab does, a few times a second,
+/// panel out: the credits on top, a grid of squares (each a fixed Mass, HoldGrid) coloured by matter, a row per matter (biggest first),
+/// the Send strip (HoldDrawer.Send: the Transport bays of this ship and the ships that share its hold, launched from here, and what is queued for them), and the cargo doors' key. It reads the flown ship's storage network, as the Operations window's Cargo tab does, a few times a second,
 /// and rebuilds only when something changed. Click the tab, or press the Hold key (Hud map, P), to slide it; the choice is remembered. Clicking a matter row
 /// opens the Cargo tab with that matter picked. Made at start (no scene setup). Its canvas sits under the windows (order 14), so the map hides it like the rest of the HUD.
 /// </summary>
@@ -18,7 +18,7 @@ public partial class HoldDrawer : MonoBehaviour
 {
     const string OpenPref = "Stardust.HoldDrawerOpen";
     const float Width = 300f, TabWidth = 34f, TabHeight = 132f, Pad = 14f, RowHeight = 24f, SlideSeconds = 0.2f, PollSeconds = 0.25f;
-    const float GridTop = 74f, FooterBase = 40f, DoorLine = 20f, MaxHeight = 960f, Gap = 3f;
+    const float GridTop = 74f, HomeY = 24f, DoorLine = 20f, MaxHeight = 960f, Gap = 3f;
     const int Columns = 10;
 
     static HoldDrawer instance;
@@ -80,7 +80,7 @@ public partial class HoldDrawer : MonoBehaviour
     RectTransform panel, tab, grid, rowsBox, tabFill;
     Image tabDot;
     Image tabFillImage;
-    TMP_Text credits, usage, unitNote, empty, sell, doors;
+    TMP_Text credits, usage, unitNote, empty, doors;
     RectTransform dividerTop, dividerBottom;
     readonly List<Image> cells = new List<Image>();
     readonly List<Row> rows = new List<Row>();
@@ -174,7 +174,6 @@ public partial class HoldDrawer : MonoBehaviour
 
         dividerBottom = Ui.Node("Divider", panel);
         Ui.Flat(dividerBottom, new Color(1f, 1f, 1f, 0.1f));
-        sell = Ui.Label(panel, "", 17f, Ui.Gold, UiWeight.SemiBold);
         doors = Ui.Label(panel, "", 14f, Ui.Dim, UiWeight.Medium, TextAlignmentOptions.BottomLeft);
         doors.textWrappingMode = TextWrappingModes.Normal;
         BuildSend();
@@ -263,7 +262,7 @@ public partial class HoldDrawer : MonoBehaviour
         HoverRows(at, PointerOver);
         HoverSquares(at, PointerOver && open, mouse != null && mouse.leftButton.wasPressedThisFrame);
         float wheel = mouse != null && PointerOver && open ? mouse.scroll.ReadValue().y : 0f;
-        if (wheel != 0f && !WheelTargets(at, wheel > 0f ? -1 : 1)) WheelRows(at, wheel > 0f ? -1 : 1);
+        if (wheel != 0f && !WheelTargets(at, wheel > 0f ? -1 : 1) && !WheelQueue(at, wheel > 0f ? -1 : 1)) WheelRows(at, wheel > 0f ? -1 : 1);
     }
 
     /// <summary>The mouse wheel over the matter rows scrolls them when there are more than fit.</summary>
@@ -394,7 +393,9 @@ public partial class HoldDrawer : MonoBehaviour
     void ApplySlide()
     {
         float eased = slide * slide * (3f - 2f * slide);
-        HudArranger.SetHome(panel, new Vector2((1f - eased) * Width, 24f));
+        // The queue hangs below the rest: the drawer grows downward by it, so Send stays under the pointer while matters are queued, and the tab stays too.
+        HudArranger.SetHome(panel, new Vector2((1f - eased) * Width, HomeY - queueHeight * 0.5f));
+        tab.anchoredPosition = new Vector2(0f, queueHeight * 0.5f);
     }
 
     // ------------------------------------------------------------------ reading the hold
@@ -492,7 +493,7 @@ public partial class HoldDrawer : MonoBehaviour
         if (other > 0.05f) order.Add(new KeyValuePair<int, float>(HoldGrid.Other, other));
         float rowsTop = GridTop + gridHeight + 12f;
         float sendHeight = SendHeight();
-        int fits = Mathf.Max(1, Mathf.FloorToInt((MaxHeight - rowsTop - FooterBase - DoorLine * 2f - 10f - sendHeight) / RowHeight));
+        int fits = Mathf.Max(1, Mathf.FloorToInt((MaxHeight - rowsTop - FooterHeight(2) - 10f - sendHeight) / RowHeight));
         int shown = Mathf.Min(order.Count, fits);
         rowsShown = shown;
         rowScroll = Mathf.Clamp(rowScroll, 0, Mathf.Max(0, order.Count - shown));
@@ -531,21 +532,23 @@ public partial class HoldDrawer : MonoBehaviour
             rowThumb.TopBand(0f, 0f, (rowsHeight - 4f - thumb) * rowScroll / maxScroll, thumb);
         }
 
-        // The footer: what it would fetch, and the doors.
-        int worth = CargoSale.Quote(amounts);
-        sell.text = Ui.Colored("≈ ", Ui.HexDim) + worth.ToString("N0", CultureInfo.InvariantCulture) + " cr" + Ui.Colored("  total cargo value", Ui.HexDim);
+        // The footer: the doors.
         string doorText = DoorsLine();
         int doorLines = doorText.Length == 0 ? 0 : doorText.Split('\n').Length;
         doors.text = doorText;
         doors.gameObject.SetActive(doorLines > 0);
-        float footer = FooterBase + DoorLine * doorLines; // the divider's height above the panel's bottom
+        float footer = FooterHeight(doorLines);
         doors.rectTransform.BottomBand(Pad, Pad, 8f, DoorLine * doorLines);
-        sell.rectTransform.BottomBand(Pad, Pad, 8f + DoorLine * doorLines + 2f, 24f);
+        dividerBottom.gameObject.SetActive(doorLines > 0);
         dividerBottom.BottomBand(Pad, Pad, footer, 1f);
 
         LayoutSend(rowsTop + rowsHeight + 10f, sendHeight);
         panel.sizeDelta = new Vector2(Width, Mathf.Min(MaxHeight, rowsTop + rowsHeight + 10f + sendHeight + footer));
+        ApplySlide(); // its place depends on the queue's height
     }
+
+    /// <summary>The room under the Send strip: the doors' lines and the divider over them, or only the edge.</summary>
+    static float FooterHeight(int doorLines) => doorLines > 0 ? 14f + DoorLine * doorLines : 6f;
 
     string DoorsLine()
     {

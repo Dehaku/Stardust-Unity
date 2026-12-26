@@ -20,7 +20,11 @@ public sealed class AutopilotGoal
     /// <summary>Approach: the tool (a drill) that should touch the body, as a point on the ship in its own space; the ship turns to point +Z of it at the body.</summary>
     public bool HasAim;
     public Vector3 AimLocal;
-    /// <summary>Dock: the arms are pulling the ships together, so the ship only matches the target's speed and keeps its facing.</summary>
+    /// <summary>Dock: the way to the target's arm (DockFlight), the target ship whose frame it is in, and how far the arms reach. Body is what moves that ship.</summary>
+    public DockFlight Docking;
+    public Transform Frame;
+    public float ArmsReach;
+    /// <summary>Dock: it has to wait (no arm is clear yet), so the ship only matches the target's speed.</summary>
     public bool Settle;
     /// <summary>FlyTo: a top speed for this goal in m/s (0: the autopilot's own limit).</summary>
     public float SpeedCap;
@@ -40,9 +44,6 @@ public sealed class AutopilotGoal
     public static AutopilotGoal Follow(int targetId, float min, float max) => new AutopilotGoal { Kind = GoalKind.Follow, TargetId = targetId, Min = min, Max = max };
     /// <summary>Fly up to a body and stop StandOff metres off its surface (0: until touching, at a gentle speed).</summary>
     public static AutopilotGoal Approach(Rigidbody body, float standOff = 0f) => new AutopilotGoal { Kind = GoalKind.Approach, Body = body, StandOff = standOff };
-    /// <summary>Fly to a stand-off point in front of another ship's docking arm (re-read every step), turned to Facing; Settle: the arms are pulling, so just match the target's speed.</summary>
-    public static AutopilotGoal Dock(GalacticPosition at, Quaternion facing, Rigidbody target, bool settle) =>
-        new AutopilotGoal { Kind = GoalKind.Dock, Point = at, HasFacing = true, Facing = facing, Body = target, Settle = settle };
 }
 
 /// <summary>What the pilot is doing, for the status line.</summary>
@@ -51,7 +52,7 @@ public enum PilotPhase { Idle, Holding, Returning, Closing, BackingOff, Flying, 
 /// <summary>
 /// The autopilot of one vessel: turns an AutopilotGoal into an acceleration and a turn rate for ShipFlight, using the thrust and torque the
 /// ship really has (never more, so it doesn't overshoot). Plain C# owned by Ship. The rules and arithmetic are in Stardust.Core
-/// (FollowRules, HoldRules, Avoidance, AutopilotMath). Positions are read each step from galactic doubles, so a floating-origin shift
+/// (FollowFlight, DockFlight, TravelBrake, HoldRules, Avoidance, AutopilotMath). Positions are read each step from galactic doubles, so a floating-origin shift
 /// changes nothing here.
 /// </summary>
 public sealed class FleetPilot
@@ -70,10 +71,12 @@ public sealed class FleetPilot
 
     HoldPhase hold = HoldPhase.Holding;
     float contactUntil;
-    int lastRevision = -1;
+    readonly FollowFlight follow = new FollowFlight();
+    readonly TravelBrake brake = new TravelBrake();
+    GoalKind lastKind;
 
     /// <summary>Starts over (a new order was given, or the vessel came back to life): holding, no memory of earlier drift.</summary>
-    public void Reset() { hold = HoldPhase.Holding; Phase = PilotPhase.Idle; }
+    public void Reset() { hold = HoldPhase.Holding; Phase = PilotPhase.Idle; follow.Reset(); brake.Reset(); }
 
     /// <summary>The body this vessel is pressed against right now (call from OnCollisionStay).</summary>
     public void NoteContact(Rigidbody other)
@@ -81,7 +84,8 @@ public sealed class FleetPilot
         if (Goal != null && Goal.Kind == GoalKind.Approach && other == Goal.Body) contactUntil = Time.time + 0.25f;
     }
 
-    public FlightCommand Step(Rigidbody rb, ShipFlight flight, ShipAssembly assembly, FleetManager fleet, float radius)
+    /// <summary>One physics step. Radius is the ship's; GroupRadius counts the ships docked to it too (Follow keeps the whole group clear).</summary>
+    public FlightCommand Step(Rigidbody rb, ShipFlight flight, ShipAssembly assembly, FleetManager fleet, float radius, float groupRadius)
     {
         ShipStats stats = assembly.Stats;
         Vector3 here = rb.worldCenterOfMass;
@@ -94,8 +98,17 @@ public sealed class FleetPilot
         Quaternion? faceRotation = null;
         bool moving = false; // the goal wants the ship to travel (so it faces its travel)
         bool facingFixed = false;
+        bool eachAxis = false; // getting out of the way: every thruster at all it has
+        float clearance = radius + Avoidance.Margin, look = float.PositiveInfinity; // for AvoidObstacles
+        var state = new FlightState
+        {
+            Velocity = velocity.ToVec3(), Axes = AxesOf(rotation), Positive = pos, Negative = neg,
+            Alpha = new Vec3(stats.MaxAngularAcceleration(0), stats.MaxAngularAcceleration(1), stats.MaxAngularAcceleration(2)),
+        };
 
         AutopilotGoal goal = Goal;
+        GoalKind kind = goal != null ? goal.Kind : GoalKind.None;
+        if (kind != lastKind) { lastKind = kind; follow.Reset(); brake.Reset(); }
         if (goal == null || goal.Kind == GoalKind.None) Phase = PilotPhase.Idle;
         else switch (goal.Kind)
         {
@@ -104,10 +117,11 @@ public sealed class FleetPilot
                 Vector3 to = ToPoint(goal.Point, here);
                 Distance = to.magnitude;
                 hold = HoldRules.Next(hold, Distance, velocity.magnitude);
-                float accel = AccelToward(to, pos, neg, inverse);
-                desired = HoldRules.DesiredVelocity(hold, to.ToVec3(), accel).ToVector3();
                 Phase = hold == HoldPhase.Holding ? PilotPhase.Holding : PilotPhase.Returning;
                 moving = hold == HoldPhase.Returning;
+                if (moving) desired = to.normalized * Mathf.Min(brake.Toward(state, to.ToVec3(), Distance, true, true), AutopilotMath.MaxSpeed);
+                else brake.Reset();
+                if (brake.TailFirst) { faceRotation = Quaternion.LookRotation(-to.normalized, rotation * Vector3.up); facingFixed = true; }
                 if (goal.HasFacing && !moving) faceRotation = goal.Facing;
                 break;
             }
@@ -115,13 +129,15 @@ public sealed class FleetPilot
             {
                 Vector3 to = ToPoint(goal.Point, here);
                 Distance = to.magnitude;
-                float accel = AccelToward(to, pos, neg, inverse) * (goal.AccelScale > 0f ? goal.AccelScale : 1f);
+                state.Velocity = (velocity - goal.Velocity).ToVec3();
+                float approach = brake.Toward(state, to.ToVec3(), Distance, !goal.HasFacing, !(goal.AccelScale > 0f), goal.AccelScale > 0f ? goal.AccelScale : 1f); // with a rock in tow it never turns round
                 float top = goal.SpeedCap > 0f ? Mathf.Min(AutopilotMath.MaxSpeed, goal.SpeedCap) : AutopilotMath.MaxSpeed;
-                desired = Distance > 1e-3f ? to * (Mathf.Min(AutopilotMath.ApproachSpeed(Distance, accel), top) / Distance) : Vector3.zero;
+                desired = Distance > 1e-3f ? to * (Mathf.Min(approach, top) / Distance) : Vector3.zero;
                 desired += goal.Velocity;
                 Phase = Distance < ArrivedDistance && (velocity - goal.Velocity).magnitude < 0.5f ? PilotPhase.Arrived : PilotPhase.Flying;
                 ignore = goal.Ignore; ignore2 = goal.Ignore2;
                 moving = true;
+                if (brake.TailFirst) { faceRotation = Quaternion.LookRotation(-to.normalized, rotation * Vector3.up); facingFixed = true; }
                 if (goal.HasFacing) { faceRotation = goal.Facing; facingFixed = true; } // e.g. a tug keeping its tractor (and the rock) toward the grinder
                 break;
             }
@@ -131,33 +147,40 @@ public sealed class FleetPilot
                 if (!t.Valid) { Phase = PilotPhase.LostTarget; desired = Vector3.zero; break; }
                 ignore = t.Body;
                 Vector3 to = t.ToTarget;
-                float min = FollowRules.EffectiveMin(goal.Min, radius, t.Radius);
-                float closing = AccelToward(to, pos, neg, inverse), backing = AccelToward(-to, pos, neg, inverse);
-                FollowPlan plan = FollowRules.Plan(to.ToVec3(), t.Velocity.ToVec3(), min, Mathf.Max(goal.Max, min + FollowRules.BandWidthFloor), closing, backing);
-                desired = plan.DesiredVelocity.ToVector3();
+                float min = FollowRules.EffectiveMin(goal.Min, groupRadius, t.Radius);
+                FollowPlan plan = follow.Step(state, to.ToVec3(), t.Velocity.ToVec3(), min, Mathf.Max(goal.Max, min + FollowRules.BandWidthFloor), groupRadius + t.Radius, out FlightWish wish);
+                desired = wish.Velocity.ToVector3();
+                eachAxis = wish.EachAxis;
+                if (wish.HasFacing) faceRotation = RotationOf(wish.Facing);
+                facingFixed = true;
                 Distance = plan.Distance;
                 Phase = plan.Mode == FollowMode.Closing ? PilotPhase.Closing : plan.Mode == FollowMode.BackingOff ? PilotPhase.BackingOff : PilotPhase.Holding;
-                moving = plan.Mode != FollowMode.Holding;
-                desired = Vector3.ClampMagnitude(desired, AutopilotMath.MaxSpeed);
+                moving = plan.Mode != FollowMode.Holding && !follow.Dodging;
                 break;
             }
             case GoalKind.Dock:
             {
-                Vector3 to = ToPoint(goal.Point, here);
-                Distance = to.magnitude;
+                if (goal.Frame == null || goal.Body == null) { Phase = PilotPhase.LostTarget; break; }
                 ignore = goal.Body;
-                Vector3 targetVelocity = goal.Body != null ? goal.Body.linearVelocity : Vector3.zero;
-                if (goal.Settle) { desired = targetVelocity; Phase = PilotPhase.Approaching; }
-                else
-                {
-                    float accel = AccelToward(to, pos, neg, inverse);
-                    float speed = Mathf.Min(AutopilotMath.ApproachSpeed(Distance, accel), 4f);
-                    desired = targetVelocity + (Distance > 1e-3f ? to * (speed / Distance) : Vector3.zero);
-                    Phase = PilotPhase.Flying;
-                }
-                if (goal.HasFacing) faceRotation = goal.Facing;
+                Vector3 beside = goal.Body.GetPointVelocity(here); // a target that turns carries the way to its arm round with it
                 facingFixed = true;
-                moving = Distance > 12f; // near the other ship the way is the goal's own
+                if (goal.Settle || goal.Docking == null || !goal.Docking.Ready)
+                {
+                    desired = goal.Body.linearVelocity;
+                    Distance = (goal.Frame.position - here).magnitude;
+                    Phase = PilotPhase.Approaching;
+                    break;
+                }
+                goal.Docking.SetCentre(rb.centerOfMass.ToVec3());
+                goal.Docking.Step(state, (here - goal.Frame.position).ToVec3(), AxesOf(goal.Frame.rotation), beside.ToVec3(), goal.ArmsReach, out FlightWish wish);
+                desired = wish.Velocity.ToVector3();
+                if (wish.HasFacing) faceRotation = RotationOf(wish.Facing);
+                Distance = goal.Docking.Left;
+                Phase = goal.Docking.Stage == DockStage.GoingRound ? PilotPhase.Flying : PilotPhase.Approaching;
+                // Out in the open it looks out for rocks, as far as this leg goes; the ships near the target are in the way round already.
+                moving = goal.Docking.OpenLeg > 6f;
+                clearance = radius + DockPlanner.RoundMargin;
+                look = goal.Docking.OpenLeg;
                 break;
             }
             case GoalKind.Approach:
@@ -177,7 +200,7 @@ public sealed class FleetPilot
                     Vector3 aim = ClosestOn(goal.Body, toolAt) - toolAt;
                     if (aim.sqrMagnitude > 1e-6f) faceRotation = Quaternion.LookRotation(aim.normalized, rotation * Vector3.up);
                 }
-                float accel = AccelToward(to, pos, neg, inverse);
+                float accel = Mathf.Min(AccelToward(to, pos, neg, inverse), AccelToward(-to, pos, neg, inverse)); // what will brake it, too
                 float speed = Mathf.Clamp(AutopilotMath.ApproachSpeed(gap - goal.StandOff, accel), goal.StandOff <= 0f ? ApproachContactSpeed : 0f, ApproachMaxSpeed);
                 Vector3 bodyVelocity = goal.Body.linearVelocity;
                 desired = touching ? bodyVelocity : bodyVelocity + (to.sqrMagnitude > 1e-6f ? to.normalized : Vector3.zero) * speed;
@@ -187,10 +210,11 @@ public sealed class FleetPilot
         }
 
         // Keep clear of what is on the way (the followed vessel or the approached body is the goal, not an obstacle).
-        if (moving && desired.sqrMagnitude > 1f) desired = AvoidObstacles(rb, here, desired, radius, ignore, ignore2, pos, neg, inverse);
+        if (moving && desired.sqrMagnitude > 1f) desired = AvoidObstacles(rb, here, desired, radius, clearance, look, ignore, ignore2, pos, neg, inverse);
         desired = Vector3.ClampMagnitude(desired, AutopilotMath.MaxSpeed);
 
-        Vec3 accelLocal = AutopilotMath.VelocityAccel((inverse * desired).ToVec3(), (inverse * velocity).ToVec3(), AutopilotMath.VelocityTau, pos, neg);
+        Vec3 want = (inverse * desired).ToVec3(), now = (inverse * velocity).ToVec3();
+        Vec3 accelLocal = eachAxis ? AutopilotMath.VelocityAccelEachAxis(want, now, AutopilotMath.VelocityTau, pos, neg) : AutopilotMath.VelocityAccel(want, now, AutopilotMath.VelocityTau, pos, neg);
 
         // Facing: toward the travel when it is moving at speed, else the remembered facing, else as it is.
         Quaternion target = rotation;
@@ -200,11 +224,13 @@ public sealed class FleetPilot
         error.ToAngleAxis(out float degrees, out Vector3 axis);
         if (degrees > 180f) degrees -= 360f;
         Vec3 errorVector = axis.sqrMagnitude > 0f ? (axis.normalized * (degrees * Mathf.Deg2Rad)).ToVec3() : Vec3.Zero;
-        var alpha = new Vec3(stats.MaxAngularAcceleration(0), stats.MaxAngularAcceleration(1), stats.MaxAngularAcceleration(2));
-        Vec3 turn = AutopilotMath.TurnRates(errorVector, alpha, 60f * Mathf.Deg2Rad);
+        Vec3 turn = AutopilotMath.TurnRates(errorVector, state.Alpha, AutopilotMath.MaxTurnRate);
 
         return new FlightCommand { LocalAcceleration = accelLocal.ToVector3(), LocalTurnRate = turn.ToVector3() };
     }
+
+    static Axes AxesOf(Quaternion q) => new Axes((q * Vector3.right).ToVec3(), (q * Vector3.up).ToVec3(), (q * Vector3.forward).ToVec3());
+    static Quaternion RotationOf(in Axes a) => Quaternion.LookRotation(a.Z.ToVector3(), a.Y.ToVector3());
 
     /// <summary>The vector from here to a galactic point, from doubles (exact however far).</summary>
     static Vector3 ToPoint(GalacticPosition p, Vector3 here) => WorldOrigin.ToVector3(p - WorldOrigin.ToGalactic(here));
@@ -230,14 +256,13 @@ public sealed class FleetPilot
         return best;
     }
 
-    /// <summary>A sphere cast along the way: slow down to stop short of what is there, and slide aside when close.</summary>
-    static Vector3 AvoidObstacles(Rigidbody self, Vector3 here, Vector3 desired, float radius, Rigidbody ignore, Rigidbody ignore2, Vec3 pos, Vec3 neg, Quaternion inverse)
+    /// <summary>A sphere cast along the way, no further than Look: slow down to stop Clearance short of what is there, and slide aside when close.</summary>
+    static Vector3 AvoidObstacles(Rigidbody self, Vector3 here, Vector3 desired, float radius, float clearance, float look, Rigidbody ignore, Rigidbody ignore2, Vec3 pos, Vec3 neg, Quaternion inverse)
     {
         float speed = desired.magnitude;
         Vector3 dir = desired / speed;
-        float accel = AccelToward(dir, pos, neg, inverse);
-        float reach = Mathf.Min(40f + speed * speed / (2f * Mathf.Max(0.1f, accel * AutopilotMath.Safety)), 250f);
-        float clearance = radius + Avoidance.Margin;
+        float accel = Mathf.Min(AccelToward(dir, pos, neg, inverse), AccelToward(-dir, pos, neg, inverse)); // it is the brakes that count
+        float reach = Mathf.Min(40f + speed * speed / (2f * Mathf.Max(0.1f, accel * AutopilotMath.Safety)), 250f, look);
         int count = Physics.SphereCastNonAlloc(here, radius + 1f, dir, hits, reach, ~0, QueryTriggerInteraction.Ignore);
         float nearest = float.PositiveInfinity;
         Vector3 normal = Vector3.zero;

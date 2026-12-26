@@ -116,6 +116,11 @@ public static class FirstHourGuide
                 step.Glow = new[] { s.ArmKeyA, s.ArmKeyB };
                 break;
 
+            case FirstHourGoal.PilotClamp:
+                step = TakeControls(step, "Clamp 1", s.ClampId, GuideMark.ClampShip);
+                step.Hint = goal.Hint;
+                break;
+
             case FirstHourGoal.Controls:
                 step.Hint = ControlsHint(s.Tried);
                 break;
@@ -165,7 +170,7 @@ public static class FirstHourGuide
                 break;
 
             case FirstHourGoal.Anchor:
-                if (!s.CanAnchor && !s.FlyingGrinder) return TakeControls(step, "Grinder 1", s.GrinderId, GuideMark.GrinderShip, "It can only be anchored while it leads its docked group.");
+                if (!s.CanAnchor) step.Hint = "Hold still first: a grinder can't be anchored while its ship moves or turns.";
                 step.Mark = GuideMark.GrinderShip;
                 step.Glow = new[] { AnchorKey };
                 break;
@@ -265,7 +270,7 @@ public static class FirstHourGuide
                     break;
                 }
                 step.Mark = GuideMark.EngineSite;
-                step.Hint = "When the Steel and Glass are made, dock at the engine site on the home planet and hand them over. It is the first piece of the Celestial Engine.";
+                step.Hint = "When the Steel and Glass are made, dock at the engine site on the home planet and hand them over. The Tug has a Hyperdrive that makes the trip easier: press {Hyperdrive} while you fly it.";
                 break;
         }
         return step;

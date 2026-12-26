@@ -134,8 +134,8 @@ More than one agent works in this project, sometimes at the same time.
   with the Hull blueprint up to T3. Buying finished parts never needs a blueprint.
 - **Prices** (2026-12-22): each step of making (material, then part) is 1.2x its inputs, a rare material 10x more; stations sell at 1x and buy at 0.8x. A part's price is worked out from its
   recipe and Mass (`Economy.PartPrice`): never type one in. The Towing tether is made of ordinary matter so it stays cheap, not PARTS.md's Moovium.
-- **Glow, fine shadows and bounced light** (2026-12-25, `PictureEffects`): every such effect has its own on/off setting, and the web build starts with all three on: `GraphicsOptimizer` switches them off when the first two minutes of play run below 60 fps. Read MENUS.md, "Picture effects", before adding a camera, a sun or another effect.
-- **Game feel** (2026-12-25: "juice up the game with the Feel asset"): everything that bounces, kicks the camera, glows round the screen or throws confetti goes through
+- **Glow, fine shadows and bounced light** (2026-12-25, `PictureEffects`): every such effect has its own on/off setting, and the web build starts with all three on: `GraphicsOptimizer` switches them off when the first two minutes of play run below 30 fps. Read MENUS.md, "Picture effects", before adding a camera, a sun or another effect.
+- **Game feel** (2026-12-25: "juice up the game with the Feel asset"): everything that bounces, kicks the camera or glows round the screen (no confetti: the user) goes through
   `Juice` (`Assets/Scripts/Game/Juice`), never straight to Feel (only `JuiceRig` and `JuiceCamera` use it) or to the camera. Say what happened (`Juice.Docked`), and keep the three settings working. MENUS.md, "Game feel".
 - **Solar systems** (2026-12-24, `SolarSystem`, `SolarSystems`): one star to a 390 km cell, with planets, moons round planets and giants, an asteroid belt and gas giants, all in one plane and none
   of it moving; loose asteroid fields everywhere else. Only for galaxies made since then: their seed is marked (`SolarSystems.Uses(seed)`) and an older save keeps its galaxy exactly, so
@@ -155,7 +155,7 @@ More than one agent works in this project, sometimes at the same time.
   every sound the game plays). Anything that plays a clip multiplies by `SoundLevels.Of(clip)`; `WorldSound.Play` already does.
 - **The grinder is fed, not flown** (2026-12-21): it bites (no melting), its drum spins up, and a body held still by clamps or a tractor grinds at
   full rate (loose or sliding: 20%, with a HUD warning). Anchoring is part of the grinder (its panel, no separate part): 2x rate, heavy drag (not a fixed spot), no
-  flying. Clamp ships feed it with the Fetch asteroids order. Cargo has weight.
+  flying; set from any docked ship, it holds the whole group (2026-12-25). Clamp ships feed it with the Fetch asteroids order. Cargo has weight.
 - **What the three docked ships are for** (2026-12-22): the **Tug** moves ships, not bodies: it is the big engine (and the hyperdrive) for the docked group,
   strong enough to push the heavy grinder and all it has processed. The **Clamp** ship moves bodies: it goes out, takes small ones and brings them to the
   **Grinder**. New games have two Clamp ships, one on each side of the grinder (2026-12-24). Never write a goal, hint, order or note that sends the Tug after rocks.
@@ -163,7 +163,7 @@ More than one agent works in this project, sometimes at the same time.
 - **Builder drones build parts piece by piece** (2026-12-25), with the Artificer asset: PARTSTYLE.md, "Built piece by piece".
 - **Build mode doesn't slow the ship** (2026-12-22): it keeps its drift and spin while you build. Only flight assist, when it is on, brakes it.
 - **New-game starts and The First Hour** (2026-12-22): three starts on the New Game page (Standard, the default; (Almost) Nothing; Fleet), and a goal list for games started that way (older saves have none). **Read FIRSTHOUR.md** before changing a goal, a start, or anything a goal watches.
-  Its hints, glows and marks come from `FirstHourGuide`; name a control for it with `GuideTag.Set` (2026-12-24). Goals ask what happened, never who is flown.
+  Its hints, glows and marks come from `FirstHourGuide`; name a control for it with `GuideTag.Set` (2026-12-24). Goals ask what happened, never who is flown (except goal 2, taking the controls of a Clamp ship: the user). Waypoints stay off until a goal needs them.
 - **Fusion and Fission converters** (2026-12-23): element-to-element recipes in their own table (`Conversions`), outside normal crafting. Only a converter
   runs one, and only the one picked on its panel: never add them to `Recipes`, and never let orders, stock rules, other machines, prices or the
   Celestial Engine read them. Speed follows power (1 GW is full speed at tier 1, 10 MW is 1%), and they never empty the batteries

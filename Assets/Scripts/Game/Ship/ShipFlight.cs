@@ -83,8 +83,11 @@ public class ShipFlight : MonoBehaviour
     public bool FlightAssist => flightAssist;
     /// <summary>The Z key (and the HUD strip's assist chip): flight assist on or off.</summary>
     public void ToggleAssist() => flightAssist = !flightAssist;
-    /// <summary>Flight assist is on and does nothing but brake: the player gives no thrust and no brake, and nothing else flies the ship.</summary>
-    public bool AssistBraking => flightAssist && !AssistPaused && inputEnabled && Commander == null && LendKeys == null && !brake && moveInput.sqrMagnitude < 1e-4f && ThrustDelivered > 0.01f;
+    /// <summary>The hands must be off the thrust keys this long before braking counts, s (the user, 2026-12-25: at once drew the eye in normal flight).</summary>
+    const float AssistQuiet = 1f;
+    float pushedAt;
+    /// <summary>Flight assist is on and does nothing but brake: the player has given no thrust and no brake for a second, and nothing else flies the ship.</summary>
+    public bool AssistBraking => Time.time - pushedAt > AssistQuiet && flightAssist && !AssistPaused && inputEnabled && Commander == null && LendKeys == null && !brake && moveInput.sqrMagnitude < 1e-4f && ThrustDelivered > 0.01f;
     /// <summary>Docking arms are pulling this ship in: flight assist holds off so it doesn't fight them, and comes back (if it was on) once docked.</summary>
     public bool AssistPaused { get; private set; }
     /// <summary>
@@ -186,6 +189,7 @@ public class ShipFlight : MonoBehaviour
         moveInput = new Vector3(planar.x, aVertical.ReadValue<float>(), planar.y);
         boosting = aBoost.IsPressed();
         brake = aBrake.IsPressed();
+        if (brake || boosting || moveInput.sqrMagnitude > 1e-4f) pushedAt = Time.time;
 
         // Turning: hold the look button (right mouse) and move the mouse to pitch and yaw, arrows too, roll on its own axis.
         Vector3 turn = Vector3.zero;
@@ -225,9 +229,9 @@ public class ShipFlight : MonoBehaviour
         using var profileFixedUpdate = ProfileFixedUpdate.Auto();
         ShipStats stats = assembly != null ? assembly.Stats : null;
         if (stats == null || stats.PartCount == 0) { ThrustDelivered = 0f; return; }
-        if (ship != null && ((ship.Anchor != null && ship.Anchor.Anchored) || TractorGrip.HoldsShip(ship)))
+        if (ship != null && (GrinderAnchor.Holds(ship) || TractorGrip.HoldsShip(ship)))
         {
-            // anchored (the grinder's anchor holds it), or gripped by a Tractor beam, which it doesn't fight: no thrusters, no gyroscopes, nothing burned
+            // anchored (a grinder's anchor in its docked group holds it), or gripped by a Tractor beam, which it doesn't fight: no thrusters, no gyroscopes, nothing burned
             ThrustDelivered = 0f;
             if (assembly.Throttles != null) System.Array.Clear(assembly.Throttles, 0, assembly.Throttles.Length);
             return;

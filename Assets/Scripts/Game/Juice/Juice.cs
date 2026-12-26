@@ -150,11 +150,10 @@ public static class Juice
         if (Bounce > 0f && InGame) Rig.Pulse(colour, 0.6f * strength * Mathf.Min(1f, Bounce), 0.75f, 2);
     }
 
-    /// <summary>Something won (a goal, a job, an engine section): confetti from the toast, a glow and a small breath of the view.</summary>
+    /// <summary>Something won (a goal, a job, an engine section): a glow and a small breath of the view. No confetti (the user, 2026-12-25).</summary>
     public static void Celebrate(float size, Color colour)
     {
         if (!InGame || Bounce <= 0f) return;
-        Rig.Confetti(Mathf.RoundToInt(Mathf.Lerp(16f, 70f, size) * Mathf.Min(1.3f, Bounce)), colour, 0.6f + 0.6f * size);
         Edge(colour, 0.3f + 0.35f * size, 1f + size);
         Zoom(-1f - 1.5f * size);
     }

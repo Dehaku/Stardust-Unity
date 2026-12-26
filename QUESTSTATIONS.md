@@ -3,7 +3,7 @@
 Read this before changing a Quest station, its jobs, its blueprints or its window. The user approved these ideas on 2026-12-23.
 
 ## What the user decided
-- **Quest stations are for parts, bodies and blueprints.** Bulk matter stays with the Celestial Engine's council contracts.
+- **Quest stations are for parts and blueprints.** They no longer ask for a body by themselves (the user, 2026-12-25: "Remove the automatic body quests"); whole bodies go to the Mining station. Bulk matter stays with the Celestial Engine's council contracts.
 - **Standing** (a level per station) comes from job points, not Mass. Every kind of job gives some, bigger jobs give more, and one job never skips a level.
 - **A few good jobs buy a T2 blueprint**: pay grows with standing.
 - **Craft orders** count only parts the player's own Factories finished after taking the order (no buying and reselling), and pay 2x the parts' price.
@@ -20,7 +20,7 @@ Read this before changing a Quest station, its jobs, its blueprints or its windo
 | Points for a job | `StandingRules.PointsFor` | 1, or 2, 3, 4 when it is worth 400, 2,000, 8,000 cr |
 | Locked blueprints (T3, T4, T5) | `StandingRules.SlotLevels` | open at levels 2, 3 and 5 |
 | Discount on blueprints | `StandingRules.Discount` | 3% a level above the first |
-| Pay by level | `StandingRules` | Delivery 2x to 6x the matter's price and up to 8 times as big; Clearing up to 12x; a body 2x to 3x its value |
+| Pay by level | `StandingRules` | Delivery 2x to 6x the matter's price and up to 8 times as big; Clearing up to 12x |
 | Offers | `QuestOffers` | JobRules makes the first level's; seeded by station and jobs done, so they never reroll by themselves |
 | Themes | `StationThemes` | Mining, Power, Propulsion, Industry, from the station's id; most stock, craft orders and prizes keep to it |
 | Rare finds | `BlueprintStock` | 15% of stations 400 km or more from home sell a T5, open from the start |
@@ -39,7 +39,7 @@ Read this before changing a Quest station, its jobs, its blueprints or its windo
 
 ## The game side
 - `Stations/QuestDesk.cs`: all the business (take, hand in, choose, target), used by both windows. Change it there, not in a window.
-- `Stations/QuestPanel*.cs`: the station's own window, T when docked (with no body ready to deliver).
+- `Stations/QuestPanel*.cs`: the station's own window, T when docked.
 - Operations' Jobs tab (`CraftingWindow.Jobs.cs`): every taken job, nearby offers, history, and the blueprint finder (`CraftingWindow.Blueprints.cs`), which
   knows only the stations the player has docked at.
 - The map shows each Quest station's theme; the job tracker on the HUD has a line for the target blueprint.

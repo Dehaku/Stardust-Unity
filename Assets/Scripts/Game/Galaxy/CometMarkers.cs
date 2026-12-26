@@ -82,7 +82,7 @@ public class CometMarkers : MonoBehaviour
             double distance = (c.Position - shipAt).Length;
             if (!CometRules.Seen(distance)) continue;
             Waypoint waypoint = waypoints.Add(new WaypointKey(WaypointKind.Comet), "Comet", MarkerColour, c.Position); // one switch for all of them
-            if (!waypoint.On || mapOpen) continue;
+            if (!waypoint.On || waypoint.KeptOff || mapOpen) continue;
             Vector3 world = WorldOrigin.ToUnity(c.Position); // converted now, not kept: the origin may move between frames
             Vector3 direction = (world - camPos).normalized;
             Vector3 screen = cam.WorldToScreenPoint(camPos + direction * 1000f);

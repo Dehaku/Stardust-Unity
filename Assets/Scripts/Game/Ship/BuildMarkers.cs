@@ -7,7 +7,8 @@ using UnityEngine.Rendering;
 /// mass, and for forward thrust a purple ball at the centre of thrust with a purple arrow pushing the way the ship goes and a faint purple
 /// line along the thrust. If the line misses the centre of mass the thrust turns the ship, and "Thrust off-centre" says by how much (green
 /// when it passes through). Both are drawn over the hull. Everything is placed from the ship's own frame each frame and drawn with
-/// Graphics.RenderMesh, so nothing is kept in world space and a floating-origin shift changes nothing. Added by ShipBuildMode.
+/// Graphics.RenderMesh, so nothing is kept in world space and a floating-origin shift changes nothing. They are for the ship being built on, which
+/// may be one docked to this ship. Added by ShipBuildMode.
 /// </summary>
 [DefaultExecutionOrder(150)] // after ShipBuildMode and the camera, so the readout follows this frame's view
 public class BuildMarkers : MonoBehaviour
@@ -21,7 +22,10 @@ public class BuildMarkers : MonoBehaviour
     /// <summary>Within this many metres the thrust is counted as straight through the centre of mass (green).</summary>
     const float CentredWithin = 0.05f;
 
+    /// <summary>The ship being built on.</summary>
     ShipAssembly assembly;
+    /// <summary>The ship the thrust was worked out for (Refresh).</summary>
+    Transform thrustOn;
     ShipBuildMode build;
     ShipStats seenStats;
 
@@ -39,7 +43,6 @@ public class BuildMarkers : MonoBehaviour
 
     void Awake()
     {
-        assembly = GetComponent<ShipAssembly>();
         build = GetComponent<ShipBuildMode>();
     }
 
@@ -53,15 +56,17 @@ public class BuildMarkers : MonoBehaviour
     void LateUpdate()
     {
         UpdateLabel();
-        if (build == null || assembly == null || !build.Active) return;
+        if (build == null || !build.Active) return;
+        assembly = build.EditedAssembly;
+        if (assembly == null) return;
         ShipStats stats = assembly.Stats;
         if (stats == null || stats.PartCount == 0) return;
         if (!EnsureResources()) return;
-        if (stats != seenStats) { seenStats = stats; Refresh(stats); } // the parts changed (a new ShipStats each time)
+        if (stats != seenStats) { seenStats = stats; thrustOn = assembly.transform; Refresh(stats); } // the parts changed (a new ShipStats each time)
 
         float span = Mathf.Max(1f, Mathf.Max(stats.BoundsSize.X, Mathf.Max(stats.BoundsSize.Y, stats.BoundsSize.Z)));
         float ball = Mathf.Clamp(span * 0.12f, 0.6f, 1.2f);
-        Transform t = transform;
+        Transform t = assembly.transform;
 
         Vector3 com = t.TransformPoint(stats.Com.ToVector3());
         Draw(comMaterial, sphere, Matrix4x4.TRS(com, t.rotation, Vector3.one * ball));
@@ -105,7 +110,7 @@ public class BuildMarkers : MonoBehaviour
     /// <summary>Puts the "Thrust off-centre" label on the screen over the thrust marker (a screen-space TMP label, shown only while the markers are).</summary>
     void UpdateLabel()
     {
-        bool show = build != null && build.Active && hasThrust && assembly != null && assembly.Stats != null;
+        bool show = build != null && build.Active && hasThrust && thrustOn != null;
         if (show)
         {
             if (cam == null) cam = Camera.main;
@@ -114,7 +119,7 @@ public class BuildMarkers : MonoBehaviour
         Vector3 screen = Vector3.zero;
         if (show)
         {
-            Vector3 world = transform.TransformPoint(thrust.Centre.ToVector3() + thrust.Direction.ToVector3() * 1.5f);
+            Vector3 world = thrustOn.TransformPoint(thrust.Centre.ToVector3() + thrust.Direction.ToVector3() * 1.5f);
             screen = cam.WorldToScreenPoint(world);
             show = screen.z > 0f;
         }

@@ -24,8 +24,10 @@ public sealed class BuildStep
     /// <summary>What to call it in a message: "placement", "paste" or "removal".</summary>
     public string Label { get; }
     public IReadOnlyList<StepPart> Parts { get; }
+    /// <summary>When it was first done, counted over every ship (undoing and redoing keep it): docked ships' steps are taken back in this order (GroupHistory).</summary>
+    public long Stamp { get; }
 
-    public BuildStep(bool adds, string label, IReadOnlyList<StepPart> parts) { Adds = adds; Label = label; Parts = parts; }
+    public BuildStep(bool adds, string label, IReadOnlyList<StepPart> parts, long stamp = 0) { Adds = adds; Label = label; Parts = parts; Stamp = stamp; }
 }
 
 /// <summary>
@@ -65,11 +67,17 @@ public sealed class BuildHistory
     readonly List<BuildStep> undoSteps = new List<BuildStep>();
     readonly List<BuildStep> redoSteps = new List<BuildStep>();
     bool applying;
+    /// <summary>Steps recorded so far on any ship. It only counts up and only the order matters, so carrying on into another game does no harm.</summary>
+    static long recorded;
 
     public BuildHistory(ShipBuilder builder) { this.builder = builder; }
 
     public int UndoCount => undoSteps.Count;
     public int RedoCount => redoSteps.Count;
+    /// <summary>The Stamp of the step Undo would take back (0: none).</summary>
+    public long UndoStamp => undoSteps.Count > 0 ? undoSteps[undoSteps.Count - 1].Stamp : 0;
+    /// <summary>The Stamp of the step Redo would do again (0: none).</summary>
+    public long RedoStamp => redoSteps.Count > 0 ? redoSteps[redoSteps.Count - 1].Stamp : 0;
 
     public void Clear()
     {
@@ -86,7 +94,7 @@ public sealed class BuildHistory
         if (applying || parts.Count == 0) return;
         var list = new List<StepPart>(parts.Count);
         foreach (ShipPart p in parts) list.Add(new StepPart(p));
-        Push(undoSteps, new BuildStep(adds, label, list));
+        Push(undoSteps, new BuildStep(adds, label, list, ++recorded));
         redoSteps.Clear();
     }
 
@@ -131,7 +139,7 @@ public sealed class BuildHistory
         if (done.Count > 0)
         {
             if (undoing) done.Reverse(); // back to the order the step was first done in
-            Push(to, new BuildStep(step.Adds, step.Label, done));
+            Push(to, new BuildStep(step.Adds, step.Label, done, step.Stamp));
         }
         result.Message = Say(undoing, step.Label, done, skips);
         return result;
@@ -203,5 +211,34 @@ public sealed class BuildHistory
             for (int i = 0; i < reasons.Count; i++) parts.Add(counts[i] > 1 ? $"{reasons[i]} x{counts[i]}" : reasons[i]);
             return string.Join(", ", parts);
         }
+    }
+}
+
+/// <summary>
+/// Undo and redo over the ships of a docked group as if they had one history: each ship keeps its own steps, and the next one to take back is the
+/// newest on any of them. A ship that undocked (or froze) since simply isn't in the list, so its steps wait until it is back. Plain C#, tested in EditMode.
+/// </summary>
+public static class GroupHistory
+{
+    /// <summary>The ship whose last step is the newest, as its place in the list; -1 when there is nothing to undo.</summary>
+    public static int NextUndo(IReadOnlyList<BuildHistory> ships)
+    {
+        int best = -1;
+        for (int i = 0; i < ships.Count; i++)
+            if (ships[i].UndoStamp > 0 && (best < 0 || ships[i].UndoStamp > ships[best].UndoStamp)) best = i;
+        return best;
+    }
+
+    /// <summary>
+    /// The ship whose last undone step is the oldest (the one undone last); -1 when there is nothing to redo. A step older than something done since
+    /// on any of the ships can't be redone, as a new action clears the redo list of one ship.
+    /// </summary>
+    public static int NextRedo(IReadOnlyList<BuildHistory> ships)
+    {
+        int newest = NextUndo(ships), best = -1;
+        long after = newest >= 0 ? ships[newest].UndoStamp : 0;
+        for (int i = 0; i < ships.Count; i++)
+            if (ships[i].RedoStamp > after && (best < 0 || ships[i].RedoStamp < ships[best].RedoStamp)) best = i;
+        return best;
     }
 }

@@ -266,7 +266,7 @@ public sealed class WaypointMenu : MonoBehaviour
     public static string WhyNotAlign(Ship ship)
     {
         if (ship == null || ship.Flight == null) return "No ship to align";
-        if (ship.Anchor != null && ship.Anchor.Anchored) return "Anchored: release the anchor in the grinder's panel to align";
+        if (GrinderAnchor.Holds(ship)) return "Anchored: release the anchor in the grinder's panel to align";
         if (ship.Warp != null && ship.Warp.Active) return "Warping: cancel the warp to align";
         if (ship.Flight.Commander != null) return "The autopilot flies this ship: switch it off in the Fleet menu to align";
         ShipStats stats = ship.Assembly != null ? ship.Assembly.Stats : null;

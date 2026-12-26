@@ -9,6 +9,11 @@ using UnityEngine;
 public sealed class VignetteKit
 {
     static int nextShipId = 90001;
+    /// <summary>The roots of the scenes that exist now (the one playing and the one waiting).</summary>
+    static readonly HashSet<Transform> roots = new HashSet<Transform>();
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics() => roots.Clear();
 
     readonly GameObject shipPrefab, asteroidPrefab;
     readonly Transform root, holder;
@@ -30,6 +35,7 @@ public sealed class VignetteKit
         this.shipPrefab = shipPrefab;
         this.asteroidPrefab = asteroidPrefab;
         root = new GameObject("Vignette " + name).transform;
+        roots.Add(root);
         holder = new GameObject("Vignette " + name + " (inactive)").transform;
         holder.SetParent(root, false);
         holder.gameObject.SetActive(false);
@@ -184,13 +190,15 @@ public sealed class VignetteKit
         extras.Clear();
         ships.Clear();
         bodies.Clear();
+        roots.Remove(root);
         if (root != null) Object.Destroy(root.gameObject);
         SweepLeftovers();
     }
 
     /// <summary>
     /// What the scene made on its own while it played (broken-off ship pieces, sparks, chips) lives at the scene's root, not under the kit: removed
-    /// by place, within the stage's own space, so another vignette being made far away is left alone.
+    /// by place, within the stage's own space. The next scene is waiting by now and its stage is little further than that: what is its own is left alone
+    /// (its rocks were taken, and it played without them).
     /// </summary>
     void SweepLeftovers()
     {
@@ -203,6 +211,7 @@ public sealed class VignetteKit
 
     void Sweep(GameObject go, float reach)
     {
-        if (go != null && (go.transform.position - stage).sqrMagnitude < reach * reach) Object.Destroy(go);
+        if (go == null || roots.Contains(go.transform.root)) return;
+        if ((go.transform.position - stage).sqrMagnitude < reach * reach) Object.Destroy(go);
     }
 }

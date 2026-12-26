@@ -223,7 +223,8 @@ public class MenuVignettes : MonoBehaviour
 
         time += Time.deltaTime;
         currentVignette.Tick(time);
-        if (upcomingVignette == null && time >= VignetteTimeline.Length - 6f) Prepare(NextIndex());
+        // One shown over and over is made in the dark, once the last one is cleared away: both would stand on the same stage.
+        if (upcomingVignette == null && time >= VignetteTimeline.Length - 6f && NextIndex() != index) Prepare(NextIndex());
         if (time >= VignetteTimeline.Length)
         {
             currentVignette.End();

@@ -15,7 +15,7 @@ public class FirstHourGuideTests
 
     [Test] public void EveryGoalOfEveryStartHasAHintWithKnownKeys()
     {
-        var actions = new HashSet<string> { "Clamp", "Fleet", "Hold", "Arrange", "BuildMode", "Map", "Interact", "Fire", "Move", "Vertical", "Roll", "LookAround", "LookHold" };
+        var actions = new HashSet<string> { "Clamp", "Fleet", "Hold", "Arrange", "BuildMode", "Map", "Interact", "Fire", "Move", "Vertical", "Roll", "LookAround", "LookHold", "Hyperdrive" };
         foreach (StartKind start in new[] { StartKind.Standard, StartKind.Fleet })
             foreach (Goal g in FirstHourPlan.For(start))
                 foreach (GuideState s in new[] { default, Standard(), new GuideState { OpsTab = "Make", Want = PartKind.Electrolysis, PartHeld = true, Order = Matter.Steel }, new GuideState { Want = PartKind.Electrolysis, PartOrdered = true, PartStuck = true, MapOpen = true, HasIce = true }, new GuideState { GrinderId = 2, FlyingClamp = true, FlyingGrinder = true, Building = true, AtTradeStation = true, Want = PartKind.Drill, Order = Matter.Glass, RoomNeeded = 3.2f } })

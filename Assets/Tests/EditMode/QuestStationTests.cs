@@ -82,12 +82,10 @@ public class QuestStationTests
             Assert.Greater(StandingRules.Size(l), StandingRules.Size(l - 1));
             Assert.Greater(StandingRules.DeliveryPay(l), StandingRules.DeliveryPay(l - 1));
             Assert.Greater(StandingRules.ClearingPay(l), StandingRules.ClearingPay(l - 1));
-            Assert.Greater(StandingRules.BodyPay(l), StandingRules.BodyPay(l - 1));
             Assert.Greater(StandingRules.Discount(l), StandingRules.Discount(l - 1));
             Assert.Greater(StandingRules.CraftBudget(l), StandingRules.CraftBudget(l - 1));
             Assert.AreNotEqual(StandingRules.NameOf(l), StandingRules.NameOf(l - 1));
         }
-        Assert.AreEqual(Economy.QuestPayMultiplier, StandingRules.BodyPay(1));
         Assert.AreEqual(JobRules.DeliveryMultiplier, StandingRules.DeliveryPay(1));
         Assert.AreEqual(0f, StandingRules.Discount(1));
         Assert.AreEqual(TradeRules.LockedSlots, StandingRules.SlotsOpen(StandingRules.MaxLevel));

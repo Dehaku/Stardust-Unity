@@ -11,6 +11,8 @@ public interface IPartSupply
     bool TryTake(PartKind kind, int count = 1, int tier = 1);
     /// <summary>Adds count of this kind and tier.</summary>
     void Give(PartKind kind, int count = 1, int tier = 1);
+    /// <summary>Whose storage it is, for the refusal when there is none ("Nomad's hold (crossfeed with Clamp 1 is off)"), when it isn't the ship's own. Null: its own.</summary>
+    string Source => null;
 }
 
 /// <summary>The ship's electricity users, highest priority first: when power runs short the lowest go off first.</summary>

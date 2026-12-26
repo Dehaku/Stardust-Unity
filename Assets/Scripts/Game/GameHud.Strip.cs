@@ -132,7 +132,8 @@ public partial class GameHud
         stripSb.Clear();
         stripSb.Append("<size=70%><color=#").Append(Hex(DimText)).Append(">").Append(power.NetworkShips > 1 ? "NET" : "PWR").Append("</color></size> <b><color=#")
                .Append(Hex(LevelColor(level, Color.white))).Append('>').Append(Mathf.RoundToInt(power.Fraction * 100f)).Append("%</color></b> <size=75%><color=#").Append(Hex(DimText)).Append(">").Append(CapacityText(power.Capacity)).Append("</color></size>  <size=75%><color=#")
-               .Append(Hex(net < -0.5f ? LevelColor(level, DimText) : DimText)).Append(">+").Append(power.Generation.ToString("0", Culture)).Append(" -")
+               .Append(Hex(net < -0.5f ? LevelColor(level, DimText) : DimText)).Append(">")
+               .Append(net < -0.5f ? "" : "<color=#" + Hex(good) + ">").Append('+').Append(power.Generation.ToString("0", Culture)).Append(net < -0.5f ? "" : "</color>").Append(" -")
                .Append(power.Consumption.ToString("0", Culture)).Append(" kW</color></size>");
         if (short_ > 0) stripSb.Append(" <size=75%><b><color=#").Append(Hex(BadRed)).Append(">").Append(short_).Append(" off</color></b></size>");
         HudStrip.Put(strip.PowerText, stripSb.ToString());
@@ -259,30 +260,22 @@ public partial class GameHud
         else strip.ModeChip.Show(false);
     }
 
-    /// <summary>The job tracker: the nearest Quest station's body request, then each accepted job (title, progress, station and how far) and the target blueprint, at most five lines.</summary>
+    /// <summary>The job tracker: each accepted job (title, progress, station and how far) and the target blueprint, at most five lines.</summary>
     void StripTracker(PlayerState state)
     {
         trackerLines.Clear();
         Vector3 at = ship.transform.position;
         string dim = Hex(DimText);
-        QuestStation quest = QuestStation.Active;
-        BodyRequest request = quest != null ? quest.Request : null;
         IReadOnlyList<ActiveJob> jobs = state.Jobs.Active;
         string firstHour1 = null, firstHour2 = null;
         bool hasFirstHour = fhTracker.Lines(state.FirstHour, state.Stations.Engine, Hex(accent), dim, out firstHour1, out firstHour2);
         int fhLines = hasFirstHour ? 2 : 0;
         string target = TargetLine(state);
         int targetLines = target != null ? 1 : 0;
-        int total = fhLines + (request != null ? 1 : 0) + jobs.Count + targetLines;
+        int total = fhLines + jobs.Count + targetLines;
         int room = HudStripRules.TrackerShown(total) - fhLines - targetLines; // the First Hour's lines and the target's count toward the limit
         if (hasFirstHour) { trackerLines.Add(firstHour1); trackerLines.Add(firstHour2); }
         if (room < 0) room = 0;
-        if (request != null && room > 0)
-        {
-            room--;
-            trackerLines.Add("Body " + request.MinMass.ToString("N0", Culture) + " Mass with <color=#" + Hex(AsteroidOres.UiColor(request.Wanted)) + "><b>"
-                             + MatterInfo.DisplayName(request.Wanted) + "</b></color>  <color=#" + dim + ">" + HudStripRules.Distance(Vector3.Distance(at, quest.MarkerPosition)) + "</color>");
-        }
         for (int i = 0; i < jobs.Count && room > 0; i++, room--)
         {
             ActiveJob job = jobs[i];

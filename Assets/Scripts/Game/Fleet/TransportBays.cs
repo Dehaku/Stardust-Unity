@@ -4,14 +4,14 @@ using UnityEngine;
 /// <summary>
 /// The Transport bays of one ship and their cooldowns (ReadyAt, per ship), shared by a harvesting vessel (HarvestRunner) and launches by hand (FleetManager). One launch
 /// uses every bay that is ready and sends the total of their loads (TransportRules.LoadOf each); each bay used cools down on its own.
-/// Ships that share a hold (docked, crossfeed on: ShipNet) send with each other's bays: SourceFor picks the ship a launch by hand from the flown one goes from.
+/// Ships that share a hold (docked, crossfeed on: ShipNet) send with each other's bays: SourceFor picks the ship a launch by hand goes from (SendQueues).
 /// </summary>
 public static class TransportBays
 {
     static readonly Dictionary<int, Dictionary<int, float>> readyAtByShip = new Dictionary<int, Dictionary<int, float>>();
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    internal static void ResetStatics() { readyAtByShip.Clear(); lastQueueShip = -1; }
+    internal static void ResetStatics() { readyAtByShip.Clear(); }
 
     /// <summary>
     /// When each of a ship's bays (by part id) is ready again: one table per ship, shared by its Harvest order and every launch by hand (the
@@ -104,14 +104,13 @@ public static class TransportBays
 
     static readonly List<BayShip> bayShips = new List<BayShip>();
     static readonly List<int> dockedScratch = new List<int>();
-    static int lastQueueShip = -1;
 
-    /// <summary>Which ship's bays send the flown ship's cargo: its own, or those of a ship it shares its hold with (TransportSource.Pick).</summary>
+    /// <summary>Which ship's bays send this ship's cargo (the flown one's, mostly): its own, or those of a ship it shares its hold with (TransportSource.Pick).</summary>
     public static Source SourceFor(FleetManager fleet, Ship flown)
     {
         var source = new Source { Flown = true, Why = NoBayReason.Alone };
         if (fleet == null || flown == null) return source;
-        int me = fleet.Roster.PilotedId;
+        int me = flown == Pilot.Ship ? fleet.Roster.PilotedId : flown.Id;
         source.ShipId = me;
         ShipNet net = flown.Net;
         bayShips.Clear();
@@ -185,37 +184,5 @@ public static class TransportBays
         if (fleet.Roster.Resolve(shipId) == fleet.Roster.PilotedId) return true;
         Ship flown = Pilot.Ship, other = fleet.LiveShip(shipId);
         return flown != null && other != null && flown.Net != null && other.Net == flown.Net;
-    }
-
-    /// <summary>The ship whose "Send all" of this matter to show: the one running it among those that share the hold, else the one that last had one, else Source.</summary>
-    public static int QueueShip(Ship flown, int source, int matter)
-    {
-        ShipNet net = flown != null ? flown.Net : null;
-        if (net == null) return source;
-        for (int i = 0; i < net.Ships.Count; i++) if (SendAllQueue.Running(net.Ships[i].Id, matter)) return net.Ships[i].Id;
-        for (int i = 0; i < net.Ships.Count; i++) if (net.Ships[i].Id == lastQueueShip) return lastQueueShip;
-        return source;
-    }
-
-    /// <summary>The Send all button: cancels the queue running for this matter on any ship that shares the hold, or starts one from the bays SourceFor picks. False, with the reason, when it can't.</summary>
-    public static bool ToggleSendAll(FleetManager fleet, Ship flown, UnloadTarget to, int matter, out string why)
-    {
-        why = null;
-        Source source = SourceFor(fleet, flown);
-        int queue = QueueShip(flown, source.ShipId, matter);
-        if (SendAllQueue.Running(queue, matter)) { lastQueueShip = queue; SendAllQueue.Cancel(queue); return true; }
-        if (!source.HasBay) why = source.WhyText(fleet);
-        else if (to.Kind == UnloadKind.None) why = TransportTargets.Nowhere;
-        if (why != null) return false;
-        lastQueueShip = source.ShipId;
-        return SendAllQueue.Start(source.ShipId, to, matter);
-    }
-
-    /// <summary>One launch of this matter from the bays SourceFor picks. False, with the reason, when it can't go.</summary>
-    public static bool LaunchShared(FleetManager fleet, Ship flown, UnloadTarget to, int matter, out string why)
-    {
-        Source source = SourceFor(fleet, flown);
-        why = !source.HasBay ? source.WhyText(fleet) : to.Kind == UnloadKind.None ? TransportTargets.Nowhere : null;
-        return why == null && fleet.Launch(source.ShipId, to, matter, out why);
     }
 }

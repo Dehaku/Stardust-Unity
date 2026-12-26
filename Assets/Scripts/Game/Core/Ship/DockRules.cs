@@ -77,6 +77,17 @@ public static class DockRules
     public static bool CanLock(float positionError, float angleErrorDeg, float relativeSpeed) =>
         positionError <= LockPosition && angleErrorDeg <= LockAngleDeg && relativeSpeed <= LockSpeed;
 
+    /// <summary>The arms' gentle pull on the ship that moves (an acceleration): Error is from its arm's face to where it belongs, Speed how fast that face moves against the other ship.</summary>
+    public static Vec3 Pull(Vec3 error, Vec3 speed) =>
+        AutopilotMath.CapSpeed((AutopilotMath.CapSpeed(error * 1.2f, PullMaxSpeed) - speed) * 2f, PullAccel);
+
+    /// <summary>The arms' turning pull (rad/s2): Turn is the turn still to make as a rotation vector, Spin its spin against the other ship.</summary>
+    public static Vec3 Twist(Vec3 turn, Vec3 spin) =>
+        AutopilotMath.CapSpeed((AutopilotMath.CapSpeed(turn * 1.2f, TurnMaxRate) - spin) * 2f, TurnAccel);
+
+    /// <summary>The spin (rad/s) between two ships under which their arms lock.</summary>
+    public const float LockSpin = 0.15f;
+
     /// <summary>The share of the correction ship A takes, by Mass: the lighter ship moves more (A's share is massB / (massA + massB)).</summary>
     public static float ShareOfA(float massA, float massB) => massB / Math.Max(1e-3f, massA + massB);
 

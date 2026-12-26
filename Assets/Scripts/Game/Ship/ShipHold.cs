@@ -102,3 +102,47 @@ public sealed class ShipHold : IMatterStore, IPartStore, IPartSupply
     /// <summary>A part's centre in ship-local metres, for the positioned calls.</summary>
     public static Vec3 Centre(ShipPart part) => part != null ? part.Center : Vec3.Zero;
 }
+
+/// <summary>
+/// Where a ship's parts come from when it is built on, and go back to: its own hold, which is its whole crossfeed network's. A ship docked to the one
+/// the player flies but not sharing storage with it (a link's crossfeed is off) is built from the flown ship's hold instead: that is where the player's
+/// parts are. Asked anew each time, so a part a drone brings home goes to the right hold whatever was docked, undocked or switched meanwhile.
+/// </summary>
+public sealed class BuildSupply : IPartSupply
+{
+    readonly Ship ship;
+    readonly System.Collections.Generic.List<int> group = new System.Collections.Generic.List<int>();
+
+    public BuildSupply(Ship ship) { this.ship = ship; }
+
+    /// <summary>The ship whose hold it is now: this one, or the flown ship it is docked to.</summary>
+    public Ship Keeper
+    {
+        get
+        {
+            Ship flown = Pilot.Ship;
+            if (flown == null || flown == ship || flown.Hold == null) return ship;
+            ShipNet net = ship.Net;
+            if (net != null && net == flown.Net) return ship; // one storage for both
+            DockGroups docks = DockGroups.Active;
+            if (docks == null || flown.Record == null) return ship;
+            docks.Graph.Group(flown.Id, group);
+            return group.Contains(ship.Id) ? flown : ship;
+        }
+    }
+
+    IPartSupply Hold => Keeper.Hold;
+
+    public int Count(PartKind kind, int tier = 1) => Hold.Count(kind, tier);
+    public bool TryTake(PartKind kind, int count = 1, int tier = 1) => Hold.TryTake(kind, count, tier);
+    public void Give(PartKind kind, int count = 1, int tier = 1) => Hold.Give(kind, count, tier);
+
+    public string Source
+    {
+        get
+        {
+            Ship keeper = Keeper;
+            return keeper == ship || ship.Record == null ? null : keeper.Record.Name + "'s hold (crossfeed with " + ship.Record.Name + " is off)";
+        }
+    }
+}

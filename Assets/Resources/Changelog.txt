@@ -7,10 +7,23 @@
 - Nearly 30 new sounds, most for things that were silent: docking, machines, converters, scoops, the Ooze beam, alarms, solar flares, comets, stations and more
 - Eight more music tracks and three more ambient sounds in the background mix
 - Gas giants now sound like a storm: wind that grows as you dive, with thunder and lightning at random
-- The game answers you more: windows and buttons spring, credits count up, goals throw confetti, and hits, shots, docking and warps kick the camera
+- The game answers you more: windows and buttons spring, credits count up, and hits, shots, docking and warps kick the camera
 - New in Settings > Graphics, Game feel: sliders for the bounces and the camera shake, and a switch for screen flashes
 - Suns, engines and lamps now glow, and shadows between beams and pipes are finer. Settings > Graphics has a switch for each, and one for bounced light
-- In a browser the glow, fine shadows and bounced light all start on. If the game runs slowly in its first two minutes, it says "Optimizing Graphics" and switches them off
+- In a browser the glow, fine shadows and bounced light all start on. If the game runs below 30 frames a second in its first two minutes, it says "Optimizing Graphics" and switches them off
+- Send several kinds of matter: click through them and they queue for the Transport bays, and what fits together flies on one drone. The queue is listed in the hold drawer
+- Build on ships docked to yours: point at one in build mode
+- Fleet order Follow brakes in time, so the Tug no longer rams you. Dock with has been remade: ships fly round, line up and dock, and your own ship can do it on Autopilot
+- Anchor the grinder from any ship docked to it: right-click it
+- First Hour: you take the controls of Clamp 1 before learning them, markers stay off until you need them, and the Council has a message for you at the end
+- Quest stations no longer ask for asteroids by themselves
+- A matter scan closes its window when it is done, so you see the pulses
+- Every window closes with an X. The Fleet menu shows a ship's whole status, and the power you make is green on the strip
+- The ASSIST light waits until you have let go of the controls for a second
+- Solar flare warnings come only when your home star is the nearest one
+- Main menu: the grinder scene now shows Clamp ships feeding a parked grinder
+- Bounced light should now show in browsers
+- Docked ships keep their shape on long trips
 - Drills, grinders and the laser now throw up smoke in the rock's own colour, and a rock coming apart puffs along the cut
 - First Hour: goals now show you where to click. The goal glows, what it needs glows too, and pointing at the goal draws a line to the part it means
 - First Hour: goals count however you do them. Undock any way you like, bring any rock, and no docking is needed to feed the grinder

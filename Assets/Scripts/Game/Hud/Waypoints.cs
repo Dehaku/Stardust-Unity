@@ -59,8 +59,15 @@ public sealed class Waypoint
     /// <summary>On, and its marker is wanted: not when the player's own waypoint stands on the same thing (that one is drawn, this one is only listed).</summary>
     public bool Drawable => On && !KeptOff && Waypoints.OwnOn(this, true) == null;
 
-    /// <summary>The Celestial Engine's marker early in the First Hour: off, whatever its switch says.</summary>
-    public bool KeptOff => Key.Kind == WaypointKind.Station && Thing is EngineSite && FirstHourRunner.HidesEngine;
+    /// <summary>The First Hour hasn't come to such things yet: off and not listed, whatever its switch says.</summary>
+    public bool KeptOff => Key.Kind switch
+    {
+        WaypointKind.Station => FirstHourRunner.Hides(Thing is EngineSite ? FirstHourSight.Engine : Thing is TradeStation ? FirstHourSight.TradeStation : Thing is QuestStation ? FirstHourSight.QuestStation : FirstHourSight.OtherStation),
+        WaypointKind.Derelict => FirstHourRunner.Hides(FirstHourSight.Derelict),
+        WaypointKind.Comet => FirstHourRunner.Hides(FirstHourSight.Comet),
+        WaypointKind.Planet or WaypointKind.Moon => FirstHourRunner.Hides(FirstHourSight.World),
+        _ => false,
+    };
 
     /// <summary>The place of the thing itself: a field's middle, where the HUD's marker is on its nearest part.</summary>
     public GalacticPosition ThingAt => Thing is GalaxyField field ? field.Centre : At;
@@ -257,7 +264,8 @@ public static class Waypoints
             for (int i = 0; i < source.Count; i++)
             {
                 Waypoint w = source[i];
-                live.Add(new WaypointRow { Key = w.Key, Name = w.ListName ?? w.Name, Distance = w.DistanceFrom(from), On = w.On && !w.KeptOff });
+                if (w.KeptOff) continue;
+                live.Add(new WaypointRow { Key = w.Key, Name = w.ListName ?? w.Name, Distance = w.DistanceFrom(from), On = w.On });
             }
         }
         WaypointList.Build(live, Book, into);

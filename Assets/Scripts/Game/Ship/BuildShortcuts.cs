@@ -4,7 +4,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// The build mode keys that take back and change how you build: Ctrl+Z undoes the last placement, paste or removal, Ctrl+Y redoes it (the
+/// The build mode keys that take back and change how you build: Ctrl+Z undoes the last placement, paste or removal (on whichever ship of the docked group it was), Ctrl+Y redoes it (the
 /// "Build" action map, only while build mode is on). Also the Creative key (End, the "Hud" map), which turns creative mode (free parts,
 /// built at once) on and off anywhere in a game: in flight, in build mode and with windows open, but not while typing or behind a card.
 /// </summary>
@@ -15,7 +15,6 @@ public class BuildShortcuts : MonoBehaviour
     [SerializeField] InputActionAsset controls;
     [SerializeField] string buildMap = "Build";
 
-    ShipAssembly assembly;
     ShipBuildMode build;
     Ship player;
     ShipControls actions;
@@ -24,7 +23,6 @@ public class BuildShortcuts : MonoBehaviour
 
     void Awake()
     {
-        assembly = GetComponent<ShipAssembly>();
         build = GetComponent<ShipBuildMode>();
         player = GetComponent<Ship>();
     }
@@ -54,8 +52,8 @@ public class BuildShortcuts : MonoBehaviour
         if (aCreative != null && aCreative.WasPressedThisFrame() && player != null && player.IsPiloted && Player.Active != null && CreativeAllowed())
             Player.Active.ToggleCreative();
         if (actions == null || build == null || !build.Active) return;
-        if (aUndo.WasPressedThisFrame()) assembly.Undo();
-        if (aRedo.WasPressedThisFrame()) assembly.Redo();
+        if (aUndo.WasPressedThisFrame()) build.Undo();
+        if (aRedo.WasPressedThisFrame()) build.Redo();
     }
 
     /// <summary>Not on the main menu, behind a story card or a confirm, or while a text field has the keys (End moves its caret there).</summary>

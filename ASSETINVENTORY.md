@@ -67,6 +67,8 @@ any store asset (models, sounds, music, textures, UI, tools). For sounds, NOISEL
   of its `Scripts` folder with `--target_folder Assets` (it adds the pack's own folders below that).
 - **Beautify 3, Umbra Soft Shadows, Radiant Global Illumination (Kronnect), 2026-12-25:** the picture effects (MENUS.md). In `Assets/ThirdParty/Kronnect/` (`Beautify`, `UmbraSoftShadows`, `RadiantGI`): only
   each pack's URP part with its `.meta` files, no demos. A fresh clone needs all three to compile. Versions: 30.2.1, 10.0.6, 32.3.1.
+  - **One edit of ours, to make again after a fresh import or an update:** `RadiantGI/Runtime/Scripts/RadiantRenderFeature.cs`, where `mrtDepthSlot` is picked: use `rayWriteRT` for `OpenGLES3`
+    as well as `OpenGLCore`. Without it the web build's RayAccum pass gets a depth buffer of another size ("Framebuffer not complete") and bounced light doesn't show.
 - **Looked at and left out:** Analytical Volumetric Lighting (Akidevcat, 2026-12-25). It needs compute shaders, which WebGL 2 doesn't have.
 
 ## Problems and fixes

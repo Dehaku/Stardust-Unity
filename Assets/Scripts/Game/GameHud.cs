@@ -103,7 +103,6 @@ public partial class GameHud : MonoBehaviour
     [SerializeField] Color accent = new Color(0.5f, 0.89f, 1f);
     [SerializeField] Color good = new Color(0.55f, 1f, 0.7f);
     [SerializeField] Color alert = new Color(1f, 0.55f, 0.3f);
-    [SerializeField] Color questColor = new Color(0.82f, 0.58f, 1f);
     [Tooltip("Kinds of matter listed under the storage bar.")]
     [SerializeField, Range(1, 8)] int listedMatters = 5;
     [Tooltip("Pixels the station markers keep from the screen edge.")]
@@ -211,26 +210,16 @@ public partial class GameHud : MonoBehaviour
         strip.Toast("SALE COMPLETE   <color=#" + Hex(good) + ">+" + receipt.TotalCredits.ToString("N0", Culture) + " CR</color>", sb.ToString(), accent, saleSeconds * 0.7f);
     }
 
-    /// <summary>A body delivery (sold whole, or a Quest) as a toast, like a sale.</summary>
+    /// <summary>A body delivery (sold whole, or fed to the engine's grinder) as a toast, like a sale.</summary>
     void OnBodyDelivered(BodyReceipt receipt)
     {
         if (strip == null) return;
-        bool quest = receipt.Kind == DeliveryKind.Quest;
         Color head = receipt.Kind == DeliveryKind.Cargo ? new Color(1f, 0.78f, 0.35f) : accent;
         sb.Clear();
         bool ground = receipt.Kind == DeliveryKind.Ground;
         if (receipt.Note != null) sb.Append(receipt.BodyName).Append(": ").Append(receipt.Note);
         else if (ground) sb.Append(receipt.BodyName).Append(": ").Append(receipt.TotalMass.ToString("N0", Culture)).Append(" Mass into the vault");
         else sb.Append(receipt.BodyName).Append(" delivered, ").Append(receipt.Multiplier.ToString("0.0#", Culture)).Append("x its value of ").Append(receipt.BaseValue.ToString("N0", Culture));
-        if (quest)
-        {
-            // A job's news stays up long, with the level or blueprint it brought (they would take its place a moment later).
-            var lines = new List<string> { sb.ToString() };
-            List<string> news = player.State != null ? player.State.TakeQuestNews() : null;
-            if (news != null) lines.AddRange(news);
-            QuestDesk.ShowDone("QUEST COMPLETE", receipt.TotalCredits, lines);
-            return;
-        }
         int shown = 0;
         foreach (BodyReceipt.Line line in receipt.Lines)
         {
@@ -312,7 +301,7 @@ public partial class GameHud : MonoBehaviour
         string raw = null;
         Ship root = HeldLayers.RootOf(Pilot.Ship);
         Ship me = Pilot.Ship;
-        if (me != null && me.Anchor != null && me.Anchor.Anchored && me.Flight != null && (me.Flight.MoveInput.sqrMagnitude > 0.01f || me.Flight.TurnInput.sqrMagnitude > 0.01f))
+        if (me != null && GrinderAnchor.Holds(me) && me.Flight != null && (me.Flight.MoveInput.sqrMagnitude > 0.01f || me.Flight.TurnInput.sqrMagnitude > 0.01f))
             raw = "Anchored: release the anchor in the grinder's panel to fly";
         var ships = Ship.All;
         for (int i = 0; i < ships.Count && raw == null; i++)
@@ -383,6 +372,11 @@ public partial class GameHud : MonoBehaviour
                                            : $"Sell or buy in the Cargo tab. The station can pay {worth.ToString("N0", Culture)} credits for your cargo ({Mathf.RoundToInt(trade.BuyRate * 100f)}% of price)";
                 color = good;
                 break;
+            case DockStatus.Ready when station is QuestStation:
+                main = "[T]  JOBS AND BLUEPRINTS";
+                sub = "Take a job here, or buy a blueprint";
+                color = good;
+                break;
             case DockStatus.Ready when station != null && station.BuysBodies:
                 BodyPrompt(station, out main, out sub, out color);
                 break;
@@ -397,7 +391,7 @@ public partial class GameHud : MonoBehaviour
         }
         if (prompt != null)
         {
-            // Clicking the prompt does what its key does (opens the Cargo tab at a Trade station, delivers at the others).
+            // Clicking the prompt does what its key does (opens the station's window, or delivers at a Mining station).
             if (promptButton == null)
             {
                 promptButton = prompt.gameObject.AddComponent<UnityEngine.UI.Button>();
@@ -421,20 +415,17 @@ public partial class GameHud : MonoBehaviour
 
     static string BringItIn() => $"Tow it in with the tether [{KeyBindings.KeyText("Ship", "Tractor", "F")}] or the clamps [{KeyBindings.KeyText("Ship", "Clamp", "L")}]";
 
-    /// <summary>The prompt at a Mining or Quest station, from what delivering the best body inside the dock radius (the intake sphere, at a Mining station) would do.</summary>
+    /// <summary>The prompt at a Mining station, from what delivering the best body inside the dock radius (the intake sphere, at a Mining station) would do.</summary>
     void BodyPrompt(Station station, out string main, out string sub, out Color color)
     {
         DeliveryQuote quote = player.Delivery;
-        bool quest = station.Kind == StationKind.Quest;
         bool cargo = station.Kind == StationKind.Cargo;
         color = accent;
         switch (quote.State)
         {
             case DeliveryState.Ready:
                 main = $"[T]  DELIVER {quote.BodyName.ToUpperInvariant()}";
-                sub = quest
-                    ? $"Pays {quote.Credits.ToString("N0", Culture)} credits: {((QuestStation)station).BodyPayText} of {quote.Value.ToString("N0", Culture)}"
-                    : $"Pays {quote.Credits.ToString("N0", Culture)} credits: {Mathf.RoundToInt(Economy.CargoBuyRate * 100f)}% of its value of {quote.Value.ToString("N0", Culture)}";
+                sub = $"Pays {quote.Credits.ToString("N0", Culture)} credits: {Mathf.RoundToInt(Economy.CargoBuyRate * 100f)}% of its value of {quote.Value.ToString("N0", Culture)}";
                 color = good;
                 break;
             case DeliveryState.Scanning:
@@ -466,9 +457,8 @@ public partial class GameHud : MonoBehaviour
                     if (processing) color = alert;
                     break;
                 }
-                BodyRequest request = quest ? (station as QuestStation)?.Request : null;
-                main = quest ? "[T]  JOBS AND BLUEPRINTS" : "BRING A BODY INSIDE THE DOCK RADIUS";
-                sub = request != null ? $"Wanted: {request.Describe()}     bring a body inside the dock radius" : quest ? "Take a job here, or buy a blueprint" : "Bring a body inside the dock radius to sell it whole";
+                main = "BRING A BODY INSIDE THE DOCK RADIUS";
+                sub = "Bring a body inside the dock radius to sell it whole";
                 break;
         }
     }
@@ -808,7 +798,7 @@ public partial class GameHud : MonoBehaviour
             string message = build.Message;
             Color color = message != null ? accent : !build.GhostShown ? new Color(0.7f, 0.78f, 0.85f) : !build.GhostValid ? alert : build.GhostWarning ? new Color(1f, 0.82f, 0.35f) : good;
             string text = message ?? build.Reason;
-            if (build.Hover != null && message == null) text += "      <size=80%><color=#E6F0F5>Pointing at: " + build.Hover.Label.ToLowerInvariant() + "   <color=#" + Ui.HexAccent + ">[X]</color> remove</color></size>";
+            if (build.Hover != null && message == null) text += "      <size=80%><color=#E6F0F5>Pointing at: " + (build.Docked ? build.EditedName + "'s " : "") + build.Hover.Label.ToLowerInvariant() + "   <color=#" + Ui.HexAccent + ">[X]</color> remove</color></size>";
             if (buildReason.text != text) buildReason.text = text;
             buildReason.color = color;
         }

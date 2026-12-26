@@ -391,7 +391,7 @@ public sealed class JobLog
         AcceptedAt = job.AcceptedAt, FinishedAt = Now().Ticks, Promised = paidPart != null || job.PaysPart ? 0 : job.Reward, Paid = job.Paid, PaidPart = paidPart,
     };
 
-    /// <summary>Counts a Body delivery the station paid for as a job done (it has no accepted job).</summary>
+    /// <summary>Counts a Body delivery as a job done. Stations ask for no bodies any more (the user, 2026-12-25), but older saves hold such jobs in their history and standing.</summary>
     public void NoteBodyDone(string stationKey) => NoteBodyDone(stationKey, stationKey, null, 0, null);
 
     /// <summary>Counts a Body delivery as a job done and records it: Title is what the request asked, Paid what the body fetched.</summary>

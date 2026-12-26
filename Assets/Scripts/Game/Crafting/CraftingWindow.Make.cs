@@ -41,7 +41,7 @@ public partial class CraftingWindow
         ((RectTransform)now.transform).TopRight(104f, 12f, 170f, 30f);
         Button all = Ui.Button(right, "All", UiButton.Chip, () => showAll = true, 17f);
         ((RectTransform)all.transform).TopRight(16f, 12f, 80f, 30f);
-        tabRefresh[(int)Tab.Make].Add(() => { Ui.Style(now, showAll ? UiButton.Chip : UiButton.ChipOn); Ui.Style(all, showAll ? UiButton.ChipOn : UiButton.Chip); });
+        tabRefresh[(int)Tab.Make].Add(() => { if (FirstHourRunner.ShowsAllRecipes) showAll = true; Ui.Style(now, showAll ? UiButton.Chip : UiButton.ChipOn); Ui.Style(all, showAll ? UiButton.ChipOn : UiButton.Chip); });
 
         RectTransform gridView = Ui.Node("Grid", right).Stretch(16f, 60f, 10f, 232f);
         RectTransform grid = Ui.ScrollGrid(gridView, 250f, 92f, 8f);

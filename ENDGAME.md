@@ -119,7 +119,7 @@ Finishing the engine isn't needed to gain from them. What is built says so.
   - **How it reaches the game:** `SunRunner` puts the sun as it is now in `StarLayout.HomeOverride`, so light, heat, scooping, the map, warp and the HUD all follow. Anything that keeps a
     `Star` must look again when `StarLayout.Version` changes. The swollen sun is worked out so home never gets hotter than `DyingSun.HomeLimitC`.
   - **Flares** (`FlareRules`, `ShipFlare` on every ship): a minute's warning, 30 s of heat on parts facing the sun and battery drain (never the last tenth). Stage 1's are
-    harmless, but always easy to see (the user, 2026-12-24): looks use `FlareRules.Sight`, `Eruption` and `Front`, harm uses `FlareLevel`; never mix them.
+    harmless, but always easy to see (the user, 2026-12-24), and only near home: no warning when another star is closer (`SunRunner.FlareMatters`, the user, 2026-12-25): looks use `FlareRules.Sight`, `Eruption` and `Front`, harm uses `FlareLevel`; never mix them.
     `SunClock.SendFlare(seconds, strength)` sends one to test. Weaker with distance, half on ships over 2 km from the flown one. Solar generators surge and Scoops gather Helium-3 from them.
   - **Shade** (`SunShadow`): planets, moons and gas giants now block starlight and star heat from ships at all times; big rocks also shelter from a flare.
   - **Shield generator** (`PartKind.ShieldGenerator`, 3 x 3 x 3, 100 kW, `Blender/parts_shield.py`): comes up by itself for a flare and covers 25 m (+10 m a tier), other ships

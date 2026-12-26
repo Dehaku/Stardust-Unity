@@ -8,7 +8,7 @@ using UnityEngine.UI;
 
 /// <summary>
 /// The Cargo tab's Transport block (the same strip as the hold drawer's: the Transport bays of the flown ship and the ships that share its hold, a target list with the nearest Trade station
-/// first, the quote, Send for the picked matter and Send all) and the small pop-ups the tab uses: the target list under the chip and the right-click
+/// first, the quote, Send for the picked matter and Send all; both join the ship's queue, SendQueues, which the drawer lists) and the small pop-ups the tab uses: the target list under the chip and the right-click
 /// menu on a matter row. Both are made on demand as children of the window's canvas root (over the panel, under nothing), behind a clear blocker that
 /// closes them when anything else is clicked; <see cref="CargoPopupWatch"/> closes them on the Close window key (Escape), on the wheel outside them and when the tab or the window closes.
 /// </summary>
@@ -49,23 +49,23 @@ public partial class CraftingWindow
         cargoSendTo = TransportTargets.Default(fleet, cargoTargets);
     }
 
-    /// <summary>One launch of this matter to the chosen target. Says why when it can't go.</summary>
+    /// <summary>One launch's worth of this matter to the chosen target, now or queued. Says why when it can't go at all.</summary>
     void CargoSend(int only)
     {
         FleetManager fleet = FleetManager.Active;
         if (fleet == null) return;
         Ship ship = Pilot.Ship;
-        if (TransportBays.LaunchShared(fleet, ship, cargoSendTo, only, out string why)) { nextRefresh = 0f; return; }
+        if (SendQueues.Send(fleet, ship, cargoSendTo, only, out string why)) { nextRefresh = 0f; return; }
         if (!string.IsNullOrEmpty(why) && ship != null && ship.Assembly != null) ship.Assembly.Announce(why);
     }
 
-    /// <summary>Send all / Cancel: starts the queue that launches all of this matter one launch after another, or stops the one running.</summary>
+    /// <summary>Send all / Cancel: queues all of this matter, launch after launch, or takes it out of the queue.</summary>
     void CargoSendAll(int matter)
     {
         FleetManager fleet = FleetManager.Active;
         if (fleet == null) return;
         Ship ship = Pilot.Ship;
-        if (!TransportBays.ToggleSendAll(fleet, ship, cargoSendTo, matter, out string why) && why != null && ship != null && ship.Assembly != null) ship.Assembly.Announce(why);
+        if (!SendQueues.ToggleAll(fleet, ship, cargoSendTo, matter, out string why) && why != null && ship != null && ship.Assembly != null) ship.Assembly.Announce(why);
         nextRefresh = 0f;
     }
 
@@ -128,13 +128,12 @@ public partial class CraftingWindow
             bayLine.text = source.Label(f) + "  ·  " + state + "  ·  " + Ui.Num(source.Load) + " per launch";
 
             bool any = cargoSendTo.Kind != UnloadKind.None;
-            int queue = TransportBays.QueueShip(ship, source.ShipId, (int)m);
             ManualLaunchPlan planOne = any ? f.PlanLaunch(source.ShipId, cargoSendTo, (int)m) : default;
             chipName.text = any ? "→ " + TransportTargets.Name(f, cargoSendTo) + Ui.Colored("  ·  " + TransportTargets.Distance(planOne.Metres), Ui.HexDim) : Ui.Colored("Nowhere to send to", Ui.HexDim);
-            string queued = SendAllQueue.Status(queue, (int)m);
+            string queued = SendQueues.Summary(f, ship);
             quote.text = TransportTargets.Quote(cargoSendTo, planOne) + (queued != null ? "\n" + queued : "");
-            bool running = SendAllQueue.Running(queue, (int)m);
-            bool ok1 = any && planOne.CanLaunch, ok2 = running || ok1;
+            bool running = SendQueues.SendsAll(ship, (int)m);
+            bool ok1 = any && planOne.CanQueue && SendQueues.NextAmount(ship, (int)m, source.Load) > 0f, ok2 = running || ok1;
             if (ok1 != oneReady) { oneReady = ok1; Ui.Style(sendOne, ok1 ? UiButton.Primary : UiButton.Normal); }
             if (ok2 != allReady || running != wasRunning) { allReady = ok2; wasRunning = running; Ui.Style(sendAll, ok2 && !running ? UiButton.Primary : UiButton.Normal); }
             Ui.LabelOf(sendAll).text = running ? "Cancel" : "Send all";

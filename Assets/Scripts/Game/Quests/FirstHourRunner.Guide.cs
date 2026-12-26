@@ -41,7 +41,17 @@ public sealed partial class FirstHourRunner
     /// <summary>What the goal is to scan for: the Scan tab picks it.</summary>
     public static Matter? WantedScan => Going is FirstHour fh ? FirstHourGuide.ScanFor(fh.Current.Kind) : null;
     /// <summary>The Celestial Engine's marker stays off until the home planet was visited: before that it says nothing to the player.</summary>
-    public static bool HidesEngine => Going is FirstHour fh && !fh.Passed(FirstHourGoal.VisitHome);
+    public static bool HidesEngine => Hides(FirstHourSight.Engine);
+    /// <summary>The HUD's markers of such things stay off for now: the First Hour hasn't come to them yet (FirstHour.Shows).</summary>
+    public static bool Hides(FirstHourSight what)
+    {
+        FirstHour fh = Going;
+        if (fh == null) return false;
+        JobLog jobs = Player.Active.State.Jobs;
+        return !fh.Shows(what, jobs.AcceptedCount > 0 || jobs.Active.Count > 0);
+    }
+    /// <summary>The goal is to order materials: the Make tab lists every recipe, or the one to order may not be there.</summary>
+    public static bool ShowsAllRecipes => guideFor != null && ordering && On(FirstHourGoal.SurveyCamp);
     /// <summary>Hard hits break no parts of the player's ships while the First Hour goes on.</summary>
     public static bool ProtectsShips => Going != null;
     /// <summary>The title and hint for the map's own banner (the tracker is hidden there), or null for no First Hour.</summary>
@@ -63,8 +73,9 @@ public sealed partial class FirstHourRunner
 
     static FirstHour guideFor;
     static GuideStep step;
+    static bool ordering;
 
-    static void ForgetGuide() { Facts = default; Wanted = Array.Empty<PartKind>(); guideFor = null; step = default; }
+    static void ForgetGuide() { Facts = default; Wanted = Array.Empty<PartKind>(); guideFor = null; step = default; ordering = false; }
 
     /// <summary>The hint for the current goal as things stand, or null before the first look.</summary>
     public static string HintFor(FirstHour fh) => guideFor == fh ? step.Hint : null;
@@ -157,6 +168,7 @@ public sealed partial class FirstHourRunner
         GuideState now = ReadState(player, state, fh, fleet, flown, g, facts);
         guideFor = fh;
         step = FirstHourGuide.For(g, now);
+        ordering = now.Order != null;
         Wanted = g.Kind == FirstHourGoal.BuyMachines || g.Kind == FirstHourGoal.BuildMachines ? CouncilGift.Machines
                : g.Kind == FirstHourGoal.MakePart || g.Kind == FirstHourGoal.BuildGift ? CouncilGift.Parts
                : g.Kind == FirstHourGoal.BuildElectrolysis ? electrolysis : Array.Empty<PartKind>();

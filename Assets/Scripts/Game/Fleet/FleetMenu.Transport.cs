@@ -6,7 +6,8 @@ using UnityEngine.UI;
 /// <summary>
 /// The Fleet menu's Transport tab: every drone in the air (from, to, what it carries, how far and how long, what it will sell for), every
 /// ship's Transport bays (ready or cooling down, the load of one launch, the Harvest rule that launches them by themselves), what drones did
-/// lately, and a launch by hand from any live ship with a bay: to another ship, to a Trade station to sell or to the Celestial Engine, all its cargo or one matter.
+/// lately, and a launch by hand from any live ship with a bay: to another ship, to a Trade station to sell or to the Celestial Engine, all its cargo or one matter;
+/// it joins that ship's queue (SendQueues) while the bays cool or other sends wait.
 /// </summary>
 public partial class FleetMenu
 {
@@ -111,7 +112,7 @@ public partial class FleetMenu
             FleetUi.Label(names[i], box, names[i], 14, FleetUi.Dim, at, new Vector2(SideInner / 2f - 20f, 20f), TextAlignmentOptions.MidlineLeft, FontStyles.Bold).characterSpacing = 6f;
             estimate[i] = FleetUi.Label(names[i] + " value", box, "", 19, Color.white, at + new Vector2(0f, -20f), new Vector2(SideInner / 2f - 20f, 26f));
         }
-        Para("Send note", side, "A bay launches once its cooldown ends, and carries up to its load. A drone sells at a Trade station; at the Celestial Engine it fills the vault, or hands over for pay.",
+        Para("Send note", side, "Sends wait in a queue while the bays cool, and small loads for one place leave together. A drone sells at a Trade station; at the Celestial Engine it fills the vault, or hands over for pay.",
             16, FleetUi.Dim, new Vector2(16f, -448f), new Vector2(SideInner, 60f));
         float bottom = PanelHeight - Top - 16f;
         sendWhy = Para("Send why", side, "", 17, Warm, new Vector2(16f, -(bottom - 120f)), new Vector2(SideInner, 50f));
@@ -120,7 +121,7 @@ public partial class FleetMenu
         sendLaunch.onClick.AddListener(() =>
         {
             FleetManager fleet = FleetManager.Active;
-            if (fleet != null && !fleet.Launch(sendFromId, sendDest, sendOnly, out string why) && why != null) Announce(why);
+            if (fleet != null && !SendQueues.Send(fleet, fleet.LaunchShip(sendFromId), sendDest, sendOnly, out string why) && why != null) Announce(why);
         });
     }
 
@@ -167,24 +168,6 @@ public partial class FleetMenu
     static string EngineValue(double vaultMass, int credits) =>
         credits <= 0 ? "to the vault" : vaultMass < 0.01 ? $"<color=#FFB873>hands over ~{credits:N0} cr</color>" : $"vault, <color=#FFB873>~{credits:N0} cr</color>";
 
-    /// <summary>"62 Iron, 38 Nickel": the two biggest matters a cargo holds (and "+2 more").</summary>
-    static string MixText(float[] cargo)
-    {
-        int first = -1, second = -1, kinds = 0;
-        for (int i = 0; i < cargo.Length; i++)
-        {
-            if (!(cargo[i] > 0.05f)) continue;
-            kinds++;
-            if (first < 0 || cargo[i] > cargo[first]) { second = first; first = i; }
-            else if (second < 0 || cargo[i] > cargo[second]) second = i;
-        }
-        if (first < 0) return "empty";
-        string text = $"{cargo[first]:0.#} {MatterInfo.DisplayName((Matter)first)}";
-        if (second >= 0) text += $", {cargo[second]:0.#} {MatterInfo.DisplayName((Matter)second)}";
-        if (kinds > 2) text += $" +{kinds - 2}";
-        return text;
-    }
-
     void UpdateFlights(FleetManager fleet)
     {
         TransportDrones drones = TransportDrones.Active;
@@ -206,7 +189,7 @@ public partial class FleetMenu
             TransportDrone d = drones.Drones[i];
             string from = fleet.NameOf(d.FromId);
             Set(row.Text[0], d.Returning ? $"{from} <color=#4F6A7D><</color> back home" : $"{from} <color=#4F6A7D>></color> {TargetName(fleet, d.To)}");
-            Set(row.Text[1], $"{d.Mass:0.#} Mass <color=#8CA6B8><size=85%>{MixText(d.Cargo)}</size></color>");
+            Set(row.Text[1], $"{d.Mass:0.#} Mass <color=#8CA6B8><size=85%>{CargoText.Mix(d.Cargo)}</size></color>");
             double metres = TransportDrones.PlaceOf(d.Destination, out GalacticPosition goal) ? (goal - d.Position).Length : -1.0;
             Set(row.Text[2], metres < 0 ? "?" : metres < 1000 ? $"{metres:0} m" : $"{metres / 1000:0.0} km");
             Set(row.Text[3], metres < 0 ? "" : $"{metres / TransportRules.DroneSpeed:0} s");
@@ -332,9 +315,11 @@ public partial class FleetMenu
         Set(estimate[2], known ? $"{plan.CostKJ:0} kJ" : "-");
         Set(estimate[3], !known ? "-" : sendDest.Kind == UnloadKind.Station ? $"<color=#FFB873>about {plan.SaleCredits:N0} cr</color>" : sendDest.Kind == UnloadKind.Engine ? EngineValue(plan.VaultMass, plan.SaleCredits) : "goes to its bays");
         string why = sendFromId < 0 ? "No ship nearby has a Transport bay. Add one in build mode (B)." : plan.Why;
-        Set(sendWhy, why ?? $"Sends {plan.Mass:0} Mass ({plan.CostKJ:0} kJ of {plan.StoredKJ:0} kJ stored)");
+        string queued = from != null ? SendQueues.Summary(fleet, from) : null; // what waits says more than the bays' cooldown
+        if (queued != null && plan.CanQueue) why = null;
+        Set(sendWhy, why ?? queued ?? $"Sends {plan.Mass:0} Mass ({plan.CostKJ:0} kJ of {plan.StoredKJ:0} kJ stored)");
         sendWhy.color = why != null ? Warm : FleetUi.Dim;
-        sendLaunch.interactable = plan.CanLaunch;
+        sendLaunch.interactable = plan.CanQueue;
         Set(sendLaunchLabel, sendFromId >= 0 ? $"Launch from {fleet.NameOf(sendFromId)}" : "Launch");
     }
 

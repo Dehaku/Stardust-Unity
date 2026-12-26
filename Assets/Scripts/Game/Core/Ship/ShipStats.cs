@@ -106,6 +106,8 @@ public sealed class ShipStats
     public Int3 BoundsMin { get; private set; }
     public Int3 BoundsMax { get; private set; }
     public Int3 BoundsSize => BoundsMax - BoundsMin;
+    /// <summary>The middle of the ship's box, in metres.</summary>
+    public Vec3 BoundsMiddle => (new Vec3(BoundsMin) + new Vec3(BoundsMax)) * 0.5f;
 
     /// <summary>Mass the ship carries that isn't parts (a body welded in a cargo bay or clamped on), in Mass. Included in Mass.</summary>
     public float CarriedMass { get; private set; }

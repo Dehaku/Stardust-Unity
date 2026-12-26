@@ -57,6 +57,12 @@ selling, Fetch, anchoring, jobs, blueprints).
 - **Hard hits break no parts during the First Hour** (`ProtectsShips`); a notice says what would have happened. Not while the player has it hidden.
 - **No First Hour for the (Almost) Nothing start** (2026-12-25): it is a challenge. No goals, story card, council's gift, marked first rock or protection from hard hits, and quest stations
   hold nothing back. It gets no free Sensor Array either. A save of it from before loses its goals when loaded (`StartKinds.HasFirstHour`).
+- **Take the controls of Clamp 1 before learning them** (2026-12-25): goal 2, between undocking and the controls checklist. The one goal that asks who is flown.
+- **Waypoints wait until they matter** (2026-12-25, `FirstHour.Shows`, `FirstHourRunner.Hides`): stations and comets until a goal needs them, the Mining station and derelicts until the first job is
+  taken, moons until the home planet's marker comes on.
+- **"A rock held still, grinds faster."** is the user's own wording, comma and all: leave it.
+- **While the last goal is on, the Make tab is set to All** (`ShowsAllRecipes`): with "Can make now" the recipe to order may not be listed. Its hint names the Tug's Hyperdrive.
+- **The council's message at the end** (`EndTitle`, `EndBody` in FirstHourRunner): shown once, when the last goal is done.
 - **The last goal always guides to ordering the Steel and Glass,** even when they are in the hold.
 
 ## Decided by Claude (2026-12-22), open to change
@@ -86,30 +92,31 @@ These were my calls, made while the user was away. Change any of them freely.
 - A game started any other way (Play pressed in the editor, a ship reset) keeps the old six ships and has no First Hour.
 
 ## The goals
-Standard and Fleet (20 goals, 5,100 credits in all):
+Standard and Fleet (21 goals, 5,150 credits in all):
 
 | # | Chapter | Goal | Reward |
 |---|---|---|---|
 | 1 | Bring it home | Undock Clamp 1 from Grinder 1 (either Clamp ship, from any ship) | 50 |
-| 2 | | Try the controls (the ten keys and buttons, ticked off in the hint) | 50 |
-| 3 | | Grab a small rock with Clamp 1 (any rock) | 100 |
-| 4 | | Bring the rock to Grinder 1 (within 45 m; no docking) | 150 |
-| 5 | | Feed the rock into Grinder 1 (200 Mass ground) | 200 |
-| 6 | | Sell the ore from Grinder 1 (from it, or a ship docked to it: HOLD tab, pick an ore, Send) | 200 |
-| 7 | Let the machines work | Order a Clamp ship to Fetch rocks | 150 |
-| 8 | | Anchor Grinder 1 (no need to undock the Tug while Grinder 1 is the one flown) | 100 |
-| 9 | | Grind 2,000 Mass | 400 |
-| 10 | | Take a job at a quest station | 200 |
-| 11 | Make your own | Buy a Factory, a Fabricator and an Assembler | 200 |
-| 12 | | Build the three machines | 200 |
-| 13 | | Craft a Sensor Array and a Drill (the council's gift) | 400 |
-| 14 | | Build the Sensor Array and the Drill | 200 |
-| 15 | What glass is made of | Buy the Electrolysis blueprint | 300 |
-| 16 | | Build an Electrolysis (made, or bought at a Trade station) | 200 |
-| 17 | | Scan for Silicon | 200 |
-| 18 | | Get Oxygen from Water ice (35 Mass, enough for the camp's Glass) | 300 |
-| 19 | Our star is dying | Visit the home planet (within 2 km of its surface) | 500 |
-| 20 | | Build the Survey camp (300 Steel and 100 Glass, handed over at the engine site) | 1000 |
+| 2 | | Take the controls of Clamp 1 (either Clamp ship) | 50 |
+| 3 | | Try the controls (the ten keys and buttons, ticked off in the hint) | 50 |
+| 4 | | Grab a small rock with Clamp 1 (any rock) | 100 |
+| 5 | | Bring the rock to Grinder 1 (within 45 m; no docking) | 150 |
+| 6 | | Feed the rock into Grinder 1 (200 Mass ground) | 200 |
+| 7 | | Sell the ore from Grinder 1 (from it, or a ship docked to it: HOLD tab, pick an ore, Send) | 200 |
+| 8 | Let the machines work | Order a Clamp ship to Fetch rocks | 150 |
+| 9 | | Anchor Grinder 1 (no need to undock the Tug while Grinder 1 is the one flown) | 100 |
+| 10 | | Grind 2,000 Mass | 400 |
+| 11 | | Take a job at a quest station | 200 |
+| 12 | Make your own | Buy a Factory, a Fabricator and an Assembler | 200 |
+| 13 | | Build the three machines | 200 |
+| 14 | | Craft a Sensor Array and a Drill (the council's gift) | 400 |
+| 15 | | Build the Sensor Array and the Drill | 200 |
+| 16 | What glass is made of | Buy the Electrolysis blueprint | 300 |
+| 17 | | Build an Electrolysis (made, or bought at a Trade station) | 200 |
+| 18 | | Scan for Silicon | 200 |
+| 19 | | Get Oxygen from Water ice (35 Mass, enough for the camp's Glass) | 300 |
+| 20 | Our star is dying | Visit the home planet (within 2 km of its surface) | 500 |
+| 21 | | Build the Survey camp (300 Steel and 100 Glass, handed over at the engine site) | 1000 |
 
 (Almost) Nothing has none.
 
@@ -119,7 +126,7 @@ Standard and Fleet (20 goals, 5,100 credits in all):
   - `FirstHourPlan.For(start)` gives the goals.
   - `FirstHour.Advance(facts, completed)` moves on and adds the rewards paid. Several "state" goals (undocked, latched) can complete in one
     call. Amounts such as Mass ground count only from when their goal began.
-  - `FirstHourData.version` is 5: `StepOf` puts an older save at the same goal (without the controls goal when it was past the undocking, and without the three glass goals when it was past the blueprint), or at the machines goal when it was at the blueprint or Factory goal. Raise the version when a goal is put in or taken out.
+  - `FirstHourData.version` is 6: `StepOf` puts an older save at the same goal (without taking the controls of Clamp 1 when it was past the undocking, without the controls goal when it was past the undocking, and without the three glass goals when it was past the blueprint), or at the machines goal when it was at the blueprint or Factory goal. Raise the version when a goal is put in or taken out.
   - `FirstHourGuide` (Core, tested in `FirstHourGuideTests.cs`): for a goal and how things stand (`GuideState`), the hint, the mark and the keys of the
     controls to light up, from the last thing to press back to the first. Change what the player is told here.
   - `CouncilGift` (Core): the gift's elements, worked out from the recipes plus a quarter.

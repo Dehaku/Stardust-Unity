@@ -5,7 +5,7 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// The moving parts behind Juice: size springs (Feel's MMSpringFloat) on UI and other transforms, the glow round the screen's edge, flashes and confetti.
+/// The moving parts behind Juice: size springs (Feel's MMSpringFloat) on UI and other transforms, the glow round the screen's edge and flashes.
 /// A spring's size is put on last thing in the frame and taken off again at the start of the next (as CameraShake does), so whatever else sets a scale,
 /// HudArranger for one, never sees it. All of it runs on unscaled time and costs nothing while nothing moves.
 /// </summary>
@@ -91,7 +91,6 @@ public sealed class JuiceRig : MonoBehaviour
             s.Target.localScale *= s.Applied;
         }
         Screen(dt);
-        FlyConfetti(dt);
     }
 
     void Drop(int i)
@@ -206,73 +205,6 @@ public sealed class JuiceRig : MonoBehaviour
         edgeSprite = Sprite.Create(texture, new Rect(0f, 0f, N, N), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
         edgeSprite.hideFlags = HideFlags.HideAndDontSave;
         return edgeSprite;
-    }
-
-    // ------------------------------------------------------------------ confetti
-
-    const int MostConfetti = 110;
-
-    struct Bit { public RectTransform Rect; public Image Image; public Vector2 Velocity; public float Spin, Age, Life; }
-
-    readonly List<Bit> bits = new List<Bit>();
-    readonly Stack<Bit> spareBits = new Stack<Bit>();
-    RectTransform confettiRoot;
-
-    /// <summary>Small squares thrown up from the toast, turning as they fall.</summary>
-    public void Confetti(int count, Color colour, float reach)
-    {
-        if (confettiRoot == null)
-        {
-            var go = new GameObject("Confetti", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
-            go.transform.SetParent(transform, false);
-            Canvas c = go.GetComponent<Canvas>();
-            c.renderMode = RenderMode.ScreenSpaceOverlay;
-            c.sortingOrder = 11;
-            CanvasScaler scaler = go.GetComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.matchWidthOrHeight = 0.5f;
-            confettiRoot = (RectTransform)go.transform;
-        }
-        bool below = HudStrip.AtBottom;
-        for (int i = 0; i < count && bits.Count < MostConfetti; i++)
-        {
-            Bit b;
-            if (spareBits.Count > 0) { b = spareBits.Pop(); b.Rect.gameObject.SetActive(true); }
-            else
-            {
-                b = new Bit { Rect = Ui.Node("Bit", confettiRoot) };
-                b.Image = Ui.Flat(b.Rect, Color.white);
-            }
-            b.Rect.anchorMin = b.Rect.anchorMax = new Vector2(0.5f, below ? 0f : 1f);
-            b.Rect.anchoredPosition = new Vector2(Random.Range(-230f, 230f), below ? 100f : -100f);
-            b.Rect.sizeDelta = new Vector2(Random.Range(5f, 10f), Random.Range(5f, 13f));
-            float up = Random.Range(380f, 860f) * reach;
-            b.Velocity = new Vector2(Random.Range(-420f, 420f) * reach, below ? up : up * 0.2f);
-            b.Spin = Random.Range(-620f, 620f);
-            b.Age = 0f;
-            b.Life = Random.Range(0.9f, 1.7f);
-            b.Image.color = Random.value < 0.3f ? Color.white : Color.Lerp(colour, Random.value < 0.5f ? Ui.Gold : Ui.Accent, Random.Range(0f, 0.6f));
-            bits.Add(b);
-        }
-    }
-
-    void FlyConfetti(float dt)
-    {
-        for (int i = bits.Count - 1; i >= 0; i--)
-        {
-            Bit b = bits[i];
-            b.Age += dt;
-            if (b.Age >= b.Life) { b.Rect.gameObject.SetActive(false); bits.RemoveAt(i); spareBits.Push(b); continue; }
-            b.Velocity.y -= 1150f * dt;
-            b.Velocity *= Mathf.Exp(-0.9f * dt);
-            b.Rect.anchoredPosition += b.Velocity * dt;
-            b.Rect.localRotation = Quaternion.Euler(b.Age * b.Spin * 0.7f, 0f, b.Age * b.Spin);
-            Color c = b.Image.color;
-            c.a = Mathf.Clamp01((b.Life - b.Age) / 0.4f);
-            b.Image.color = c;
-            bits[i] = b;
-        }
     }
 }
 

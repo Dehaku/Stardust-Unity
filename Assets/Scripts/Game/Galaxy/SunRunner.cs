@@ -35,9 +35,10 @@ public sealed class SunRunner : MonoBehaviour
     /// <summary>How brightly the flare shows now near the sun (looks only: a harmless one shows clearly), and how big its eruption is, which starts with the warning.</summary>
     public static float FlareSight => Known && Clock != null ? Clock.FlareSight : 0f;
     public static float Eruption => Known && Clock != null ? Clock.Eruption : 0f;
-    /// <summary>The coming or blowing flare is strong enough here to matter.</summary>
+    /// <summary>The coming or blowing flare is strong enough here to matter, and no other star is closer (in another system nothing is said of it: the user, 2026-12-25).</summary>
     public static bool FlareMatters(GalacticPosition at) =>
-        Known && Clock != null && (Clock.Warning || Clock.Striking) && Clock.FlareStrength * FlareRules.Reach(GalacticPosition.Distance(at, Active.healthy.Centre)) >= 0.05f;
+        Known && Clock != null && (Clock.Warning || Clock.Striking) && Clock.FlareStrength * FlareRules.Reach(GalacticPosition.Distance(at, Active.healthy.Centre)) >= 0.05f
+        && IsHome(Active.layout.Nearest(at));
     /// <summary>The home star as the galaxy has it now.</summary>
     public static Star Home => Known ? Active.now : null;
 

@@ -65,7 +65,8 @@ public sealed class BuildJob
 /// <summary>
 /// The ships of one docked group, whose Builder bays and cockpits lend their drones to each other's work: a ship with no bay of its own (a
 /// new one started on a docking arm) is built by the drones of the ships it is docked to. Each member's pose is its place in the group's
-/// root frame (DockGraph.Poses), so a lent drone flies from its own bay, mapped into the frame of the ship it works on. The game fills it
+/// root frame (DockGraph.Poses), so a lent drone flies from its own bay, mapped into the frame of the ship it works on, and a new
+/// part is kept off the other ships' parts (DockedRoom). The game fills it
 /// every frame (DockGroups); Plain C#, tested in EditMode.
 /// </summary>
 public sealed class DronePool
@@ -75,6 +76,8 @@ public sealed class DronePool
         public int ShipId;
         public BuilderQueue Queue;
         public DockPose Pose;
+        /// <summary>What the ship is called, for messages ("Overlaps Clamp 1's battery").</summary>
+        public string Name;
     }
 
     readonly List<Member> members = new List<Member>();
@@ -87,11 +90,11 @@ public sealed class DronePool
     public void Begin() => count = 0;
 
     /// <summary>Adds a ship of the group: its queue joins the pool (Pool, SelfId) at its pose in the root's frame.</summary>
-    public void Add(int shipId, BuilderQueue queue, DockPose pose)
+    public void Add(int shipId, BuilderQueue queue, DockPose pose, string name = null)
     {
         if (count == members.Count) members.Add(new Member());
         Member m = members[count++];
-        m.ShipId = shipId; m.Queue = queue; m.Pose = pose;
+        m.ShipId = shipId; m.Queue = queue; m.Pose = pose; m.Name = name;
         queue.SelfId = shipId;
         queue.Pool = this;
     }
@@ -219,6 +222,45 @@ public sealed class BuilderQueue
         int n = 0;
         foreach (BuildJob j in jobs) if (j.HasDrone && j.BayId == bayId && j.BayShipId == shipId) n++;
         return n;
+    }
+
+    /// <summary>Unfinished jobs on this ship and, docked, on every ship of the group.</summary>
+    public int GroupJobs
+    {
+        get
+        {
+            if (Pool == null) return jobs.Count;
+            int n = 0;
+            for (int i = 0; i < Pool.Count; i++) n += Pool[i].Queue.jobs.Count;
+            return n;
+        }
+    }
+
+    /// <summary>Jobs still waiting for a drone, on this ship and, docked, on every ship of the group.</summary>
+    public int GroupWaiting
+    {
+        get
+        {
+            if (Pool == null) return Waiting;
+            int n = 0;
+            for (int i = 0; i < Pool.Count; i++) n += Pool[i].Queue.Waiting;
+            return n;
+        }
+    }
+
+    /// <summary>The lowest and highest tier of the drones out on this ship's work (docked: on the whole group's); 0 and 0 when none is.</summary>
+    public void TiersOut(out int lowest, out int highest)
+    {
+        lowest = int.MaxValue; highest = 0;
+        if (Pool == null) AddTiers(ref lowest, ref highest);
+        else for (int i = 0; i < Pool.Count; i++) Pool[i].Queue.AddTiers(ref lowest, ref highest);
+        if (highest == 0) lowest = 0;
+    }
+
+    void AddTiers(ref int lowest, ref int highest)
+    {
+        foreach (BuildJob j in jobs)
+            if (j.HasDrone) { lowest = Math.Min(lowest, j.DroneTier); highest = Math.Max(highest, j.DroneTier); }
     }
 
     IEnumerable<ShipDesign> Designs()

@@ -147,7 +147,7 @@ public class Hyperdrive : MonoBehaviour, IPartPanelSource
         if (player != null && !player.IsPiloted) return "Pilot this ship to jump";
         if (player != null && player.Warp != null && player.Warp.Active) return "Warping";
         if (wanted) return "Already spooling";
-        if (player != null && player.Anchor != null && player.Anchor.Anchored) return "Anchored: release the anchor (grinder panel)";
+        if (GrinderAnchor.Holds(player)) return "Anchored: release the anchor (grinder panel)";
         if (build != null && build.Active) return "Not in build mode";
         if (builtBlocks <= 0) return "No hyperdrive on the ship";
         if (workingBlocks <= 0) return "Hyperdrive too hot";

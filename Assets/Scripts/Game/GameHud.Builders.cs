@@ -27,12 +27,12 @@ public partial class GameHud
         UpdateRemoveSpinner();
         if (buildersPanel == null || buildersText == null || ship == null || ship.Assembly == null || ship.Assembly.Queue == null) return;
         BuilderQueue queue = ship.Assembly.Queue;
-        bool show = (build != null && build.Active) || queue.Jobs.Count > 0;
+        bool show = (build != null && build.Active) || queue.GroupJobs > 0; // docked ships share their drones, so their jobs count too
         buildersPanel.gameObject.SetActive(show);
         if (!show) return;
 
-        int jobs = queue.Jobs.Count;
-        int waiting = queue.Waiting;
+        int jobs = queue.GroupJobs;
+        int waiting = queue.GroupWaiting;
         sb.Clear();
         bool creative = player.Creative;
         sb.Append("<color=#").Append(Ui.HexAccent).Append("><cspace=0.06em><b>BUILDERS</b></cspace></color>   ");
@@ -42,13 +42,12 @@ public partial class GameHud
             sb.Append("<color=#" + Ui.HexDim + ">Parts are free and build at once</color>");
         else if (!queue.HasBay)
             sb.Append("<color=#").Append(Hex(alert)).Append(">No Builder bay here or docked").Append(jobs > 0 ? ": jobs wait" : "").Append("</color>");
-        else if (!ship.Assembly.BuildersPowered)
+        else if (!ship.Assembly.BuildersPowered || !BuiltOn.BuildersPowered)
             sb.Append("<color=#").Append(Hex(alert)).Append(">No power: drones hold still</color>");
         else if (jobs > 0)
         {
             sb.Append("<color=#").Append(Hex(accent)).Append(">Building</color> ").Append(jobs).Append(jobs == 1 ? " job" : " jobs");
-            int lowest = int.MaxValue, highest = 0;
-            foreach (BuildJob j in queue.Jobs) if (j.HasDrone) { lowest = Mathf.Min(lowest, j.DroneTier); highest = Mathf.Max(highest, j.DroneTier); }
+            queue.TiersOut(out int lowest, out int highest);
             if (highest > 0) sb.Append(", drones T").Append(lowest == highest ? lowest.ToString() : lowest + "-" + highest);
             }
         else

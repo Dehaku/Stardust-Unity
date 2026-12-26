@@ -71,6 +71,14 @@ public static class CargoGeometry
             yield return Int3.Zero.With(axis, layer).With(u, a).With(v, b);
     }
 
+    /// <summary>The cell is one of the door's (see DoorCells).</summary>
+    public static bool IsDoorCell(ShipPart bay, Int3 cell)
+    {
+        if (!HasInside(bay)) return false;
+        int axis = DoorAxis(bay), u = (axis + 1) % 3, v = (axis + 2) % 3;
+        return cell[axis] == DoorLayer(bay) && cell[u] > bay.Origin[u] && cell[u] < bay.End[u] - 1 && cell[v] > bay.Origin[v] && cell[v] < bay.End[v] - 1;
+    }
+
     /// <summary>The middle of the door panel, in metres.</summary>
     public static Vec3 DoorCentre(ShipPart bay)
     {

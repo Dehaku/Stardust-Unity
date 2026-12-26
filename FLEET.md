@@ -62,7 +62,8 @@ positions follow FLOATING-ORIGIN.md.
 - **Piloting** moves the controls, camera and HUD to the other ship's object and copies nothing (`PilotRules`).
 
 ## Orders (`Core/Fleet/FleetOrder.cs`, saved by name)
-- **Follow:** keep between a min and a max distance of another ship (`FollowRules`).
+- **Follow:** keep between a min and a max distance of another ship (`FollowRules`, `FollowFlight`). The approach speed counts on the thrust that can brake (`TravelBrake`, 2026-12-25:
+  the Tug rammed the player), and a ship with weak reverse turns round to brake. It keeps clear of the whole docked group and moves aside when the target comes at it.
 - **Maintain Position:** hold where the order was given and come back when more than 10 m away (`HoldRules.ReturnDistance`, in FollowRules.cs).
 - **Harvest Nearest Asteroids:**
   - `HarvestBrain` in Core decides, `HarvestRunner` flies it;
@@ -71,7 +72,10 @@ positions follow FLOATING-ORIGIN.md.
   - it drills until the hold is full, then unloads: it moves the cargo across within range, launches a Transport drone, or flies there;
   - a rock it gives up on is banned for 120 s; the list clears when the order changes;
   - while live, the vessel is an extra focus of the asteroid streamer.
-- **Dock with:** line a free arm up with the target's free arm, approach slowly, and lock.
+- **Dock with** (remade 2026-12-25): `DockPlanner` picks the pair of arms and the roll whose hulls don't overlap, `DockFlight` goes round the target (`RouteRound`), lines up and goes in.
+  Only the ordered ship is pulled. It needs thrust all six ways. The flown ship docks by order too, with Autopilot on.
+- **Changing the autopilot:** `FlightSim` (EditMode tests) flies the real designs: try it there first. A docked ship's own body is kinematic and says it stands still: take its speed
+  from `BodyHolds.Mover(...).GetPointVelocity`.
 - **Fetch asteroids for a grinder:**
   - `FetchBrain` and `FetchRunner` run it;
   - the grinder can be the ship the player flies (`FetchChoices`; 2026-12-25);
@@ -142,9 +146,18 @@ positions follow FLOATING-ORIGIN.md.
   - from the Fleet menu's Transport tab, the hold drawer's Send strip, or the Operations window's Cargo tab;
   - the targets list the Celestial Engine first (2026-12-23, `UnloadKind.Engine`, `EngineDropOff`: into the vault, the rest handed over for pay), then the
     nearest Trade station, which stays the default pick (`TransportTargets.AddPlaces`);
-  - `SendAllQueue` runs "Send all", one queue per ship, and isn't saved.
+- **One queue for sends by hand** (2026-12-25, `SendQueues`; rules in Core `SendQueue`, `SendPlanner`): the hold drawer, the Cargo tab and the Transport tab all send through it.
+  - one queue per ship, and one for ships that share a hold; not saved; cleared when a game ends;
+  - a launch takes every queued matter for its target that fits, in queue order, and pays by its total Mass (`TransportDrone.Cargo` holds an amount per matter);
+  - an entry whose target is full, out of credits or too far is passed over and waits; too little charge holds the whole queue; an entry goes when its matter or its target is gone;
+  - a part panel's Launch, the Ships tab's strip and Harvest launch directly.
 - **Docked ships send with each other's bays** (2026-12-25, `TransportBays.SourceFor`): the hold drawer and the Cargo tab launch from any ship on the flown ship's crossfeed
   network, its own bays first (`TransportSource.Pick`). Matter and charge come from that network; with no bay, `TransportSource.WhyNone` says why, and names a ship of the fleet that has one. Harvest launches use only their own ship's bays.
+- **Building beside docked ships** (`DockedRoom`, 2026-12-25): a new part may not overlap any ship of the group or stand on a docking arm's face. It reads the poses from the
+  `DronePool`, so only a group that is all live can be built on. Parts come from that ship's own network, or the flown ship's hold when crossfeed is off (`BuildSupply`). MENUS.md, "Build mode".
+- **The grinder's anchor works docked** (2026-12-25, `GrinderAnchor`): set from any ship of the group, and it holds the whole group (`GrinderAnchor.Holds`).
+- **Docked ships' poses are held** (`DockGroups.HoldPoses`, 2026-12-25): a player saw their grinder squished after a hyperdrive trip. The cause was never found (Feel only scales the UI), so
+  each step puts a held ship back on its pose with a unit rotation and a scale of one. If it is seen again, compare `localToWorldMatrix` of the ship and its parts first.
 - **The Harvest threshold** (`TransportPlanner`) is 1 up to the load, 100 by default.
 
 ## The Fleet menu (U) and the Ship catalog

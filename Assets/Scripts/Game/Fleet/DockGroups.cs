@@ -26,6 +26,9 @@ public class DockGroups : MonoBehaviour
         public Rigidbody Body, RootBody;
         public ShipAssembly RootAssembly;
         public Transform OldParent;
+        /// <summary>Its pose on the root, exact.</summary>
+        public Vector3 At;
+        public Quaternion Turn;
         public RigidbodyInterpolation OldInterpolation;
         /// <summary>The member's own colliders are switched off while it is held; copies on the root's body (children of Proxies) stand in, so a hit anywhere pushes the whole group.</summary>
         public GameObject Proxies;
@@ -156,10 +159,38 @@ public class DockGroups : MonoBehaviour
             formedOnce = true;
             poolsDirty = true; // the groups changed: their drones are shared again at once
         }
+        HoldPoses();
         if (changed.Count > 0) RefreshChanged();
         if (massChanged.Count > 0) RefreshMass();
         UpdateEngaged();
         DrawPower();
+    }
+
+    /// <summary>
+    /// Puts held ships back at their exact pose when rounding has moved them off it. Physics reads and writes a held body's pose every step, and each round trip
+    /// takes in a little of the root's rounding error, so after hours docked a rotation is no longer of length 1: Unity then draws the whole ship squashed
+    /// (the user's half-height grinder, 2026-12-25), and a ship at rest keeps that after undocking.
+    /// </summary>
+    void HoldPoses()
+    {
+        foreach (Member m in members.Values)
+        {
+            if (m.Body == null || m.RootBody == null) continue;
+            if (!UnitLength(m.RootBody.rotation)) Straighten(m.RootBody);
+            Transform t = m.Body.transform;
+            if (UnitLength(t.localRotation) && Mathf.Abs(Quaternion.Dot(t.localRotation, m.Turn)) > 0.99999f && (t.localPosition - m.At).sqrMagnitude < 1e-6f) continue;
+            t.SetLocalPositionAndRotation(m.At, m.Turn);
+        }
+    }
+
+    static bool UnitLength(Quaternion q) => Mathf.Abs(Quaternion.Dot(q, q) - 1f) < 1e-5f;
+
+    /// <summary>A body's rotation back to length 1.</summary>
+    static void Straighten(Rigidbody body)
+    {
+        Quaternion q = body.rotation.normalized;
+        body.transform.rotation = q;
+        body.rotation = q;
     }
 
     /// <summary>A held ship's cargo changed: only the mass the root carries does. (A filling hold does this four times a second; its colliders stay as they are.)</summary>
@@ -232,6 +263,8 @@ public class DockGroups : MonoBehaviour
             Vector3 velocity = m.RootBody != null ? m.RootBody.GetPointVelocity(point) : Vector3.zero;
             Vector3 spin = m.RootBody != null ? m.RootBody.angularVelocity : Vector3.zero;
             m.Body.transform.SetParent(m.OldParent, true);
+            m.Body.transform.localScale = Vector3.one;
+            Straighten(m.Body);
             m.Body.isKinematic = false;
             m.Body.interpolation = m.OldInterpolation;
             m.Body.linearVelocity = velocity;
@@ -275,7 +308,7 @@ public class DockGroups : MonoBehaviour
             if (used == pools.Count) pools.Add(new DronePool());
             DronePool pool = pools[used++];
             pool.Begin();
-            foreach (int id in poolGroup) pool.Add(id, AssemblyOf(id).Queue, poolPoses.TryGetValue(id, out DockPose pose) ? pose : DockPose.Identity);
+            foreach (int id in poolGroup) pool.Add(id, AssemblyOf(id).Queue, poolPoses.TryGetValue(id, out DockPose pose) ? pose : DockPose.Identity, fleet.NameOf(id));
         }
     }
 
@@ -320,7 +353,7 @@ public class DockGroups : MonoBehaviour
                 DockPose pose = poses[id];
                 Quaternion q = QuatOf(pose.Rotation);
                 Vector3 t = Vector(pose.Translation);
-                var m = new Member { Id = id, Body = body, RootBody = rootBody, RootAssembly = rootAssembly, OldParent = body.transform.parent, OldInterpolation = body.interpolation };
+                var m = new Member { Id = id, Body = body, RootBody = rootBody, RootAssembly = rootAssembly, OldParent = body.transform.parent, OldInterpolation = body.interpolation, At = t, Turn = q };
                 body.linearVelocity = Vector3.zero;
                 body.angularVelocity = Vector3.zero;
                 body.interpolation = RigidbodyInterpolation.None;
@@ -328,6 +361,7 @@ public class DockGroups : MonoBehaviour
                 body.transform.SetParent(rootBody.transform, false);
                 body.transform.localPosition = t;
                 body.transform.localRotation = q;
+                body.transform.localScale = Vector3.one;
                 members[id] = m;
                 m.Assembly = assembly;
                 int memberId = id;
@@ -528,10 +562,18 @@ public class DockGroups : MonoBehaviour
         return true;
     }
 
+    /// <summary>The flown ship's arms are engaged by its Dock order (its Autopilot is on), not by the key.</summary>
+    int engagedByOrder = -1;
+
     void UpdateEngaged()
     {
         pulling.Clear();
-        // Vessels engage by order; the piloted ship by the key.
+        // Vessels engage by order; the piloted ship by the key, or by its order while its Autopilot flies it (it isn't among the Vessels).
+        VesselRecord flown = fleet.Roster.Piloted;
+        int byOrder = flown != null && flown.Autopilot && flown.Order.Kind == OrderKind.DockWith ? flown.Id : -1;
+        if (engagedByOrder >= 0 && engagedByOrder != byOrder) engaged.Remove(engagedByOrder);
+        if (byOrder >= 0) engaged.Add(byOrder);
+        engagedByOrder = byOrder;
         foreach (VesselRecord r in fleet.Roster.Vessels)
         {
             if (r.Order.Kind == OrderKind.DockWith || manual.Contains(r.Id)) engaged.Add(r.Id); else engaged.Remove(r.Id);
@@ -554,6 +596,13 @@ public class DockGroups : MonoBehaviour
         ShipPower power = PowerOf(id);
         bool powered = true;
         foreach (ShipPart arm in arms) if (power != null && !power.Draw(PowerUser.Clamps, arm.Id, arm.PowerUse)) powered = false; // each arm asks for itself
+        if (runs.TryGetValue(id, out DockRun run) && run.Current)
+        {
+            // It is flying to a pair of arms already picked: those, and no others, even if some are nearer.
+            run.Unpowered = !powered;
+            if (powered && run.Flight.Ready) EngagePlanned(id, bodyE, run, arms);
+            return;
+        }
         if (!powered) return;
 
         // The nearest pair of free arms: one of this ship, one of another ship that is not already held with it.
@@ -588,7 +637,19 @@ public class DockGroups : MonoBehaviour
             }
         }
         if (nearBody != null) HeldLayers.Docking(bodyE.GetComponent<Ship>(), nearBody.GetComponent<Ship>()); // a held rock may already overlap the other ship
-        if (bestE != null) PullAndLock(id, bestE, bestId, bestO);
+        if (bestE != null) PullAndLock(id, bestE, bestId, bestO, null);
+    }
+
+    void EngagePlanned(int id, Rigidbody bodyE, DockRun run, List<ShipPart> arms)
+    {
+        DockChoice c = run.Flight.Choice;
+        Rigidbody bodyO = BodyOf(run.Target);
+        if (bodyO == null) return;
+        if (!arms.Contains(c.Mine) || Graph.IsPartLinked(run.Target, c.Theirs.Origin)) { run.NextChoice = run.NextLook = 0f; run.Signature = 0; return; }
+        float d = (bodyE.transform.TransformPoint(Vector(DockRules.FaceCentre(c.Mine))) - bodyO.transform.TransformPoint(Vector(DockRules.FaceCentre(c.Theirs)))).magnitude;
+        if (run.Flight.Stage == DockStage.GoingRound) return;
+        if (d < NearlyDocked) HeldLayers.Docking(run.Self, run.TargetShip); // a held rock may already overlap the other ship
+        if (run.Flight.Stage == DockStage.GoingIn && d <= run.Reach) PullAndLock(id, c.Mine, run.Target, c.Theirs, c.Pose);
     }
 
     List<int> OtherShips()
@@ -609,16 +670,26 @@ public class DockGroups : MonoBehaviour
         originE = to.position + to.rotation * Vector(t);
     }
 
-    void PullAndLock(int idE, ShipPart armE, int idO, ShipPart armO)
+    /// <summary>
+    /// The arms' pull for one step, and the lock when they are in place. Planned: the docked pose a Dock order chose; that ship flies itself in, so it alone is
+    /// moved, not the ship it comes to (which may be anchored, or holding its place). Null: the nearest roll, and the lighter group is pulled.
+    /// </summary>
+    void PullAndLock(int idE, ShipPart armE, int idO, ShipPart armO, DockPose? planned)
     {
         Rigidbody bodyE = BodyOf(idE), bodyO = BodyOf(idO);
         Transform te = bodyE.transform, to = bodyO.transform;
         TargetPose(te, armE, to, armO, out Rot24 r, out Vec3 t, out Quaternion qDesE, out Vector3 pDesE);
-        pulling.Add(idE); pulling.Add(idO);
+        if (planned.HasValue)
+        {
+            r = planned.Value.Rotation; t = planned.Value.Translation;
+            qDesE = to.rotation * QuatOf(r); pDesE = to.position + to.rotation * Vector(t);
+        }
+        pulling.Add(idE);
+        if (!planned.HasValue) pulling.Add(idO);
 
         Rigidbody rootE = BodyOf(RootOf(idE)), rootO = BodyOf(RootOf(idO));
         if (rootE == null || rootO == null) return;
-        bool moveE = rootE.mass <= rootO.mass;
+        bool moveE = planned.HasValue || rootE.mass <= rootO.mass;
         // The ship that moves, the pose it should reach, and the arm face it is judged by.
         Transform tm = moveE ? te : to;
         ShipPart armM = moveE ? armE : armO;
@@ -643,13 +714,11 @@ public class DockGroups : MonoBehaviour
         if (float.IsNaN(axis.x) || axis.sqrMagnitude < 1e-8f) { axis = Vector3.up; angle = 0f; }
 
         Vector3 vRef = other.GetPointVelocity(faceNow), vNow = mover.GetPointVelocity(faceNow);
-        Vector3 vDes = vRef + Vector3.ClampMagnitude(error * 1.2f, DockRules.PullMaxSpeed);
-        mover.AddForce(Vector3.ClampMagnitude((vDes - vNow) / 0.5f, DockRules.PullAccel), ForceMode.Acceleration);
-        Vector3 wDes = other.angularVelocity + axis.normalized * Mathf.Clamp(angle * Mathf.Deg2Rad * 1.2f, -DockRules.TurnMaxRate, DockRules.TurnMaxRate);
-        mover.AddTorque(Vector3.ClampMagnitude((wDes - mover.angularVelocity) / 0.5f, DockRules.TurnAccel), ForceMode.Acceleration);
+        mover.AddForce(DockRules.Pull(error.ToVec3(), (vNow - vRef).ToVec3()).ToVector3(), ForceMode.Acceleration);
+        mover.AddTorque(DockRules.Twist((axis.normalized * (angle * Mathf.Deg2Rad)).ToVec3(), (mover.angularVelocity - other.angularVelocity).ToVec3()).ToVector3(), ForceMode.Acceleration);
 
         float relSpeed = (vNow - vRef).magnitude, relSpin = (mover.angularVelocity - other.angularVelocity).magnitude;
-        if (DockRules.CanLock(error.magnitude, Mathf.Abs(angle), relSpeed) && relSpin < 0.15f)
+        if (DockRules.CanLock(error.magnitude, Mathf.Abs(angle), relSpeed) && relSpin < DockRules.LockSpin)
             Lock(idE, armE, idO, armO, r, t, rootE, rootO);
     }
 
@@ -661,6 +730,7 @@ public class DockGroups : MonoBehaviour
         Vector3 w = (rootE.angularVelocity * mE + rootO.angularVelocity * mO) / total;
         if (Graph.Add(idO, armO.Origin, idE, armE.Origin, new DockPose(r, t)) == null) return;
         mergeVelocity = v; mergeSpin = w; mergeShip = idE;
+        runs.Remove(idE);
         engaged.Remove(idE); engaged.Remove(idO); manual.Remove(idE); manual.Remove(idO);
         foreach (int id in new[] { idE, idO })
         {
@@ -713,96 +783,263 @@ public class DockGroups : MonoBehaviour
 
     // ------------------------------------------------------------------ the Dock order
 
-    /// <summary>
-    /// Where a vessel with a Dock order should stand and how it should face: DockRules.StandOff metres in front of the nearest free arm of the target, turned so
-    /// one of its own free arms faces it with the nearest roll. Close: an arm is already pulling it in (the autopilot then just matches the target's speed).
-    /// Returns false, with the reason in status, when it can't dock.
-    /// </summary>
+    /// <summary>One ship's way to a dock: the arms picked, the flight to them, and what it last looked round for. Kept between steps; lists are reused.</summary>
+    sealed class DockRun
+    {
+        public int Target;
+        public Ship Self, TargetShip;
+        public readonly DockPlanner Planner = new DockPlanner();
+        public readonly DockFlight Flight = new DockFlight();
+        public readonly List<HullBox> Mine = new List<HullBox>(), Theirs = new List<HullBox>();
+        public readonly List<ShipPart> TheirArms = new List<ShipPart>();
+        public readonly List<DockObstacle> Others = new List<DockObstacle>();
+        public readonly AutopilotGoal Goal = new AutopilotGoal { Kind = GoalKind.Dock }, Far = AutopilotGoal.FlyTo(GalacticPosition.Zero);
+        /// <summary>Names a rock at a point near the target (its frame), for the planner.</summary>
+        public System.Func<Vec3, string> Blocked;
+        public float NextLook, NextChoice, SteppedAt = -100f, Reach;
+        public int Signature;
+        public string Refused, Why;
+        public bool Unpowered, Turning;
+        /// <summary>The status line, made again only when what it says changes.</summary>
+        public string Line; public int LineKey;
+
+        /// <summary>Its order flew this step.</summary>
+        public bool Current => Time.time - SteppedAt < 0.1f;
+    }
+
+    readonly Dictionary<int, DockRun> runs = new Dictionary<int, DockRun>();
+    readonly Dictionary<int, DockPose> hullPoses = new Dictionary<int, DockPose>();
+    readonly List<int> hullGroup = new List<int>(), targetGroup = new List<int>(), reachGroup = new List<int>();
+    readonly List<BodyWeld> hullWelds = new List<BodyWeld>();
+    /// <summary>Other ships nearer the target than this (metres) are flown round, and their way in is checked.</summary>
+    const float ShipsNear = 100f;
     static readonly Collider[] clearance = new Collider[32];
 
-    /// <summary>The name of the ship (or thing) in the way of a vessel sitting at an approach point, or null when the point is clear. The two groups themselves do not count.</summary>
-    string ApproachBlocker(Ship v, Vector3 centre, int self, int target)
+    /// <summary>
+    /// What a ship with a Dock order (or a Fetch ship going to recharge) flies this step: DockPlanner picks its arm, the target's arm and the roll, DockFlight
+    /// flies it round to the arm's axis and straight in, and EngageStep pulls and locks that pair. False, with the reason, when it can't dock; while it only
+    /// has to wait the goal keeps it beside the target. Status fits the Fleet menu.
+    /// </summary>
+    public bool PlanDock(Ship v, int targetId, out AutopilotGoal goal, out string status)
     {
-        float radius = Mathf.Clamp(v.Radius * 0.5f, 1f, 3f);
-        int n = Physics.OverlapSphereNonAlloc(centre, radius, clearance, ~0, QueryTriggerInteraction.Ignore);
+        goal = null;
+        int self = v.Record.Id;
+        targetId = fleet.Roster.Resolve(targetId);
+        float now = Time.time;
+        if (!runs.TryGetValue(self, out DockRun run))
+        {
+            run = NewRun();
+            runs[self] = run;
+        }
+        if (run.Target != targetId || run.Self != v || now - run.SteppedAt > 1f) // another target, or the order was given afresh
+        {
+            run.Target = targetId; run.Self = v;
+            run.Flight.Reset();
+            run.NextLook = run.NextChoice = 0f; run.Signature = 0;
+            run.Unpowered = run.Turning = false; run.Why = null; run.Line = null;
+        }
+        run.SteppedAt = now;
+        Rigidbody bodyO = BodyOf(targetId);
+        bool look = now >= run.NextLook;
+        if (look)
+        {
+            run.NextLook = now + 0.25f;
+            run.Refused = Graph.SameGroup(self, targetId) ? "Docked with " + fleet.NameOf(targetId) : CanDock(self, targetId);
+        }
+        if (run.Refused != null) { run.Flight.Reset(); status = run.Refused; return false; }
+        if (bodyO == null)
+        {
+            run.Flight.Reset();
+            VesselRecord far = fleet.Roster.Find(targetId);
+            if (far == null) { status = "It is gone"; return false; }
+            run.Far.Point = far.Position;
+            goal = run.Far;
+            status = Say(run, 1, Mathf.RoundToInt(v.Autopilot.Distance / 10f) * 10, null);
+            return true;
+        }
+        Rigidbody mover = BodyHolds.Mover(bodyO.transform);
+        if (mover == null) mover = bodyO;
+        float spin = mover.angularVelocity.magnitude;
+        run.Turning = run.Flight.Stage != DockStage.GoingIn && spin > (run.Turning ? DockFlight.TurningTarget * 0.5f : DockFlight.TurningTarget);
+        if (look) LookRound(run, v, bodyO.transform);
+
+        string thrust = run.Flight.Stage == DockStage.GoingIn ? null : NoSteering(v.Flight);
+        goal = run.Goal;
+        goal.Body = mover; goal.Frame = bodyO.transform; goal.Docking = run.Flight; goal.ArmsReach = run.Reach;
+        goal.Settle = !run.Flight.Ready || run.Turning || thrust != null;
+        if (thrust != null) status = thrust;
+        else if (!run.Flight.Ready) status = run.Why ?? Say(run, 2, 0, null);
+        else if (run.Turning) status = Say(run, 3, 0, null);
+        else if (LowPower(v) is string low) status = low;
+        else if (run.Unpowered && run.Flight.Stage == DockStage.GoingIn) status = "Docking arm has no power";
+        else status = run.Flight.Stage == DockStage.GoingRound ? Say(run, 4, Mathf.CeilToInt(run.Flight.Left), null) : Say(run, run.Flight.Stage == DockStage.LiningUp ? 5 : 6, 0, null);
+        return true;
+    }
+
+    /// <summary>Apart, so that only a new run (not every step) makes the delegate.</summary>
+    DockRun NewRun()
+    {
+        var run = new DockRun { Target = -1 };
+        run.Blocked = p => RockAt(run, p);
+        return run;
+    }
+
+    /// <summary>The status line of a docking ship, in about 40 characters; the string is kept until it says something else.</summary>
+    string Say(DockRun run, int what, int metres, string who)
+    {
+        int key = what * 1000003 + metres * 31 + (who != null ? who.GetHashCode() : 0);
+        if (run.Line != null && run.LineKey == key) return run.Line;
+        run.LineKey = key;
+        string target = fleet.NameOf(run.Target);
+        switch (what)
+        {
+            case 1: run.Line = $"Flying to {target}, {metres:N0} m"; break;
+            case 2: run.Line = "Docking with " + target; break;
+            case 3: run.Line = $"Waiting: {target} is turning"; break;
+            case 4: run.Line = $"Docking with {target}, {metres:N0} m"; break;
+            case 5: run.Line = $"Docking with {target}: lining up"; break;
+            case 6: run.Line = $"Docking with {target}: going in"; break;
+            case 7: run.Line = $"No room at {target}'s free arms"; break;
+            case 8: run.Line = $"Waiting for a free arm on {target}"; break;
+            default: run.Line = $"Waiting: {who} is in the way"; break;
+        }
+        return run.Line;
+    }
+
+    /// <summary>A few times a second: the ships near the target, and until it is on the last metres whether another pair of arms is better (or this one is blocked now).</summary>
+    void LookRound(DockRun run, Ship v, Transform frame)
+    {
+        int self = v.Record.Id;
+        Graph.Group(self, hullGroup);
+        Graph.Group(run.Target, targetGroup);
+        run.TargetShip = fleet.LiveShip(run.Target);
+        run.Others.Clear();
+        foreach (Ship s in Ship.All)
+        {
+            if (s == null || s.Body == null || s.Record == null || hullGroup.Contains(s.Record.Id) || targetGroup.Contains(s.Record.Id)) continue;
+            Vector3 at = s.Body.worldCenterOfMass;
+            if ((at - frame.position).sqrMagnitude > ShipsNear * ShipsNear) continue;
+            run.Others.Add(new DockObstacle(frame.InverseTransformPoint(at).ToVec3(), s.Radius, s.Record.Name));
+        }
+
+        int signature = Graph.Revision * 397 + 1;
+        foreach (int id in hullGroup) signature = signature * 31 + PartsOf(id);
+        foreach (int id in targetGroup) signature = signature * 31 + PartsOf(id);
+        bool changedShape = signature != run.Signature;
+        if (!changedShape && (run.Flight.Stage == DockStage.GoingIn && run.Flight.Ready || Time.time < run.NextChoice))
+        {
+            if (run.Flight.Ready) { run.Planner.Surround(run.Others); run.Flight.SetAround(run.Planner.Around); }
+            return;
+        }
+        run.NextChoice = Time.time + (run.Flight.Ready ? 2f : 1f);
+        if (changedShape)
+        {
+            run.Signature = signature;
+            Boxes(self, hullGroup, run.Mine);
+            Boxes(run.Target, targetGroup, run.Theirs);
+        }
+
+        // The target's free arms, less the ones other ships are already flying to.
+        List<ShipPart> own = FreeArms(self);
+        run.TheirArms.Clear();
+        run.TheirArms.AddRange(FreeArms(run.Target));
+        int free = run.TheirArms.Count;
+        foreach (KeyValuePair<int, DockRun> other in runs)
+            if (other.Key != self && other.Value.Target == run.Target && other.Value.Current && other.Value.Flight.Ready) run.TheirArms.Remove(other.Value.Flight.Choice.Theirs);
+
+        Vec3 centre = v.Body.centerOfMass.ToVec3();
+        DockChoice? keep = run.Flight.Ready ? run.Flight.Choice : (DockChoice?)null;
+        if (run.Planner.Choose(run.Mine, centre, own, frame.InverseTransformPoint(v.Body.worldCenterOfMass).ToVec3(), run.Theirs, run.TheirArms, run.Others, run.Blocked,
+                               out DockChoice choice, out string why, HeldReach(v, centre), keep))
+        {
+            run.Flight.Take(choice, run.Theirs, run.Planner.Around);
+            run.Reach = Mathf.Max(DockRules.Reach(choice.Mine.Tier), DockRules.Reach(choice.Theirs.Tier));
+            run.Why = null;
+            return;
+        }
+        run.Flight.Reset();
+        run.Line = null;
+        run.Why = why != null ? Say(run, 9, 0, why) : Say(run, run.TheirArms.Count < free ? 8 : 7, 0, null);
+    }
+
+    ShipDesign DesignOf(int id)
+    {
+        ShipAssembly a = AssemblyOf(id);
+        return a != null ? a.Design : fleet.Roster.Find(id)?.Design;
+    }
+
+    int PartsOf(int id) { ShipDesign d = DesignOf(id); return d != null ? d.Parts.Count * 16 + id : id; }
+
+    /// <summary>The boxes of every ship of a group, in one of its ships' frame.</summary>
+    void Boxes(int frame, List<int> group, List<HullBox> into)
+    {
+        into.Clear();
+        Graph.Poses(frame, hullPoses);
+        foreach (int id in group) if (hullPoses.TryGetValue(id, out DockPose pose)) DockHull.Add(DesignOf(id), pose, into);
+    }
+
+    /// <summary>How far a rock in the ship's clamps reaches from its centre of mass: the way round must clear the target with it. (0 with none.)</summary>
+    float HeldReach(Ship v, Vec3 centre)
+    {
+        if (v.Clamps == null) return 0f;
+        hullWelds.Clear();
+        v.Clamps.CollectWelds(hullWelds);
+        float most = 0f;
+        foreach (BodyWeld w in hullWelds) if (w.Alive) most = Mathf.Max(most, (w.LocalCentre.ToVec3() - centre).Magnitude + w.Radius);
+        return most;
+    }
+
+    /// <summary>What isn't a ship (those are the planner's own business) at a point near the target: "an asteroid", or null when it is clear.</summary>
+    string RockAt(DockRun run, Vec3 point)
+    {
+        Rigidbody target = BodyOf(run.Target);
+        if (target == null || run.Self == null) return null;
+        float radius = Mathf.Clamp(run.Self.Radius * 0.5f, 1f, 3f);
+        int n = Physics.OverlapSphereNonAlloc(target.transform.TransformPoint(point.ToVector3()), radius, clearance, ~0, QueryTriggerInteraction.Ignore);
         for (int i = 0; i < n; i++)
         {
             Rigidbody rb = clearance[i].attachedRigidbody;
-            if (rb == null) { if (clearance[i].GetComponentInParent<AsteroidBody>() == null) continue; return "an asteroid"; }
-            if (IsOfGroup(rb, self) || IsOfGroup(rb, target)) continue;
-            Ship fv = rb.GetComponent<Ship>();
-            if (fv != null) return fv.Record.Name;
-            
-            return "another body";
+            if (rb == null) { if (clearance[i].GetComponentInParent<AsteroidBody>() != null) return "an asteroid"; continue; }
+            if (rb.mass < 5f && !rb.isKinematic) continue; // chips and slugs
+            Rigidbody mover = BodyHolds.Mover(rb.transform); // a rock held by a ship goes with it
+            if (mover != null && mover.TryGetComponent(out Ship _)) continue;
+            return "an asteroid";
         }
         return null;
     }
 
-    bool IsOfGroup(Rigidbody rb, int id)
+    /// <summary>Why the ship can't be lined up with an arm (it needs some thrust all six ways, or it can't get onto the arm's axis and stop on it), or null.</summary>
+    static string NoSteering(ShipFlight flight)
     {
-        var ids = new List<int>();
-        Graph.Group(id, ids);
-        if (BodyOf(DockGraph.ChooseRoot(ids, fleet.Roster.PilotedId)) == rb) return true;
-        foreach (int member in ids) if (BodyOf(member) == rb) return true;
-        return false;
+        float all = 0f;
+        bool dead = false;
+        for (int i = 0; i < ShipDirs.Count; i++) { float a = flight.UsableAcceleration(i); all += a; dead |= a < AutopilotMath.NoThrust; }
+        if (!dead) return null;
+        if (flight.PropellantOut) return "Out of propellant: can't line up";
+        if (flight.PhotonsUnpowered) return "Thrusters have no power";
+        if (flight.ThrustersShutDown > 0) return "Thrusters too hot: waiting";
+        return all > 0f ? "Needs thrusters all six ways to dock" : null; // none at all: it hasn't flown a step yet
     }
 
-    /// <summary>Why a ship cannot fly to its docking partner (empty battery, thrusters without power), or null.</summary>
+    /// <summary>Why a ship is slow to its docking partner (an empty battery), or null.</summary>
     static string LowPower(Ship v)
     {
-        if (v.TryGetComponent(out ShipPower power) && power.Capacity > 0f && power.Stored < power.Capacity * 0.02f) return "battery empty, waiting for power";
-        if (v.TryGetComponent(out ShipFlight flight) && flight.PhotonsUnpowered) return "thrusters have no power";
-        return null;
+        ShipPower power = v.Power;
+        return power != null && power.Capacity > 0f && power.Stored < power.Capacity * 0.02f ? "Battery empty: waiting for power" : null;
     }
 
-    public bool PlanStandOff(Ship v, int targetId, out GalacticPosition point, out Quaternion facing, out bool hasFacing, out Rigidbody targetBody, out bool close, out string status)
+    /// <summary>How far a ship and every ship docked with it reach from the centre of mass they move about.</summary>
+    public float RadiusOf(Ship v)
     {
-        point = default; facing = Quaternion.identity; hasFacing = false; targetBody = null; close = false; status = null;
-        int self = v.Record.Id;
-        targetId = fleet.Roster.Resolve(targetId);
-        if (Graph.SameGroup(self, targetId)) { status = "Docked with " + fleet.NameOf(targetId); return false; }
-        string why = CanDock(self, targetId);
-        if (why != null) { status = why; return false; }
-        Rigidbody bodyO = BodyOf(targetId);
-        if (bodyO == null)
+        if (v.Record == null || fleet == null || !Graph.IsDocked(v.Record.Id)) return v.Radius;
+        Vector3 from = v.Body.worldCenterOfMass; // what a follower measures its distance from
+        Graph.Group(v.Record.Id, reachGroup);
+        float most = v.Radius;
+        foreach (int id in reachGroup)
         {
-            VesselRecord far = fleet.Roster.Find(targetId);
-            point = far != null ? far.Position : default;
-            status = "Flying to " + fleet.NameOf(targetId);
-            return far != null;
+            Ship s = fleet.LiveShip(id);
+            if (s != null && s.Assembly != null && s.Assembly.Stats != null) most = Mathf.Max(most, (s.transform.TransformPoint(s.Assembly.Stats.BoundsMiddle.ToVector3()) - from).magnitude + s.Radius);
         }
-        targetBody = bodyO;
-        close = pulling.Contains(self);
-        Rigidbody bodyE = v.Body;
-        Transform te = bodyE.transform, to = bodyO.transform;
-        float bestDistance = float.MaxValue;
-        string blockedBy = null;
-        foreach (ShipPart armE in FreeArms(self))
-            foreach (ShipPart armO in FreeArms(targetId))
-            {
-                TargetPose(te, armE, to, armO, out Rot24 r, out Vec3 t, out Quaternion qE, out Vector3 originE);
-                Vector3 faceO = to.TransformPoint(Vector(DockRules.FaceCentre(armO)));
-                Vector3 dirO = to.TransformDirection(Vector(armO.Facing));
-                Vector3 faceE = faceO + dirO * DockRules.StandOff;
-                Vector3 origin = faceE - qE * Vector(DockRules.FaceCentre(armE));
-                Vector3 centre = origin + qE * Vector(v.Assembly.Stats.Com);
-                string blocker = ApproachBlocker(v, centre, self, targetId);
-                if (blocker != null) { blockedBy = blocker; continue; }
-                float d = (centre - bodyE.worldCenterOfMass).sqrMagnitude;
-                if (d >= bestDistance) continue;
-                bestDistance = d;
-                point = WorldOrigin.ToGalactic(centre);
-                facing = qE;
-                hasFacing = true;
-            }
-        if (!hasFacing && blockedBy != null)
-        {
-            status = "Docking with " + fleet.NameOf(targetId) + ": the way to its arm is blocked by " + blockedBy + " (move it clear)";
-            return false;
-        }
-        string powerNote = LowPower(v);
-        if (powerNote != null) { status = "Docking with " + fleet.NameOf(targetId) + ": " + powerNote; return hasFacing; }
-        status = close ? "Docking with " + fleet.NameOf(targetId) + ": arms pulling together" : $"Docking with {fleet.NameOf(targetId)}, {Mathf.Sqrt(bestDistance):0} m to the approach point";
-        return hasFacing;
+        return most;
     }
 }

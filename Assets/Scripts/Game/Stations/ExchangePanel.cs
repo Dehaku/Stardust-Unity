@@ -116,7 +116,7 @@ public class ExchangePanel : MonoBehaviour
 
         title = Ui.Label(panel, "EXCHANGE", 22f, Ui.Accent, UiWeight.Bold);
         title.rectTransform.TopLeft(Pad, 12f, Width - Pad * 2f - 110f, 32f);
-        Ui.Button(panel, "Close", UiButton.Ghost, Close, 17f).GetComponent<RectTransform>().TopRight(Pad, 12f, 90f, 32f);
+        Ui.CloseButton(panel, Close, 14f, 10f);
         note = Ui.Para(panel, "Pay in any matter from the hold; the station keeps a share, so you pay " + Mathf.RoundToInt(ExchangeRules.Cut * 100f) + "% of the rare material's value. Stock comes back slowly.",
                        14f, Ui.Dim);
         note.rectTransform.TopBand(Pad, Pad, 48f, 40f);

@@ -175,7 +175,12 @@ public sealed class PartGroup
                     if (need == 0) continue;
                     int have = supply.Count(def.Kind, tier);
                     string name = def.NameAt(tier);
-                    if (need > have) { reason = have > 0 ? $"Need {need} {name} (own {have})" : $"Need {need} {name}"; return false; }
+                    if (need > have)
+                    {
+                        reason = have > 0 ? $"Need {need} {name} (own {have})" : $"Need {need} {name}";
+                        if (supply.Source is string source) reason += " in " + source;
+                        return false;
+                    }
                 }
         }
         reason = null;

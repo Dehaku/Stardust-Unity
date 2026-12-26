@@ -72,7 +72,6 @@ public sealed partial class QuestPanel
         Heading("OFFERS");
         foreach (JobOffer offer in QuestDesk.Offers(station))
             if (offer.Kind == JobKind.Chain) ChainCard(state, offer); else OfferCard(state, offer);
-        BodyCard();
     }
 
     void Heading(string text) => Caption(Ui.Row(jobList, 18f, Clear, Clear), text, Ui.Dim).rectTransform.Stretch(4f, 0f, 4f, 0f);
@@ -214,16 +213,5 @@ public sealed partial class QuestPanel
         Caption(card, offer.Choices.Length > 1 ? "THEN PICK ONE BLUEPRINT" : "THEN THE BLUEPRINT", Ui.Faint).rectTransform.TopBand(12f, 12f, prizes, 18f);
         for (int i = 0; i < offer.Choices.Length; i++)
             ((RectTransform)NameLink(card, offer.Choices[i].Name, offer.Choices[i]).transform).TopBand(12f, 12f, prizes + 20f + i * 25f, 24f);
-    }
-
-    /// <summary>The station's Body request: always on, nothing to accept.</summary>
-    void BodyCard()
-    {
-        RectTransform card = Card(84f, Ui.CardEdge);
-        Caption(card, QuestDesk.KindName(JobKind.Body) + "  ·  ALWAYS ON", Ui.Faint).rectTransform.TopBand(12f, 12f, 8f, 18f);
-        BodyRequest request = station.Request;
-        string text = request == null ? "No body surveyed here yet" : "A body of " + N(request.MinMass) + " Mass or more, with " + Coloured(request.Wanted);
-        Ui.Label(card, text, 18f, request == null ? Ui.Dim : Ui.Text, UiWeight.Bold).rectTransform.TopBand(12f, 12f, 27f, 26f);
-        PayLine(card, 54f, station.BodyPayText, null);
     }
 }

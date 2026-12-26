@@ -151,11 +151,6 @@ public partial class GameHud
             if (bodyLines.Count > rows) sb.Append("\n").Append(dim).Append("+ ").Append(bodyLines.Count - rows).Append(" more</color>");
             sb.Append("\n<b>Total</b><pos=50%><b>").Append(total.ToString("0.0", Culture)).Append("</b></size>");
         }
-
-        // Does it meet the quest?
-        QuestStation quest = QuestStation.Active;
-        if (quest != null && quest.Request != null && quest.Request.WhyNot(targetContents) == null)
-            sb.Append("\n<color=#").Append(Hex(questColor)).Append(">Meets the quest: ").Append(Economy.QuestPayout(targetContents).ToString("N0", Culture)).Append(" cr</color>");
     }
 
     /// <summary>Lays the two cards by their marks: the scan first, then the tool's where that leaves room. Every frame, as the marks move; the texts' sizes are kept.</summary>

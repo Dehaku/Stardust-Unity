@@ -31,7 +31,7 @@ public sealed partial class AsteroidStreamer
         {
             if (rock.Big || !rock.Id.IsGenerated || records.IsConsumed(rock.Id)) continue;
             double mass = rock.HasSource ? rock.Source.Mass : rock.Record != null && rock.Record.Spec != null ? rock.Record.Spec.mass : 0.0;
-            if (mass > QuestGenerator.MaxBodyMass) continue;
+            if (mass > GalaxyRules.MaxMass) continue;
             if (skip != null && skip(rock.Id)) continue;
             nearScratch.Add(new NearAsteroid { Id = rock.Id, At = rock.Position, Distance = GalacticPosition.Distance(from, rock.Position) });
         }

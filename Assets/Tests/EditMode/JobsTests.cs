@@ -35,7 +35,7 @@ public class JobsTests
             JobOffer c = JobRules.MakeOffer(JobKind.Clearing, 12345, completed), d = JobRules.MakeOffer(JobKind.Clearing, 12345, completed);
             Assert.AreEqual(c.BodyCount, d.BodyCount);
         }
-        Assert.IsNull(JobRules.MakeOffer(JobKind.Body, 1, 0), "the Body delivery request is the station's own");
+        Assert.IsNull(JobRules.MakeOffer(JobKind.Body, 1, 0), "stations ask for no bodies any more");
     }
 
     [Test]

@@ -15,6 +15,10 @@ public struct ManualLaunchPlan
     public float StoredKJ;
     /// <summary>The launch could go but the bays are cooling down (a queue of launches waits for it).</summary>
     public bool Cooling;
+    /// <summary>The launch could go once the batteries hold enough (a queue of launches waits for that too).</summary>
+    public bool Charging;
+    /// <summary>It can go now, or by itself after a wait: worth queueing.</summary>
+    public bool CanQueue => CanLaunch || Cooling || Charging;
     /// <summary>What a Trade station, or a hand-over at the Celestial Engine, would pay for the load (0 for a ship). Set by the caller, which knows the place.</summary>
     public int SaleCredits;
     /// <summary>A launch to the Celestial Engine: the Mass that would go into the planet vault.</summary>
@@ -66,7 +70,7 @@ public static class TransportPlanner
         else if (!(capacityKJ > 0f)) plan.Why = "No working battery to launch with: build one, or switch one on";
         else if (capacityKJ < plan.CostKJ) plan.Why = $"Too far: needs {plan.CostKJ:0} kJ, the batteries hold {capacityKJ:0} at most. Fly closer";
         else if (cooldownLeft > 0f) { plan.Cooling = true; plan.Why = $"The bay is cooling down: {cooldownLeft:0.#} s"; }
-        else if (storedKJ < plan.CostKJ) plan.Why = $"Not enough charge: needs {plan.CostKJ:0} kJ, battery {storedKJ:0} kJ. Let it recharge";
+        else if (storedKJ < plan.CostKJ) { plan.Charging = true; plan.Why = $"Not enough charge: needs {plan.CostKJ:0} kJ, battery {storedKJ:0} kJ. Let it recharge"; }
         plan.CanLaunch = plan.Why == null;
         return plan;
     }

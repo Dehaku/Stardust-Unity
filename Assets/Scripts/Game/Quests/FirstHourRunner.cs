@@ -21,6 +21,14 @@ public sealed partial class FirstHourRunner : MonoBehaviour
         "The council has one plan left: build the Celestial Engine, and fly the home planet to a new star.\n\n" +
         "It starts small. A grinder, two clamp ships to feed it, a tug to move them, a field of rocks, and a trade station in sight. Turn rock into credits, credits into ships, and ships into the engine that saves us.";
 
+    const string EndTitle = "A message from the council";
+    const string EndBody =
+        "Our work now begins. As for you...\n\n" +
+        "Explore the universe to find valuable resources, experiment with new parts and technology, and help save our planet.\n\n" +
+        "We'll help you however we can, so come back often. We'll always have work for you, and there's always more to build here.\n\n" +
+        "Do not neglect your own ships: there are a lot of bigger and more powerful parts out there!";
+    const float EndDelay = 2.5f;
+
     static FirstHourRunner instance;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -40,7 +48,7 @@ public sealed partial class FirstHourRunner : MonoBehaviour
 
     PlayerState attachedState;
     JobLog attachedJobs;
-    float readySince = -1f, nextTick, introAt = -1f, lastSaveAt = -100f;
+    float readySince = -1f, nextTick, introAt = -1f, endAt = -1f, lastSaveAt = -100f;
     double lastGround;
     long lastSales;
     int lastJobs, lastSensors, lastDrills;
@@ -68,7 +76,7 @@ public sealed partial class FirstHourRunner : MonoBehaviour
         if (fh == null || fleet == null || flown == null || fleet.Roster.Piloted == null)
         {
             readySince = -1f;
-            introAt = -1f;
+            introAt = endAt = -1f;
             attachedState = null;
             StopGuiding();
             StopWatching();
@@ -99,6 +107,19 @@ public sealed partial class FirstHourRunner : MonoBehaviour
                 FirstHour f = Player.Active != null && Player.Active.State != null ? Player.Active.State.FirstHour : null;
                 if (f == null) return;
                 f.IntroShown = true;
+                Player.Active.Save();
+            });
+        }
+
+        if (!fh.Done || fh.EndShown || fh.Hidden) endAt = -1f;
+        else if (endAt < 0f) endAt = now + EndDelay;
+        else if (now >= endAt && !StoryCard.IsOpen && !ConfirmDialog.IsOpen && !MapScreen.IsOpen)
+        {
+            StoryCard.Show(EndTitle, EndBody, "Onward", () =>
+            {
+                FirstHour f = Player.Active != null && Player.Active.State != null ? Player.Active.State.FirstHour : null;
+                if (f == null || !f.Done) return;
+                f.EndShown = true;
                 Player.Active.Save();
             });
         }
@@ -157,6 +178,7 @@ public sealed partial class FirstHourRunner : MonoBehaviour
             ClampLoose = ClampLoose(fleet),
             FlownTowing = (flown.Tether != null && flown.Tether.Latched) || (flown.Beam != null && flown.Beam.HeldBody != null),
             FlownClamping = AnyHolding(),
+            FlyingClamp = PartOf(flown, PartKind.MooringClamp) != null,
             RockAtGrinder = RockAtGrinder(),
             GrinderHolding = GrinderHolding(fleet),
             Flown = flownControls,

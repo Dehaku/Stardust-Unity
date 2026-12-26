@@ -18,6 +18,7 @@ changing a vignette, adding one, or touching the code they borrow from the game 
   - The grinder scene must really grind the rock (it went through too fast).
   - The scan scene got a second body flying by.
   - The moon had to generate faster.
+- 2026-12-25: the grinder scene was remade. A grinder flying itself into a rock is not how the game works: it is parked and fed by Clamp ships.
   - A Charge launcher scene was added, blasting a gold vein out of a rock.
   - The clamp makes a metallic clunk on grab and release.
   - Thruster, grinder and hyperdrive sounds play in the vignettes, all as 3D sounds the same way the laser does.
@@ -32,7 +33,7 @@ changing a vignette, adding one, or touching the code they borrow from the game 
 | 2 | `ClampVignette` | Clamp, spin and throw asteroids | Real MooringClamps and weld take a rock at about 5 s; the ship spins in place, faster and faster; at 10 s `ReleaseEveryClamp`, and the rock flies off at the speed of the point it was held at. |
 | 3 | `LaserVignette` | Slice asteroids with a laser | The real Laser cutter (power and heat as in the game) cuts across the rock; at 5-6 s the real splitter parts it into two bodies. |
 | 4 | `MoonVignette` | Crash into moons | A Hauler hits a 15 m moon at about 9 m/s at 6.5 s; the game's own collision damage breaks it, and if it stays mostly whole the scene breaks off the parts nearest the impact (`ShipAssembly.DestroyPart`). |
-| 5 | `GrinderVignette` | Grind asteroids into cargo | The real 5x5x5 Grinder flies into a rock bigger than its mouth: 2.4 m/s in open space, 0.2 m/s once the rock is in its mouth. |
+| 5 | `GrinderVignette` | Grind asteroids into cargo | The starting ships at work: Grinder 1 parked and anchored, Clamp 2 holding a 500 Mass rock in its real clamps and pushing it into the mouth at about 0.25 m/s until little is left; Clamp 1 flies in behind with the next rock. |
 | 6 | `BuilderVignette` | Builder drones build ships | Parts are placed as scaffolds with `ShipAssembly.Place` (the build mode's call); the real drones fill them in. |
 | 7 | `ScanVignette` | Scan for ore | A Sensor array pulse at 3 s and again at 9 s; the two gold rocks answer with green pulses; a body flies by. |
 | 8 | `ChargeVignette` | Blast gold veins loose with charges | The real Charge launcher fires at a gold vein painted into the rock's ore layers; the charge sticks, beeps down its 10 s fuse, and `VeinBlast` cuts the vein free. |
@@ -44,6 +45,7 @@ changing a vignette, adding one, or touching the code they borrow from the game 
     `MenuCameraRig`;
   - `Core/Menu/` holds the plain C# parts, with EditMode tests in `MenuVignetteTests`:
     - `ShowShips`: the vignettes' ship designs;
+    - `GrinderScene`: the grinder scene's numbers (poses, speeds, times, camera);
     - `ShowBodies`: body recipes made from a Mass, with the galaxy's own layout rules;
     - `VignetteTimeline`: the fades and the order.
 - **A vignette:**
@@ -73,8 +75,10 @@ changing a vignette, adding one, or touching the code they borrow from the game 
   pieces. The 12 s wait had run out, and `Reveal` un-hid bodies still being meshed. Now a body still behind its `BodyStandIn` stays hidden
   until it is whole; `VignetteKit` adds the `HullBudgetController` the menu lacked (every body kept the prefab's 20-frame budget, a cut half
   too); and while the screen is dark the bodies may use 25 ms a frame (`darkVoxelMs`). See PERFORMANCE.md, `StardustBudget`.
-- **Grinding has to be slow:** the real grinder melts a voxel in 10 s at tier 1 and holds each voxel in its 2 m deep zone for depth ÷ speed
-  seconds. So it only eats a rock below about 0.25 m/s, which is why the ship slows to 0.2 m/s in the mouth.
+- **The grinder scene:** the grinder ship is not kinematic (a kinematic ship can't be anchored) and is marked anchored in its record. Rocks are welded with
+  `MooringClamps.WeldBody`, so they count as held and grind at full rate. They are fed at under 0.5 m/s and are no wider than the 5 m mouth; `HeldLayers.Docking`
+  keeps the rock off the hull, and `SceneYaw` lights the mouth.
+- **Clean-up** sweeps 250 m round the stage, but never what is under another vignette's root. A vignette played over and over is made again only after the last one is cleared.
 - **Sounds:**
   - Vignette ships play sounds through the game's normal 3D paths:
     - `ShipAudio` follows the thruster throttles the script sets;

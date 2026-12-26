@@ -21,11 +21,10 @@ public static class StandingRules
     /// <summary>What a job must be worth, in credits, to give 2, 3 and 4 points (any job gives 1).</summary>
     static readonly int[] worthSteps = { 400, 2000, 8000 };
 
-    // By level: how big a job is against the first ones, what a Delivery pays per credit of matter, a Clearing against the first ones, a body against its value.
+    // By level: how big a job is against the first ones, what a Delivery pays per credit of matter, a Clearing against the first ones.
     static readonly float[] size = { 1f, 2f, 4f, 6f, 8f };
     static readonly float[] deliveryPay = { 2f, 3f, 4f, 5f, 6f };
     static readonly float[] clearingPay = { 1f, 2f, 4f, 8f, 12f };
-    static readonly float[] bodyPay = { 2f, 2.25f, 2.5f, 2.75f, 3f };
     static readonly int[] craftBudget = { 200, 1000, 4000, 8000, 12000 };
 
     static int Index(int level) => Math.Min(Math.Max(level, 1), MaxLevel) - 1;
@@ -34,7 +33,6 @@ public static class StandingRules
     public static float Size(int level) => size[Index(level)];
     public static float DeliveryPay(int level) => deliveryPay[Index(level)];
     public static float ClearingPay(int level) => clearingPay[Index(level)];
-    public static float BodyPay(int level) => bodyPay[Index(level)];
     /// <summary>About what a craft order pays (it pays 2x the price of the parts, so this sets how many and what tier).</summary>
     public static int CraftBudget(int level) => craftBudget[Index(level)];
     public static float Discount(int level) => DiscountPerLevel * Index(level);

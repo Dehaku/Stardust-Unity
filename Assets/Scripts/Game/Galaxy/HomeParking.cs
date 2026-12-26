@@ -170,7 +170,7 @@ public sealed class HomeParking : MonoBehaviour
         p.Parked = true;
         p.Planet = p.Body.VisibleMass >= BigBodyLayout.PlanetMinMass;
         Rigidbody rb = p.Rigid;
-        p.Rotation = rb != null ? rb.rotation : p.Body.transform.rotation;
+        p.Rotation = (rb != null ? rb.rotation : p.Body.transform.rotation).normalized;
 
         // The renderers that were showing go off (and come back as they were); the chunks and the body stop updating.
         shownScratch.Clear();

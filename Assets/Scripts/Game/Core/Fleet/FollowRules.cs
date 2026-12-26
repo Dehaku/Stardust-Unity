@@ -35,29 +35,6 @@ public static class FollowRules
 
     /// <summary>The Min that is really used: the order's, or more if the two ships' sizes need it.</summary>
     public static float EffectiveMin(float min, float myRadius, float targetRadius) => Math.Max(min, myRadius + targetRadius + ClearanceMargin);
-
-    /// <summary>
-    /// The plan for a follower. ToTarget is from the follower to the target (world axes); Closing and Backing are the acceleration the
-    /// follower can give toward and away from the target.
-    /// </summary>
-    public static FollowPlan Plan(Vec3 toTarget, Vec3 targetVelocity, float min, float max, float closingAccel, float backingAccel)
-    {
-        NormalizeBand(ref min, ref max);
-        float d = toTarget.Magnitude;
-        Vec3 dir = d > 1e-4f ? toTarget * (1f / d) : new Vec3(0f, 0f, 1f);
-        float mid = (min + max) * 0.5f;
-        if (d > max)
-        {
-            float speed = Math.Min(AutopilotMath.ApproachSpeed(d - mid, closingAccel), AutopilotMath.MaxSpeed);
-            return new FollowPlan(FollowMode.Closing, AutopilotMath.CapSpeed(targetVelocity + dir * speed, AutopilotMath.MaxSpeed), d);
-        }
-        if (d < min)
-        {
-            float speed = Math.Min(AutopilotMath.ApproachSpeed(mid - d, backingAccel), AutopilotMath.MaxSpeed);
-            return new FollowPlan(FollowMode.BackingOff, AutopilotMath.CapSpeed(targetVelocity - dir * speed, AutopilotMath.MaxSpeed), d);
-        }
-        return new FollowPlan(FollowMode.Holding, AutopilotMath.CapSpeed(targetVelocity, AutopilotMath.MaxSpeed), d);
-    }
 }
 
 /// <summary>Maintain Position: hold still; fly back when more than ReturnDistance away; hold again once settled.</summary>
@@ -73,15 +50,6 @@ public static class HoldRules
     {
         if (phase == HoldPhase.Holding) return drift > ReturnDistance ? HoldPhase.Returning : HoldPhase.Holding;
         return drift < SettleDistance && speed < SettleSpeed ? HoldPhase.Holding : HoldPhase.Returning;
-    }
-
-    /// <summary>The velocity (world axes) to fly at: none while holding (flight assist stops any drift), toward the point on the braking curve while returning.</summary>
-    public static Vec3 DesiredVelocity(HoldPhase phase, Vec3 toPoint, float accel)
-    {
-        if (phase == HoldPhase.Holding) return Vec3.Zero;
-        float d = toPoint.Magnitude;
-        if (d < 1e-4f) return Vec3.Zero;
-        return toPoint * (Math.Min(AutopilotMath.ApproachSpeed(d, accel), AutopilotMath.MaxSpeed) / d);
     }
 }
 

@@ -50,16 +50,21 @@ public sealed class ShipBuilder
     /// <summary>Whether a part could be placed: the grid rules, and the Supply must hold one.</summary>
     public bool CanPlace(PartKind kind, Rot24 rotation, Int3 origin, out string reason) => CanPlace(kind, 1, rotation, origin, out reason);
 
-    /// <summary>Whether a part of a tier could be placed: the grid rules, and the Supply must hold one of that tier.</summary>
+    /// <summary>
+    /// Whether a part of a tier could be placed: the grid rules, room beside the ships docked to this one (DockedRoom), and the Supply must hold
+    /// one of that tier.
+    /// </summary>
     public bool CanPlace(PartKind kind, int tier, Rot24 rotation, Int3 origin, out string reason)
     {
         if (!Design.CanPlace(kind, tier, rotation, origin, out reason)) return false;
+        if (!DockedRoom.IsClear(Queue, kind, tier, rotation, origin, out reason)) return false;
         if (Supply != null && Supply.Count(kind, PartDef.Of(kind).ClampTier(tier)) < 1) { reason = NoneOwned(kind, tier); return false; }
         return true;
     }
 
     /// <summary>The refusal for a part the Supply holds none of (the tier is named above the first).</summary>
-    static string NoneOwned(PartKind kind, int tier) =>
+    string NoneOwned(PartKind kind, int tier) =>
+        Supply != null && Supply.Source is string source ? $"No {PartDef.Of(kind).NameAt(tier)} in {source}" :
         tier > 1 ? $"No {PartDef.Of(kind).NameAt(tier)} owned: buy at a Trade station" : "None owned: buy at a Trade station";
 
     /// <summary>
@@ -89,12 +94,19 @@ public sealed class ShipBuilder
         Queue.QueueBuild(part);
     }
 
-    public bool CanPaste(PartGroup group, Int3 origin, out string reason) => group.CanPlace(Design, Supply, origin, out reason);
+    public bool CanPaste(PartGroup group, Int3 origin, out string reason)
+    {
+        if (!group.CanPlace(Design, Supply, origin, out reason)) return false;
+        IReadOnlyList<GroupPart> parts = group.Parts;
+        for (int i = 0; i < parts.Count; i++)
+            if (!DockedRoom.IsClear(Queue, parts[i].Kind, parts[i].Tier, parts[i].Rotation, parts[i].Origin + origin, out reason)) return false;
+        return true;
+    }
 
     /// <summary>Pastes a group as scaffolds (every part taken from the Supply, a drone queued for each). Null, with the reason, if it can't be.</summary>
     public List<ShipPart> Paste(PartGroup group, Int3 origin, out string reason)
     {
-        if (!group.CanPlace(Design, Supply, origin, out reason)) return null;
+        if (!CanPaste(group, origin, out reason)) return null;
         if (Supply != null)
         {
             var taken = new List<KeyValuePair<PartKind, int>>();

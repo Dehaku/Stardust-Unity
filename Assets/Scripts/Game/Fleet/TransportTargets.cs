@@ -109,11 +109,11 @@ public static class TransportTargets
         return Ui.Colored(Energy(p.CostKJ), p.StoredKJ < p.CostKJ ? Ui.HexAmber : softHex);
     }
 
-    /// <summary>What a launch would do, for the line above Send: "≈ 120 cr · 180 kJ · 14 s flight", "100 Mass · ...", or why it can't go (amber).</summary>
+    /// <summary>What a launch would do, for the line above Send: "≈ 120 cr · 180 kJ · 14 s flight", "100 Mass · ...", or why it can't go (amber). Cooling bays don't count: the send is queued, and the line over it counts them down.</summary>
     public static string Quote(UnloadTarget t, ManualLaunchPlan plan)
     {
         if (t.Kind == UnloadKind.None) return Ui.Colored(Nowhere, Ui.HexAmber);
-        if (!plan.CanLaunch) return Ui.Colored(plan.Why, Ui.HexAmber);
+        if (!plan.CanLaunch && !plan.Cooling) return Ui.Colored(plan.Why, Ui.HexAmber);
         string pay = Ui.Colored("≈ " + plan.SaleCredits.ToString("N0", Ui.Culture) + " cr", Ui.HexGold);
         string worth = t.Kind == UnloadKind.Station ? pay
                      : t.Kind != UnloadKind.Engine ? Ui.Num(plan.Mass) + " Mass"

@@ -210,10 +210,10 @@ public class FetchRunner : MonoBehaviour, IStreamTarget
             DockGroups.Active.SetEngaged(v.Record.Id, true, out _);
         }
         dockingFor += dt;
-        bool planned = DockGroups.Active.PlanStandOff(v, dockWith, out GalacticPosition point, out Quaternion facing, out bool hasFacing, out Rigidbody other, out bool close, out _);
+        bool planned = DockGroups.Active.PlanDock(v, dockWith, out AutopilotGoal dock, out _);
         if (!planned || dockingFor > DockingSeconds) { noDockUntil = Time.time + NoDockSeconds; StopDocking(); return HoldHere(v.Body); }
         holding = false;
-        return hasFacing ? AutopilotGoal.Dock(point, facing, other, close) : AutopilotGoal.FlyTo(point);
+        return dock;
     }
 
     /// <summary>The way to turn while it waits: its solar generators to the star. Null when it has nothing to gain, or something in tow or in its clamps that would swing with it.</summary>

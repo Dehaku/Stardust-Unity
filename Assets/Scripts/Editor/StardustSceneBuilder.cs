@@ -432,7 +432,6 @@ public static partial class StardustSceneBuilder
         Set(audio, "latchClick", p => p.objectReferenceValue = LoadClip("Mechanisms&Machinery/Gear_Click_Heavy_v1.wav"));
         Set(audio, "releaseHiss", p => p.objectReferenceValue = LoadClip("Mechanisms&Machinery/Hydraulic_Hiss_v1.wav"));
         Set(audio, "sellChime", p => p.objectReferenceValue = LoadClip("UI/UI_Confirm_v1.wav"));
-        Set(audio, "questChime", p => p.objectReferenceValue = LoadClip("UI/UI_Success_v1.wav"));
         Set(audio, "storageFullBlip", p => p.objectReferenceValue = LoadClip("UI/UI_Access_Denied_v1.wav"));
         Set(audio, "errorBlip", p => p.objectReferenceValue = LoadClip("UI/UI_Error_v1.wav"));
         Set(audio, "dockBlip", p => p.objectReferenceValue = LoadClip("UI/UI_Open.wav"));

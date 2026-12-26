@@ -19,8 +19,6 @@ public class ShipAudio : MonoBehaviour
     [Header("One-shots")]
     [Tooltip("A sale at the Trade station, and a body sold at the Mining station.")]
     [SerializeField] AudioClip sellChime;
-    [Tooltip("A body delivered for a quest.")]
-    [SerializeField] AudioClip questChime;
     [SerializeField] AudioClip storageFullBlip;
     [Tooltip("Played when the ship comes into dock range at a speed it can do business at.")]
     [SerializeField] AudioClip dockBlip;
@@ -54,7 +52,7 @@ public class ShipAudio : MonoBehaviour
     {
         // The clips are imported without Preload Audio Data, so the first play of each loaded it there and then (a 30 ms frame, more on the
         // web): loaded now instead, while the ship is being made.
-        foreach (AudioClip clip in new[] { thrusterLoop, tractorHum, tractorReel, sellChime, questChime, storageFullBlip, dockBlip, latchClick, releaseHiss, errorBlip })
+        foreach (AudioClip clip in new[] { thrusterLoop, tractorHum, tractorReel, sellChime, storageFullBlip, dockBlip, latchClick, releaseHiss, errorBlip })
             if (clip != null && clip.loadState == AudioDataLoadState.Unloaded) clip.LoadAudioData();
         ship = GetComponent<Ship>();
         if (!TryGetComponent<ShipWorkSounds>(out _)) gameObject.AddComponent<ShipWorkSounds>();
@@ -87,7 +85,6 @@ public class ShipAudio : MonoBehaviour
         tractor = tractor != null ? tractor : GetComponent<TowingTether>();
         if (player != null) player.Sold += OnSold;
         if (player != null) player.BodyDelivered += OnBodyDelivered;
-        if (player != null) player.QuestCompleted += OnQuestCompleted;
         if (player != null) player.StorageFilled += OnStorageFilled;
         if (player != null) player.DockReady += OnDockReady;
         if (player != null) player.Refused += OnRefused;
@@ -100,7 +97,6 @@ public class ShipAudio : MonoBehaviour
         {
             player.Sold -= OnSold;
             player.BodyDelivered -= OnBodyDelivered;
-            player.QuestCompleted -= OnQuestCompleted;
             player.StorageFilled -= OnStorageFilled;
             player.DockReady -= OnDockReady;
             player.Refused -= OnRefused;
@@ -109,8 +105,7 @@ public class ShipAudio : MonoBehaviour
     }
 
     void OnSold(SaleReceipt receipt) => PlayOnce(sellChime);
-    void OnBodyDelivered(BodyReceipt receipt) { if (receipt.Kind != DeliveryKind.Ground) PlayOnce(receipt.Kind == DeliveryKind.Quest ? questChime : sellChime); }
-    void OnQuestCompleted(BodyReceipt receipt) { } // BodyDelivered already played the quest chime
+    void OnBodyDelivered(BodyReceipt receipt) { if (receipt.Kind != DeliveryKind.Ground) PlayOnce(sellChime); }
     void OnStorageFilled() { PlayOnce(storageFullBlip); if (ship != null && ship.IsPiloted) Juice.HoldFull(); }
     void OnDockReady() => PlayOnce(dockBlip);
     void OnRefused() => PlayOnce(errorBlip);

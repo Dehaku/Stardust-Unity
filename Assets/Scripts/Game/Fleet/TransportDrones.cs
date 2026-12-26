@@ -74,7 +74,18 @@ public class TransportDrones : MonoBehaviour
     public float Launch(int fromId, GalacticPosition at, IMatterStore hold, UnloadTarget to, float maxMass, int tier, int onlyMatter = -1)
     {
         var drone = new TransportDrone { Id = nextId++, FromId = fromId, To = to, Position = at, Tier = tier };
-        float loaded = onlyMatter >= 0 ? drone.LoadOne(hold, (Matter)onlyMatter, maxMass) : drone.Load(hold, maxMass);
+        return SendOff(drone, onlyMatter >= 0 ? drone.LoadOne(hold, (Matter)onlyMatter, maxMass) : drone.Load(hold, maxMass));
+    }
+
+    /// <summary>The same with these amounts (Mass by Matter): several matters that leave together.</summary>
+    public float Launch(int fromId, GalacticPosition at, IMatterStore hold, UnloadTarget to, float[] cargo, int tier)
+    {
+        var drone = new TransportDrone { Id = nextId++, FromId = fromId, To = to, Position = at, Tier = tier };
+        return SendOff(drone, drone.LoadThese(hold, cargo));
+    }
+
+    float SendOff(TransportDrone drone, float loaded)
+    {
         if (!(loaded > 0f)) return 0f;
         drones.Add(drone);
         launched.Add(drone.Id);
@@ -154,7 +165,8 @@ public class TransportDrones : MonoBehaviour
         FleetManager fleet = FleetManager.Active;
         GameSounds.At(GameSounds.DroneArrive, WorldOrigin.ToUnity(d.Position), 0.8f, Random.Range(0.95f, 1.05f));
         UnloadTarget dest = d.Destination;
-        if (dest.Kind == UnloadKind.Engine) return ArriveAtEngine(d, fleet);
+        var brought = (float[])d.Cargo.Clone(); // what it hands over, for the notices
+        if (dest.Kind == UnloadKind.Engine) return ArriveAtEngine(d, fleet, brought);
         if (dest.Kind == UnloadKind.Station)
         {
             Player p = Player.Active;
@@ -167,9 +179,10 @@ public class TransportDrones : MonoBehaviour
             if (p != null && receipt.TotalCredits > 0)
             {
                 SoldCredits += receipt.TotalCredits;
-                Note($"{NameOf(d.FromId)}'s drone sold {receipt.TotalMass:0.#} Mass at {dest.StationName} for {receipt.TotalCredits:N0} cr");
+                string sold = HandedOver(brought, d);
+                Note($"{NameOf(d.FromId)}'s drone sold {sold} at {dest.StationName} for {receipt.TotalCredits:N0} cr");
                 Debug.Log($"[Stardust] A drone sold {receipt.TotalMass:0.#} Mass at {dest.StationName} for {receipt.TotalCredits} credits.");
-                if (TransportBays.SharesFlownHold(fleet, d.FromId)) p.Say($"Transport drone sold {receipt.TotalMass:0.#} Mass at {dest.StationName} for {receipt.TotalCredits:N0} cr");
+                if (TransportBays.SharesFlownHold(fleet, d.FromId)) p.Say($"Transport drone sold {sold} at {dest.StationName} for {receipt.TotalCredits:N0} cr");
             }
             if (receipt.PoolShort && d.Mass > 0.01f)
             {
@@ -186,14 +199,21 @@ public class TransportDrones : MonoBehaviour
         float left = d.Unload(hold);
         Delivered++;
         if (before - left > 0.01f)
-            Note(d.Returning ? $"{NameOf(d.FromId)}'s drone came back with {before - left:0.#} Mass" : $"{NameOf(d.FromId)}'s drone delivered {before - left:0.#} Mass to {NameOf(dest.VesselId)}");
+            Note(d.Returning ? $"{NameOf(d.FromId)}'s drone came back with {HandedOver(brought, d)}" : $"{NameOf(d.FromId)}'s drone delivered {HandedOver(brought, d)} to {NameOf(dest.VesselId)}");
         if (left < 0.01f) return true;
         if (!d.Returning) { d.Returning = true; Note($"{NameOf(d.FromId)}'s drone found no room for {left:0.#} Mass at {NameOf(dest.VesselId)}: flying it back"); } // carry the rest home
         return false;
     }
 
+    /// <summary>What a drone has handed over of what it Brought, in words: "40 Iron", or "100 Mass (60 Iron, 40 Nickel)". Brought becomes it.</summary>
+    static string HandedOver(float[] brought, TransportDrone d)
+    {
+        for (int i = 0; i < brought.Length; i++) brought[i] = Mathf.Max(0f, brought[i] - d.Cargo[i]);
+        return CargoText.Total(brought);
+    }
+
     /// <summary>The drone is at the Celestial Engine's site: into the vault or handed over. What the site won't take (Organic Goo with the vault full) flies home.</summary>
-    bool ArriveAtEngine(TransportDrone d, FleetManager fleet)
+    bool ArriveAtEngine(TransportDrone d, FleetManager fleet, float[] brought)
     {
         Player p = Player.Active;
         EngineProject project = EngineRunner.Project;
@@ -204,7 +224,8 @@ public class TransportDrones : MonoBehaviour
         string sender = NameOf(d.FromId);
         if (drop.Taken > 0.01)
         {
-            string did = EngineDropOff.Describe(drop);
+            for (int i = 0; i < brought.Length; i++) brought[i] = Mathf.Max(0f, brought[i] - d.Cargo[i]);
+            string did = EngineDropOff.Describe(drop) + " (" + CargoText.Mix(brought, 3) + ")";
             Note($"{sender}'s drone {did} at the {EngineDropOff.SiteName}");
             if (TransportBays.SharesFlownHold(fleet, d.FromId)) p.Say($"Transport drone {did}");
             if (drop.ContractFilled) p.Say("Council contract filled by a Transport drone");

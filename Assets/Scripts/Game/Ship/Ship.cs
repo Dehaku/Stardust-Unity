@@ -68,6 +68,8 @@ public class Ship : MonoBehaviour, IFlightCommander, IPartPanelSource
     public bool IsPiloted => Pilot.Ship == this;
     /// <summary>The ship's cargo hold: its network's storage bays used as one (ShipHold). A ship docked with crossfeed on shares it with the ships docked to it.</summary>
     public ShipHold Hold { get; private set; }
+    /// <summary>Where the parts it is built with come from and go back to: its hold, or the flown ship's when it is docked to it without crossfeed.</summary>
+    public BuildSupply BuildParts { get; private set; }
     /// <summary>The cargo hold, as the matter store every system works with.</summary>
     public IMatterStore Storage => Hold;
     /// <summary>Where the thrusters and heaters burn Propellant from; null (free fuel) when the player flies it in creative mode.</summary>
@@ -82,6 +84,8 @@ public class Ship : MonoBehaviour, IFlightCommander, IPartPanelSource
     public bool Carried { get; set; }
     /// <summary>Half the ship's longest side, in metres.</summary>
     public float Radius => Assembly != null && Assembly.Stats != null ? Assembly.Extent * 0.5f : 1f;
+    /// <summary>How far the ship and every ship docked with it reach from what moves them together (just Radius when it isn't docked).</summary>
+    public float GroupRadius => DockGroups.Active != null ? DockGroups.Active.RadiusOf(this) : Radius;
 
     /// <summary>Held in a docked group as a member (not the root): its body is kinematic under the root, and its thrusters, gyroscopes and autopilot are dormant. Set by DockGroups.</summary>
     public bool Docked { get; private set; }
@@ -93,6 +97,7 @@ public class Ship : MonoBehaviour, IFlightCommander, IPartPanelSource
     void Awake()
     {
         Hold = new ShipHold(this);
+        BuildParts = new BuildSupply(this);
         Body = GetComponent<Rigidbody>();
         Assembly = GetComponent<ShipAssembly>();
         if (Assembly != null)
@@ -293,6 +298,7 @@ public class Ship : MonoBehaviour, IFlightCommander, IPartPanelSource
     /// <summary>Puts the ship at a pose and speed (Unity coordinates) and starts its autopilot afresh.</summary>
     public void Place(Vector3 position, Quaternion rotation, Vector3 velocity, bool clearEffects = true)
     {
+        rotation = rotation.normalized;
         transform.SetPositionAndRotation(position, rotation);
         Body.position = position;
         Body.rotation = rotation;
@@ -311,7 +317,7 @@ public class Ship : MonoBehaviour, IFlightCommander, IPartPanelSource
     public FlightCommand Command(ShipFlight flight, float dt)
     {
         ApplyOrder();
-        return Autopilot.Step(Body, flight, Assembly, Fleet, Radius);
+        return Autopilot.Step(Body, flight, Assembly, Fleet, Radius, GroupRadius);
     }
 
     /// <summary>Makes the autopilot's goal match the order (rebuilt only when an order is given or changed).</summary>
@@ -321,11 +327,11 @@ public class Ship : MonoBehaviour, IFlightCommander, IPartPanelSource
         if (!o.HasHold && o.Kind != OrderKind.Follow) o.SetMaintain(WorldOrigin.ToGalactic(Body.worldCenterOfMass), new Quat4(Body.rotation.x, Body.rotation.y, Body.rotation.z, Body.rotation.w)); // a ship nobody ordered holds where it is
         if (o.Kind == OrderKind.DockWith && DockGroups.Active != null)
         {
-            if (DockGroups.Active.PlanStandOff(this, o.FollowTargetId, out GalacticPosition point, out Quaternion facing, out bool hasFacing, out Rigidbody targetBody, out bool close, out string dockStatus))
+            if (DockGroups.Active.PlanDock(this, o.FollowTargetId, out AutopilotGoal dock, out string dockStatus))
             {
                 DockStatus = dockStatus;
-                if (hasFacing) { Autopilot.Goal = AutopilotGoal.Dock(point, facing, targetBody, close); appliedRevision = -1; }
-                else { Autopilot.Goal = AutopilotGoal.FlyTo(point); appliedRevision = -1; }
+                Autopilot.Goal = dock;
+                appliedRevision = -1;
                 return;
             }
             DockStatus = dockStatus;
@@ -559,6 +565,7 @@ public class Ship : MonoBehaviour, IFlightCommander, IPartPanelSource
         if (Carried) return "Jumping with you";
         if (Docked && !string.IsNullOrEmpty(DockedStatus)) return DockedStatus;
         if (Docked && DockGroups.Active != null) return DockGroups.Active.Label(Record.Id) ?? "Docked";
+        if (Record.Order.Kind == OrderKind.DockWith && GrinderAnchor.Holds(this)) return "Anchored: release it to dock"; // its thrusters are off, so its order isn't run
         if (Record.Order.Kind == OrderKind.DockWith && !string.IsNullOrEmpty(DockStatus)) return DockStatus;
         VesselOrder o = Record.Order;
         float d = Autopilot.Distance;

@@ -38,10 +38,7 @@ public partial class CraftingWindow
         state.AddCredits(credits);
         string titles = "";
         foreach (ActiveJob job in jobsFinished)
-        {
-            QuestDesk.Find(job.StationKey)?.NoteJobDone();
             titles += (titles.Length > 0 ? ", " : "") + QuestDesk.Title(job, false);
-        }
         QuestDesk.TellDone(jobsFinished.Count > 1 ? jobsFinished.Count + " JOBS COMPLETE" : "JOB COMPLETE", credits, titles);
         Player.Active.Save();
     }
@@ -206,8 +203,7 @@ public partial class CraftingWindow
         if (state == null) return;
         if (state.Jobs.Active.Count == 0)
         {
-            Ui.Note(region.Root, "No jobs taken. Pick one from a Quest station's offers on the right: matter, parts from your Factory, or asteroids to clear. " +
-                                 "Its Body delivery request is always on.", 80f);
+            Ui.Note(region.Root, "No jobs taken. Pick one from a Quest station's offers on the right: matter, parts from your Factory, or asteroids to clear.", 80f);
             return;
         }
         foreach (ActiveJob job in state.Jobs.Active) ActiveJobCard(region, job);
@@ -319,7 +315,6 @@ public partial class CraftingWindow
             far.rectTransform.TopRight(4f, 4f, 150f, 28f);
             region.Refresh.Add(() => far.text = station != null ? StationDistance(station) : "");
             foreach (JobOffer offer in QuestDesk.Offers(station, true)) OfferRow(region, station, offer);
-            BodyOfferRow(region, station);
         }
     }
 
@@ -337,17 +332,5 @@ public partial class CraftingWindow
         Button accept = Ui.Button(row, taken != null ? "Taken" : "Accept", taken != null ? UiButton.Ghost : UiButton.Primary, () => QuestDesk.Accept(station, offer), 18f);
         ((RectTransform)accept.transform).TopRight(14f, 22f, 124f, 36f);
         accept.interactable = taken == null && !state.Jobs.IsFull;
-    }
-
-    void BodyOfferRow(Region region, QuestStation station)
-    {
-        RectTransform row = Ui.Row(region.Root, 80f, Ui.Card, Ui.CardEdge);
-        Caption(row, "BODY DELIVERY").rectTransform.TopLeft(14f, 8f, 200f, 18f);
-        BodyRequest request = station.Request;
-        string title = request == null ? "Waiting for a survey of the bodies..."
-            : "Deliver a body of at least " + request.MinMass.ToString("N0", CultureInfo.InvariantCulture) + " Mass with <color=#" + MatterHex(request.Wanted) + ">" + MatterInfo.DisplayName(request.Wanted) + "</color>";
-        Ui.Label(row, title, 20f, request == null ? Ui.Dim : Ui.Text, UiWeight.Bold).rectTransform.TopBand(14f, 170f, 26f, 28f);
-        Ui.Label(row, "Always on: tow it into the station's bay. Pays " + station.BodyPayText, 16f, Ui.Dim, UiWeight.Medium).rectTransform.TopBand(14f, 170f, 52f, 22f);
-        Ui.Label(row, "always on", 17f, Ui.Faint, UiWeight.SemiBold, TextAlignmentOptions.MidlineRight).rectTransform.TopRight(14f, 26f, 140f, 28f);
     }
 }

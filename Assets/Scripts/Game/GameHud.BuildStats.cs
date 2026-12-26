@@ -3,7 +3,7 @@ using TMPro;
 using UnityEngine;
 
 /// <summary>
-/// Build mode's ship stats: a window on the right with what the built parts add up to, a labelled row for each figure, what the part on the cursor would change in
+/// Build mode's ship stats: a window on the right with which ship is being built on, what its built parts add up to, a labelled row for each figure, what the part on the cursor would change in
 /// orange, and what won't work at the bottom. Its height follows its contents.
 /// </summary>
 public partial class GameHud
@@ -19,7 +19,7 @@ public partial class GameHud
         public void Set(string text) { if (Shown == text) return; Shown = text; Value.text = text; }
     }
 
-    TMP_Text statNote, statPhotons, statWarnings;
+    TMP_Text statShip, statNote, statPhotons, statWarnings;
     RectTransform statWarningsLine;
     StatLine statMass, statCargo, statParts, statMade, statUse;
     readonly StatLine[] statPush = new StatLine[6], statTurn = new StatLine[3];
@@ -45,6 +45,9 @@ public partial class GameHud
         title.rectTransform.TopBand(StatsPad, StatsPad, 9f, 30f);
 
         float y = 50f;
+        statShip = Ui.Label(buildStats, "", 19f, Ui.Text, UiWeight.SemiBold); // which ship: any of a docked group can be built on
+        statShip.rectTransform.TopBand(StatsPad, StatsPad, y, StatsRow);
+        y += StatsRow + 4f;
         statMass = Line("Mass", ref y);
         statCargo = Line("Cargo space", ref y);
         statParts = Line("Parts", ref y);
@@ -132,16 +135,18 @@ public partial class GameHud
 
     void BuildStats()
     {
-        if (statMass == null || ship.Assembly == null || ship.Assembly.Stats == null) return;
-        ShipStats stats = ship.Assembly.Stats;
+        ShipAssembly on = BuiltOn;
+        if (statMass == null || on == null || on.Stats == null) return;
+        ShipStats stats = on.Stats;
+        if (build != null && statShip.text != build.BuildingOn) statShip.text = build.BuildingOn;
         UpdatePreview();
         bool p = Previewing;
-        float cargo = ship.Assembly.CargoMass;
+        float cargo = on.CargoMass;
         string mass = stats.Mass.ToString("N0", Culture);
         if (cargo > 0.5f) mass = "<size=84%><color=#" + Ui.HexDim + ">" + cargo.ToString("N0", Culture) + " of it cargo</color></size>   " + mass;
         statMass.Set(mass + (p ? Changed(stats.Mass, stats.Mass + previewAfter.Mass - previewBefore.Mass, "N0") : ""));
         statCargo.Set(Figure(stats.StorageCapacity, p ? stats.StorageCapacity + previewAfter.StorageCapacity - previewBefore.StorageCapacity : 0f, "N0"));
-        int scaffolds = ship.Assembly.ScaffoldCount;
+        int scaffolds = on.ScaffoldCount;
         statParts.Set((scaffolds > 0 ? "<size=84%>" + Tint(scaffolds + " being built", Ui.Accent) + "</size>   " : "") + stats.PartCount.ToString(Culture));
 
         for (int i = 0; i < 6; i++)

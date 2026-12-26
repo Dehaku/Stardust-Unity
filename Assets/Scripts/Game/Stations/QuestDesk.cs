@@ -10,7 +10,7 @@ using UnityEngine;
 public static class QuestDesk
 {
     static readonly List<AsteroidStreamer.NearAsteroid> near = new List<AsteroidStreamer.NearAsteroid>();
-    /// <summary>The kinds of job a station offers, in the order they are listed (its Body request is its own: QuestStation.Request).</summary>
+    /// <summary>The kinds of job a station offers, in the order they are listed.</summary>
     public static readonly JobKind[] Kinds = { JobKind.Chain, JobKind.Craft, JobKind.Delivery, JobKind.Clearing };
 
     public static PlayerState State => Player.Active != null ? Player.Active.State : null;
@@ -123,8 +123,7 @@ public static class QuestDesk
             h = h * 31 + (state.Stations.Target != null ? state.Stations.Target.Part.Slot + 1 : 0);
             h = h * 31 + (state.ChainsHeldBack ? 1 : 0) + (state.CraftHeldBack ? 2 : 0);
             foreach (PartKind k in BlueprintKinds) h = h * 31 + state.Blueprints.Top(k);
-            BodyRequest request = station.Request;
-            return h * 31 + (request != null ? request.MinMass * 64 + (int)request.Wanted : 0);
+            return h;
         }
     }
 
@@ -212,7 +211,6 @@ public static class QuestDesk
         }
         state.AddCredits(pay);
         bool finished = state.Jobs.CompletedTotal > done;
-        if (finished) station.NoteJobDone();
         if (finished) TellDone(job.Kind == JobKind.Chain ? "JOB CHAIN COMPLETE" : "JOB COMPLETE", pay, title);
         else if (job.Step != step) TellDone("CHAIN STEP DONE", pay, title);
         else Player.Active.Say("Delivered " + given + what + (inKind ? "" : ": +" + N(pay) + " credits"));

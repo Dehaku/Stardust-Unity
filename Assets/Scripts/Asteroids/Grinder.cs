@@ -147,6 +147,8 @@ public class Grinder : MonoBehaviour, IPartPanelSource
     public bool BodyInZone { get; private set; }
     /// <summary>The drum's speed, 0 (stopped) to 1 (full). The harvest rate scales with it; it climbs over 15 s while rock is in the zone.</summary>
     public float DrumSpeed { get; private set; }
+    /// <summary>Sets the drum turning at a speed (0 to 1) at once: a menu scene opens on a grinder already at work. With no rock in the zone it runs down as usual.</summary>
+    public void StartDrum(float speed) => DrumSpeed = Mathf.Clamp01(speed);
     /// <summary>1 right after a bite, falling to 0 over a quarter second: the grinder's loop sound pulses with it.</summary>
     public float BitePulse { get; private set; }
     /// <summary>The state of the body in contact: held still, loose (not held, or still moving) or jammed (too fast). Held when nothing touches.</summary>

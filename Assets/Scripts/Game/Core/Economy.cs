@@ -12,8 +12,6 @@ public static class Economy
 
     /// <summary>The Mining station pays this share of a whole body's value (POIS.md: the same 0.8x as any station).</summary>
     public const float CargoBuyRate = StationBuyRate;
-    /// <summary>A Body delivery quest pays this many times the whole body's value.</summary>
-    public const float QuestPayMultiplier = 2f;
 
     /// <summary>Whole credits for an amount of money (rounded to the nearest credit; bad amounts pay nothing).</summary>
     public static int Credits(float amount)
@@ -28,9 +26,6 @@ public static class Economy
 
     /// <summary>What the Mining station pays for a whole body: 0.8 x its value.</summary>
     public static int CargoStationPrice(BodyContents contents) => Credits(BodyValue(contents) * CargoBuyRate);
-
-    /// <summary>What a Body delivery quest pays: 2 x the whole body's value (the caller checks the request is met).</summary>
-    public static int QuestPayout(BodyContents contents, float multiplier = QuestPayMultiplier) => Credits(BodyValue(contents) * multiplier);
 
     /// <summary>Each step of making something (a material, then the part made of it) multiplies its price by this: the effort and electricity (ECONOMY.md).</summary>
     public const float MadeMarkup = 1.2f;

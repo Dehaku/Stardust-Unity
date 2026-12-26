@@ -7,14 +7,16 @@ using UnityEngine.UI;
 /// The hold drawer's Send strip, under the matter rows. When the flown ship, or a ship docked with it that shares its hold (TransportBays.SourceFor), has a Transport bay it says whether the bays are ready and how much one
 /// launch carries, has a target chip that opens a list of every place to send to (TransportTargets: the Celestial Engine, the nearest Trade station, then the rest;
 /// each with its distance, and the launch's cost or why a drone can't go there; the mouse wheel scrolls it), says what the launch would fetch or
-/// cost (or why it can't go), and has Send. Clicking a matter's squares in the grid picks that matter alone (its squares stay bright, the rest dim;
-/// "All" puts it back); hovering a matter row shows a send button that launches that matter at once. Launches go through FleetManager.Launch, as the
-/// Fleet menu's Transport tab does, so the bays' cooldowns are shared. With no bay to use, dim lines say why and what to do.
+/// cost (or why it can't go), and has Send, which sends one launch's worth, or queues it while the bays cool or other sends wait (SendQueues): the queue is
+/// listed under the buttons, with an X on each entry and Clear. Clicking a matter's squares in the grid picks that matter alone (its squares stay bright, the rest dim;
+/// "All" puts it back); hovering a matter row shows a send button that does the same for that matter at once. The
+/// Cargo tab and the Fleet menu's Transport tab send through the same queue. With no bay to use, dim lines say why and what to do.
 /// </summary>
 public partial class HoldDrawer
 {
     const float SendLine = 20f, ChipHeight = 28f, ListRowHeight = 26f, QuoteHeight = 36f, SendButtonHeight = 30f, RowSendWidth = 48f, AllWidth = 84f;
-    const int VisibleTargets = 6;
+    const float QueueRowHeight = 22f, QueueHead = 20f, QueueStatus = 34f;
+    const int VisibleTargets = 6, VisibleQueued = 4;
     const string PickedSoft = "CFE6F0";
 
     sealed class TargetRow
@@ -23,6 +25,21 @@ public partial class HoldDrawer
         public TMP_Text Name, Cost;
         public int Index;
     }
+
+    sealed class QueueRow
+    {
+        public RectTransform Root;
+        public Image Dot;
+        public TMP_Text Name, Amount;
+        public int EntryId, Shown;
+    }
+
+    RectTransform queueBox, queueTrack, queueThumb;
+    TMP_Text queueHead, queueStatus;
+    readonly List<QueueRow> queueRows = new List<QueueRow>();
+    /// <summary>How tall the queue's part of the strip is (0: nothing waits), and the first entry shown.</summary>
+    float queueHeight;
+    int queueScroll;
 
     RectTransform sendBox, listBox, listThumb, listTrack;
     TMP_Text bayLine, quote, noBay, chipName;
@@ -70,6 +87,17 @@ public partial class HoldDrawer
         GuideTag.Set(sendAll, FirstHourGuide.HoldSendKey);
         sendAllMatter = Ui.Button(sendBox, "Send all", UiButton.Chip, SendAllToggle, 14f);
         sendReady = true;
+
+        queueBox = Ui.Node("Queue", sendBox);
+        queueHead = Ui.Label(queueBox, "", 13f, Ui.Accent, UiWeight.SemiBold);
+        queueHead.rectTransform.TopBand(0f, 60f, 0f, QueueHead);
+        Button clear = Ui.Button(queueBox, "Clear", UiButton.Link, () => { SendQueues.Clear(ship); Relayout(); }, 13f);
+        ((RectTransform)clear.transform).TopRight(0f, 0f, 56f, QueueHead);
+        queueStatus = Ui.Para(queueBox, "", 13f, Ui.Dim);
+        queueTrack = Ui.Node("Scroll track", queueBox);
+        Ui.Flat(queueTrack, new Color(1f, 1f, 1f, 0.06f));
+        queueThumb = Ui.Node("Scroll thumb", queueTrack);
+        Ui.Flat(queueThumb, new Color(Ui.Accent.r, Ui.Accent.g, Ui.Accent.b, 0.55f));
     }
 
     void ToggleList()
@@ -126,18 +154,23 @@ public partial class HoldDrawer
         if (listOpen || !valid) TransportTargets.Ordered(fleet, targets, targetNames);
         if (!valid) sendTo = TransportTargets.Default(fleet, targets);
         ClampListScroll();
+        SendQueue queue = SendQueues.Of(ship);
+        int waiting = queue != null ? queue.Count : 0;
+        queueScroll = Mathf.Clamp(queueScroll, 0, Mathf.Max(0, waiting - VisibleQueued));
         unchecked
         {
-            return 2 + (listOpen ? 4 * (1 + Mathf.Min(targets.Count, VisibleTargets)) + 1000 * listScroll : 0) + 100000 * (sendOnly + 1);
+            return waiting * 7919 + queueScroll * 104729 + 2 + (listOpen ? 4 * (1 + Mathf.Min(targets.Count, VisibleTargets)) + 1000 * listScroll : 0) + 100000 * (sendOnly + 1);
         }
     }
 
     /// <summary>How tall the strip is now (0: hidden).</summary>
     float SendHeight()
     {
+        SendQueue queue = hasBay && fleetUp ? SendQueues.Of(ship) : null;
+        queueHeight = queue == null ? 0f : 8f + QueueHead + Mathf.Min(queue.Count, VisibleQueued) * QueueRowHeight + QueueStatus;
         if (sendBox == null || !fleetUp) return 0f;
         if (!hasBay) return 8f + NoBayHeight + 2f;
-        return 64f + ListHeight() + QuoteHeight + 4f + SendButtonHeight + 4f;
+        return 64f + ListHeight() + QuoteHeight + 4f + SendButtonHeight + 4f + queueHeight;
     }
 
     float NoBayHeight => SendLine + 16f * (TransportSource.Lines(source.Why) - 1);
@@ -158,6 +191,7 @@ public partial class HoldDrawer
         sendAll.gameObject.SetActive(hasBay);
         sendAllMatter.gameObject.SetActive(hasBay && sendOnly >= 0);
         listBox.gameObject.SetActive(hasBay && listOpen);
+        queueBox.gameObject.SetActive(queueHeight > 0f);
         if (!hasBay)
         {
             noBay.text = source.WhyText(FleetManager.Active);
@@ -173,6 +207,8 @@ public partial class HoldDrawer
         y += QuoteHeight + 4f;
         ((RectTransform)sendAll.transform).TopBand(0f, sendOnly >= 0 ? AllWidth + 6f : 0f, y, SendButtonHeight);
         ((RectTransform)sendAllMatter.transform).TopRight(0f, y, AllWidth, SendButtonHeight);
+
+        LayoutQueue(y + SendButtonHeight + 8f);
 
         int shown = listOpen ? Mathf.Min(targets.Count, VisibleTargets) : 0;
         bool scrolls = listOpen && targets.Count > VisibleTargets;
@@ -226,22 +262,22 @@ public partial class HoldDrawer
         bool any = sendTo.Kind != UnloadKind.None;
         ManualLaunchPlan plan = any ? fleet.PlanLaunch(from, sendTo, sendOnly) : default;
         bool isPicked = sendOnly >= 0;
-        int queue = isPicked ? TransportBays.QueueShip(ship, from, sendOnly) : from;
-        bool running = isPicked && SendAllQueue.Running(queue, sendOnly);
+        float next = isPicked ? SendQueues.NextAmount(ship, sendOnly, source.Load) : 0f; // what a press adds
         chipName.text = any ? "→ " + TransportTargets.Name(fleet, sendTo) + Ui.Colored("  ·  " + TransportTargets.Distance(plan.Metres), Ui.HexDim) : Ui.Colored("Nowhere to send to", Ui.HexDim);
-        string queued = isPicked ? SendAllQueue.Status(queue, sendOnly) : null;
-        quote.text = (isPicked ? TransportTargets.Quote(sendTo, plan) : Ui.Colored("Click a matter's squares to pick what to send", Ui.HexDim)) + (queued != null ? "\n" + queued : "");
+        string dropped = queueHeight > 0f ? null : SendQueues.Status(fleet, ship); // with a queue it is said under it
+        quote.text = (isPicked ? TransportTargets.Quote(sendTo, plan) : Ui.Colored("Click a matter's squares to pick what to send", Ui.HexDim)) + (dropped != null ? "\n" + dropped : "");
 
-        bool ready = isPicked && plan.CanLaunch;
+        bool ready = next > 0f && plan.CanQueue;
         if (sendReady != ready)
         {
             sendReady = ready;
             Ui.Style(sendAll, sendReady ? UiButton.Primary : UiButton.Normal);
         }
-        sendAll.interactable = isPicked;
-        string what = isPicked ? MatterInfo.DisplayName((Matter)sendOnly) + " " : "";
-        Ui.LabelOf(sendAll).text = !isPicked ? "Pick a matter" : plan.CanLaunch ? "Send " + what + Ui.Num(plan.Mass) : "Send " + what.TrimEnd();
-        Ui.LabelOf(sendAllMatter).text = running ? "Cancel" : "Send all";
+        sendAll.interactable = next > 0f;
+        string what = isPicked ? MatterInfo.DisplayName((Matter)sendOnly) : "";
+        Ui.LabelOf(sendAll).text = !isPicked ? "Pick a matter" : !(next > 0f) ? "All " + what + " queued" : plan.CanQueue ? "Send " + what + " " + Ui.Num(next) : "Send " + what;
+        Ui.LabelOf(sendAllMatter).text = isPicked && SendQueues.SendsAll(ship, sendOnly) ? "Cancel" : "Send all";
+        RefreshQueue(fleet);
 
         if (!listOpen) return;
         int picked = -1;
@@ -298,21 +334,106 @@ public partial class HoldDrawer
         r.Amount.rectTransform.TopRight(on ? 6f + RowSendWidth + 6f : 6f, 0f, 70f, RowHeight);
     }
 
-    /// <summary>The "Send all" chip beside Send: queues launches of the picked matter until none is left, or (while it runs) cancels them. Shared with the Cargo tab.</summary>
+    // ------------------------------------------------------------------ the queue
+
+    /// <summary>Places the queue's rows, as many as wait (up to VisibleQueued; the wheel scrolls the rest).</summary>
+    void LayoutQueue(float y)
+    {
+        if (!(queueHeight > 0f)) return;
+        queueBox.TopBand(0f, 0f, y, queueHeight - 8f);
+        SendQueue queue = SendQueues.Of(ship);
+        int count = queue != null ? queue.Count : 0, shown = Mathf.Min(count, VisibleQueued);
+        bool scrolls = count > shown;
+        while (queueRows.Count < shown) queueRows.Add(MakeQueueRow());
+        for (int i = 0; i < queueRows.Count; i++)
+        {
+            QueueRow row = queueRows[i];
+            bool on = i < shown;
+            if (row.Root.gameObject.activeSelf != on) row.Root.gameObject.SetActive(on);
+            row.Shown = 0; // its words are written again
+            if (on) row.Root.TopBand(0f, scrolls ? 8f : 0f, QueueHead + i * QueueRowHeight, QueueRowHeight - 2f);
+        }
+        queueStatus.rectTransform.TopBand(0f, 0f, QueueHead + shown * QueueRowHeight + 2f, QueueStatus - 2f);
+        queueTrack.gameObject.SetActive(scrolls);
+        if (!scrolls) return;
+        float track = shown * QueueRowHeight - 2f, thumb = Mathf.Max(12f, track * shown / count);
+        queueTrack.TopRight(0f, QueueHead, 3f, track);
+        queueThumb.TopBand(0f, 0f, (track - thumb) * queueScroll / Mathf.Max(1, count - shown), thumb);
+    }
+
+    QueueRow MakeQueueRow()
+    {
+        var row = new QueueRow { Root = Ui.Node("Queued", queueBox) };
+        Ui.Flat(row.Root, new Color(1f, 1f, 1f, 0.05f));
+        row.Dot = Ui.Swatch(row.Root, Color.white, 10f);
+        row.Dot.rectTransform.TopLeft(5f, 5f, 10f, 10f);
+        row.Name = Ui.Label(row.Root, "", 14f, Ui.Text, UiWeight.SemiBold);
+        row.Name.rectTransform.TopBand(22f, 98f, 0f, QueueRowHeight - 2f);
+        row.Amount = Ui.Label(row.Root, "", 14f, Ui.Dim, UiWeight.Medium, TextAlignmentOptions.MidlineRight);
+        row.Amount.rectTransform.TopRight(26f, 0f, 70f, QueueRowHeight - 2f);
+        Sprite icon = UiSkin.Active != null ? UiSkin.Active.iconClose : null;
+        Button x = Ui.Button(row.Root, icon != null ? "" : "X", UiButton.Ghost, () => { SendQueues.Remove(ship, row.EntryId); Relayout(); }, 12f);
+        ((RectTransform)x.transform).TopRight(0f, 0f, 22f, QueueRowHeight - 2f);
+        if (icon != null)
+        {
+            Image image = Ui.Flat(Ui.Node("Icon", x.transform).Stretch(6f, 5f, 6f, 5f), Ui.Dim);
+            image.sprite = icon;
+            image.preserveAspect = true;
+        }
+        return row;
+    }
+
+    /// <summary>The queue's words, every poll; a row's only when it shows something else than before.</summary>
+    void RefreshQueue(FleetManager fleet)
+    {
+        SendQueue queue = queueHeight > 0f ? SendQueues.Of(ship) : null;
+        if (queue == null) return; // it emptied since the last layout: the next poll takes the box away
+        queueHead.text = "QUEUED  " + Ui.Colored(queue.Count.ToString(Ui.Culture), Ui.HexDim);
+        queueStatus.text = SendQueues.Status(fleet, ship) ?? "";
+        for (int i = 0; i < queueRows.Count && i < VisibleQueued; i++)
+        {
+            int at = queueScroll + i;
+            if (at >= queue.Count) break;
+            QueueRow row = queueRows[i];
+            SendEntry e = queue.Entries[at];
+            bool here = e.To.Equals(sendTo);
+            float waits = queue.Waiting(at, amounts);
+            int says;
+            unchecked { says = 1 + ((((e.Id * 31 + (int)e.Matter) * 31 + Mathf.RoundToInt(waits * 10f)) * 31 + (e.All ? 2 : 0) + (here ? 1 : 0)) * 31 + e.To.GetHashCode()); }
+            row.EntryId = e.Id;
+            if (row.Shown == says) continue;
+            row.Shown = says;
+            row.Dot.color = CraftingWindow.ColorOfMatter(e.Matter);
+            GooLook.Apply(row.Dot, e.Matter == Matter.OrganicGoo);
+            row.Name.text = MatterInfo.DisplayName(e.Matter) + (here ? "" : Ui.Colored("  → " + SendQueues.PlaceName(fleet, e.To), Ui.HexDim)); // only a target other than the chip's is named
+            row.Amount.text = (e.All ? "all " : "") + Ui.Num(waits);
+        }
+    }
+
+    /// <summary>The mouse wheel over the queue scrolls it (Step: +1 down, -1 up). True when the pointer is on it.</summary>
+    bool WheelQueue(Vector2 at, int step)
+    {
+        if (!(queueHeight > 0f) || !queueBox.gameObject.activeInHierarchy || !RectTransformUtility.RectangleContainsScreenPoint(queueBox, at, null)) return false;
+        queueScroll = Mathf.Max(0, queueScroll + step); // the poll keeps it inside
+        Relayout();
+        return true;
+    }
+
+    /// <summary>The "Send all" chip beside Send: queues launches of the picked matter until none is left, or (while they are queued) cancels them. Shared with the Cargo tab.</summary>
     void SendAllToggle()
     {
         FleetManager fleet = FleetManager.Active;
         if (fleet == null || sendOnly < 0) return;
-        if (!TransportBays.ToggleSendAll(fleet, ship, sendTo, sendOnly, out string why) && why != null && ship != null && ship.Assembly != null) ship.Assembly.Announce(why);
+        if (!SendQueues.ToggleAll(fleet, ship, sendTo, sendOnly, out string why) && why != null && ship != null && ship.Assembly != null) ship.Assembly.Announce(why);
         nextPoll = 0f;
     }
 
-    /// <summary>One launch of this matter to the chosen target. Says why when it can't go.</summary>
+    /// <summary>One launch's worth of this matter to the chosen target, now or queued. Says why when it can't go at all.</summary>
     void SendNow(int only)
     {
         FleetManager fleet = FleetManager.Active;
         if (fleet == null || only < 0) return;
-        if (TransportBays.LaunchShared(fleet, ship, sendTo, only, out string why)) { nextPoll = 0f; return; }
+        if (SendQueues.Send(fleet, ship, sendTo, only, out string why)) { nextPoll = 0f; return; }
         if (!string.IsNullOrEmpty(why) && ship != null && ship.Assembly != null) ship.Assembly.Announce(why);
     }
 
@@ -323,5 +444,6 @@ public partial class HoldDrawer
         listOpen = false;
         sendOnly = -1;
         listScroll = 0;
+        queueScroll = 0;
     }
 }

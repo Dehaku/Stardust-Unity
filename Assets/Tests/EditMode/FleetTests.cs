@@ -147,18 +147,23 @@ public class FleetTests
     [Test] public void SpeedCapIsApplied() => Assert.AreEqual(AutopilotMath.MaxSpeed, AutopilotMath.CapSpeed(new Vec3(0f, 0f, 500f), AutopilotMath.MaxSpeed).Magnitude, 1e-3f);
 
     // ---- follow, hold, avoidance
+    static FollowPlan Follow(Vec3 to, Vec3 targetVelocity)
+    {
+        var s = new FlightState { Velocity = targetVelocity, Axes = Axes.Identity, Positive = new Vec3(2f, 2f, 2f), Negative = new Vec3(2f, 2f, 2f), Alpha = new Vec3(5f, 5f, 5f) };
+        return new FollowFlight().Step(s, to, targetVelocity, 30f, 80f, 8f, out _);
+    }
     [Test] public void FollowerClosesInBacksOffAndHolds()
     {
-        FollowPlan far = FollowRules.Plan(new Vec3(0f, 0f, 200f), Vec3.Zero, 30f, 80f, 2f, 2f);
+        FollowPlan far = Follow(new Vec3(0f, 0f, 200f), Vec3.Zero);
         Assert.AreEqual(FollowMode.Closing, far.Mode); Assert.Greater(far.DesiredVelocity.Z, 0f);
-        FollowPlan near = FollowRules.Plan(new Vec3(0f, 0f, 10f), Vec3.Zero, 30f, 80f, 2f, 2f);
+        FollowPlan near = Follow(new Vec3(0f, 0f, 10f), Vec3.Zero);
         Assert.AreEqual(FollowMode.BackingOff, near.Mode); Assert.Less(near.DesiredVelocity.Z, 0f);
         var tv = new Vec3(3f, 0f, 0f);
-        FollowPlan mid = FollowRules.Plan(new Vec3(0f, 0f, 50f), tv, 30f, 80f, 2f, 2f);
+        FollowPlan mid = Follow(new Vec3(0f, 0f, 50f), tv);
         Assert.AreEqual(FollowMode.Holding, mid.Mode); Assert.AreEqual(tv, mid.DesiredVelocity);
     }
     [Test] public void FollowMinCoversTheShipsSizes() => Assert.AreEqual(10f + 20f + FollowRules.ClearanceMargin, FollowRules.EffectiveMin(5f, 10f, 20f));
-    [Test] public void FollowedVelocityIsMatchedWhileClosing() { FollowPlan p = FollowRules.Plan(new Vec3(0f, 0f, 200f), new Vec3(5f, 0f, 0f), 30f, 80f, 2f, 2f); Assert.AreEqual(5f, p.DesiredVelocity.X, 1e-3f); }
+    [Test] public void FollowedVelocityIsMatchedWhileClosing() { FollowPlan p = Follow(new Vec3(0f, 0f, 200f), new Vec3(5f, 0f, 0f)); Assert.AreEqual(5f, p.DesiredVelocity.X, 1e-3f); }
     [Test] public void HoldReturnsPast10mAndSettlesWithin1m()
     {
         Assert.AreEqual(HoldPhase.Holding, HoldRules.Next(HoldPhase.Holding, 9.9f, 0f));
@@ -166,8 +171,6 @@ public class FleetTests
         Assert.AreEqual(HoldPhase.Returning, HoldRules.Next(HoldPhase.Returning, 5f, 0f));
         Assert.AreEqual(HoldPhase.Returning, HoldRules.Next(HoldPhase.Returning, 0.5f, 3f), "still moving");
         Assert.AreEqual(HoldPhase.Holding, HoldRules.Next(HoldPhase.Returning, 0.5f, 0.1f));
-        Assert.AreEqual(Vec3.Zero, HoldRules.DesiredVelocity(HoldPhase.Holding, new Vec3(0f, 0f, 5f), 1f));
-        Assert.Greater(HoldRules.DesiredVelocity(HoldPhase.Returning, new Vec3(0f, 0f, 30f), 1f).Z, 0f);
     }
     [Test] public void ObstacleLimitsSpeedAndSidestepIsPerpendicular()
     {

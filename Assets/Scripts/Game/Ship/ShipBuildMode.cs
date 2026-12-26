@@ -25,6 +25,11 @@ using UnityEngine.InputSystem;
 /// the grab point, H mirrors it across the ship's left-right centre, a left click on a part's face puts the grab point on that face, and
 /// Enter pastes it as scaffolds (it is red when any part can't go or isn't owned). Esc cancels a paste, then a selection, and only then
 /// leaves build mode.
+/// Docked ships: the ship under the cursor is the one being built on, this one or any docked to it (EditedAssembly). The grid, the ghost, the keys' axes, the
+/// forward arrow and the markers are all in that ship's frame. Another ship has to be under the cursor for a moment first (SteadyPick), and none takes over while a
+/// ghost is locked, a paste is being laid out, X is held or the camera is dragged. A selection stays on the ship it was made on, so it can be copied and pasted
+/// onto another. Undo and redo go through the group's steps in the order they were done. Everything drawn hangs under this ship (Frame), never under
+/// another, so nothing is left behind when a ship undocks or freezes: build mode then goes back to this ship.
 /// Uses the "Build" action map of the controls asset.
 /// </summary>
 [RequireComponent(typeof(ShipAssembly))]
@@ -68,6 +73,9 @@ public class ShipBuildMode : MonoBehaviour
     [SerializeField, Range(1f, 10f)] float resetConfirmSeconds = 3f;
     [SerializeField, Range(0.5f, 10f)] float messageSeconds = 3f;
 
+    /// <summary>This ship, which the player flies.</summary>
+    ShipAssembly home;
+    /// <summary>The ship being built on: this one, or one docked to it.</summary>
     ShipAssembly assembly;
     ShipFlight flight;
     Ship ship;
@@ -81,9 +89,31 @@ public class ShipBuildMode : MonoBehaviour
     readonly InputAction[] aNudge = new InputAction[6];
     static readonly Int3[] NudgeSteps = { new Int3(1, 0, 0), new Int3(-1, 0, 0), new Int3(0, 1, 0), new Int3(0, -1, 0), new Int3(0, 0, 1), new Int3(0, 0, -1) };
     readonly float[] nextNudge = new float[6];
-    readonly RaycastHit[] hits = new RaycastHit[32];
+    readonly RaycastHit[] hits = new RaycastHit[128]; // a whole docked group can lie along the ray
     readonly PartView[] ghosts = new PartView[PartDef.All.Count];
     GhostSet pasteGhosts, selectionGhosts, removeGhosts, anchorGhosts;
+    // Holders under this ship at the pose of the ship being built on, of the one the selection is on, and of the one parts are being removed from.
+    Frame workFrame, pickFrame, removeFrame;
+
+    /// <summary>A ship docked to this one while build mode is on: it is drawn as a ship being built on, and its notices are shown.</summary>
+    sealed class Neighbour
+    {
+        public Ship Ship;
+        public ShipAssembly Assembly;
+        public Action<string> Notice;
+    }
+
+    readonly List<Neighbour> docked = new List<Neighbour>();
+    readonly List<int> groupIds = new List<int>();
+    readonly SteadyPick steady = new SteadyPick();
+    /// <summary>The ship under the cursor while another one is held on to (a locked ghost, a paste...), or null.</summary>
+    ShipAssembly passedOver;
+    ShipAssembly picked; // the ship the selection is on (null: nothing selected)
+    int copiedFrom;      // the id of the ship the clipboard was copied from
+    readonly List<BuildHistory> histories = new List<BuildHistory>();
+    readonly List<ShipAssembly> historyShips = new List<ShipAssembly>();
+    string placeHint = "Click to place", namedFor;
+    bool namedDocked;
     readonly List<ShipPart> selection = new List<ShipPart>();
     ShipPart anchorShown;
     SelectionBox box;
@@ -131,6 +161,16 @@ public class ShipBuildMode : MonoBehaviour
     public int ClipboardCount => clipboard != null ? clipboard.Count : 0;
     /// <summary>True while building.</summary>
     public bool Active => active;
+    /// <summary>The ship being built on: this one, or the ship docked to it that was last under the cursor.</summary>
+    public ShipAssembly EditedAssembly => assembly != null ? assembly : home; // it may have been destroyed since the last RefreshGroup
+    /// <summary>The id of the ship being built on.</summary>
+    public int EditedId => IdOf(assembly);
+    /// <summary>The name of the ship being built on.</summary>
+    public string EditedName => NameOf(assembly);
+    /// <summary>"Building on Clamp 1", for the HUD.</summary>
+    public string BuildingOn { get; private set; } = "";
+    /// <summary>Other ships are docked to this one: any of them can be built on.</summary>
+    public bool Docked => docked.Count > 0;
     public PartKind Selected { get; private set; } = PartKind.Hull;
     /// <summary>The tier of the selected part (1 to its MaxTier), which the ghost shows and a click places. Each kind remembers its own.</summary>
     public int Tier => TierOf(Selected);
@@ -174,7 +214,10 @@ public class ShipBuildMode : MonoBehaviour
 
     void Awake()
     {
-        assembly = GetComponent<ShipAssembly>();
+        home = assembly = GetComponent<ShipAssembly>();
+        workFrame = new Frame(transform, "Build ghosts", home);
+        pickFrame = new Frame(transform, "Build selection", home);
+        removeFrame = new Frame(transform, "Build removal", home);
         flight = GetComponent<ShipFlight>();
         body = GetComponent<Rigidbody>();
         tractor = GetComponent<TowingTether>();
@@ -199,13 +242,13 @@ public class ShipBuildMode : MonoBehaviour
         string[] nudgeNames = { "NudgeRight", "NudgeLeft", "NudgeForward", "NudgeBack", "NudgeUp", "NudgeDown" };
         for (int i = 0; i < aNudge.Length; i++) aNudge[i] = buildActions[nudgeNames[i]];
         if (active) buildActions.Enable();
-        assembly.Notice += Say;
+        home.Notice += Say;
         PartLooks.Changed += DropGhosts;
     }
 
     void OnDisable()
     {
-        assembly.Notice -= Say;
+        home.Notice -= Say;
         PartLooks.Changed -= DropGhosts;
         if (active) Leave();
         shipActions?.Dispose();
@@ -222,7 +265,8 @@ public class ShipBuildMode : MonoBehaviour
         if (flight != null) flight.InputEnabled = false;
         if (tractor != null) tractor.InputEnabled = false;
         if (orbit != null) { wasOrbiting = orbit.Active; orbit.SetActive(true); orbit.Pinned = true; }
-        assembly.SetBuilding(true);
+        home.SetBuilding(true);
+        RefreshGroup();
         buildActions?.Enable();
         ModeChanged?.Invoke(true);
     }
@@ -238,13 +282,169 @@ public class ShipBuildMode : MonoBehaviour
         fine.Unlock();
         ClearSelection();
         StopRemoveHold();
-        hoverPart = null;
+        Edit(home);
+        hoverPart = pipettePart = lostConfirmPart = null;
+        passedOver = null;
+        for (int i = docked.Count - 1; i >= 0; i--) LetGo(i);
         resetUntil = 0f;
         if (flight != null) flight.InputEnabled = true;
         if (tractor != null) tractor.InputEnabled = true;
         if (orbit != null) { orbit.Pinned = false; if (!wasOrbiting) orbit.SetActive(false); }
-        assembly.SetBuilding(false);
+        home.SetBuilding(false);
         ModeChanged?.Invoke(false);
+    }
+
+    // ------------------------------------------------------------------ the ship being built on
+
+    static int IdOf(ShipAssembly on) => on != null && on.TryGetComponent(out Ship s) ? s.Id : 0;
+
+    static string NameOf(ShipAssembly on) => on == null ? "" : on.TryGetComponent(out Ship s) && s.Record != null ? s.Record.Name : on.name;
+
+    bool InGroup(ShipAssembly on)
+    {
+        if (on == home) return true;
+        for (int i = 0; i < docked.Count; i++) if (docked[i].Assembly == on) return true;
+        return false;
+    }
+
+    /// <summary>Keeps the list of ships docked to this one: a ship that undocked, froze or is gone is let go of (with everything build mode had on it), a new one joins.</summary>
+    void RefreshGroup()
+    {
+        groupIds.Clear();
+        DockGroups docks = DockGroups.Active;
+        if (docks != null && ship != null && ship.Record != null) docks.Graph.Group(ship.Id, groupIds);
+        for (int i = docked.Count - 1; i >= 0; i--)
+        {
+            Ship s = docked[i].Ship;
+            if (s == null || !groupIds.Contains(s.Id) || !HeldWithThis(s)) LetGo(i);
+        }
+        for (int i = 0; i < groupIds.Count; i++)
+        {
+            int id = groupIds[i];
+            if (id == ship.Id) continue;
+            bool known = false;
+            for (int k = 0; k < docked.Count; k++) if (docked[k].Ship.Id == id) { known = true; break; }
+            if (known) continue;
+            Ship s = Ship.Find(id);
+            if (s != null && s.Assembly != null && s.Assembly.Stats != null && HeldWithThis(s)) TakeOn(s);
+        }
+        string name = EditedName;
+        if (name == namedFor && namedDocked == Docked) return;
+        namedFor = name;
+        namedDocked = Docked;
+        BuildingOn = "Building on " + name;
+        placeHint = Docked ? "Click to place on " + name : "Click to place";
+    }
+
+    /// <summary>
+    /// The ship is live and shares this one's DronePool: DockGroups fills that only while the whole group is live and held together, and the room
+    /// beside docked ships (DockedRoom) is asked of it.
+    /// </summary>
+    bool HeldWithThis(Ship s)
+    {
+        if (!s.isActiveAndEnabled || s.Assembly == null || home.Stats == null || s.Assembly.Stats == null) return false;
+        DronePool pool = home.Queue.Pool;
+        return pool != null && s.Assembly.Queue.Pool == pool;
+    }
+
+    void TakeOn(Ship s)
+    {
+        ShipAssembly on = s.Assembly;
+        var n = new Neighbour { Ship = s, Assembly = on, Notice = text => Say(on == assembly ? text : NameOf(on) + ": " + text) };
+        on.Notice += n.Notice;
+        on.SetBuilding(true);
+        docked.Add(n);
+    }
+
+    void LetGo(int index)
+    {
+        Neighbour n = docked[index];
+        docked.RemoveAt(index);
+        if (ReferenceEquals(picked, n.Assembly)) ClearSelection();
+        if (removeHolding && ReferenceEquals(removeFrame.On, n.Assembly)) StopRemoveHold();
+        if (ReferenceEquals(assembly, n.Assembly)) Edit(home);
+        if (n.Assembly == null) return; // destroyed: nothing left to put back
+        n.Assembly.Notice -= n.Notice;
+        n.Assembly.SetBuilding(false);
+    }
+
+    /// <summary>
+    /// Builds on this ship from now on (this one, or one docked to it): what the cursor does by pointing at it. What was being laid out on the ship before
+    /// (a paste, a locked ghost, a hold on X there) ends; the selection stays where it is. False when the ship isn't one of the group.
+    /// </summary>
+    public bool Edit(ShipAssembly on)
+    {
+        if (on == null || !InGroup(on)) return false;
+        if (ReferenceEquals(on, assembly)) return true;
+        HideGhost();
+        StopPaste();
+        fine.Unlock();
+        if (removeHolding && removeDependents) StopRemoveHold();
+        hoverPart = pipettePart = lostConfirmPart = null;
+        hasHit = false;
+        Reason = "";
+        steady.Reset();
+        assembly = on;
+        workFrame.Put(on);
+        return true;
+    }
+
+    /// <summary>Takes back the last placement, paste or removal on any ship of the docked group, on the ship it was done on.</summary>
+    public bool Undo() => Step(true);
+
+    /// <summary>Does the last undone step again, on the ship it was done on.</summary>
+    public bool Redo() => Step(false);
+
+    bool Step(bool undo)
+    {
+        histories.Clear();
+        historyShips.Clear();
+        if (home.History != null) { histories.Add(home.History); historyShips.Add(home); }
+        for (int i = 0; i < docked.Count; i++)
+        {
+            ShipAssembly on = docked[i].Assembly;
+            if (on != null && on.History != null) { histories.Add(on.History); historyShips.Add(on); }
+        }
+        int at = undo ? GroupHistory.NextUndo(histories) : GroupHistory.NextRedo(histories);
+        if (at < 0) { home.Announce(undo ? "Nothing to undo" : "Nothing to redo"); return false; }
+        return undo ? historyShips[at].Undo() : historyShips[at].Redo();
+    }
+
+    /// <summary>
+    /// A holder of ghosts, a child of this ship kept at the pose of the ship they are for. Docked ships are held rigidly under the flown one, so it hardly ever
+    /// moves; nothing is hung on another ship, which may undock or freeze.
+    /// </summary>
+    sealed class Frame
+    {
+        readonly Transform home;
+        readonly string name;
+        Transform root;
+        public ShipAssembly On { get; private set; }
+
+        public Frame(Transform home, string name, ShipAssembly on) { this.home = home; this.name = name; On = on; }
+
+        public Transform Root
+        {
+            get
+            {
+                if (root != null) return root;
+                root = new GameObject(name).transform;
+                root.SetParent(home, false);
+                Align();
+                return root;
+            }
+        }
+
+        public void Put(ShipAssembly on) { On = on; Align(); }
+
+        public void Align()
+        {
+            if (root == null || On == null) return;
+            Transform to = On.transform;
+            if (to == home) root.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+            else if (to.parent == home) root.SetLocalPositionAndRotation(to.localPosition, to.localRotation);
+            else root.SetPositionAndRotation(to.position, to.rotation);
+        }
     }
 
     /// <summary>Picks a part and shows its palette page. Stops a paste in progress, as the keys do.</summary>
@@ -319,6 +519,7 @@ public class ShipBuildMode : MonoBehaviour
             if ((ship == null || ship.IsPiloted) && aToggle.WasPressedThisFrame() && !(ship != null && ship.Warp != null && ship.Warp.Busy)) Enter();
             return;
         }
+        RefreshGroup();
         if (Time.frameCount != enteredFrame && aExit.WasPressedThisFrame())
         {
             if (!CancelPending()) Leave();
@@ -370,6 +571,8 @@ public class ShipBuildMode : MonoBehaviour
     void LateUpdate()
     {
         if (shipActions == null || !active) { ShowForwardArrow(false); return; }
+        RefreshGroup(); // a ship may have undocked since Update
+        workFrame.Align(); pickFrame.Align(); removeFrame.Align();
         UpdateTarget();
         UpdateAnchorPreview();
         ShowForwardArrow(true);
@@ -548,13 +751,20 @@ public class ShipBuildMode : MonoBehaviour
         Camera cam = Camera.main;
         if (cam == null) return;
         Ray seen = cam.ScreenPointToRay(aPoint.ReadValue<Vector2>());
-        Matrix4x4 toShip = transform.worldToLocalMatrix; // the ghost is drawn at the interpolated pose, like the ray
+        Matrix4x4 toShip = assembly.transform.worldToLocalMatrix; // the ghost is drawn at the interpolated pose, like the ray
         Vector3 o = toShip.MultiplyPoint3x4(seen.origin), d = toShip.MultiplyVector(seen.direction).normalized;
         Int3 size = Rotation.Footprint(PartDef.Of(Selected).SizeAt(Tier));
         bool onGhost = PlacementLock.RayHitsBox(ToVec3(o), ToVec3(d), ghostOrigin, size, out float tGhost);
         float tPart = hasHit ? Vector3.Dot(hitPoint - o, d) : float.MaxValue;
         if (onGhost && tGhost <= tPart) PlaceSelected();
         else if (hoverPart != null) fine.MoveTo(ShipDesign.OriginOnFace(size, hitCell, normal));
+        else SayPassedOver();
+    }
+
+    /// <summary>A click on another ship while the ghost is held on this one: says why nothing moved.</summary>
+    void SayPassedOver()
+    {
+        if (passedOver != null) Say($"Still building on {EditedName}: press Esc first to build on {NameOf(passedOver)}");
     }
 
     /// <summary>Turns the ghost a quarter turn about a ship axis.</summary>
@@ -606,13 +816,14 @@ public class ShipBuildMode : MonoBehaviour
     }
 
     /// <summary>The plan for what the hold is on now: the part under the cursor when it began and what hangs off it, or the selection.</summary>
-    RemovalPlan CurrentRemovePlan() => removeDependents ? assembly.PlanRemovalWithDependents(removeTarget) : assembly.PlanRemoval(selection);
+    RemovalPlan CurrentRemovePlan() => removeDependents ? removeFrame.On.PlanRemovalWithDependents(removeTarget) : removeFrame.On.PlanRemoval(selection);
 
     void StartRemoveHold(bool dependents)
     {
         if (dependents && hoverPart == null) { Say("Point at a part to remove it and what hangs off it"); return; }
         removeDependents = dependents;
         removeTarget = dependents ? hoverPart : null;
+        removeFrame.Put(dependents ? assembly : picked); // the ship it happens on: a selection may be on another than the one pointed at
         RemovalPlan plan = CurrentRemovePlan();
         if (!plan.Allowed) { Say(plan.Reason); return; }
         removeHolding = true;
@@ -634,8 +845,8 @@ public class ShipBuildMode : MonoBehaviour
         if (RemoveProgress < 1f) return;
 
         StopRemoveHold();
-        bool lost = WouldBeLost(plan.Parts);
-        int queued = assembly.Remove(plan, out int cancelled);
+        bool lost = WouldBeLost(removeFrame.On, plan.Parts);
+        int queued = removeFrame.On.Remove(plan, out int cancelled);
         string text = queued > 0 ? $"Removing {queued} part{(queued == 1 ? "" : "s")}: drones will take them off" : "";
         if (cancelled > 0) text += (text.Length > 0 ? "; " : "") + $"cancelled {cancelled} scaffold{(cancelled == 1 ? "" : "s")}";
         if (lost) text += ". They will be lost: no storage bay to take them";
@@ -647,8 +858,8 @@ public class ShipBuildMode : MonoBehaviour
     void ShowRemoval(RemovalPlan plan)
     {
         removeLabel = removeDependents && plan.Count > 1 ? $"Remove + {plan.Count - 1} attached" : "Remove";
-        if (WouldBeLost(plan.Parts)) removeLabel += ": LOST, no storage bay";
-        removeGhosts ??= new GhostSet(assembly, transform, "Removing");
+        if (WouldBeLost(removeFrame.On, plan.Parts)) removeLabel += ": LOST, no storage bay";
+        removeGhosts ??= new GhostSet(home, removeFrame.Root, "Removing");
         removeGhosts.Begin();
         foreach (ShipPart p in plan.Parts)
         {
@@ -663,12 +874,12 @@ public class ShipBuildMode : MonoBehaviour
     /// these parts are gone (a Clamp ship on its own, say: a bay never refuses a part, however full, so any bay left is enough). Creative never gives
     /// parts back, so it never warns.
     /// </summary>
-    bool WouldBeLost(IEnumerable<ShipPart> removing)
+    bool WouldBeLost(ShipAssembly on, IEnumerable<ShipPart> removing)
     {
-        if (assembly.Supply == null || assembly.Instant || ship == null || ship.Hold == null) return false;
-        BayNetwork bays = ship.Hold.Bays;
+        if (on.Supply == null || on.Instant || !on.TryGetComponent(out Ship from) || from.BuildParts == null) return false;
+        BayNetwork bays = from.BuildParts.Keeper.Hold.Bays; // the hold they go back to: the flown ship's when the two don't share storage
         if (bays == null) return true;
-        int id = ship.Id;
+        int id = from.Id;
         for (int i = 0; i < bays.Count; i++)
         {
             BayRef bay = bays[i];
@@ -679,7 +890,7 @@ public class ShipBuildMode : MonoBehaviour
         return true;
     }
 
-    bool WouldBeLost(ShipPart part) { lostOne[0] = part; return WouldBeLost(lostOne); }
+    bool WouldBeLost(ShipPart part) { lostOne[0] = part; return WouldBeLost(assembly, lostOne); }
     readonly ShipPart[] lostOne = new ShipPart[1];
 
     void StopRemoveHold()
@@ -705,6 +916,12 @@ public class ShipBuildMode : MonoBehaviour
     void GrowSelection()
     {
         if (hoverPart == null) { Say("Point at a part to select it"); return; }
+        if (picked != assembly)
+        {
+            ClearSelection(); // a box lies in one ship's grid: a click on another ship starts a new one there
+            picked = assembly;
+            pickFrame.Put(assembly);
+        }
         if (box.Holds(hoverPart)) { Say("Already in the selection"); return; }
         box = box.Including(hoverPart);
         selectionDirty = true;
@@ -717,7 +934,7 @@ public class ShipBuildMode : MonoBehaviour
     /// <summary>Sets the selection to the parts inside the box now; flags a redraw if that changed it.</summary>
     void RefreshSelection()
     {
-        ShipSelection.PartsInside(assembly.Design, box, scratch);
+        ShipSelection.PartsInside(picked.Design, box, scratch);
         bool same = scratch.Count == selection.Count;
         for (int i = 0; same && i < scratch.Count; i++) same = scratch[i] == selection[i];
         if (same) return;
@@ -729,12 +946,19 @@ public class ShipBuildMode : MonoBehaviour
     void Copy()
     {
         if (selection.Count == 0) { Say($"Nothing selected: {selectKey}+click parts to select them"); return; }
-        ShipPart anchor = ShipSelection.AnchorCandidate(selection, hoverPart, hasHit, ToVec3(hitPoint));
+        ShipPart anchor = AnchorOfSelection();
         clipboard = PartGroup.FromParts(selection, anchor, out copyOrigin);
+        copiedFrom = IdOf(picked);
         Say($"Copied {clipboard.Count} part{(clipboard.Count == 1 ? "" : "s")}, held by the {anchor.Label.ToLowerInvariant()}: {pasteKey} to paste");
     }
 
-    /// <summary>Ctrl+V: the ghost goes beside the original parts, to the camera's right if it fits there, else left, else above.</summary>
+    /// <summary>The part a copy would be held by (the cursor counts only while it is on the ship the selection is on).</summary>
+    ShipPart AnchorOfSelection() => ShipSelection.AnchorCandidate(selection, hoverPart, hasHit && picked == assembly, ToVec3(hitPoint));
+
+    /// <summary>
+    /// Ctrl+V: the ghost goes beside the original parts, to the camera's right if it fits there, else left, else above. On another ship than they were
+    /// copied from it goes on the face under the cursor, or beside that ship's first part.
+    /// </summary>
     void StartPaste()
     {
         if (clipboard == null) { Say($"Nothing copied: {selectKey}+click parts, then {copyKey}"); return; }
@@ -742,7 +966,13 @@ public class ShipBuildMode : MonoBehaviour
         pasting = true;
         pasteGroup = clipboard;
         pasteAxes = CameraAxes();
-        ghostOrigin = PasteLayout.InPlaceOrigin(copyOrigin, clipboard.Size, pasteAxes, origin => assembly.CanPaste(clipboard, origin, out _));
+        bool sameShip = copiedFrom == IdOf(assembly);
+        if (!sameShip && hoverPart != null) ghostOrigin = pasteGroup.OriginForAnchorBox(ShipDesign.OriginOnFace(pasteGroup.Anchor.Footprint, hitCell, normal));
+        else
+        {
+            Int3 beside = sameShip || assembly.Design.Count == 0 ? copyOrigin : assembly.Design.Parts[0].Origin;
+            ghostOrigin = PasteLayout.InPlaceOrigin(beside, clipboard.Size, pasteAxes, origin => assembly.CanPaste(clipboard, origin, out _));
+        }
         HideGhost();
     }
 
@@ -800,7 +1030,7 @@ public class ShipBuildMode : MonoBehaviour
     /// <summary>A left click on a part's face: the group's grab part goes on the cell in front of it (the paste is not made).</summary>
     void PlaceByAnchor()
     {
-        if (hoverPart == null) return;
+        if (hoverPart == null) { SayPassedOver(); return; }
         ghostOrigin = pasteGroup.OriginForAnchorBox(ShipDesign.OriginOnFace(pasteGroup.Anchor.Footprint, hitCell, normal));
         UpdatePasteGhost();
     }
@@ -810,8 +1040,8 @@ public class ShipBuildMode : MonoBehaviour
     {
         Camera cam = Camera.main;
         if (cam == null) return PasteAxes.Identity;
-        Transform t = cam.transform;
-        return PasteAxes.From(ToVec3(transform.InverseTransformDirection(t.right)), ToVec3(transform.InverseTransformDirection(t.forward)), ToVec3(transform.InverseTransformDirection(t.up)));
+        Transform t = cam.transform, on = assembly.transform;
+        return PasteAxes.From(ToVec3(on.InverseTransformDirection(t.right)), ToVec3(on.InverseTransformDirection(t.forward)), ToVec3(on.InverseTransformDirection(t.up)));
     }
 
     static Vec3 ToVec3(Vector3 v) => new Vec3(v.x, v.y, v.z);
@@ -830,7 +1060,9 @@ public class ShipBuildMode : MonoBehaviour
 
     void ClearSelection()
     {
+        if (removeHolding && !removeDependents) StopRemoveHold();
         selection.Clear();
+        picked = null;
         box = SelectionBox.None;
         ShowEdges(false);
         selectionGhosts?.Clear();
@@ -842,10 +1074,10 @@ public class ShipBuildMode : MonoBehaviour
     /// <summary>While parts are selected, draws the one a copy would be held by (under the cursor, else the nearest to it) in the anchor colour.</summary>
     void UpdateAnchorPreview()
     {
-        ShipPart candidate = !pasting && selection.Count > 0 ? ShipSelection.AnchorCandidate(selection, hoverPart, hasHit, ToVec3(hitPoint)) : null;
+        ShipPart candidate = !pasting && selection.Count > 0 ? AnchorOfSelection() : null;
         if (candidate == anchorShown) return;
         anchorShown = candidate;
-        anchorGhosts ??= new GhostSet(assembly, transform, "Anchor");
+        anchorGhosts ??= new GhostSet(home, pickFrame.Root, "Anchor");
         anchorGhosts.Begin();
         if (candidate != null)
         {
@@ -860,7 +1092,6 @@ public class ShipBuildMode : MonoBehaviour
     /// <summary>Drops parts that are gone (removed, destroyed) from the selection, and redraws the highlights when it changed.</summary>
     void PruneSelection()
     {
-        ShipDesign design = assembly.Design;
         if (!box.IsEmpty)
         {
             RefreshSelection(); // the design may have changed: parts gone, or new ones inside the box
@@ -868,7 +1099,7 @@ public class ShipBuildMode : MonoBehaviour
         }
         if (!selectionDirty) return;
         selectionDirty = false;
-        selectionGhosts ??= new GhostSet(assembly, transform, "Selected");
+        selectionGhosts ??= new GhostSet(home, pickFrame.Root, "Selected");
         selectionGhosts.Begin();
         Material mark = selectionMaterial != null ? selectionMaterial : assembly.GhostWarn;
         foreach (ShipPart p in selection)
@@ -888,7 +1119,7 @@ public class ShipBuildMode : MonoBehaviour
         {
             if (!on || edgeMaterial == null) return;
             var go = new GameObject("Selection box");
-            go.transform.SetParent(transform, false);
+            go.transform.SetParent(pickFrame.Root, false);
             edges = go.AddComponent<LineRenderer>();
             edges.useWorldSpace = false;
             edges.sharedMaterial = edgeMaterial;
@@ -928,8 +1159,10 @@ public class ShipBuildMode : MonoBehaviour
             "The ship goes back to the starter design and the game starts over. Credits, parts, ships and jobs are lost " +
             "(a copy of the save is kept as .before-new-game).", "Erase and start over", () =>
             {
-                if (assembly == null) return;
-                assembly.ResetToStarter();
+                if (home == null) return;
+                ClearSelection();
+                Edit(home); // the ship that is flown, whichever was being built on
+                home.ResetToStarter();
                 hoverPart = null;
                 Say("New game: ship reset to the starter design");
             });
@@ -946,11 +1179,13 @@ public class ShipBuildMode : MonoBehaviour
     void UpdateTarget()
     {
         GhostShown = false;
+        ShipPart before = hoverPart;
         hoverPart = null;
         hasHit = false;
+        passedOver = null;
         Camera cam = Camera.main;
         bool pointing = cam != null && !PointerOverUi;
-        if (pointing) Probe(cam);
+        if (pointing) Probe(cam, before); else steady.Reset();
         if (pasting) { UpdatePasteGhost(); return; } // the paste ghost stays where the keys put it, whatever the cursor does
         if (fine.Locked) { UpdateLockedGhost(); return; } // so does a locked single ghost
         if (!pointing) { HideGhost(); Reason = ""; return; }
@@ -966,7 +1201,7 @@ public class ShipBuildMode : MonoBehaviour
         PartDef def = PartDef.Of(Selected);
         Int3 footprint = Rotation.Footprint(def.SizeAt(Tier));
         ghostOrigin = ShipDesign.OriginOnFace(footprint, hitCell, normal);
-        EvaluateGhost(footprint, "Click to place");
+        EvaluateGhost(footprint, placeHint);
     }
 
     /// <summary>The locked ghost where the nudges have put it, shown valid, warned or invalid exactly like one following the mouse.</summary>
@@ -1004,8 +1239,50 @@ public class ShipBuildMode : MonoBehaviour
         ShowPasteGhost();
     }
 
-    /// <summary>Casts the cursor's ray at the ship's parts: sets the part under it, the face's normal, the cell hit and the point hit.</summary>
-    void Probe(Camera cam)
+    /// <summary>The ship being built on stays, wherever the cursor goes: a ghost held on it, X held, or the camera being dragged round.</summary>
+    bool HoldsShip()
+    {
+        if (pasting || fine.Locked || removeHolding) return true;
+        Mouse mouse = Mouse.current;
+        return mouse != null && (mouse.rightButton.isPressed || mouse.middleButton.isPressed);
+    }
+
+    /// <summary>
+    /// The ship of the group and the part a collider stands for: a part's own, or (docked ships' colliders are off) the copy the flown ship's body
+    /// carries for it (DockStandIn). False for ghosts, other ships and anything else.
+    /// </summary>
+    bool PartOf(Collider collider, out ShipAssembly on, out ShipPart part)
+    {
+        PartView view;
+        if (collider.TryGetComponent(out DockStandIn standIn)) { on = standIn.Owner; view = standIn.View; }
+        else
+        {
+            view = collider.GetComponentInParent<PartView>();
+            on = view != null ? view.GetComponentInParent<ShipAssembly>() : null;
+        }
+        part = view != null ? view.Part : null;
+        return part != null && on != null && on.ViewOf(part) == view && InGroup(on);
+    }
+
+    /// <summary>From this ship's frame into the frame of a ship of the group. A docked ship's place under this one is exact, so nothing is lost far from Unity's origin.</summary>
+    Matrix4x4 HomeTo(ShipAssembly on)
+    {
+        if (on == home) return Matrix4x4.identity;
+        Transform t = on.transform;
+        return t.parent == transform ? Matrix4x4.TRS(t.localPosition, t.localRotation, Vector3.one).inverse : t.worldToLocalMatrix * transform.localToWorldMatrix;
+    }
+
+    static Int3 CellBehind(Vector3 point, Int3 normal)
+    {
+        Vector3 local = point - normal.ToVector3() * 0.01f;
+        return new Int3(Mathf.FloorToInt(local.x), Mathf.FloorToInt(local.y), Mathf.FloorToInt(local.z));
+    }
+
+    /// <summary>
+    /// Casts the cursor's ray at the parts of the ships in the group: sets the ship being built on, the part under the cursor, the face's normal, the cell hit and
+    /// the point hit, all in that ship's frame. Before is the part that was under it last frame.
+    /// </summary>
+    void Probe(Camera cam, ShipPart before)
     {
         // The ship is drawn at its interpolated pose, but its colliders are where the last physics step left it: while it moves the two
         // are up to a step's travel apart. So the ray is taken into the ship's frame as drawn and cast from the same place in the ship's
@@ -1018,26 +1295,44 @@ public class ShipBuildMode : MonoBehaviour
                           shipToPhysics.MultiplyVector(drawnToShip.MultiplyVector(seen.direction)));
         int count = Physics.RaycastNonAlloc(ray, hits, reach, ~0, QueryTriggerInteraction.Ignore);
         float best = float.MaxValue;
-        RaycastHit hit = default;
-        PartView hitView = null;
+        ShipAssembly hitShip = null;
+        ShipPart hitPart = null;
+        Int3 newNormal = default, newCell = default;
+        Vector3 newPoint = default;
         for (int i = 0; i < count; i++)
         {
             if (hits[i].distance >= best) continue;
-            PartView view = hits[i].collider.GetComponentInParent<PartView>();
-            if (view == null || view.Part == null || assembly.ViewOf(view.Part) != view) continue; // not a part of this ship (or a ghost)
+            if (!PartOf(hits[i].collider, out ShipAssembly on, out ShipPart part)) continue; // not a part of these ships (or a ghost)
+            Matrix4x4 toShip = HomeTo(on) * physicsToShip;
+            Int3 face = ShipConvert.SnapToAxis(toShip.MultiplyVector(hits[i].normal));
+            Vector3 point = toShip.MultiplyPoint3x4(hits[i].point);
+            Int3 cell = CellBehind(point, face);
+            // A docked cargo bay's door still has its stand-in while building: the cursor goes through it, as it does through this ship's own doors.
+            if (on != home && part.Kind == PartKind.CargoBay && CargoGeometry.IsDoorCell(part, cell)) continue;
             best = hits[i].distance;
-            hit = hits[i];
-            hitView = view;
+            hitShip = on; hitPart = part; newNormal = face; newPoint = point; newCell = cell;
         }
-        if (hitView == null) return;
+        if (hitShip == null) { steady.Reset(); return; }
+        if (hitShip == assembly) steady.Reset();
+        else
+        {
+            if (HoldsShip()) { steady.Reset(); passedOver = hitShip; return; }
+            bool pointedBefore = before != null && assembly.ViewOf(before) != null;
+            if (!steady.Switch(IdOf(hitShip), pointedBefore, Time.unscaledTime))
+            {
+                hoverPart = before; // a moment longer on the ship it was on: hitCell, normal and hitPoint are still last frame's
+                hasHit = true;
+                return;
+            }
+            Edit(hitShip);
+            RefreshGroup(); // the name it goes by
+        }
 
-        hoverPart = hitView.Part;
+        hoverPart = hitPart;
         hasHit = true;
-        normal = ShipConvert.SnapToAxis(physicsToShip.MultiplyVector(hit.normal));
-        hitPoint = physicsToShip.MultiplyPoint3x4(hit.point);
-        Vector3 local = hitPoint - normal.ToVector3() * 0.01f;
-        hitCell = new Int3(Mathf.FloorToInt(local.x), Mathf.FloorToInt(local.y), Mathf.FloorToInt(local.z));
-        if (!hoverPart.Contains(hitCell)) hitCell = hoverPart.Origin; // numerically on an edge
+        normal = newNormal;
+        hitPoint = newPoint;
+        hitCell = hoverPart.Contains(newCell) ? newCell : hoverPart.Origin; // numerically on an edge
     }
 
     /// <summary>
@@ -1081,7 +1376,7 @@ public class ShipBuildMode : MonoBehaviour
         {
             PartView prefab = assembly.Prefab(Selected);
             if (prefab == null) return;
-            view = Instantiate(prefab, transform);
+            view = Instantiate(prefab, workFrame.Root);
             view.name = "Ghost: " + PartDef.Of(Selected).Name;
             view.Part = null;
             view.SetCollidersEnabled(false);
@@ -1099,7 +1394,7 @@ public class ShipBuildMode : MonoBehaviour
 
     void ShowPasteGhost()
     {
-        pasteGhosts ??= new GhostSet(assembly, transform, "Paste");
+        pasteGhosts ??= new GhostSet(home, workFrame.Root, "Paste");
         pasteGhosts.Begin();
         Material wanted = GhostValid ? assembly.GhostValid : assembly.GhostInvalid;
         foreach (GroupPart g in pasteGroup.Parts)

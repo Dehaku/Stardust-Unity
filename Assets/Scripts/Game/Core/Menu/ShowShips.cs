@@ -100,24 +100,6 @@ public static class ShowShips
         return d;
     }
 
-    /// <summary>A grinder ship: the 5 x 5 x 5 Grinder at the front (cells 0 to 4 on each axis, mouth along +Z) and a compact cluster behind it.</summary>
-    public static ShipDesign Grinder()
-    {
-        var d = new ShipDesign();
-        Rot24 id = Rot24.Identity;
-        const string n = "Grinder ship";
-        Add(d, n, PartKind.Grinder, id, 0, 0, 0);
-        Add(d, n, PartKind.StorageBay, id, 2, 2, -1);
-        Add(d, n, PartKind.Gyroscope, id, 2, 2, -2);
-        Add(d, n, PartKind.Battery, id, 2, 2, -3);
-        Add(d, n, PartKind.Battery, id, 2, 1, -3);
-        Add(d, n, PartKind.Cockpit, id, 2, 3, -2);
-        Add(d, n, PartKind.Thruster, Face(0, 0, 1), 2, 2, -4);
-        Add(d, n, PartKind.Thruster, Face(0, 0, 1), 1, 2, -3);
-        Add(d, n, PartKind.Thruster, Face(0, 0, 1), 3, 2, -3);
-        return d;
-    }
-
     /// <summary>The ship the Builder scene starts from: a Builder bay, a cockpit (holds a drone too) and power. The scene then places parts on it for the drones to build.</summary>
     public static ShipDesign BuilderCore()
     {

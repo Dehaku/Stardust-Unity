@@ -79,7 +79,12 @@ public enum FirstHourGoal
     ScanSilicon,
     /// <summary>Target Mass of Oxygen is in the ships' holds, or was at once.</summary>
     GetOxygen,
+    /// <summary>The player flies a ship with mooring clamps.</summary>
+    PilotClamp,
 }
+
+/// <summary>What the First Hour keeps the HUD's markers off until it is about them (FirstHour.Shows).</summary>
+public enum FirstHourSight { TradeStation, QuestStation, OtherStation, Derelict, Comet, World, Engine }
 
 /// <summary>The flight controls the checklist asks for, as bits.</summary>
 [Flags]
@@ -130,6 +135,8 @@ public struct FirstHourFacts
     public bool RockAtGrinder;
     /// <summary>The flown ship's own mooring clamps (or another clamp ship's) hold a body.</summary>
     public bool FlownClamping;
+    /// <summary>The flown ship has mooring clamps.</summary>
+    public bool FlyingClamp;
     public double MassGroundDelta;
     public long SalesDelta;
     public int JobsTakenDelta;
@@ -183,7 +190,7 @@ public static class FirstHourPlan
         new Goal(ChapterStar, FirstHourGoal.VisitHome, 2, 500, "Visit the home planet",
             "Our star is dying, and this world needs a new one. Open the map ({Map}): it opens on the home planet. Press Align there, then fly to it."),
         new Goal(ChapterStar, FirstHourGoal.SurveyCamp, SurveyMass, 1000, "Build the Survey camp",
-            "Order 300 Steel and 100 Glass in the 'Make' tab of the Operations menu ({Arrange}), then dock at the engine site on the home planet and hand them over. It is the first piece of the Celestial Engine."),
+            "Order 300 Steel and 100 Glass in the 'Make' tab of the Operations menu ({Arrange}), then dock at the engine site on the home planet and hand them over. The Tug's Hyperdrive ({Hyperdrive}) makes the trip easier."),
     };
 
     static Goal[] With(params Goal[] first)
@@ -198,13 +205,15 @@ public static class FirstHourPlan
     static readonly Goal[] standard = With(
         new Goal(ChapterHome, FirstHourGoal.Undock, 0, 50, "Undock Clamp 1 from Grinder 1",
             "Right-click the marked docking arm and press Undock this link."),
+        new Goal(ChapterHome, FirstHourGoal.PilotClamp, 0, 50, "Take the controls of Clamp 1",
+            "Right-click Clamp 1 and press Pilot, or pick it in the Fleet menu ({Fleet})."),
         new Goal(ChapterHome, FirstHourGoal.Controls, 10, 50, "Try the controls", FirstHourGuide.ControlsHint(FlightControl.None)),
         new Goal(ChapterHome, FirstHourGoal.Tow, 0, 100, "Grab a small rock with Clamp 1",
             "Any small rock will do; a close one is marked. Press {Clamp}, then slide against it, clamps first, until they take hold. They are on the ship's side, by the nose."),
         new Goal(ChapterHome, FirstHourGoal.ClampAtGrinder, 0, 150, "Bring the rock to Grinder 1",
-            "Fly back to Grinder 1: its marker is blinking. There is no need to dock."),
+            "Fly back to Grinder 1: its marker is blinking."),
         new Goal(ChapterHome, FirstHourGoal.Grind, 200, 200, "Feed the rock into Grinder 1",
-            "Push the rock slowly into the grinder's open front, which is marked. Keep holding it and creep in: a rock held almost still grinds fastest."),
+            "Push the rock slowly into the grinder's open front, which is marked. Keep holding it and creep in: a rock held still, grinds faster."),
         new Goal(ChapterHome, FirstHourGoal.Sell, 1, 200, "Sell the ore from Grinder 1",
             "Open the HOLD tab on the right edge ({Hold}), click an ore's squares, and Send it to the trade station."),
         new Goal(ChapterMachines, FirstHourGoal.FetchOrder, 0, 150, "Order a Clamp ship to Fetch rocks",
@@ -233,14 +242,17 @@ public sealed class FirstHourData
     /// <summary>2 (2026-12-24): the Factory goal came in after the blueprint goal, so later steps moved up by one (FirstHour.StepOf).
     /// 3 (2026-12-25): the goals after the first job were made anew (machines, the council's gift, then the blueprint).
     /// 4 (2026-12-25): the controls came in after the undocking.
-    /// 5 (2026-12-25): the Electrolysis, the Silicon scan and the Oxygen came in between the blueprint and the home planet.</summary>
-    public const int Current = 5;
+    /// 5 (2026-12-25): the Electrolysis, the Silicon scan and the Oxygen came in between the blueprint and the home planet.
+    /// 6 (2026-12-25): taking Clamp 1's controls came in after the undocking, and the council's last message (endShown).</summary>
+    public const int Current = 6;
     public int version = Current;
     public bool active;
     public int start;
     public int step;
     public bool hidden;
     public bool introShown;
+    /// <summary>The council's message at the end was read.</summary>
+    public bool endShown;
     /// <summary>How far the current goal has counted (Mass, credits, jobs).</summary>
     public double progress;
     /// <summary>What the craft goal has seen made: 1 the Sensor Array, 2 the Drill.</summary>
@@ -268,6 +280,8 @@ public sealed class FirstHour
     public int Step { get; private set; }
     public bool Hidden { get; set; }
     public bool IntroShown { get; set; }
+    /// <summary>The council's message at the end was read (or the First Hour ended before there was one).</summary>
+    public bool EndShown { get; set; }
     /// <summary>Credits paid out so far.</summary>
     public int Paid { get; private set; }
     /// <summary>The id (BodyId.Key) of the rock placed near the start for the first goals, or null.</summary>
@@ -301,6 +315,7 @@ public sealed class FirstHour
         f.Step = Math.Max(0, Math.Min(StepOf(d, f.Goals), f.Goals.Count));
         f.Hidden = d.hidden;
         f.IntroShown = d.introShown;
+        f.EndShown = d.endShown || (d.version < 6 && f.Done);
         f.Counted = d.progress > 0 && !double.IsNaN(d.progress) ? d.progress : 0;
         f.made = d.made & 3;
         f.Tried = (FlightControl)d.tried & FlightControl.All;
@@ -313,28 +328,38 @@ public sealed class FirstHour
     }
 
     /// <summary>
-    /// The saved step in today's list. Version 5 put three goals after the blueprint: a game past it goes on where it was, without them. The controls goal came in with version 4: a game past the undocking goes on where it was, without it. Up to the first
+    /// The saved step in today's list. Version 6 put taking the controls of Clamp 1 after the undocking: a game past the undocking goes on where it was. Version 5 put three goals after the blueprint: a game past it goes on where it was, without them. The controls goal came in with version 4: a game past the undocking goes on where it was, without it. Up to the first
     /// job every version has the same goals otherwise. Version 2 went on with blueprint, Factory part, home planet and
     /// Survey camp, and version 1 the same without the Factory part. A game that was at one of the first two starts the crafting goals from their beginning
     /// (what it already has completes at once), and the last two are where they were.
     /// </summary>
     static int StepOf(FirstHourData d, IReadOnlyList<Goal> goals)
     {
-        if (d.version >= 5) return d.step;
-        int step = d.version == 4 ? d.step : StepOf4(d, goals), blueprint = IndexOf(goals, FirstHourGoal.BuyBlueprint);
-        return step > blueprint ? step + IndexOf(goals, FirstHourGoal.VisitHome) - blueprint - 1 : step;
+        if (d.version >= 6) return d.step;
+        int step = d.version == 5 ? d.step : StepOf5(d, goals);
+        return step >= IndexOf(goals, FirstHourGoal.PilotClamp) ? step + 1 : step;
     }
+
+    /// <summary>The step of a save from before version 5 in version 5's list.</summary>
+    static int StepOf5(FirstHourData d, IReadOnlyList<Goal> goals)
+    {
+        int step = d.version == 4 ? d.step : StepOf4(d, goals), blueprint = IndexOf5(goals, FirstHourGoal.BuyBlueprint);
+        return step > blueprint ? step + IndexOf5(goals, FirstHourGoal.VisitHome) - blueprint - 1 : step;
+    }
+
+    /// <summary>Where a goal was in version 5's list, which had no PilotClamp.</summary>
+    static int IndexOf5(IReadOnlyList<Goal> goals, FirstHourGoal kind) => IndexOf(goals, kind) - (kind == FirstHourGoal.Undock ? 0 : 1);
 
     /// <summary>The step of a save from before version 4 in version 4's list, whose last goals were the blueprint, the home planet and the Survey camp.</summary>
     static int StepOf4(FirstHourData d, IReadOnlyList<Goal> goals)
     {
-        int moved = d.step >= IndexOf(goals, FirstHourGoal.Controls) ? d.step + 1 : d.step;
+        int moved = d.step >= IndexOf5(goals, FirstHourGoal.Controls) ? d.step + 1 : d.step;
         if (d.version == 3) return moved;
-        int job = IndexOf(goals, FirstHourGoal.AcceptJob) - 1; // where it was then
+        int job = IndexOf5(goals, FirstHourGoal.AcceptJob) - 1; // where it was then
         if (d.step <= job) return moved;
         int past = d.step - job;                       // 1 blueprint, 2 Factory part, 3 home, 4 Survey camp, 5 done
         if (d.version < 2 && past >= 2) past++;
-        return past <= 2 ? job + 2 : IndexOf(goals, FirstHourGoal.BuyBlueprint) + Math.Min(past, 5) - 2;
+        return past <= 2 ? job + 2 : IndexOf5(goals, FirstHourGoal.BuyBlueprint) + Math.Min(past, 5) - 2;
     }
 
     static int IndexOf(IReadOnlyList<Goal> goals, FirstHourGoal kind)
@@ -350,9 +375,28 @@ public sealed class FirstHour
         return true;
     }
 
+    /// <summary>The goal of this kind is the current one or behind the player.</summary>
+    public bool Reached(FirstHourGoal kind) => Step >= IndexOf(Goals, kind);
+
+    /// <summary>
+    /// Whether the HUD marks such things yet: each comes on with the goal that is about it, so the screen isn't full of markers that mean nothing
+    /// so far (the user, 2026-12-25). JobTaken: a quest station's job was ever accepted.
+    /// </summary>
+    public bool Shows(FirstHourSight what, bool jobTaken) => Done || what switch
+    {
+        FirstHourSight.TradeStation => Reached(FirstHourGoal.Sell),
+        FirstHourSight.QuestStation => jobTaken || Reached(FirstHourGoal.AcceptJob),
+        FirstHourSight.OtherStation => jobTaken || Passed(FirstHourGoal.AcceptJob),
+        FirstHourSight.Derelict => jobTaken || Passed(FirstHourGoal.AcceptJob),
+        FirstHourSight.Comet => Reached(FirstHourGoal.GetOxygen),
+        FirstHourSight.World => Reached(FirstHourGoal.VisitHome),
+        FirstHourSight.Engine => Passed(FirstHourGoal.VisitHome),
+        _ => true,
+    };
+
     public FirstHourData ToData() => new FirstHourData
     {
-        active = true, start = (int)Start, step = Step, hidden = Hidden, introShown = IntroShown, progress = Counted,
+        active = true, start = (int)Start, step = Step, hidden = Hidden, introShown = IntroShown, endShown = EndShown, progress = Counted,
         made = made, tried = (int)Tried, sensorBase = sensorBase, drillBase = drillBase, gift = GiftGiven, paid = Paid, rock = Rock,
     };
 
@@ -449,6 +493,7 @@ public sealed class FirstHour
     bool Met(Goal g, in FirstHourFacts f) => g.Kind switch
     {
         FirstHourGoal.Undock => f.ClampLoose,
+        FirstHourGoal.PilotClamp => f.FlyingClamp,
         FirstHourGoal.Tow => f.FlownTowing || f.FlownClamping, // either: games in progress were told to use a tractor
         FirstHourGoal.ClampAtGrinder => f.RockAtGrinder || f.GrinderHolding || f.MassGroundDelta > 0.0,
         FirstHourGoal.FetchOrder => f.AnyFetchOrder,

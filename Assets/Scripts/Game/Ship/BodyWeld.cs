@@ -152,6 +152,7 @@ public sealed class BodyWeld
         if (Quitting) return; // the game is closing: the ship is being switched off, and a body can't change parent while its parent is deactivating. It stays welded for the save.
         Rigidbody mover = Carrier != null ? Carrier : ship; // a docked holder's own body is kinematic and has no speed: its group's root has
         Body.transform.SetParent(oldParent, true);
+        Body.transform.rotation = Body.transform.rotation.normalized; // a held body's drifts from length 1, which would squash it (DockGroups.HoldPoses)
         rb.isKinematic = false;
         Body.SyncRigidbody(); // as heavy as it is now, not as it was when it was gripped
         Vector3 velocity = mover != null ? mover.GetPointVelocity(rb.worldCenterOfMass) : Vector3.zero;

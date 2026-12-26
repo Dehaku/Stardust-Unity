@@ -209,7 +209,7 @@ public sealed partial class EnginePanel : MonoBehaviour
             tabs[i] = Ui.Button(bar, names[i], UiButton.Tab, () => Show((Page)at), 18f);
         }
         Ui.TabRow(tabs, Pad + 300f, 14f, TopBar - 14f);
-        Ui.Button(bar, "Close", UiButton.Ghost, Close, 17f).GetComponent<RectTransform>().TopRight(Pad, 14f, 90f, 32f);
+        Ui.CloseButton(bar, Close);
         Ui.Flat(Ui.Node("Bar line", panel).TopBand(0f, 0f, TopBar, 1f), new Color(Ui.Accent.r, Ui.Accent.g, Ui.Accent.b, 0.4f));
         for (int i = 0; i < pages.Length; i++) pages[i] = Ui.Node(names[i] + " page", panel).Stretch(Pad, TopBar + 14f, Pad, 46f);
         BuildProject(pages[0]);

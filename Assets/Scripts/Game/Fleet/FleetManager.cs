@@ -340,7 +340,12 @@ public class FleetManager : MonoBehaviour
         if (r == null) return default;
         Ship v = LiveShip(id);
         if (v != null)
-            return new FleetTarget { Valid = true, Body = v.Body, Velocity = v.Body.linearVelocity, Radius = v.Radius, ToTarget = WorldOrigin.ToVector3(WorldOrigin.ToGalactic(v.Body.worldCenterOfMass) - me) };
+        {
+            // A docked ship's own body is kinematic and says it stands still: its group's body has its speed, and the whole group is what a follower must miss.
+            Rigidbody mover = v.Docked ? BodyHolds.Mover(v.transform) : null;
+            if (mover == null) mover = v.Body;
+            return new FleetTarget { Valid = true, Body = mover, Velocity = mover.GetPointVelocity(v.Body.worldCenterOfMass), Radius = v.GroupRadius, ToTarget = WorldOrigin.ToVector3(WorldOrigin.ToGalactic(v.Body.worldCenterOfMass) - me) };
+        }
         return new FleetTarget { Valid = true, Radius = 3f, ToTarget = WorldOrigin.ToVector3(r.Position - me) };
     }
 
@@ -810,15 +815,38 @@ public class FleetManager : MonoBehaviour
         why = plan.Why;
         Ship from = LaunchShip(fromId);
         if (!plan.CanLaunch || from == null) return false;
+        return SendDrone(from, Roster.Resolve(fromId), target, plan.CostKJ, null, only, out why);
+    }
+
+    /// <summary>
+    /// A launch of these amounts (Mass by Matter: several matters may go together) with every bay of this ship that is ready, for the electricity SendPlanner
+    /// worked out from its total Mass. False, with the reason, when it can't go. SendQueues has checked the target.
+    /// </summary>
+    public bool LaunchCargo(int fromId, UnloadTarget target, float[] cargo, float costKJ, out string why)
+    {
+        why = null;
+        Ship from = LaunchShip(fromId);
+        if (from == null || from.Assembly == null || from.Storage == null) { why = "That ship is too far away to launch (frozen)"; return false; }
+        int sourceId = Roster.Resolve(fromId);
+        TransportBays.Collect(from.Assembly.Design, TransportBays.ReadyAt(sourceId), manualBays);
+        if (manualBays.Count == 0) { why = "The bay is cooling down"; return false; }
+        return SendDrone(from, sourceId, target, costKJ, cargo, -1, out why);
+    }
+
+    /// <summary>Spends the electricity and sends the drone from the bays in manualBays: Cargo's amounts, or (null) Only's matter, or a share of all.</summary>
+    bool SendDrone(Ship from, int sourceId, UnloadTarget target, float costKJ, float[] cargo, int only, out string why)
+    {
+        why = null;
         if (drones == null) { why = "No drone system"; return false; }
         ShipPower power = from.Power;
-        if (power != null && !power.TrySpend(plan.CostKJ)) { why = "Not enough charge"; return false; }
-        int sourceId = Roster.Resolve(fromId);
+        if (power != null && !power.TrySpend(costKJ)) { why = "Not enough charge"; return false; }
         float load = TransportBays.Load(manualBays, out int tier);
-        float sent = drones.Launch(sourceId, WorldOrigin.ToGalactic(from.Body.worldCenterOfMass), from.Storage, target, load, tier, only);
+        GalacticPosition at = WorldOrigin.ToGalactic(from.Body.worldCenterOfMass);
+        float sent = cargo != null ? drones.Launch(sourceId, at, from.Storage, target, cargo, tier) : drones.Launch(sourceId, at, from.Storage, target, load, tier, only);
         TransportBays.StartCooldown(manualBays, TransportBays.ReadyAt(sourceId));
         string to = target.Kind == UnloadKind.Station ? target.StationName + ", to sell there" : target.Kind == UnloadKind.Engine ? EngineDropOff.Label(EngineRunner.Project) : NameOf(target.VesselId);
-        string line = $"Transport drone launched from {NameOf(sourceId)}: {sent:0} Mass to {to}, {plan.CostKJ:0} kJ";
+        string what = cargo != null ? CargoText.Total(cargo) : $"{sent:0} Mass";
+        string line = $"Transport drone launched from {NameOf(sourceId)}: {what} to {to}, {costKJ:0} kJ";
         if (Pilot.Ship != null && Pilot.Ship.Assembly != null) Pilot.Ship.Assembly.Announce(line);
         MarkDirty();
         return true;

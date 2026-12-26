@@ -48,7 +48,7 @@ public static class SceneFlow
         AsteroidStreamer.LoadsHeld = false; // left on by a game left in a hyperdrive jump, no asteroid would ever load again
         SunRunner.AgeRate = 1f;
         ShipTrail.ResetStatics();
-        SendAllQueue.Forget();
+        SendQueues.Forget();
         TransportBays.ResetStatics();
         CannonChipLedger.ResetStatics();
     }

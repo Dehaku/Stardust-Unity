@@ -79,21 +79,21 @@ public class FirstHourTests
     [Test] public void StateGoalsThatAlreadyHoldCompleteInOneCallInOrder()
     {
         var h = new FirstHour(StartKind.Standard);
-        var f = Idle(); f.ClampLoose = true; f.Flown = FlightControl.All; f.FlownTowing = true; f.GrinderHolding = true;
+        var f = Idle(); f.ClampLoose = true; f.FlyingClamp = true; f.Flown = FlightControl.All; f.FlownTowing = true; f.GrinderHolding = true;
         var done = new List<Goal>();
-        Assert.AreEqual(1, Adv(h, f, done)); // keys pressed before the controls were the goal don't count toward it
+        Assert.AreEqual(2, Adv(h, f, done)); // keys pressed before the controls were the goal don't count toward it
         Assert.AreEqual(3, Adv(h, f, done));
-        Assert.AreEqual(4, h.Step);
-        Assert.AreEqual(4, done.Count);
+        Assert.AreEqual(5, h.Step);
+        Assert.AreEqual(5, done.Count);
         var plan = FirstHourPlan.For(StartKind.Standard);
-        for (int i = 0; i < 4; i++) Assert.AreSame(plan[i], done[i]);
+        for (int i = 0; i < 5; i++) Assert.AreSame(plan[i], done[i]);
         Assert.AreEqual(FirstHourGoal.Grind, h.Current.Kind); // needs mass
     }
     [Test] public void GrabbingIsMetByTheFlownShipsClampsOrItsTractor()
     {
         foreach (bool clamps in new[] { true, false })
         {
-            var h = AtStep(2);
+            var h = AtStep(3);
             var f = Idle(); f.ClampLoose = true;
             Assert.AreEqual(0, Adv(h, f));
             if (clamps) f.FlownClamping = true; else f.FlownTowing = true;
@@ -103,22 +103,22 @@ public class FirstHourTests
     }
     [Test] public void FlownClampsAloneDoNotCountAsHeldAtTheGrinder()
     {
-        var h = AtStep(3);
+        var h = AtStep(4);
         var f = Idle(); f.ClampLoose = true; f.FlownClamping = true;
         Assert.AreEqual(0, Adv(h, f));
     }
     [Test] public void TheClampShipDoesTheFetchingInTheStandardGoals()
     {
         var plan = FirstHourPlan.For(StartKind.Standard);
-        foreach (int i in new[] { 0, 2, 6 })
+        foreach (int i in new[] { 0, 1, 3, 7 })
         {
-            StringAssert.Contains(i == 6 ? "Clamp ship" : "Clamp 1", plan[i].Title); // either Clamp ship may do the fetching
+            StringAssert.Contains(i == 7 ? "Clamp ship" : "Clamp 1", plan[i].Title); // either Clamp ship may do the fetching
             StringAssert.DoesNotContain("tractor", plan[i].Title);
         }
     }
     [Test] public void HintsNameOnlyRealActions()
     {
-        var actions = new HashSet<string> { "Dock", "Hold", "Clamp", "Tractor", "Fire", "Fleet", "Arrange", "Map", "Interact", "BuildMode", "Move", "Vertical", "Roll", "LookAround", "LookHold" };
+        var actions = new HashSet<string> { "Dock", "Hold", "Clamp", "Tractor", "Fire", "Fleet", "Arrange", "Map", "Interact", "BuildMode", "Move", "Vertical", "Roll", "LookAround", "LookHold", "Hyperdrive" };
         foreach (StartKind k in new[] { StartKind.Standard, StartKind.Fleet })
             foreach (Goal g in FirstHourPlan.For(k))
                 for (int open = g.Hint.IndexOf('{'); open >= 0; open = g.Hint.IndexOf('{', open + 1))
@@ -132,7 +132,7 @@ public class FirstHourTests
         var h = new FirstHour(StartKind.Standard);
         var f = Idle(); f.ClampLoose = true;
         Adv(h, f);
-        f.Flown = FlightControl.All;
+        f.FlyingClamp = true;
         Adv(h, f);
         var plan = FirstHourPlan.For(StartKind.Standard);
         Assert.AreEqual(plan[0].Reward + plan[1].Reward, h.Paid);
@@ -146,7 +146,7 @@ public class FirstHourTests
     }
     [Test] public void FetchAndAnchorAreStates()
     {
-        var h = AtStep(6);
+        var h = AtStep(7);
         var f = Idle(); f.AnyFetchOrder = true;
         Assert.AreEqual(1, Adv(h, f));
         Assert.AreEqual(FirstHourGoal.Anchor, h.Current.Kind);
@@ -169,7 +169,7 @@ public class FirstHourTests
     // ---- counting goals
     [Test] public void GrindCountsOnlyGroundMassAcrossCalls()
     {
-        var h = AtStep(4);
+        var h = AtStep(5);
         var f = Idle(); f.SalesDelta = 500;
         Assert.AreEqual(0, Adv(h, f));
         Assert.AreEqual(0, h.Counted);
@@ -178,42 +178,42 @@ public class FirstHourTests
         Assert.AreEqual(120, h.Counted, 1e-9);
         f.MassGroundDelta = 80; f.SalesDelta = 9999;
         Assert.AreEqual(1, Adv(h, f));
-        Assert.AreEqual(5, h.Step);
+        Assert.AreEqual(6, h.Step);
         Assert.AreEqual(0, h.Counted);
     }
     [Test] public void DeltaIsNotCountedTowardTheNextGoal()
     {
         // Bringing the rock completes this call; the 5000 ground mass was not for the next goal (Grind 200).
-        var h = AtStep(3);
+        var h = AtStep(4);
         var f = Idle(); f.GrinderHolding = true; f.MassGroundDelta = 5000;
         Assert.AreEqual(1, Adv(h, f));
-        Assert.AreEqual(4, h.Step);
+        Assert.AreEqual(5, h.Step);
         Assert.AreEqual(0, h.Counted);
         Assert.AreEqual(1, Adv(h, new FirstHourFacts { HomePlanetKm = -1, GrinderHolding = true, MassGroundDelta = 200 }));
-        Assert.AreEqual(5, h.Step);
+        Assert.AreEqual(6, h.Step);
     }
     [Test] public void ARockGroundUpBeforeTheArmsLockStillCountsAsBrought()
     {
-        var h = AtStep(3);
+        var h = AtStep(4);
         Assert.AreEqual(0, Adv(h, Idle()));
         var f = Idle(); f.MassGroundDelta = 5;
         Assert.AreEqual(1, Adv(h, f));
-        Assert.AreEqual(4, h.Step);
+        Assert.AreEqual(5, h.Step);
     }
     [Test] public void BadDeltasAreIgnored()
     {
-        var h = AtStep(4);
+        var h = AtStep(5);
         foreach (double bad in new[] { -50.0, double.NaN, double.NegativeInfinity, double.PositiveInfinity })
         {
             var f = Idle(); f.MassGroundDelta = bad;
             Assert.AreEqual(0, Adv(h, f));
             Assert.AreEqual(0, h.Counted);
         }
-        Assert.AreEqual(4, h.Step);
+        Assert.AreEqual(5, h.Step);
     }
     [Test] public void CountedResetsAfterCompletion()
     {
-        var h = AtStep(4);
+        var h = AtStep(5);
         var f = Idle(); f.MassGroundDelta = 250;
         Adv(h, f);
         Assert.AreEqual(0, h.Counted);
@@ -221,7 +221,7 @@ public class FirstHourTests
     }
     [Test] public void SellNeedsAtLeastOneCredit()
     {
-        var h = AtStep(5);
+        var h = AtStep(6);
         var f = Idle(); f.SalesDelta = 0;
         Assert.AreEqual(0, Adv(h, f));
         f.SalesDelta = 1;
@@ -229,7 +229,7 @@ public class FirstHourTests
     }
     [Test] public void AcceptJobCountsJobs()
     {
-        var h = AtStep(9);
+        var h = AtStep(10);
         var f = Idle();
         Assert.AreEqual(0, Adv(h, f));
         f.JobsTakenDelta = 1;
@@ -239,7 +239,7 @@ public class FirstHourTests
     // ---- blueprint
     [Test] public void TheElectrolysisBlueprintIsTheOneToBuy()
     {
-        var h = AtStep(14);
+        var h = AtStep(15);
         Assert.AreEqual(FirstHourGoal.BuyBlueprint, h.Current.Kind);
         var f = Idle();
         Assert.AreEqual(0, Adv(h, f));
@@ -258,7 +258,7 @@ public class FirstHourTests
     }
     [Test] public void OxygenUsedForGlassMeanwhileIsNotLostFromTheCount()
     {
-        var h = AtStep(17);
+        var h = AtStep(18);
         var f = Idle(); f.OxygenHeld = 20;
         Assert.AreEqual(0, Adv(h, f));
         f.OxygenHeld = 3;
@@ -286,7 +286,8 @@ public class FirstHourTests
     [Test] public void SavesFromBeforeTheGlassGoalsGoOnWhereTheyWere()
     {
         FirstHour Old(int version, int step, StartKind kind = StartKind.Standard) => FirstHour.FromData(new FirstHourData { version = version, active = true, start = (int)kind, step = step });
-        for (int i = 0; i <= 14; i++) Assert.AreEqual(i, Old(4, i).Step);
+        Assert.AreEqual(0, Old(4, 0).Step);
+        for (int i = 1; i <= 14; i++) Assert.AreEqual(i + 1, Old(4, i).Step); // taking the controls came in after the undocking
         Assert.AreEqual(FirstHourGoal.VisitHome, Old(4, 15).Current.Kind);
         Assert.AreEqual(FirstHourGoal.SurveyCamp, Old(4, 16).Current.Kind);
         Assert.IsTrue(Old(4, 17).Done);
@@ -298,7 +299,7 @@ public class FirstHourTests
     // ---- home and credits
     [Test] public void TheMachinesAreBoughtThenBuilt()
     {
-        var h = AtStep(10);
+        var h = AtStep(11);
         Assert.AreEqual(FirstHourGoal.BuyMachines, h.Current.Kind);
         var f = Idle(); f.MachinesOwned = 2;
         Assert.AreEqual(0, Adv(h, f));
@@ -312,7 +313,7 @@ public class FirstHourTests
     }
     [Test] public void TheCraftGoalWaitsForBothPartsInAnyOrderAndKeepsThemInTheSave()
     {
-        var h = AtStep(12);
+        var h = AtStep(13);
         Assert.AreEqual(FirstHourGoal.MakePart, h.Current.Kind);
         var f = Idle(); f.DrillMade = true;
         Assert.AreEqual(0, Adv(h, f));
@@ -326,7 +327,7 @@ public class FirstHourTests
     [Test] public void APartBuiltBeforeTheOtherIsMadeStillCounts()
     {
         // The Fleet start has two drills already: only a new one counts.
-        var h = AtStep(12, StartKind.Fleet);
+        var h = AtStep(13, StartKind.Fleet);
         var f = Idle(); f.DrillsBuilt = 2; f.DrillMade = true;
         Assert.AreEqual(0, Adv(h, f));
         f.DrillMade = false; f.DrillsBuilt = 3; // placed before the Sensor Array is done
@@ -341,18 +342,18 @@ public class FirstHourTests
     }
     [Test] public void DrillsThatWereThereBeforeDontCount()
     {
-        var h = AtStep(13, StartKind.Fleet);
+        var h = AtStep(14, StartKind.Fleet);
         var f = Idle(); f.DrillsBuilt = 2; f.SensorsBuilt = 1;
         Assert.AreEqual(0, Adv(h, f));
         Assert.AreEqual(0, h.Now(FirstHourGoal.BuildGift, f));
     }
     [Test] public void PassedIsTrueOnlyWhenNoSuchGoalIsLeft()
     {
-        Assert.IsFalse(AtStep(9).Passed(FirstHourGoal.AcceptJob));
-        Assert.IsTrue(AtStep(10).Passed(FirstHourGoal.AcceptJob));
-        Assert.IsFalse(AtStep(5).Passed(FirstHourGoal.Grind), "a second Grind goal comes later");
-        Assert.IsFalse(AtStep(12).Passed(FirstHourGoal.MakePart));
-        Assert.IsTrue(AtStep(13).Passed(FirstHourGoal.MakePart));
+        Assert.IsFalse(AtStep(10).Passed(FirstHourGoal.AcceptJob));
+        Assert.IsTrue(AtStep(11).Passed(FirstHourGoal.AcceptJob));
+        Assert.IsFalse(AtStep(6).Passed(FirstHourGoal.Grind), "a second Grind goal comes later");
+        Assert.IsFalse(AtStep(13).Passed(FirstHourGoal.MakePart));
+        Assert.IsTrue(AtStep(14).Passed(FirstHourGoal.MakePart));
         Assert.IsTrue(AtStep(99).Passed(FirstHourGoal.SurveyCamp));
     }
     [Test] public void TheCouncilsGiftIsRawElementsEnoughForBothParts()
@@ -374,8 +375,8 @@ public class FirstHourTests
         foreach (PartKind k in CouncilGift.Parts)
             foreach (RecipePart p in PartRecipes.For(k)) Assert.IsTrue(Take(p.Matter, p.Share * new PartType(k, 1).Mass), k + " needs more " + p.Matter);
         Assert.Less(CouncilGift.Mass(), 60f, "it fits a small hold");
-        Assert.IsFalse(AtStep(12).GiftGiven);
-        var given = AtStep(12); given.GiftGiven = true;
+        Assert.IsFalse(AtStep(13).GiftGiven);
+        var given = AtStep(13); given.GiftGiven = true;
         Assert.IsTrue(FirstHour.FromData(given.ToData()).GiftGiven);
     }
     [Test] public void OlderSavesKeepTheirPlace()
@@ -384,7 +385,7 @@ public class FirstHourTests
         foreach (int v in new[] { 1, 2 })
         {
             Assert.AreEqual(FirstHourGoal.Undock, Old(v, 0).Current.Kind);
-            for (int i = 1; i <= 8; i++) Assert.AreEqual(i + 1, Old(v, i).Step); // the controls goal came in after the undocking
+            for (int i = 1; i <= 8; i++) Assert.AreEqual(i + 2, Old(v, i).Step); // taking Clamp 1's controls and the controls goal came in after the undocking
             Assert.AreEqual(FirstHourGoal.BuyMachines, Old(v, 9).Current.Kind); // was the blueprint goal
         }
         // Version 1: ..., 10 home, 11 the last, 12 done.
@@ -412,7 +413,7 @@ public class FirstHourTests
     }
     [Test] public void TheControlsAreTickedOffOneByOneInAnyOrder()
     {
-        var h = AtStep(1);
+        var h = AtStep(2);
         Assert.AreEqual(FirstHourGoal.Controls, h.Current.Kind);
         Assert.AreEqual((int)FlightControl.All, (1 << (int)h.Current.Target) - 1, "one bit for each");
         var f = Idle(); f.Flown = FlightControl.Steer | FlightControl.Left;
@@ -427,14 +428,14 @@ public class FirstHourTests
     }
     [Test] public void ARockBesideTheGrinderCountsWithoutDocking()
     {
-        var h = AtStep(3);
+        var h = AtStep(4);
         var f = Idle(); f.FlownClamping = true; f.RockAtGrinder = true;
         Assert.AreEqual(1, Adv(h, f));
         Assert.AreEqual(FirstHourGoal.Grind, h.Current.Kind);
     }
     [Test] public void VisitHomeNegativeDistanceNeverCompletes()
     {
-        var h = AtStep(18);
+        var h = AtStep(19);
         var f = Idle(); f.HomePlanetKm = -1;
         Assert.AreEqual(0, Adv(h, f));
         f.HomePlanetKm = -0.001;
@@ -442,12 +443,12 @@ public class FirstHourTests
     }
     [Test] public void VisitHomeCompletesWithinTarget()
     {
-        var h = AtStep(18);
+        var h = AtStep(19);
         var f = Idle(); f.HomePlanetKm = 2.5;
         Assert.AreEqual(0, Adv(h, f));
         f.HomePlanetKm = 2;
         Assert.AreEqual(1, Adv(h, f));
-        var h2 = AtStep(18);
+        var h2 = AtStep(19);
         f.HomePlanetKm = 0;
         Assert.AreEqual(1, Adv(h2, f));
     }
@@ -461,8 +462,8 @@ public class FirstHourTests
         }
         // The hint names what the camp takes: it must follow the rules.
         foreach (EngineNeed n in EngineRules.Of(EngineSection.SurveyCamp).Needs)
-            StringAssert.Contains(n.Mass.ToString("0") + " " + n.Name, FirstHourPlan.For(StartKind.Standard)[19].Hint);
-        var h = AtStep(19);
+            StringAssert.Contains(n.Mass.ToString("0") + " " + n.Name, FirstHourPlan.For(StartKind.Standard)[20].Hint);
+        var h = AtStep(20);
         var f = Idle(); f.SurveyGiven = 200;
         Assert.AreEqual(0, Adv(h, f));
         Assert.AreEqual(0.5, h.Fraction(f), 1e-9);
@@ -473,7 +474,7 @@ public class FirstHourTests
     }
     [Test] public void FractionAndProgressTextForCounting()
     {
-        var h = AtStep(4);
+        var h = AtStep(5);
         var f = Idle(); f.MassGroundDelta = 50;
         Adv(h, f);
         Assert.AreEqual(0.25, h.Fraction(f), 1e-9);
@@ -487,18 +488,67 @@ public class FirstHourTests
     }
     [Test] public void SingleTargetCountingGoalHasNoProgressText()
     {
-        var h = AtStep(5); // Sell, target 1
+        var h = AtStep(6); // Sell, target 1
         Assert.IsNull(h.ProgressText(Idle()));
+    }
+
+    // ---- taking the controls, the markers and the end
+    [Test] public void Clamp1IsFlownBeforeTheControlsAreTaught()
+    {
+        var h = AtStep(1);
+        Assert.AreEqual(FirstHourGoal.PilotClamp, h.Current.Kind);
+        var f = Idle(); f.ClampLoose = true;
+        Assert.AreEqual(0, Adv(h, f));
+        f.FlyingClamp = true;
+        Assert.AreEqual(1, Adv(h, f));
+        Assert.AreEqual(FirstHourGoal.Controls, h.Current.Kind);
+    }
+    [Test] public void SavesFromBeforeTakingTheControlsGoOnWhereTheyWere()
+    {
+        var plan = FirstHourPlan.For(StartKind.Standard);
+        FirstHour Old(int step) => FirstHour.FromData(new FirstHourData { version = 5, active = true, step = step });
+        Assert.AreEqual(FirstHourGoal.Undock, Old(0).Current.Kind);
+        Assert.AreEqual(FirstHourGoal.Controls, Old(1).Current.Kind);
+        for (int i = 1; i < plan.Count - 1; i++) Assert.AreSame(plan[i + 1], Old(i).Current);
+        Assert.IsTrue(Old(plan.Count - 1).Done);
+        Assert.AreSame(plan[7], FirstHour.FromData(Old(6).ToData()).Current);
+    }
+    [Test] public void MarkersComeOnWithTheGoalAboutThem()
+    {
+        int At(FirstHourGoal kind) { var plan = FirstHourPlan.For(StartKind.Standard); for (int i = 0; i < plan.Count; i++) if (plan[i].Kind == kind) return i; return -1; }
+        void Comes(FirstHourSight what, int step)
+        {
+            for (int i = 0; i <= FirstHourPlan.For(StartKind.Standard).Count; i++) Assert.AreEqual(i >= step, AtStep(i).Shows(what, false), what + " at step " + i);
+        }
+        Comes(FirstHourSight.TradeStation, At(FirstHourGoal.Sell));
+        Comes(FirstHourSight.QuestStation, At(FirstHourGoal.AcceptJob));
+        Comes(FirstHourSight.OtherStation, At(FirstHourGoal.AcceptJob) + 1);
+        Comes(FirstHourSight.Derelict, At(FirstHourGoal.AcceptJob) + 1);
+        Comes(FirstHourSight.Comet, At(FirstHourGoal.GetOxygen));
+        Comes(FirstHourSight.World, At(FirstHourGoal.VisitHome));
+        Comes(FirstHourSight.Engine, At(FirstHourGoal.VisitHome) + 1);
+        Assert.IsTrue(AtStep(0).Shows(FirstHourSight.OtherStation, true), "a job was taken early");
+        Assert.IsTrue(AtStep(0).Shows(FirstHourSight.Derelict, true));
+    }
+    [Test] public void TheCouncilsMessageIsForGamesThatFinishFromNowOn()
+    {
+        int all = FirstHourPlan.For(StartKind.Standard).Count;
+        Assert.IsTrue(FirstHour.FromData(new FirstHourData { version = 5, active = true, step = all - 1 }).EndShown, "done before there was one");
+        Assert.IsFalse(FirstHour.FromData(new FirstHourData { version = 5, active = true, step = all - 2 }).EndShown);
+        var h = AtStep(all);
+        Assert.IsFalse(h.EndShown);
+        h.EndShown = true;
+        Assert.IsTrue(FirstHour.FromData(h.ToData()).EndShown);
     }
 
     // ---- skip
     [Test] public void SkipMovesOnWithoutPaying()
     {
-        var h = AtStep(4);
+        var h = AtStep(5);
         var f = Idle(); f.MassGroundDelta = 50;
         Adv(h, f);
         h.Skip();
-        Assert.AreEqual(5, h.Step);
+        Assert.AreEqual(6, h.Step);
         Assert.AreEqual(0, h.Paid);
         Assert.AreEqual(0, h.Counted);
     }
@@ -513,14 +563,14 @@ public class FirstHourTests
     // ---- save
     [Test] public void SaveRoundTripKeepsEverything()
     {
-        var h = AtStep(4, StartKind.Fleet);
+        var h = AtStep(5, StartKind.Fleet);
         h.Hidden = true; h.IntroShown = true;
         var f = Idle(); f.MassGroundDelta = 77;
         Adv(h, f);
         var h2 = FirstHour.FromData(h.ToData());
         Assert.IsNotNull(h2);
         Assert.AreEqual(StartKind.Fleet, h2.Start);
-        Assert.AreEqual(4, h2.Step);
+        Assert.AreEqual(5, h2.Step);
         Assert.IsTrue(h2.Hidden);
         Assert.IsTrue(h2.IntroShown);
         Assert.AreEqual(77, h2.Counted, 1e-9);

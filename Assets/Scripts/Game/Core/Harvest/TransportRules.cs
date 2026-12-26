@@ -136,6 +136,14 @@ public sealed class TransportDrone
         return took;
     }
 
+    /// <summary>Takes these amounts (Mass by Matter) into the drone, or what there is of them: several matters that leave together. Returns the Mass loaded.</summary>
+    public float LoadThese(IMatterStore from, float[] masses, Vec3 at = default)
+    {
+        float loaded = 0f;
+        for (int i = 0; i < Cargo.Length && i < masses.Length; i++) if (masses[i] > 0f) loaded += LoadOne(from, (Matter)i, masses[i], at);
+        return loaded;
+    }
+
     /// <summary>
     /// What Load would take from these amounts (each matter's share, up to MaxMass), or only Matter's when Only is 0 or more: the mix a
     /// launch would carry, for its price before it goes.

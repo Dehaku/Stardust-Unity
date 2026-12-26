@@ -175,7 +175,7 @@ public sealed class WarpDrive : MonoBehaviour, IPartPanelSource
     void StartFree()
     {
         if (hyper != null && hyper.Running) hyper.StopNow();
-        if (ship != null && ship.Anchor != null && ship.Anchor.Anchored) ship.Anchor.Set(false, out _);
+        GrinderAnchor.ReleaseGroup(ship);
         brake = false;
         charge = 0f;
         lookTimer = 0f;
@@ -189,7 +189,7 @@ public sealed class WarpDrive : MonoBehaviour, IPartPanelSource
         if (state != WarpState.Idle) return "Already warping";
         if (build != null && build.Active) return "Not in build mode";
         if (hyper != null && hyper.Running) return "Hyperdrive running";
-        if (ship != null && ship.Anchor != null && ship.Anchor.Anchored) return "Anchored: release the anchor (grinder panel)";
+        if (GrinderAnchor.Holds(ship)) return "Anchored: release the anchor (grinder panel)";
         if (Pilot.PendingId >= 0) return "Switching ships";
         if (Free) return null;
         if (builtCount <= 0) return "No warp drive";
