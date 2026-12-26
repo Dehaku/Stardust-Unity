@@ -7,7 +7,7 @@ using UnityEngine;
 /// made, switched off or destroyed, a scan, a save, an origin shift...) Tag the frame they run in; a frame of HitchMs or more is kept with
 /// its tags, the garbage collections and the physics steps that ran in it. Once a minute, when there were any, the browser console (or the
 /// editor's) gets one line: how many, the worst few with their tags, and how often each tag was there. A hitch with no tag was something not
-/// tagged (rendering, the engine): that is worth knowing too. It makes itself when the game starts.
+/// tagged (rendering, the engine): that is worth knowing too. The windows open then are named as well ("window: Crafting"). It makes itself when the game starts.
 /// </summary>
 [DefaultExecutionOrder(-32000)]
 public sealed class HitchLog : MonoBehaviour
@@ -83,6 +83,10 @@ public sealed class HitchLog : MonoBehaviour
             for (int i = 0; i < TagRing; i++) if (ring[i].frame == frame && ring[i].tag != null) scratch.Add(ring[i].tag);
             if (gc != lastGc) scratch.Add("GC");
             if (steps > 2) scratch.Add(steps + " physics steps");
+            if (scratch.Count == 0) scratch.Add("nothing tagged");
+            WindowFrame.AddOpenTags(scratch);
+            if (HoldDrawer.IsOpen) scratch.Add("window: Hold");
+            if (PartPanels.AnyOpen) scratch.Add("window: part panel");
             if (hitches.Count >= KeepHitches) hitches.RemoveAt(0);
             hitches.Add(new Hitch { Ms = ms, Frame = frame, Tags = Join(scratch) });
         }
@@ -97,7 +101,6 @@ public sealed class HitchLog : MonoBehaviour
 
     string Join(List<string> tags)
     {
-        if (tags.Count == 0) return "nothing tagged";
         tags.Sort(System.StringComparer.Ordinal);
         sb.Clear();
         for (int i = 0; i < tags.Count; i++)

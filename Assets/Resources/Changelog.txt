@@ -26,6 +26,7 @@
 - New games start with a second Clamp ship on the other side of the grinder, to fly while the first one fetches. Either one counts for the goals
 - Right-click an asteroid, moon, planet, gas giant, comet or star in flight for the map's menu: Align, Warp, Centre the map here, Scan matter
 - Map: Active waypoints is a drawer on the left edge, "Back to ship" is "Centre on my ship", and the scan range goes from 50 to 1,200 km (800 in older galaxies)
+- The Cargo tab no longer makes the game stutter while it is open
 - Settings > General: Save now and Export save, at the top
 - Fetching and harvesting ships turn their solar panels to the star while they recharge. One that can't recharge says why, and docks with the grinder to charge if it can
 - Two ships can fetch for one grinder without taking the same rock or blocking each other

@@ -11,7 +11,10 @@ public readonly struct PartType : IEquatable<PartType>
 
     /// <summary>An index unique to the kind and tier, for arrays and saved setups: kind * TierCount + tier - 1.</summary>
     public int Slot => (int)Kind * PartDef.TierCount + Tier - 1;
-    public static int SlotCount => Enum.GetValues(typeof(PartKind)).Length * PartDef.TierCount;
+    /// <summary>Every kind of part. Shared: only read it. Enum.GetValues makes a new array and an object for every kind each time, so never call that in a loop or every frame.</summary>
+    public static readonly PartKind[] Kinds = (PartKind[])Enum.GetValues(typeof(PartKind));
+    /// <summary>How many slots there are. Worked out once: loops ask for it on every step (counting the kinds each time made 20 MB of garbage a second in the Cargo tab).</summary>
+    public static readonly int SlotCount = Kinds.Length * PartDef.TierCount;
     public static bool TryFromSlot(int slot, out PartType type)
     {
         type = default;

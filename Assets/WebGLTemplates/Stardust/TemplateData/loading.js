@@ -7,6 +7,16 @@
 // Where the stages come from: the engine's own console lines (STAGES), calls counted on their way to the graphics card and the sound system (textures, models,
 // shaders, sounds), and the game itself (LoadingStage.cs, through StardustWeb.jslib). Nothing in here may stop the game from starting.
 'use strict';
+
+// The sound system warns each time a sound that stays compressed is played: harmless, and up to 300 times a minute. A browser whose console is closed keeps only the
+// last 1000 or so messages, so these pushed the game's own lines out (2026-12-25: 90 minutes of a log lost). This one message is dropped, for as long as the page is open.
+(function () {
+  var warn = console.warn;
+  console.warn = function (message) {
+    if (message !== 'getFrequency() is not supported for compressed sound.') warn.apply(console, arguments);
+  };
+})();
+
 var stardustLoading = (function () {
   // ------------------------------------------------------------------ the picture (runs in the worker: it can only use what is inside this function)
   function picture(sendFrame) {

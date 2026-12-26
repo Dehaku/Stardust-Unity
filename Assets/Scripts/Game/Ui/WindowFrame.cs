@@ -24,6 +24,7 @@ public class WindowFrame : MonoBehaviour
 
     RectTransform window;
     Canvas canvas;
+    string openTag; // made once: HitchLog asks in every long frame
     HudArranger.PanelView view;
     readonly List<Transform> grips = new List<Transform>();
 
@@ -61,6 +62,7 @@ public class WindowFrame : MonoBehaviour
         Ui.Flat(bar, new Color(0f, 0f, 0f, 0f), true); // invisible, but it takes the pointer
         var frame = window.gameObject.AddComponent<WindowFrame>();
         frame.window = window;
+        frame.openTag = "window: " + name;
         Canvas on = window.GetComponentInParent<Canvas>(true);
         frame.canvas = on != null ? on.rootCanvas : null;
         frame.view = HudArranger.AddWindow(window, frame.canvas, minSize, upDownOnly);
@@ -92,6 +94,16 @@ public class WindowFrame : MonoBehaviour
         var drag = handle.gameObject.AddComponent<MoveHandle>();
         drag.moved = moved;
         drag.putBack = putBack;
+    }
+
+    /// <summary>Adds "window: name" for each window on the screen (HitchLog). A drawer counts when it is pulled out, which only its owner knows, so it is left out.</summary>
+    public static void AddOpenTags(List<string> tags)
+    {
+        for (int i = 0; i < open.Count; i++)
+        {
+            WindowFrame f = open[i];
+            if (f.view != null && !f.view.upDownOnly && (f.canvas == null || f.canvas.enabled)) tags.Add(f.openTag);
+        }
     }
 
     void OnEnable() { open.Add(this); TextMemory.Opened(transform); }

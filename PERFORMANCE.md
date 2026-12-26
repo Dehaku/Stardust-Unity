@@ -23,12 +23,15 @@ All of these work in the web build and in the editor. Most only run while the **
 | Console `[Stardust] Threads` (at start; `ScreenWatch`) | Job worker threads. 0 in a web build means the server didn't send the isolation headers (see 3). |
 
 To get a web build's console: open the browser's developer tools (F12), Console tab, then right-click > "Save all messages to file"
-(Firefox) or "Save as..." (Chrome). Keep F3 up for a few minutes first so the minute lines are in it.
+(Firefox) or "Save as..." (Chrome). Keep F3 up for a few minutes first so the minute lines are in it. Open F12 **before** the game loads:
+with it closed Firefox keeps only about the newest 1,000 messages, so a long session's log is missing its start.
+The page drops one harmless Unity warning that used to fill the log ("getFrequency() is not supported for compressed sound"; `loading.js`).
 
 ### 1.1 Hitch tags
 `HitchLog.Tag("name")` marks the current frame. Tag any new work that can be slow, so a hitch names its cause. Tags in use include:
 `GC`, `N physics steps` (catch-up steps after a slow frame), `bodies generating`, `collider cut`, `switch off body`, `lod change`,
 `origin shift`, `save ships`, `memory line`, `memory census`, `paced GC`. `nothing tagged` means untagged work (or rendering).
+The windows open in that frame are named after the rest, as `window: <name>` (`WindowFrame.AddOpenTags`; Operations is `window: Crafting`): they were open, not necessarily the cause.
 
 A hitch of many seconds tagged `GC` is usually the tab being hidden: the browser pauses the page, and the first frame back counts the gap.
 
@@ -99,6 +102,9 @@ What the web page shows from its first moment to the main menu (2026-12-25; the 
   List.Clear), so that if it stays it holds nothing else.
 - **No garbage in per-frame or per-item code.** No LINQ, no closures that capture, no string building (`BodyId.Key` builds a new string
   every call: use `BodyId` itself as a key), no boxing (struct keys need `IEquatable<T>`). Reuse lists and clear them.
+  `Enum.GetValues` makes an array and an object for every value each time: keep it in a `static readonly` (`PartType.Kinds` for parts), never
+  in a property or a loop. A window region's `Sig` runs every frame, so it counts as per-frame code, and it must change only when something
+  shown did (never with the clock): each change throws the rows away and builds them again.
 - **Every cache has a limit.** A cache that grows with travel needs a cap or eviction. Before capping, check no caller depends on getting the
   same instance back.
 - **Drop destroyed Unity objects from collections.** A destroyed object in a list or dictionary keeps its wrapper and everything it references
@@ -306,3 +312,8 @@ What the web page shows from its first moment to the main menu (2026-12-25; the 
   - The web's renderer: glow 0.4 to 0.5, fine shadows 0.4 to 1.1, bounced light 0.8 to 1.7, all three 1.5 to 2.7. The last two make it draw a depth image, which it otherwise doesn't.
   - Frame times didn't differ beyond the editor's own noise. Not measured in a web build yet: check speed there, and the build's size and time (Umbra adds shader variants).
 - **2026-12-24, what an autosave costs** (editor): 3 ms a frame while copying. Its longest frame was 51 to 183 ms in an asteroid field, 63 to 259 beside a dug moon.
+- **2026-12-25, garbage with windows open** (editor, 23 bodies, 6 ships; every window opened in turn): about 1 MB a second with nothing open, and with every window but one.
+  - Operations > Cargo made 20 MB a second (700 KB a frame, 56,700 objects): `PartType.SlotCount` counted the part kinds afresh on every step of a loop that ran every frame. Now 0.7 MB a second, and
+    the frame's game time with it open went from 26.6 to 8.6 ms. Its list is also no longer rebuilt every 3 s, only when the order changes.
+  - Still dear, once each time: opening Operations > Parts (12 MB, 0.6 to 0.7 s), Fleet > Ships (0.65 s), the changelog (5 MB, 0.4 to 0.9 s), the map (5 to 8 MB), Settings > Controls (6.5 MB).
+  - Not measured in a web build yet.

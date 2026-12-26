@@ -206,7 +206,7 @@ public partial class CraftingWindow
         unchecked
         {
             int h = ledger.GetHashCode();
-            foreach (PartKind kind in System.Enum.GetValues(typeof(PartKind))) h = h * 3 + (SoldHere(ledger, kind) ? 1 : 0);
+            foreach (PartKind kind in PartType.Kinds) h = h * 3 + (SoldHere(ledger, kind) ? 1 : 0);
             return h;
         }
     }

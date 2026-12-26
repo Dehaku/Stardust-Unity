@@ -66,7 +66,7 @@ public sealed partial class EnginePanel
     void FillProducts(Player player)
     {
         int seen = player.Creative ? 1 : 0;
-        foreach (PartKind kind in Enum.GetValues(typeof(PartKind))) seen = seen * 31 + player.State.Blueprints.Top(kind);
+        foreach (PartKind kind in PartType.Kinds) seen = seen * 31 + player.State.Blueprints.Top(kind);
         if (seen == blueprintsSeen) return;
         blueprintsSeen = seen;
         products.Clear(); productNames.Clear();

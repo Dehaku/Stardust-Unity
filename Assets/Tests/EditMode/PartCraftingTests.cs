@@ -119,6 +119,21 @@ public class PartCraftingTests
 
     // ------------------------------------------------------------------ parts as cargo
 
+    /// <summary>Windows ask for the parts held every frame: it must make no garbage (it once made 700 KB a frame in the Cargo tab).</summary>
+    [Test]
+    public void ListingThePartsHeldMakesNoGarbage()
+    {
+        Assert.AreEqual(Enum.GetValues(typeof(PartKind)).Length * PartDef.TierCount, PartType.SlotCount);
+        var net = new BayNetwork();
+        net.Add(Bay(0, new PartState(), 1000f, 0f));
+        net.DepositPart(HullT1, 3, Vec3.Zero);
+        var held = new List<KeyValuePair<PartType, int>>(16);
+        net.PartsHeld(held);
+        Assert.AreEqual(1, held.Count);
+        TestDelegate list = () => net.PartsHeld(held);
+        Assert.That(list, UnityEngine.TestTools.Constraints.ConstraintExtensions.AllocatingGCMemory(Is.Not));
+    }
+
     [Test]
     public void PartsTakeTheirMassInTheBays()
     {

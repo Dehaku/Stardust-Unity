@@ -254,10 +254,37 @@ public partial class CraftingWindow
             h = h * 31 + (ShopListed() ? 1 : 0);
             if (store != null) for (int i = 0; i < MatterInfo.Count; i++) h = h * 3 + (store.Amount((Matter)i) > 0.005f ? 1 : 0);
             foreach (var kv in CargoParts()) h = h * 31 + kv.Key.Slot * 1009 + kv.Value;
-            // The order by value or mass changes as amounts change: re-sort now and then.
-            if (cargoSort != CargoSort.Name) h = h * 31 + Mathf.FloorToInt(Time.unscaledTime / 3f);
+            // The order by value or mass changes as amounts change: looked at now and then.
+            if (cargoSort != CargoSort.Name) h = h * 31 + CargoOrder(store);
             return h;
         }
+    }
+
+    readonly List<(float key, int matter)> cargoOrder = new List<(float, int)>();
+    float nextOrder;
+    int orderSig;
+    CargoSort orderSort;
+
+    /// <summary>
+    /// Changes when the matters held change places in the list (by mass or value), looked at every 3 s so rows don't jump about. The rows are
+    /// rebuilt only then: rebuilding them on a timer was a hitch and a pile of garbage every 3 s with nothing moved.
+    /// </summary>
+    int CargoOrder(IMatterStore store)
+    {
+        if (store == null) return 0;
+        if (Time.unscaledTime < nextOrder && orderSort == cargoSort) return orderSig;
+        nextOrder = Time.unscaledTime + 3f;
+        orderSort = cargoSort;
+        cargoOrder.Clear();
+        for (int i = 0; i < MatterInfo.Count; i++)
+        {
+            float a = store.Amount((Matter)i);
+            if (a > 0.005f) cargoOrder.Add((cargoSort == CargoSort.Value ? Economy.SaleValue((Matter)i, a) : a, i));
+        }
+        cargoOrder.Sort((a, b) => a.key != b.key ? b.key.CompareTo(a.key) : a.matter.CompareTo(b.matter));
+        orderSig = 17;
+        foreach ((float _, int matter) in cargoOrder) orderSig = unchecked(orderSig * 31 + matter);
+        return orderSig;
     }
 
     /// <summary>Matter not held is listed too: everything the station sells while docked at a Trade station, and anything while searching.</summary>
