@@ -15,7 +15,7 @@ The user uploads and changes the page; agents prepare the zip and the text.
 
 ## The zip
 - Made from `C:/Projects/Stardust-Build` after a build has finished, never during one. `index.html` at the top level; leave out `SS.py` and `Start Server.bat`.
-- Limits, unpacked: 500 MB in all, 200 MB a file, 1,000 files. We are at about 104 MB in 37 files, the largest 73 MB; a first visit downloads about 87 MB.
+- Limits, unpacked: 500 MB in all, 200 MB a file, 1,000 files. We are at about 143 MB in 29 files, the largest 112 MB (d103b36, 2026-12-25; it grew with the new sounds and music); a first visit downloads about 127 MB.
 - The build must be from commit 615f41a or later (saves in a fixed folder, SAVES.md). Write down the commit and version of every upload.
 
 ## Before the first public upload
